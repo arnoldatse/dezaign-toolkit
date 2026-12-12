@@ -1,4 +1,4 @@
-[English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · **中文** · [日本語](README.ja.md) · [한국어](README.ko.md)
+[English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · **中文** · [日本語](README.ja.md) · [한국어](README.ko.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/arnoldatse/dezaign-toolkit/main/docs/brand/logo-256.png" width="112" height="112" alt="Dezaign Toolkit"></p>
 
@@ -182,4 +182,4 @@ npx dezaign skills                # 重新安装 skills 和评审智能体（更
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 Arnold Atse
+[MIT](../../LICENSE) © 2026 Arnold Atse

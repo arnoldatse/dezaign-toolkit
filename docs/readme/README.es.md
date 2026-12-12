@@ -1,4 +1,4 @@
-[English](README.md) · [Français](README.fr.md) · **Español** · [Português](README.pt.md) · [Deutsch](README.de.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+[English](../../README.md) · [Français](README.fr.md) · **Español** · [Português](README.pt.md) · [Deutsch](README.de.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/arnoldatse/dezaign-toolkit/main/docs/brand/logo-256.png" width="112" height="112" alt="Dezaign Toolkit"></p>
 
@@ -182,4 +182,4 @@ Los agentes también lo hacen: cuando un agente que trabaja con usted encuentra 
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 Arnold Atse
+[MIT](../../LICENSE) © 2026 Arnold Atse
