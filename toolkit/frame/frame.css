@@ -1,0 +1,241 @@
+/* The frame (frame/): a page of the design in a device on a canvas. From design/pages/frame (DC-001). */
+.tk-frame__bar {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--tk-space-md);
+  align-items: center;
+  min-width: 0;
+}
+
+.tk-frame__breakpoints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tk-space-2xs);
+}
+
+.tk-frame__bp {
+  display: inline-flex;
+  gap: var(--tk-space-xs);
+  align-items: baseline;
+  min-height: var(--tk-control-height-sm);
+  padding: 0 var(--tk-space-sm);
+  font: inherit;
+  font-size: var(--tk-font-size-sm);
+  font-weight: var(--tk-font-weight-medium);
+  color: var(--tk-color-text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--tk-radius-xs);
+  cursor: pointer;
+}
+
+.tk-frame__bp span {
+  font-family: var(--tk-font-family-mono);
+  font-size: var(--tk-font-size-xs);
+  color: var(--tk-color-text-muted);
+}
+
+.tk-frame__bp:hover {
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface-hover);
+}
+
+.tk-frame__bp[aria-pressed='true'] {
+  color: var(--tk-color-accent-text);
+  border-color: var(--tk-color-accent);
+}
+
+.tk-frame__size,
+.tk-frame__zoom {
+  display: flex;
+  gap: var(--tk-space-xs);
+  align-items: center;
+}
+
+.tk-frame__zoom {
+  margin-left: auto;
+}
+
+.tk-frame__number {
+  width: calc(var(--tk-space-3xl) + var(--tk-space-lg) + var(--tk-space-lg));
+  padding-right: var(--tk-space-lg);
+  text-align: center;
+}
+
+/* A size field and its two arrows at the right, inside the field */
+.tk-frame__stepper {
+  position: relative;
+  display: inline-flex;
+}
+
+.tk-frame__steps {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  width: var(--tk-space-lg);
+}
+
+.tk-frame__step {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  color: var(--tk-color-text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--tk-radius-sm);
+  cursor: pointer;
+}
+
+.tk-frame__step:hover {
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface-hover);
+}
+
+.tk-frame__step .tk-icon {
+  width: var(--tk-space-sm);
+  height: var(--tk-space-sm);
+}
+
+.tk-frame__canvas {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: var(--tk-space-2xl) var(--tk-space-2xl) var(--tk-space-3xl);
+  overflow: auto;
+  background-color: var(--tk-color-bg-canvas);
+  background-image: radial-gradient(var(--tk-color-canvas-dot) 1px, transparent 1px);
+  background-size: var(--tk-space-xl) var(--tk-space-xl);
+}
+
+.tk-frame__device {
+  position: relative;
+  display: grid;
+  margin: 0;
+  background: var(--tk-color-surface-raised);
+  border: 1px solid var(--tk-color-border-strong);
+  border-radius: var(--tk-radius-md);
+  box-shadow: var(--tk-shadow-dialog);
+}
+
+.tk-frame__screen {
+  display: block;
+  background: var(--tk-ink-0);
+  border: 0;
+  border-radius: 0 0 var(--tk-radius-md) var(--tk-radius-md);
+}
+
+.tk-frame__chrome {
+  display: none;
+  gap: var(--tk-space-md);
+  align-items: center;
+  min-height: var(--tk-control-height-lg);
+  padding: 0 var(--tk-space-md);
+  border-bottom: 1px solid var(--tk-color-border);
+}
+
+.tk-frame__device[data-kind='browser'] .tk-frame__chrome,
+.tk-frame__device[data-kind='window'] .tk-frame__chrome {
+  display: flex;
+}
+
+.tk-frame__dots {
+  display: flex;
+  gap: var(--tk-space-xs);
+}
+
+.tk-frame__dots i {
+  width: var(--tk-space-md);
+  height: var(--tk-space-md);
+  background: var(--tk-color-border-strong);
+  border-radius: var(--tk-radius-full);
+}
+
+.tk-frame__address {
+  flex: 1;
+  max-width: var(--tk-layout-content-max-width);
+  padding: var(--tk-space-xs) var(--tk-space-md);
+  overflow: hidden;
+  color: var(--tk-color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--tk-color-bg-app);
+  border-radius: var(--tk-radius-full);
+}
+
+.tk-frame__device[data-kind='window'] .tk-frame__address {
+  font-family: var(--tk-font-family-ui);
+  font-weight: var(--tk-font-weight-medium);
+  text-align: center;
+  background: transparent;
+}
+
+.tk-frame__device[data-kind='tablet'] {
+  padding: var(--tk-space-lg);
+  border-radius: var(--tk-radius-xl);
+}
+
+.tk-frame__device[data-kind='phone'] {
+  padding: var(--tk-space-2xl) var(--tk-space-sm) var(--tk-space-lg);
+  background: var(--tk-color-bg-app);
+  border-width: 2px;
+  border-radius: calc(var(--tk-radius-xl) * 2.5);
+}
+
+.tk-frame__device[data-kind='tablet'] .tk-frame__screen {
+  border-radius: var(--tk-radius-lg);
+}
+
+.tk-frame__device[data-kind='phone'] .tk-frame__screen {
+  border-radius: calc(var(--tk-radius-xl) * 2);
+}
+
+.tk-frame__notch {
+  display: none;
+}
+
+.tk-frame__device[data-kind='phone'] .tk-frame__notch {
+  position: absolute;
+  top: var(--tk-space-sm);
+  left: 50%;
+  z-index: 1;
+  display: block;
+  width: var(--tk-space-3xl);
+  height: var(--tk-space-lg);
+  background: var(--tk-color-bg-app);
+  border-radius: var(--tk-radius-full);
+  transform: translateX(-50%);
+}
+
+.tk-frame__handle {
+  position: absolute;
+  right: calc(var(--tk-space-sm) * -1);
+  bottom: calc(var(--tk-space-sm) * -1);
+  width: var(--tk-space-lg);
+  height: var(--tk-space-lg);
+  padding: 0;
+  background: var(--tk-color-accent);
+  border: 2px solid var(--tk-color-bg-canvas);
+  border-radius: var(--tk-radius-full);
+  cursor: nwse-resize;
+}
+
+.tk-frame__caption {
+  position: absolute;
+  top: calc(100% + var(--tk-space-md));
+  font-size: var(--tk-font-size-sm);
+  left: 50%;
+  color: var(--tk-color-text-muted);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 1279px) {
+  .tk-frame__breakpoints span {
+    display: none;
+  }
+}

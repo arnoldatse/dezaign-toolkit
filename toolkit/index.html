@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design board</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/lib/board.css" />
+  </head>
+  <body class="tk-page">
+    <!-- The board: every page and component of design.json and the spec, each card a live preview of the real page (an iframe
+         at a real width, scaled down, loaded when it comes near the view), with its status, its states and its open comments.
+         Filters by status, zoom, quick actions. Design: design/pages/board (DC-001). Design tooling. -->
+    <div class="tk-tool-shell" data-current="board" data-sidebar>
+      <div class="tk-tool-shell__bar">
+        <div class="tk-board__bar">
+          <h1 class="tk-board__title" data-tt="board.title"></h1>
+          <div class="tk-chips tk-board__filters" role="group" data-tt-attr="aria-label:board.filter"></div>
+          <div class="tk-board__zoom" role="group" data-tt-attr="aria-label:board.zoom"></div>
+        </div>
+      </div>
+      <main class="tk-tool-shell__main">
+        <div class="tk-board__canvas" tabindex="0" data-tt-attr="aria-label:board.aria">
+          <div class="tk-board__plane"></div>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/lib/board.js"></script>
+  </body>
+</html>

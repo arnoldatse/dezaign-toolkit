@@ -1,0 +1,55 @@
+{
+  "name": "dezaign-toolkit",
+  "version": "0.1.0",
+  "description": "Dezaign Toolkit: design an application in plain HTML, CSS and JavaScript, in its own repository, with any coding agent.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Arnold Atse",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arnoldatse/dezaign-toolkit.git"
+  },
+  "homepage": "https://github.com/arnoldatse/dezaign-toolkit#readme",
+  "bugs": {
+    "url": "https://github.com/arnoldatse/dezaign-toolkit/issues"
+  },
+  "bin": {
+    "dezaign-toolkit": "bin/dezaign.mjs",
+    "dezaign": "bin/dezaign.mjs"
+  },
+  "files": [
+    "bin/",
+    "toolkit/",
+    "content/",
+    "!content/**/screenshots/**",
+    "!content/.delivery/",
+    ".agents/"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "keywords": [
+    "design",
+    "prototyping",
+    "design-system",
+    "wireframes",
+    "architecture",
+    "ai-agents"
+  ],
+  "scripts": {
+    "serve": "node toolkit/tools/serve.mjs",
+    "check": "node toolkit/tools/check.mjs",
+    "shoot": "node toolkit/tools/shoot.mjs",
+    "status": "node toolkit/tools/status.mjs",
+    "comments": "node toolkit/tools/comments.mjs",
+    "wireframes": "node toolkit/tools/wireframes.mjs",
+    "migrate": "node toolkit/tools/migrate.mjs",
+    "deliver": "node toolkit/tools/deliver.mjs",
+    "diagrams": "node toolkit/tools/diagrams.mjs",
+    "documents": "node toolkit/tools/documents.mjs",
+    "skills": "node bin/dezaign.mjs skills"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

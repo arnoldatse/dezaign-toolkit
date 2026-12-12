@@ -1,0 +1,40 @@
+# Publishes the package dezaign-toolkit on npm when a release is published on GitHub.
+# The release's tag gives the version (v0.2.0 or 0.2.0 publishes 0.2.0): package.json needs no edit before a release.
+# The design check runs first: a toolkit whose example design is broken is not published.
+# Secret: NPM_TOKEN (an npm automation token of the package's owner), in the repository's secrets.
+name: Publish
+run-name: Publish release ${{ github.event.release.tag_name }} by @${{ github.actor }}
+on:
+  release:
+    types:
+      - published
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          registry-url: 'https://registry.npmjs.org'
+      - name: Check the example design
+        run: node toolkit/tools/check.mjs
+      - name: Check the command
+        run: node bin/dezaign.mjs --version
+      - name: Set the version from the release's tag
+        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+      - name: Remove the scripts of the toolkit's own repository from package.json
+        run: npm pkg delete scripts
+      - name: List what is published
+        run: npm pack --dry-run
+      - name: Publish
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

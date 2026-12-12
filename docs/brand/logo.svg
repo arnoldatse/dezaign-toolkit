@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The Dezaign Toolkit's mark, drawn large from toolkit/lib/favicon.svg (the same D, at 16 times its size) -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f74ff"/>
+      <stop offset="1" stop-color="#6a47f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#tile)"/>
+  <path d="M128 112h128a144 144 0 0 1 0 288H128z" fill="none" stroke="#fff" stroke-width="42" stroke-linejoin="round"/>
+  <path d="M208 208h48a48 48 0 0 1 0 96h-48z" fill="#fff"/>
+</svg>

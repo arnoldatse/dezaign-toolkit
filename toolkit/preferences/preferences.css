@@ -1,0 +1,116 @@
+/* Preferences (preferences/): the toolkit's settings. From design/pages/preferences (DC-001). */
+.tk-preferences {
+  display: grid;
+  gap: var(--tk-space-xl);
+  max-width: calc(var(--tk-layout-dialog-width) * 1.6);
+  margin: 0 auto;
+  padding: var(--tk-space-2xl) var(--tk-space-xl) var(--tk-space-3xl);
+}
+
+.tk-preferences__header {
+  display: grid;
+  gap: var(--tk-space-xs);
+}
+
+.tk-preferences__section {
+  display: grid;
+  padding: var(--tk-space-lg) var(--tk-space-xl);
+  background: var(--tk-color-surface);
+  border: 1px solid var(--tk-color-border);
+  border-radius: var(--tk-radius-md);
+}
+
+.tk-preferences__section h2 {
+  padding-bottom: var(--tk-space-md);
+}
+
+.tk-preferences__row {
+  display: flex;
+  gap: var(--tk-space-xl);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--tk-space-md) 0;
+  border-top: 1px solid var(--tk-color-border);
+}
+
+.tk-preferences__label {
+  display: block;
+  font-weight: var(--tk-font-weight-medium);
+}
+
+.tk-preferences__hint {
+  display: block;
+}
+
+.tk-preferences__control {
+  width: auto;
+  min-width: calc(var(--tk-layout-popover-width) * 0.7);
+}
+
+.tk-preferences__switch-row {
+  cursor: pointer;
+}
+
+.tk-preferences__switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: calc(var(--tk-control-height-sm) * 1.75);
+  height: var(--tk-control-height-sm);
+  margin: 0;
+  background: var(--tk-color-surface-active);
+  border-radius: var(--tk-radius-full);
+  cursor: pointer;
+  transition: background var(--tk-duration-fast);
+}
+
+.tk-preferences__switch::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--tk-space-xs) * 0.75);
+  left: calc(var(--tk-space-xs) * 0.75);
+  width: calc(var(--tk-control-height-sm) - var(--tk-space-xs) * 1.5);
+  height: calc(var(--tk-control-height-sm) - var(--tk-space-xs) * 1.5);
+  background: var(--tk-color-text);
+  border-radius: var(--tk-radius-full);
+  transition: transform var(--tk-duration-fast) var(--tk-easing-standard);
+}
+
+.tk-preferences__switch:checked {
+  background: var(--tk-color-accent);
+}
+
+.tk-preferences__switch:checked::after {
+  background: var(--tk-color-on-accent);
+  transform: translateX(calc(var(--tk-control-height-sm) * 0.75));
+}
+
+.tk-preferences__facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--tk-space-sm) var(--tk-space-xl);
+  margin: 0;
+  padding: var(--tk-space-md) 0;
+  border-top: 1px solid var(--tk-color-border);
+}
+
+.tk-preferences__facts dt {
+  color: var(--tk-color-text-secondary);
+}
+
+.tk-preferences__facts dd {
+  margin: 0;
+}
+
+
+
+
+
+@media (max-width: 767px) {
+  .tk-preferences__row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--tk-space-sm);
+  }
+}
+

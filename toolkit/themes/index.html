@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design themes</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/themes/themes.css" />
+  </head>
+  <body class="tk-page">
+    <!-- Themes: every design token of a theme by group, with its value or alias and the resolved value; a change is saved at
+         once into the theme's file (with Undo); search; duplicate a theme; preview a theme everywhere in this browser; make a
+         theme the application's (after a confirmation). Design: design/pages/themes (DC-001). Design tooling. -->
+    <div class="tk-tool-shell" data-current="themes">
+      <aside class="tk-tool-shell__sidebar tk-themes__side" data-tt-attr="aria-label:themes.list"></aside>
+      <div class="tk-tool-shell__bar"><div class="tk-themes__bar"></div></div>
+      <main class="tk-tool-shell__main"><div class="tk-themes__main"></div></main>
+      <div class="tk-tool-shell__inspector tk-themes__preview">
+        <section class="tk-panel" data-tt-attr="aria-label:themes.preview-area">
+          <header class="tk-panel__header"><div class="tk-panel__titles"><h2 class="tk-panel__heading" data-tt="themes.preview-area"></h2></div>
+            <div class="tk-panel__actions"><div><select class="tk-input tk-input--sm tk-themes__page" data-tt-attr="aria-label:themes.page"></select></div></div></header>
+          <div class="tk-panel__body tk-themes__screen"><iframe data-tt-attr="title:themes.frame"></iframe></div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/themes/themes.js"></script>
+  </body>
+</html>

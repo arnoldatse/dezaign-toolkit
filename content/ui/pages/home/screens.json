@@ -1,0 +1,7 @@
+[
+  { "name": "default", "state": "default" },
+  { "name": "empty", "state": "empty", "viewports": ["mobile", "desktop"] },
+  { "name": "add-focused", "state": "default", "viewports": ["desktop"], "steps": [{ "focus": ".home__header .button" }] },
+  { "name": "measure-header", "measure": true, "fullPage": false, "viewports": ["desktop"], "steps": [{ "measure": ".home__header" }] },
+  { "name": "measure-card", "measure": true, "fullPage": false, "viewports": ["mobile", "desktop"], "steps": [{ "measure": ".home__list .home__item" }] }
+]

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframes</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/wireframes/wireframes.css" />
+  </head>
+  <body class="tk-page">
+    <!-- Wireframes: the owner draws the screen they want (boxes, headings, texts, buttons, fields, images, lists, icons,
+         lines, notes) and says what each part is in a note; an agent builds the real design from it. Saved as
+         content/wireframes/<id>.json with its image <id>.svg (lib/wireframe.js, tools/wireframes-store.mjs). Design tooling. -->
+    <div class="tk-tool-shell" data-current="wireframes">
+      <aside class="tk-tool-shell__sidebar tk-wireframes__side" data-tt-attr="aria-label:wireframes.list"></aside>
+      <div class="tk-tool-shell__bar"><div class="tk-wireframes__bar"></div></div>
+      <main class="tk-tool-shell__main"><div class="tk-wireframes__canvas"></div></main>
+      <div class="tk-tool-shell__inspector tk-wireframes__inspector"></div>
+    </div>
+    <script type="module" src="/wireframes/wireframes.js"></script>
+  </body>
+</html>

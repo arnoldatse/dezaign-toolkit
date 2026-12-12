@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design specification</title>
+    <link rel="stylesheet" href="/tokens/tokens.css" />
+    <link rel="stylesheet" href="/styles/base.css" />
+    <link rel="stylesheet" href="/spec/spec.css" />
+    <script type="module" src="/lib/runtime.js"></script>
+    <script type="module" src="/spec/spec.js"></script>
+  </head>
+  <body data-states="default">
+    <!--
+      The detailed specification of the design: what a screen alone does not say.
+      Generated parts (from tokens/tokens.css and design.json): foundations, components.
+      Hand-written parts: layout and spacing rules, typography rules, patterns. Keep them true:
+      every rule the design owner gives about the look is written here (and in DECISIONS.md).
+    -->
+    <main class="spec">
+      <header class="spec__header">
+        <h1>Design specification</h1>
+        <p class="spec__lead">Foundations, layout and spacing rules, components and their variants. Values are tokens: implement the token, never the raw value. Turn on <strong>Measure</strong> in the toolbar of any page to read margins, paddings, gaps and the tokens behind them.</p>
+        <nav class="spec__toc" aria-label="Contents">
+          <a href="#colors">Colors</a> · <a href="#typography">Typography</a> · <a href="#spacing">Spacing</a> ·
+          <a href="#radii">Radii and shadows</a> · <a href="#layout">Layout rules</a> · <a href="#components">Components</a> ·
+          <a href="#patterns">Patterns</a>
+        </nav>
+      </header>
+
+      <!-- [spec.colors] generated from tokens.css (group "Colors") -->
+      <section id="colors" class="spec__section">
+        <h2>Colors</h2>
+        <div class="spec__grid" data-token-group="Colors" data-preview="color"></div>
+      </section>
+
+      <!-- [spec.typography] generated scale + hand-written rules -->
+      <section id="typography" class="spec__section">
+        <h2>Typography</h2>
+        <div data-token-group="Typography" data-preview="type"></div>
+        <h3>Rules</h3>
+        <table class="spec__table">
+          <thead><tr><th>Text</th><th>Size</th><th>Weight</th><th>Color</th></tr></thead>
+          <tbody>
+            <tr><td>Page title (h1)</td><td><code>--font-size-xl</code></td><td><code>--font-weight-bold</code></td><td><code>--color-text</code></td></tr>
+            <tr><td>Section title (h2)</td><td><code>--font-size-lg</code></td><td><code>--font-weight-bold</code></td><td><code>--color-text</code></td></tr>
+            <tr><td>Body</td><td><code>--font-size-md</code></td><td><code>--font-weight-regular</code></td><td><code>--color-text</code></td></tr>
+            <tr><td>Secondary text, hints</td><td><code>--font-size-md</code></td><td><code>--font-weight-regular</code></td><td><code>--color-text-secondary</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- [spec.spacing] generated scale + where each step is used -->
+      <section id="spacing" class="spec__section">
+        <h2>Spacing</h2>
+        <div data-token-group="Spacing" data-preview="space"></div>
+        <h3>Where each step is used</h3>
+        <table class="spec__table">
+          <thead><tr><th>Space</th><th>Mobile</th><th>Desktop (≥ 1024 px)</th></tr></thead>
+          <tbody>
+            <tr><td>Page gutter (content padding)</td><td><code>--space-lg</code> top, <code>--space-md</code> sides</td><td><code>--space-xl</code></td></tr>
+            <tr><td>Between page header and first section</td><td colspan="2"><code>--space-lg</code></td></tr>
+            <tr><td>Card padding</td><td colspan="2"><code>--space-lg</code></td></tr>
+            <tr><td>Between a title and its content</td><td colspan="2"><code>--space-sm</code> (h2), <code>--space-md</code> (h1)</td></tr>
+            <tr><td>Between buttons, between nav entries</td><td colspan="2"><code>--space-md</code> / <code>--space-xs</code></td></tr>
+            <tr><td>List row (vertical padding)</td><td colspan="2"><code>--space-sm</code>, 1 px <code>--color-border</code> separator</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- [spec.radii] generated -->
+      <section id="radii" class="spec__section">
+        <h2>Radii and shadows</h2>
+        <div class="spec__grid" data-token-group="Radii, shadows, sizes" data-preview="shape"></div>
+      </section>
+
+      <!-- [spec.layout] hand-written -->
+      <section id="layout" class="spec__section">
+        <h2>Layout rules</h2>
+        <table class="spec__table">
+          <thead><tr><th>Rule</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Breakpoints (mobile first)</td><td>tablet 768 px, desktop 1024 px</td></tr>
+            <tr><td>Navigation</td><td>top bar below 1024 px, sidebar of <code>--layout-sidebar-width</code> from 1024 px</td></tr>
+            <tr><td>Content width</td><td>at most <code>--layout-content-max-width</code>, left-aligned next to the sidebar</td></tr>
+            <tr><td>Touch targets</td><td>at least <code>--touch-target-min</code> high (buttons, links of the navigation, rows that act)</td></tr>
+            <tr><td>Alignment</td><td>page title and primary action on one line, wrapped under the title when space runs out</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- [spec.components] generated from design.json: each component's demo, with its variants and states -->
+      <section id="components" class="spec__section">
+        <h2>Components</h2>
+        <div data-components></div>
+      </section>
+
+      <!-- [spec.patterns] hand-written: empty states, errors, loading, forms, dialogs… -->
+      <section id="patterns" class="spec__section">
+        <h2>Patterns</h2>
+        <table class="spec__table">
+          <thead><tr><th>Pattern</th><th>Rule</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>Empty list</td><td>a centered card with a title, a hint and one action; never an empty frame</td><td><a href="/pages/home/?state=empty">home, state empty</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </body>
+</html>

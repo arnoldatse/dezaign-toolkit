@@ -1,0 +1,180 @@
+/*
+ * The toolkit's own tokens and controls (lib/), from its design: design/content/tokens/tokens.css (see design/, DC-001).
+ * Every name starts with --tk- and every class with tk-, so nothing mixes with the tokens and classes of the design shown.
+ * Used by the toolkit's screens (board, frame, themes, comments, preferences) and, inside a shadow root, by the toolbar,
+ * the panels, the dialogs and the toasts added to the design's pages. Dark by default; light with data-tk-appearance="light".
+ */
+:root,
+:host {
+  /* Primitives */
+  --tk-ink-0: #ffffff;
+  --tk-ink-50: #f4f5f8;
+  --tk-ink-100: #e8eaf0;
+  --tk-ink-200: #d3d7e0;
+  --tk-ink-300: #b2b8c6;
+  --tk-ink-400: #8a92a6;
+  --tk-ink-500: #6b7386;
+  --tk-ink-600: #4a5162;
+  --tk-ink-700: #343a48;
+  --tk-ink-750: #2a2f3b;
+  --tk-ink-800: #22262f;
+  --tk-ink-850: #1b1e26;
+  --tk-ink-900: #15171d;
+  --tk-ink-950: #0f1115;
+  --tk-violet-300: #b9a8ff;
+  --tk-violet-400: #9a82ff;
+  --tk-violet-500: #7c5cff;
+  --tk-violet-600: #6644f0;
+  --tk-violet-700: #5235cc;
+  --tk-amber-400: #ffb547;
+  --tk-amber-600: #c47a00;
+  --tk-green-400: #3ecf8e;
+  --tk-green-600: #13915b;
+  --tk-sky-400: #4fb3ff;
+  --tk-sky-600: #1a7fd1;
+  --tk-red-400: #ff6b6b;
+  --tk-red-600: #d93636;
+  --tk-black: #000000;
+
+  /* Colors */
+  --tk-color-bg-app: var(--tk-ink-950);
+  --tk-color-bg-canvas: var(--tk-ink-900);
+  --tk-color-canvas-dot: var(--tk-ink-750);
+  --tk-color-surface: var(--tk-ink-850);
+  --tk-color-surface-raised: var(--tk-ink-800);
+  --tk-color-surface-hover: var(--tk-ink-750);
+  --tk-color-surface-active: var(--tk-ink-700);
+  --tk-color-border: var(--tk-ink-750);
+  --tk-color-border-strong: var(--tk-ink-600);
+  --tk-color-text: var(--tk-ink-50);
+  --tk-color-text-secondary: var(--tk-ink-300);
+  --tk-color-text-muted: var(--tk-ink-400);
+  --tk-color-accent: var(--tk-violet-500);
+  --tk-color-accent-hover: var(--tk-violet-400);
+  --tk-color-accent-text: var(--tk-violet-300);
+  --tk-color-accent-soft: rgb(124 92 255 / 0.18);
+  --tk-color-on-accent: var(--tk-ink-0);
+  --tk-color-focus-ring: var(--tk-violet-400);
+  --tk-color-danger: var(--tk-red-400);
+  --tk-color-danger-strong: var(--tk-red-600);
+  --tk-color-danger-soft: rgb(255 107 107 / 0.15);
+  --tk-color-warning: var(--tk-amber-400);
+  --tk-color-warning-soft: rgb(255 181 71 / 0.16);
+  --tk-color-success: var(--tk-green-400);
+  --tk-color-success-soft: rgb(62 207 142 / 0.15);
+  --tk-color-info: var(--tk-sky-400);
+  --tk-color-info-soft: rgb(79 179 255 / 0.16);
+  --tk-color-overlay: rgb(5 6 10 / 0.6);
+  --tk-color-selection: var(--tk-violet-400);
+  --tk-color-measure-margin: rgb(255 181 71 / 0.35);
+  --tk-color-measure-padding: rgb(62 207 142 / 0.35);
+  --tk-color-measure-content: rgb(79 179 255 / 0.3);
+  --tk-color-pin-open: var(--tk-amber-400);
+  --tk-color-pin-resolved: var(--tk-sky-400);
+  --tk-color-pin-done: var(--tk-green-400);
+  --tk-color-pin-text: var(--tk-ink-950);
+  --tk-color-pin-border: var(--tk-ink-0);
+
+
+  /* Typography */
+  --tk-font-family-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tk-font-family-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --tk-font-size-xs: 0.6875rem;
+  --tk-font-size-sm: 0.75rem;
+  --tk-font-size-md: 0.8125rem;
+  --tk-font-size-lg: 0.9375rem;
+  --tk-font-size-xl: 1.25rem;
+  --tk-font-size-xxl: 1.75rem;
+  --tk-font-weight-regular: 400;
+  --tk-font-weight-medium: 500;
+  --tk-font-weight-bold: 600;
+  --tk-line-height-tight: 1.25;
+  --tk-line-height-body: 1.5;
+  --tk-letter-spacing-caps: 0.06em;
+
+  /* Spacing */
+  --tk-space-2xs: 0.125rem;
+  --tk-space-xs: 0.25rem;
+  --tk-space-sm: 0.5rem;
+  --tk-space-md: 0.75rem;
+  --tk-space-lg: 1rem;
+  --tk-space-xl: 1.5rem;
+  --tk-space-2xl: 2rem;
+  --tk-space-3xl: 3rem;
+
+  /* Radii, shadows, sizes */
+  --tk-radius-xs: 4px;
+  --tk-radius-sm: 6px;
+  --tk-radius-md: 8px;
+  --tk-radius-lg: 12px;
+  --tk-radius-xl: 16px;
+  --tk-radius-full: 999px;
+  --tk-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --tk-shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --tk-shadow-toolbar: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --tk-shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.6);
+  --tk-icon-size-sm: 14px;
+  --tk-icon-size-md: 16px;
+  --tk-icon-size-lg: 20px;
+  --tk-control-height-sm: 24px;
+  --tk-control-height-md: 32px;
+  --tk-control-height-lg: 40px;
+  --tk-touch-target-min: 44px;
+  --tk-swatch-size: 18px;
+  --tk-pin-size: 24px;
+  --tk-layout-topbar-height: 48px;
+  --tk-layout-sidebar-width: 264px;
+  --tk-layout-inspector-width: 320px;
+  --tk-layout-content-max-width: 1100px;
+  --tk-layout-dialog-width: 440px;
+  --tk-layout-popover-width: 280px;
+  --tk-layout-toolbar-offset: 3.5rem;
+  --tk-board-card-width: 320px;
+  --tk-board-card-height: 200px;
+  --tk-board-part-height: 160px;
+  --tk-z-toolbar: 900;
+  --tk-z-popover: 950;
+  --tk-z-dialog: 1000;
+  --tk-z-toast: 1100;
+
+  /* Motion */
+  --tk-duration-fast: 120ms;
+  --tk-duration-medium: 200ms;
+  --tk-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-tk-appearance='light'],
+:host([data-tk-appearance='light']) {
+  --tk-color-bg-app: var(--tk-ink-100);
+  --tk-color-bg-canvas: var(--tk-ink-50);
+  --tk-color-canvas-dot: var(--tk-ink-200);
+  --tk-color-surface: var(--tk-ink-0);
+  --tk-color-surface-raised: var(--tk-ink-0);
+  --tk-color-surface-hover: var(--tk-ink-50);
+  --tk-color-surface-active: var(--tk-ink-100);
+  --tk-color-border: var(--tk-ink-200);
+  --tk-color-border-strong: var(--tk-ink-300);
+  --tk-color-text: var(--tk-ink-950);
+  --tk-color-text-secondary: var(--tk-ink-600);
+  --tk-color-text-muted: var(--tk-ink-500);
+  --tk-color-accent: var(--tk-violet-600);
+  --tk-color-accent-hover: var(--tk-violet-700);
+  --tk-color-accent-text: var(--tk-violet-700);
+  --tk-color-accent-soft: rgb(102 68 240 / 0.1);
+  --tk-color-on-accent: var(--tk-ink-0);
+  --tk-color-focus-ring: var(--tk-violet-600);
+  --tk-color-danger: var(--tk-red-600);
+  --tk-color-danger-strong: var(--tk-red-600);
+  --tk-color-danger-soft: rgb(217 54 54 / 0.1);
+  --tk-color-warning: var(--tk-amber-600);
+  --tk-color-warning-soft: rgb(196 122 0 / 0.12);
+  --tk-color-success: var(--tk-green-600);
+  --tk-color-success-soft: rgb(19 145 91 / 0.1);
+  --tk-color-info: var(--tk-sky-600);
+  --tk-color-info-soft: rgb(26 127 209 / 0.1);
+  --tk-color-overlay: rgb(15 17 21 / 0.35);
+  --tk-shadow-card: 0 1px 2px rgb(15 17 21 / 0.08);
+  --tk-shadow-popover: 0 8px 24px rgb(15 17 21 / 0.14), 0 0 0 1px rgb(15 17 21 / 0.06);
+  --tk-shadow-toolbar: 0 12px 32px rgb(15 17 21 / 0.18), 0 0 0 1px rgb(15 17 21 / 0.08);
+  --tk-shadow-dialog: 0 24px 64px rgb(15 17 21 / 0.25);
+}

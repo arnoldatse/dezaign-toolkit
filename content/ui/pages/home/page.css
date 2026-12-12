@@ -1,0 +1,31 @@
+.home__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-lg);
+}
+
+.home__header h1 {
+  margin: 0;
+}
+
+.home__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home__item {
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.home__item:last-child {
+  border-bottom: 0;
+}
+
+.home__empty {
+  text-align: center;
+}

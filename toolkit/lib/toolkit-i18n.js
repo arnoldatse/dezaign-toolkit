@@ -1,0 +1,37 @@
+// The language of the toolkit itself (toolbar, board, frame, themes, comments, preferences, the modes) - not the design's
+// languages. Every text of the toolkit is a key of lib/i18n/<lang>.json. The language is the one chosen in the preferences
+// or the toolbar's View menu (kept in this browser), else the browser's language when the toolkit has it, else English.
+//   tt('key', { n: 3 })                      a text, with its {placeholders}
+//   <span data-tt="key"></span>               translated by translateTooling(root)
+//   data-tt-attr="aria-label:key; title:key"  attributes
+
+export const TOOLKIT_LANGUAGES = { en: 'English', fr: 'Français', es: 'Español', pt: 'Português', de: 'Deutsch', zh: '中文', ja: '日本語', ko: '한국어' };
+
+function pickLanguage() {
+  const saved = localStorage.getItem('design.toolkit-lang');
+  if (saved in TOOLKIT_LANGUAGES) return saved;
+  const browser = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  return browser in TOOLKIT_LANGUAGES ? browser : 'en';
+}
+
+export const toolkitLanguage = pickLanguage();
+const load = (code) => fetch(`/lib/i18n/${code}.json`).then((response) => (response.ok ? response.json() : {}), () => ({}));
+const english = await load('en');
+const dictionary = toolkitLanguage === 'en' ? english : { ...english, ...(await load(toolkitLanguage)) };
+
+export function tt(key, args = {}) {
+  const text = dictionary[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (match, name) => (name in args ? String(args[name]) : match));
+}
+
+export function translateTooling(root = document) {
+  root.querySelectorAll('[data-tt]').forEach((element) => (element.textContent = tt(element.dataset.tt)));
+  root.querySelectorAll('[data-tt-attr]').forEach((element) => {
+    element.dataset.ttAttr.split(';').forEach((pair) => {
+      const [attribute, key] = pair.split(':').map((part) => part.trim());
+      if (attribute && key) element.setAttribute(attribute, tt(key));
+    });
+  });
+}
+
+document.documentElement.dataset.toolkitLang = toolkitLanguage;

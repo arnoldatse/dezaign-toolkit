@@ -1,0 +1,282 @@
+/* Wireframes (wireframes/): the wireframes at the left, the tools above, the board in the middle, the inspector at the right.
+   Design tooling; toolkit tokens only. */
+.tk-wireframes__side {
+  display: grid;
+  align-content: start;
+  gap: var(--tk-space-sm);
+  padding: var(--tk-space-md);
+}
+
+.tk-wireframes__side-title {
+  padding: 0 var(--tk-space-sm);
+}
+
+.tk-wireframes__list {
+  display: grid;
+  gap: var(--tk-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-wireframes__item {
+  display: flex;
+  gap: var(--tk-space-sm);
+  align-items: center;
+  min-width: 0;
+  min-height: var(--tk-control-height-md);
+  padding: 0 var(--tk-space-sm);
+  color: var(--tk-color-text-secondary);
+  text-decoration: none;
+  border-radius: var(--tk-radius-sm);
+}
+
+.tk-wireframes__item:hover {
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface-hover);
+}
+
+.tk-wireframes__item[aria-current='true'] {
+  color: var(--tk-color-text);
+  background: var(--tk-color-accent-soft);
+}
+
+.tk-wireframes__item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-wireframes__count {
+  flex: none;
+  font-size: var(--tk-font-size-sm);
+  color: var(--tk-color-text-muted);
+}
+
+.tk-wireframes__none {
+  margin: 0;
+  padding: 0 var(--tk-space-sm);
+}
+
+/* The bar: the tools (they wrap on a narrow window), then the zoom and Save */
+.tk-wireframes__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tk-space-sm) var(--tk-space-lg);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.tk-wireframes__tools,
+.tk-wireframes__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tk-space-2xs);
+  align-items: center;
+  min-width: 0;
+}
+
+.tk-wireframes__tool {
+  display: inline-flex;
+  gap: var(--tk-space-xs);
+  align-items: center;
+  min-height: var(--tk-control-height-md);
+  padding: 0 var(--tk-space-sm);
+  color: var(--tk-color-text-secondary);
+  font: inherit;
+  font-size: var(--tk-font-size-sm);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--tk-radius-sm);
+  cursor: pointer;
+}
+
+.tk-wireframes__tool:hover {
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface-hover);
+}
+
+.tk-wireframes__tool[aria-pressed='true'] {
+  color: var(--tk-color-text);
+  background: var(--tk-color-accent-soft);
+  border-color: var(--tk-color-accent);
+}
+
+.tk-wireframes__recognise {
+  display: inline-flex;
+  gap: var(--tk-space-xs);
+  align-items: center;
+  margin-right: var(--tk-space-sm);
+  font-size: var(--tk-font-size-sm);
+  color: var(--tk-color-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tk-wireframes__zoom {
+  min-width: calc(var(--tk-space-xl) + var(--tk-space-md));
+  text-align: center;
+}
+
+.tk-wireframes__state {
+  font-size: var(--tk-font-size-sm);
+}
+
+/* Below 1280 px the tools keep their icons only (their name is in the tooltip) */
+@media (max-width: 1279px) {
+  .tk-wireframes__tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The board */
+.tk-wireframes__canvas {
+  display: grid;
+  place-items: center;
+  min-width: max-content;
+  min-height: 100%;
+  padding: var(--tk-space-2xl);
+}
+
+.tk-wireframes__stage {
+  box-shadow: var(--tk-shadow-popover);
+}
+
+.tk-wireframes__board {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.tk-wireframes__board[data-tool='select'] {
+  cursor: default;
+}
+
+.tk-wireframes__board[data-tool='select'] .tk-wireframes__element {
+  cursor: move;
+}
+
+.tk-wireframes__hit {
+  fill: transparent;
+}
+
+.tk-wireframes__selection {
+  fill: none;
+  stroke: var(--tk-color-accent);
+  pointer-events: none;
+}
+
+.tk-wireframes__handle {
+  fill: var(--tk-color-on-accent);
+  stroke: var(--tk-color-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: nwse-resize;
+}
+
+.tk-wireframes__handle[data-handle='ne'],
+.tk-wireframes__handle[data-handle='sw'] {
+  cursor: nesw-resize;
+}
+
+.tk-wireframes__draft {
+  fill: var(--tk-color-accent-soft);
+  stroke: var(--tk-color-accent);
+  pointer-events: none;
+}
+
+.tk-wireframes__ink {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke: var(--tk-color-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.tk-wireframes__mark {
+  pointer-events: none;
+}
+
+.tk-wireframes__empty {
+  max-width: var(--tk-layout-dialog-width);
+}
+
+/* The inspector */
+.tk-wireframes__form {
+  display: grid;
+  align-content: start;
+  gap: var(--tk-space-md);
+  padding: var(--tk-space-lg);
+}
+
+.tk-wireframes__form .tk-field {
+  display: grid;
+  gap: var(--tk-space-2xs);
+  min-width: 0;
+}
+
+.tk-wireframes__textarea {
+  width: 100%;
+  min-width: 0;
+  padding: var(--tk-space-xs) var(--tk-space-sm);
+  resize: vertical;
+}
+
+.tk-wireframes__hint {
+  font-size: var(--tk-font-size-sm);
+}
+
+.tk-wireframes__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tk-space-sm);
+}
+
+.tk-wireframes__number input {
+  width: 100%;
+  min-width: 0;
+}
+
+.tk-wireframes__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tk-space-xs);
+}
+
+.tk-wireframes__use {
+  display: grid;
+  gap: var(--tk-space-xs);
+  justify-items: start;
+  padding: var(--tk-space-md);
+  background: var(--tk-color-bg-app);
+  border-radius: var(--tk-radius-sm);
+}
+
+.tk-wireframes__use p {
+  margin: 0;
+}
+
+.tk-wireframes__command {
+  max-width: 100%;
+  padding: var(--tk-space-2xs) var(--tk-space-xs);
+  overflow-wrap: anywhere;
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface);
+  border-radius: var(--tk-radius-xs);
+}
+
+.tk-wireframes__image {
+  display: inline-flex;
+  gap: var(--tk-space-xs);
+  align-items: center;
+  color: var(--tk-color-accent);
+}

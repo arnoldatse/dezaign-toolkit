@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page: settings</title>
+    <link rel="stylesheet" href="/tokens/tokens.css" />
+    <link rel="stylesheet" href="/styles/base.css" />
+    <script type="module" src="/lib/runtime.js"></script>
+  </head>
+  <body data-states="default">
+    <ds-app-shell current="settings">
+      <!-- [settings.header] -->
+      <h1 data-i18n="settings.title"></h1>
+
+      <!-- [settings.language] -->
+      <section class="card">
+        <h2 data-i18n="settings.language.title"></h2>
+        <p class="text-secondary" data-i18n="settings.language.hint"></p>
+        <ds-button variant="ghost" label="nav.home" href="/pages/home/"></ds-button>
+      </section>
+    </ds-app-shell>
+  </body>
+</html>

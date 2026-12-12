@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design frame</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/frame/frame.css" />
+  </head>
+  <body class="tk-page">
+    <!-- The frame: a page of the design inside a device (phone, tablet, desktop application window, browser) on a canvas.
+         The page is the real one (an iframe at the exact size): navigate in it, use it, comment it, edit it (its toolbar
+         starts collapsed, a round button in the corner). Breakpoints, exact size, rotate, zoom; drag the handle to resize.
+         The URL keeps the page, the device and the size. Design: design/pages/frame (DC-001). Design tooling. -->
+    <div class="tk-tool-shell" data-current="frame" data-sidebar>
+      <div class="tk-tool-shell__bar"><div class="tk-frame__bar"></div></div>
+      <main class="tk-tool-shell__main">
+        <div class="tk-frame__canvas">
+          <figure class="tk-frame__device">
+            <div class="tk-frame__chrome"><span class="tk-frame__dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="tk-frame__address tk-mono"></span></div>
+            <span class="tk-frame__notch" aria-hidden="true"></span>
+            <iframe class="tk-frame__screen" data-tt-attr="title:frame.screen"></iframe>
+            <button type="button" class="tk-frame__handle" data-tt-attr="aria-label:frame.resize; title:frame.resize"></button>
+            <figcaption class="tk-frame__caption tk-mono"></figcaption>
+          </figure>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/frame/frame.js"></script>
+  </body>
+</html>

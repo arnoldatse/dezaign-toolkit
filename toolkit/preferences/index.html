@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Toolkit preferences</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/preferences/preferences.css" />
+  </head>
+  <body class="tk-page">
+    <!-- The toolkit's own settings, kept in this browser (localStorage): its language, its appearance, how the toolbar starts,
+         the keyboard shortcuts; and what design.json says about the design (read only). Design: design/pages/preferences (DC-001). -->
+    <div class="tk-tool-shell" data-current="preferences">
+      <main class="tk-tool-shell__main"><div class="tk-preferences"></div></main>
+    </div>
+    <script type="module" src="/preferences/preferences.js"></script>
+  </body>
+</html>

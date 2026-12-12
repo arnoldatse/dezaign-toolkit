@@ -1,0 +1,35 @@
+name: Improvement
+description: Something the toolkit should do, or do better.
+title: "[Improvement] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check first that it is not already asked in the [open issues](https://github.com/arnoldatse/dezaign-toolkit/issues). **Never paste private content.**
+  - type: textarea
+    id: need
+    attributes:
+      label: The need
+      description: What you are trying to do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: An idea of the solution
+      description: Optional. How it could work in the toolkit (a screen, a command, a skill).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `npx dezaign --version`.
+  - type: dropdown
+    id: reporter
+    attributes:
+      label: Asked by
+      options:
+        - A person
+        - An agent, on behalf of the person it works with
+    validations:
+      required: true

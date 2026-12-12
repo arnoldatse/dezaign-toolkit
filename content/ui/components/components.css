@@ -1,0 +1,3 @@
+/* Every component stylesheet. A new component adds its line here and its import in index.js. */
+@import url('/components/app-shell/app-shell.css');
+@import url('/components/button/button.css');

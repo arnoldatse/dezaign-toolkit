@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design comments</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/comments/comments.css" />
+  </head>
+  <body class="tk-page">
+    <!-- The review comments of the design (comments.json): by status (first those an agent resolved, waiting for the owner's
+         check), grouped by page, searchable; the selected one at the right with its history: go to the element, mark done,
+         reopen with a note, edit the text while open, delete. Design: design/pages/comments (DC-001). Design tooling. -->
+    <div class="tk-tool-shell" data-current="comments">
+      <div class="tk-tool-shell__bar"><div class="tk-comments__bar"></div></div>
+      <main class="tk-tool-shell__main"><div class="tk-comments__main"></div></main>
+      <div class="tk-tool-shell__inspector tk-comments__detail-host"></div>
+    </div>
+    <script type="module" src="/comments/comments.js"></script>
+  </body>
+</html>

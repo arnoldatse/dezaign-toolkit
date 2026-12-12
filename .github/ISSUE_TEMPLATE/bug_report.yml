@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in the toolkit does not work as it should (a screen, a command, a skill, the review agent).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. Please check first that it is not already reported in the [open issues](https://github.com/arnoldatse/dezaign-toolkit/issues).
+        **Never paste private content**: no client name, no confidential screen, text, token or credential. Describe the problem with a small example instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `npx dezaign --version`.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - The board or the sidebar
+        - A design page and its toolbar (Edit, Measure, Comment modes)
+        - Wireframes
+        - Architecture (diagrams)
+        - Documents
+        - Frame, themes, comments or preferences
+        - A command (init, adopt, skills, serve, check, shoot, deliver, migrate…)
+        - A skill or the review agent
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see, and the error message if there is one (the terminal, or the browser's console).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. npx dezaign serve
+        2. Open /documents/ and click …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Node.js version, browser, and the agent tool if one is involved.
+      placeholder: "Windows 11, Node 22.11, Chrome 131, Claude Code"
+  - type: dropdown
+    id: reporter
+    attributes:
+      label: Reported by
+      description: An agent may open an issue for the person it works with, after their agreement (skill design-toolkit, "When the toolkit itself is at fault").
+      options:
+        - A person
+        - An agent, on behalf of the person it works with
+    validations:
+      required: true

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Documents</title>
+    <link rel="icon" href="/lib/favicon.svg" />
+    <link rel="stylesheet" href="/lib/shell.css" />
+    <link rel="stylesheet" href="/lib/documents.css" />
+  </head>
+  <body class="tk-page">
+    <!-- Documents: the Markdown documents of the project (content/documents/: features, plans, notes…), in folders; read
+         them with their canvases (diagrams, wireframes, pages) shown live, or edit them with a toolbar and a live preview.
+         lib/documents-panel.js, tools/documents-store.mjs. -->
+    <div class="tk-tool-shell" data-current="documents">
+      <aside class="tk-tool-shell__sidebar tk-docs__side" data-tt-attr="aria-label:docs.list"></aside>
+      <div class="tk-tool-shell__bar"><div class="tk-docs__bar-host"></div></div>
+      <main class="tk-tool-shell__main"><div class="tk-docs__main"></div></main>
+      <div class="tk-tool-shell__inspector tk-docs__inspector"></div>
+    </div>
+    <script type="module" src="/documents/documents.js"></script>
+  </body>
+</html>

@@ -1,0 +1,244 @@
+/* Themes (themes/): the themes and token groups at the left, the tokens, a live page at the right. From design/pages/themes (DC-001). */
+.tk-themes__side {
+  display: grid;
+  align-content: start;
+  gap: var(--tk-space-sm);
+  padding: var(--tk-space-md);
+}
+
+.tk-themes__side-title {
+  margin-top: var(--tk-space-md);
+  padding: 0 var(--tk-space-sm);
+}
+
+.tk-themes__themes {
+  display: grid;
+  gap: var(--tk-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-themes__theme {
+  display: flex;
+  gap: var(--tk-space-sm);
+  align-items: center;
+  min-height: var(--tk-control-height-md);
+  padding: 0 var(--tk-space-sm);
+  color: var(--tk-color-text-secondary);
+  text-decoration: none;
+  border-radius: var(--tk-radius-sm);
+}
+
+.tk-themes__theme:hover {
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface-hover);
+}
+
+.tk-themes__theme[aria-current='true'] {
+  color: var(--tk-color-text);
+  background: var(--tk-color-accent-soft);
+}
+
+.tk-themes__theme .tk-badge {
+  margin-left: auto;
+}
+
+.tk-themes__groups {
+  display: grid;
+  gap: var(--tk-space-2xs);
+}
+
+.tk-themes__groups a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--tk-control-height-sm);
+  padding: 0 var(--tk-space-sm);
+  color: var(--tk-color-text-secondary);
+  text-decoration: none;
+  border-radius: var(--tk-radius-xs);
+}
+
+.tk-themes__groups a:hover {
+  color: var(--tk-color-text);
+  background: var(--tk-color-surface-hover);
+}
+
+.tk-themes__groups span {
+  color: var(--tk-color-text-muted);
+}
+
+.tk-themes__bar {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--tk-space-lg);
+  align-items: center;
+  min-width: 0;
+}
+
+.tk-themes__title {
+  display: flex;
+  gap: var(--tk-space-sm);
+  align-items: center;
+}
+
+.tk-themes__title h1 {
+  font-size: var(--tk-font-size-lg);
+}
+
+.tk-themes__search {
+  flex: 0 1 var(--tk-layout-popover-width);
+}
+
+.tk-themes__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tk-space-xs);
+  margin-left: auto;
+}
+
+.tk-themes__main {
+  padding: var(--tk-space-lg) var(--tk-space-xl) var(--tk-space-3xl);
+}
+
+.tk-themes__tokens {
+  display: grid;
+  gap: var(--tk-space-md);
+  max-width: var(--tk-layout-content-max-width);
+}
+
+.tk-themes__group {
+  background: var(--tk-color-surface);
+  border: 1px solid var(--tk-color-border);
+  border-radius: var(--tk-radius-md);
+}
+
+.tk-themes__group > .tk-group__title {
+  border-radius: var(--tk-radius-md);
+}
+
+.tk-themes__rows {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--tk-space-lg) var(--tk-space-sm);
+  list-style: none;
+}
+
+.tk-themes__row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 1fr);
+  gap: var(--tk-space-md);
+  align-items: center;
+  padding: var(--tk-space-xs) 0;
+  border-top: 1px solid var(--tk-color-border);
+}
+
+.tk-themes__name {
+  overflow: hidden;
+  font-size: var(--tk-font-size-sm);
+  color: var(--tk-color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-themes__value {
+  display: flex;
+  gap: var(--tk-space-xs);
+  align-items: center;
+}
+
+.tk-themes__color {
+  flex: none;
+  width: var(--tk-control-height-sm);
+  height: var(--tk-control-height-sm);
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--tk-color-border-strong);
+  border-radius: var(--tk-radius-xs);
+  cursor: pointer;
+}
+
+.tk-themes__swatch {
+  flex: none;
+  width: var(--tk-control-height-sm);
+  height: var(--tk-control-height-sm);
+  background: var(--tk-themes-swatch, transparent);
+  border: 1px solid var(--tk-color-border-strong);
+  border-radius: var(--tk-radius-xs);
+}
+
+.tk-themes__resolved {
+  overflow: hidden;
+  font-size: var(--tk-font-size-xs);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-themes__page {
+  width: auto;
+}
+
+.tk-themes__screen {
+  display: grid;
+  padding: var(--tk-space-md);
+}
+
+.tk-themes__screen iframe {
+  width: 100%;
+  height: 100%;
+  min-height: calc(var(--tk-layout-inspector-width) * 1.6);
+  background: var(--tk-ink-0);
+  border: 1px solid var(--tk-color-border);
+  border-radius: var(--tk-radius-md);
+}
+
+.tk-themes__preview .tk-panel {
+  height: 100%;
+}
+
+.tk-themes__consequences {
+  display: grid;
+  gap: var(--tk-space-xs);
+  margin: 0;
+  padding-left: var(--tk-space-lg);
+}
+
+@media (max-width: 767px) {
+  .tk-themes__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--tk-space-xs);
+  }
+
+  .tk-themes__resolved {
+    text-align: start;
+  }
+}
+
+/* A space (?space=): its own values are marked, with Reset (the inherited value shows again) */
+.tk-themes__space {
+  width: 100%;
+}
+
+.tk-themes__space-hint {
+  margin: var(--tk-space-xs) 0 var(--tk-space-md);
+  font-size: var(--tk-font-size-xs);
+}
+
+.tk-themes__row--mine .tk-themes__name {
+  color: var(--tk-color-accent);
+}
+
+.tk-themes__reset {
+  margin-left: var(--tk-space-xs);
+  padding: 0 var(--tk-space-xs);
+  border: 1px solid var(--tk-color-accent);
+  border-radius: var(--tk-radius-full);
+  background: var(--tk-color-accent-soft);
+  color: var(--tk-color-accent);
+  font: inherit;
+  font-size: var(--tk-font-size-xs);
+  cursor: pointer;
+}
