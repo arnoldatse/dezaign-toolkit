@@ -45,3 +45,12 @@ Tests set `DEZAIGN_CONTENT` to a temp copy (this repository has a git-ignored `d
 ## Out of scope
 
 Any behavior change, new route, new dependency, TypeScript, front-end modules other than the four shared ones.
+
+## Progress (updated at the hand-off, 2026-12-18)
+
+- DT-18 (tooling): done, one commit `48740d2`, PR #2 into `release/0.2.0` (open, not merged; Notion: À tester).
+- DT-19a unit 0 (characterization tests, check-layers, ADR-0001, ARCHITECTURE, CONFORMITY-RULES CR-01..CR-04): committed (`be013b4`, `86c37f8`, then the `.dev-agents/` move `ea35c66`), PR #3 into `release/0.2.0` (stacked on #2). Round 1 of the guardians applied in full; **the round-2 verification of unit 0 has not run yet** (launch the guardians not CLEAN: conformity, test, reliability, with this plan and the review's correction brief: layers.mjs `import(` rule, docs corrections, hygiene of the e2e tests).
+- Next: unit 1 (core), then 2 (app), 3a (details: adapters + HTTP), 3b (details: CLI), each with its review loop and one commit; then squash, `npm run test:e2e`, end-of-side review, browser smoke test, update PR #3. DT-19b (3 tickets) afterwards. Arnold asked to **pause after DT-19a** (no DT-19b without his go).
+- Notion ticket DT-19 is "Partiellement livré" (Commits be013b4, 86c37f8). A Bug ticket records the 0.1.x defects found by the characterization tests (styles/themes writes fail on a missing path separator; `check` crash on missing tokens.css/DECISIONS.md; `deliver` leaks its temp clone; `migrate` has no dry-run; `init --agents <unknown>` leaves the folder).
+- Layout rule (Arnold, 2026-12-18): everything for developing the toolkit is in `.dev-agents/` (skills, agents, models.json, hooks); `.agents/` holds only the shipped files. Launch agents with "Read `.dev-agents/agents/<name>.md` …"; the hook `.dev-agents/hooks/agent-tier.mjs` enforces the model of the tier (strong → opus, fast → sonnet).
+- Working rules from Arnold: no questions (the decision proxy decides; Q1–Q5 already answered above), test the interface yourself, move on without waiting; pause after this ticket.
