@@ -3,6 +3,9 @@
     "toolkit/lib/core/spaces.js",
     "toolkit/tools/core/styles.mjs",
     "toolkit/tools/core/errors.mjs",
+    "toolkit/tools/core/comments.mjs",
+    "toolkit/tools/core/texts.mjs",
+    "toolkit/tools/core/themes.mjs",
     "scripts/dev/lib/rules.mjs",
     "scripts/dev/lib/layers.mjs"
   ]

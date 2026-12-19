@@ -7,7 +7,6 @@ export class DesignError extends Error {
    */
   constructor(code, message, params = {}) {
     super(message);
-    this.name = 'DesignError';
     this.code = code;
     this.params = params;
   }
