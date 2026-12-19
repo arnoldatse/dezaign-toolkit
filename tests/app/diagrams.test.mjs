@@ -137,6 +137,14 @@ test('deleting a diagram inside a folder that does not exist does nothing and wr
   assert.deepEqual(files.writes, []);
 });
 
+test('deleting a diagram whose JSON path is a folder (o.json holds a.json) is refused by removeFile: the folder, its content and the image stay, nothing is written', async () => {
+  const files = new MemoryDesignFiles({ 'architecture/diagrams/o.json/a.json': '{}', 'architecture/diagrams/o.svg': 'svg' });
+  await assert.rejects(() => new DeleteDiagramUseCase({ files }).execute({ id: 'o' }), { name: 'Error', message: "EISDIR: illegal operation on a directory, rm 'architecture/diagrams/o.json'" });
+  assert.deepEqual(contents(files), { 'architecture/diagrams/o.json/a.json': '{}', 'architecture/diagrams/o.svg': 'svg' });
+  assert.equal(await files.kind('architecture/diagrams/o.json'), 'folder');
+  assert.deepEqual(files.writes, []);
+});
+
 test('the image is made again from the JSON as it is on disk; the JSON is not written', async () => {
   const files = new MemoryDesignFiles({ 'architecture/diagrams/b/p.json': '{"id":"b/p","title":"Hand"}' });
   assert.deepEqual(await new WriteDiagramSvgUseCase({ files, toolkit: toolkit(), clock }).execute({ id: 'b/p' }), { ...SAVED, title: 'Hand' });
@@ -160,7 +168,7 @@ test('a move takes the JSON and the image to the new id, keeps the folder it lea
   assert.equal(files.files.get('architecture/docs/d.md'), '![Diagram: P](../diagrams/b/p.svg "dezaign:diagram/b/p")\n');
 });
 
-test('a moved diagram is drawn again with the shape of the project; a move out of the root folder leaves no .gitkeep there', async () => {
+test('a moved diagram is drawn again with the shape of the project; a move from the diagrams folder itself into a sub-folder of it leaves only the moved files (no .gitkeep anywhere)', async () => {
   const files = new MemoryDesignFiles({ 'architecture/shapes/rect.svg': MY_RECT, 'architecture/diagrams/p.json': json({ ...SAVED, id: 'p', nodes: [NODE] }), 'architecture/diagrams/p.svg': 'old' });
   await new MoveDiagramUseCase({ files, toolkit: toolkit(), clock, relinkEmbeds: new RelinkEmbedsUseCase({ files }) }).execute({ from: 'p', to: 'b/p' });
   assert.deepEqual(pathsOf(files), ['architecture/diagrams/b/p.json', 'architecture/diagrams/b/p.svg', 'architecture/shapes/rect.svg']);

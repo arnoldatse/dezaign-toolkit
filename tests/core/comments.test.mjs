@@ -153,9 +153,10 @@ test('ownerOf: design.json "owner" trimmed and cut at 80 characters, else "owner
   assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(80)}"}`), 'x'.repeat(80));
   assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(81)}"}`), 'x'.repeat(80));
   assert.equal(c.ownerOf('{"owner":42}'), '42');
-  for (const text of [null, '{}', '{"owner":null}', '{"owner":"  "}', '{"owner":""}', 'not json']) assert.equal(c.ownerOf(text), 'owner');
+  for (const text of [null, '{}', '{"owner":null}', '{"owner":"  "}', '{"owner":""}']) assert.equal(c.ownerOf(text), 'owner');
 });
 
-test('ownerOf: a design.json that is JSON but not an object is a TypeError, as in 0.1.x (only the SyntaxError is ignored)', () => {
+test('ownerOf: a design.json that is not JSON is a SyntaxError and one that is `null` a TypeError, as in 0.1.x (only a missing file gives "owner")', () => {
   assert.throws(() => c.ownerOf('null'), TypeError);
+  assert.throws(() => c.ownerOf('not json'), SyntaxError);
 });

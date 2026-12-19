@@ -111,6 +111,14 @@ test('deleting a document inside a folder that does not exist does nothing and w
   assert.deepEqual(files.writes, []);
 });
 
+test('deleting a path that is a folder (documents/v1.md holds a.md) is refused by removeFile: the folder and its content stay, nothing is written', async () => {
+  const files = design({ 'documents/v1.md/a.md': 'a\n', 'documents/b.md': 'b\n' });
+  await assert.rejects(() => new DeleteDocumentUseCase({ files }).execute({ path: 'documents/v1.md' }), { name: 'Error', message: "EISDIR: illegal operation on a directory, rm 'documents/v1.md'" });
+  assert.deepEqual(contents(files), { 'documents/v1.md/a.md': 'a\n', 'documents/b.md': 'b\n' });
+  assert.equal(await files.kind('documents/v1.md'), 'folder');
+  assert.deepEqual(files.writes, []);
+});
+
 test('the links of a document are made again from its folder; a text left as it is is not written; a missing file is file-missing', async () => {
   const files = design({ 'documents/a.md': `${HOME('home.svg')}\n`, 'documents/b.md': `${HOME('../ui/wireframes/home.svg')}\n` });
   const fix = new FixEmbedPathsUseCase({ files });

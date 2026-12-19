@@ -165,6 +165,17 @@ test('a space with no screenshots nor comments to change is renamed; comments.js
   assert.equal(unchanged.files.get('comments.json'), '{"comments":[{"page":"/pages/x/"}]}');
 });
 
+test('renaming a space listed in design.json whose folder is missing fails on the move: design.json, comments and documents untouched, nothing written', async () => {
+  const listed = json({ ...DESIGN, spaces: [...DESIGN.spaces, { id: 'shop', title: 'Shop' }] });
+  const files = fixture({ 'design.json': listed });
+  const relinkPages = relinker();
+  await assert.rejects(() => new RenameSpaceUseCase({ files, relinkPages }).execute({ id: 'shop', to: 'office' }), { name: 'Error', message: "ENOENT: no such file or directory, rename 'ui/shop' -> 'ui/office'" });
+  assert.equal(files.files.get('design.json'), listed);
+  assert.equal(files.files.get('comments.json'), JSON.stringify(COMMENTS));
+  assert.deepEqual(relinkPages.calls, []);
+  assert.deepEqual(files.writes, []);
+});
+
 test('renaming to the same id does nothing; into itself, a bad id, an unknown source or a taken target are refused', async () => {
   const rename = new RenameSpaceUseCase({ files: new MemoryDesignFiles(), relinkPages: relinker() });
   assert.deepEqual(await rename.execute({ id: 'client', to: ' client/' }), { id: 'client' });
@@ -314,6 +325,25 @@ test('a move to an unknown space, of a missing entry, onto a page of the same id
   await refusedLater(() => move.execute({ kind: 'pages', id: 'home', to: 'client' }), 'move-exists', 'The space client already has a page home', { id: 'home', space: 'client' });
   await refusedLater(() => move.execute({ kind: 'pages', id: 'about', to: 'client/web' }), 'move-taken', 'content/ui/client/web/pages/about already exists', { target: 'client/web', kind: 'pages', id: 'about' });
   assert.equal(files.files.get('ui/pages/home/index.html'), '<p>home</p>');
+});
+
+test('moving a page or a component whose folder is missing fails on the move: design.json, comments and the registries untouched, nothing written', async () => {
+  const listed = json({ ...DESIGN, pages: [...DESIGN.pages, { id: 'about' }], components: [...DESIGN.components, { id: 'chip' }] });
+  const files = fixture({ 'design.json': listed });
+  const before = Object.fromEntries(files.files);
+  const relinkPages = relinker();
+  const move = new MoveSpaceEntryUseCase({ files, relinkPages });
+  await assert.rejects(() => move.execute({ kind: 'pages', id: 'about', to: 'client' }), { name: 'Error', message: "ENOENT: no such file or directory, rename 'ui/pages/about' -> 'ui/client/pages/about'" });
+  await assert.rejects(() => move.execute({ kind: 'components', id: 'chip', to: 'client' }), { name: 'Error', message: "ENOENT: no such file or directory, rename 'ui/components/chip' -> 'ui/client/components/chip'" });
+  assert.equal(files.files.get('design.json'), listed);
+  assert.equal(files.files.get('comments.json'), JSON.stringify(COMMENTS));
+  assert.equal(files.files.get('ui/components/index.js'), SHARED_SCRIPTS);
+  assert.equal(files.files.get('ui/components/components.css'), SHARED_STYLES);
+  assert.equal(await files.kind('ui/client/components/index.js'), null);
+  assert.equal(await files.kind('ui/client/components/components.css'), null);
+  assert.deepEqual(Object.fromEntries(files.files), before);
+  assert.deepEqual(relinkPages.calls, []);
+  assert.deepEqual(files.writes, []);
 });
 
 test('the real relink use case of the documents follows a renamed space and a moved page (the contract of `execute({ rename })`)', async () => {

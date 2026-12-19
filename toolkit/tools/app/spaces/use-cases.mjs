@@ -9,6 +9,7 @@ import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
 import { moved, sortedKeys } from '../../core/tree.mjs';
+import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { countFiles, exists, parentOf, readDesign, writeJson } from '../shared/files.mjs';
 
 const DESIGN = 'design.json';
@@ -84,7 +85,7 @@ export class CreateSpaceUseCase {
     if (platform !== undefined) core.checkPlatform(platform);
     core.addSpace(design, space, title, platform);
     await files.makeFolder(ui(space));
-    if (!(await files.list(ui(space))).length) await files.write(ui(space, '.gitkeep'), '');
+    await keepFolder(files, ui(space));
     await writeDesign(files, design);
     return { id: space };
   }
@@ -180,7 +181,7 @@ export class CreateSpaceSpecUseCase {
     const folder = ui(space, 'spec');
     if (await exists(files, `${folder}/index.html`)) throw core.specExistsError(space);
     await files.makeFolder(folder);
-    await files.removeFile(ui(space, '.gitkeep'));
+    await fillFolder(files, ui(space));
     await files.write(`${folder}/index.html`, specPage(space, entry.title));
     await files.write(`${folder}/screens.json`, SPEC_SCREENS);
     return { id: space };
@@ -265,7 +266,7 @@ export class MoveSpaceEntryUseCase {
     if (await exists(files, destination)) throw core.moveTakenError(target, kind, id);
     await files.makeFolder(parentOf(destination));
     await files.move(ui(from, kind, id), destination);
-    await files.removeFile(ui(target, '.gitkeep'));
+    await fillFolder(files, ui(target));
     if (kind === 'components') {
       await unregister(files, from, id);
       await register(files, target, id);

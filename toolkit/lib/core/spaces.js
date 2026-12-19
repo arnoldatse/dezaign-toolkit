@@ -26,8 +26,9 @@ export const cleanSpaceId = (id) => String(id ?? '').trim().replace(/^\/+|\/+$/g
 
 // What is wrong with a space id, or null: { code: 'space-id' | 'space-name-reserved', message, reserved? }
 export function spaceIdProblem(id) {
-  const parts = cleanSpaceId(id).split('/');
-  if (!cleanSpaceId(id) || !parts.every((part) => SEGMENT.test(part))) return { code: 'space-id', message: `A space is kebab-case names separated by / (client, client/web): ${id}` };
+  const clean = cleanSpaceId(id);
+  const parts = clean.split('/');
+  if (!clean || !parts.every((part) => SEGMENT.test(part))) return { code: 'space-id', message: `A space is kebab-case names separated by / (client, client/web): ${id}` };
   const reserved = parts.find((part) => RESERVED.has(part));
   return reserved ? { code: 'space-name-reserved', message: `"${reserved}" is a folder of the design, not a space name`, reserved } : null;
 }

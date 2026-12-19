@@ -122,20 +122,14 @@ export function cleaningAdvice(comments, now) {
 }
 
 /**
- * The owner of the design from the text of design.json: its "owner" trimmed, at most 80 characters, else "owner"; "owner" too
- * when there is no design.json (null) or its text is not JSON. Any other error (design.json is `null`) is thrown, as 0.1.x did.
+ * The owner of the design from the text of design.json: its "owner" trimmed, at most 80 characters, else "owner"; "owner" too when
+ * there is no design.json (null). Anything else that goes wrong is thrown, as in 0.1.x: a design.json that is not JSON (SyntaxError)
+ * or is `null` (TypeError) stops the server and the comments command at start, only a file that cannot be read gives "owner".
  * @param {string | null} configText
  */
 export function ownerOf(configText) {
   if (configText === null) return 'owner';
-  let config;
-  try {
-    config = JSON.parse(configText);
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return 'owner';
-  }
-  return String(config.owner ?? '').trim().slice(0, 80) || 'owner';
+  return String(JSON.parse(configText).owner ?? '').trim().slice(0, 80) || 'owner';
 }
 
 /** One line an agent can act on: where the comment is and what it says. */

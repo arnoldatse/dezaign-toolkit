@@ -96,6 +96,14 @@ test('deleting a wireframe inside a folder that does not exist does nothing and 
   assert.deepEqual(files.writes, []);
 });
 
+test('deleting a wireframe whose JSON path is a folder (x.json holds a.json) is refused by removeFile: the folder, its content and the image stay, nothing is written', async () => {
+  const files = new MemoryDesignFiles({ 'ui/wireframes/x.json/a.json': '{}', 'ui/wireframes/x.svg': 'svg' });
+  await assert.rejects(() => new DeleteWireframeUseCase({ files }).execute({ id: 'x' }), { name: 'Error', message: "EISDIR: illegal operation on a directory, rm 'ui/wireframes/x.json'" });
+  assert.deepEqual(contents(files), { 'ui/wireframes/x.json/a.json': '{}', 'ui/wireframes/x.svg': 'svg' });
+  assert.equal(await files.kind('ui/wireframes/x.json'), 'folder');
+  assert.deepEqual(files.writes, []);
+});
+
 test('the image is made again from the JSON as it is on disk; the JSON is not written', async () => {
   const files = new MemoryDesignFiles({ 'ui/wireframes/m/a.json': '{"id":"m/a","title":"Hand"}' });
   const wireframe = await new WriteWireframeSvgUseCase({ files, clock }).execute({ id: 'm/a' });
@@ -121,7 +129,7 @@ test('a move takes the JSON and the image to the new id, keeps the folder it lea
   });
 });
 
-test('a move out of the wireframes folder itself leaves no .gitkeep there', async () => {
+test('a move from the wireframes folder itself into a sub-folder of it leaves only the moved JSON and image (no .gitkeep anywhere)', async () => {
   const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': json({ ...SAVED, id: 'a', title: 'A' }), 'ui/wireframes/a.svg': 'old' });
   await new MoveWireframeUseCase({ files, clock, relinkEmbeds: new RelinkEmbedsUseCase({ files }) }).execute({ from: 'a', to: 'm/a' });
   assert.deepEqual(contents(files), { 'ui/wireframes/m/a.json': json(SAVED), 'ui/wireframes/m/a.svg': svgOf('A') });

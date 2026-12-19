@@ -103,6 +103,16 @@ test('renaming a folder of pages moves the pages inside it and the kept folders,
   await refusedLater(() => rename.execute({ area: 'components', path: 'a', to: 'b' }), 'folder-missing', 'No folder a', { folder: 'a' });
 });
 
+test('renaming a folder of pages or components when design.json (or the space) has no "folders" key: the entries move, no "folders" key is added', async () => {
+  // no "folders" key at the root nor in the space: the point of the test
+  const { files, rename } = withDesign({}, { pages: [{ id: 'p', space: 'web', folder: 'old' }], spaces: [{ id: 'web' }] });
+  assert.deepEqual(await rename.execute({ area: 'pages', path: 'old', to: 'new', space: 'web' }), { folder: 'new' });
+  assert.equal(files.files.get('design.json'), '{\n  "pages": [\n    {\n      "id": "p",\n      "space": "web",\n      "folder": "new"\n    }\n  ],\n  "spaces": [\n    {\n      "id": "web"\n    }\n  ]\n}\n');
+  const root = withDesign({}, { components: [{ id: 'c', folder: 'old' }] });
+  assert.deepEqual(await root.rename.execute({ area: 'components', path: 'old', to: 'new' }), { folder: 'new' });
+  assert.equal(root.files.files.get('design.json'), '{\n  "components": [\n    {\n      "id": "c",\n      "folder": "new"\n    }\n  ]\n}\n');
+});
+
 test('renaming a folder of wireframes moves each one through its use case; its empty folders follow with their .gitkeep', async () => {
   const wireframe = (id) => json({ id, title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2031-03-04' });
   const { files, rename } = setup(new MemoryDesignFiles({
