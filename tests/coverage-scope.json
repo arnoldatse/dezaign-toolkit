@@ -12,6 +12,8 @@
     "toolkit/tools/core/spaces-config.mjs",
     "toolkit/tools/core/canvases.mjs",
     "toolkit/tools/core/server-args.mjs",
+    "toolkit/tools/core/delivery.mjs",
+    "toolkit/tools/core/setup.mjs",
     "scripts/dev/lib/rules.mjs",
     "scripts/dev/lib/layers.mjs"
   ]

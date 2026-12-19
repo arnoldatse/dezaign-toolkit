@@ -15,6 +15,8 @@ import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/pro
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { PACKAGE } from './paths.mjs';
+import { options as coreOptions, namedAgentTools, foundAgentTools, parseAgent, codexAgent } from './core/setup.mjs';
+import { legacy } from './legacy-error.mjs';
 
 const TEMPLATE = join(PACKAGE, 'content');
 const SOURCE_SKILLS = join(PACKAGE, '.agents', 'skills');
@@ -23,20 +25,9 @@ const { version } = JSON.parse(await readFile(join(PACKAGE, 'package.json'), 'ut
 // the version written in the project's package.json (DEZAIGN_SPEC: another one, e.g. file:../dezaign-toolkit while testing)
 const SPEC = process.env.DEZAIGN_SPEC ?? `^${version}`;
 const TOOL_SCRIPTS = ['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills'];
-const AGENT_TOOLS = ['claude', 'codex'];
-
 // -- options: --flag, --name value
 function options(args) {
-  const flags = new Set();
-  const values = {};
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (['--agents', '--dir'].includes(arg)) values[arg.slice(2)] = args[(index += 1)];
-    else if (arg.startsWith('--')) flags.add(arg.slice(2));
-    else throw new Error(`unknown argument "${arg}" (dezaign help)`);
-  }
-  if (flags.has('root') && flags.has('inside')) throw new Error('--root or --inside, not both');
-  return { flags, values };
+  return legacy(() => coreOptions(args));
 }
 
 const exists = (path) => existsSync(path);
@@ -136,43 +127,8 @@ async function ignoreFiles({ root, dir, inside, report }) {
 
 // -- the agent tools: those named (--agents), else those found in the repository
 function agentTools(root, values) {
-  if (values.agents) {
-    const named = values.agents.split(',').map((name) => name.trim().toLowerCase()).filter(Boolean);
-    const unknown = named.filter((name) => !AGENT_TOOLS.includes(name));
-    if (unknown.length) throw new Error(`unknown agent tool: ${unknown.join(', ')} (${AGENT_TOOLS.join(', ')})`);
-    return named;
-  }
-  return [
-    (exists(join(root, '.claude')) || exists(join(root, 'CLAUDE.md'))) && 'claude',
-    (exists(join(root, '.codex')) || exists(join(root, 'AGENTS.md'))) && 'codex',
-  ].filter(Boolean);
-}
-
-// an agent file (Markdown with a front matter, Claude Code's format) as its parts
-function parseAgent(text) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
-  const fields = {};
-  for (const line of (match?.[1] ?? '').split(/\r?\n/)) {
-    const field = /^([\w-]+):\s*(.*)$/.exec(line);
-    if (field) fields[field[1]] = field[2].trim();
-  }
-  return { fields, body: (match?.[2] ?? text).trim() };
-}
-
-// the same agent for Codex: one TOML file (name, description, developer_instructions); a reviewer that never writes is
-// read-only
-function codexAgent({ fields, body }) {
-  const readOnly = /\b(Edit|Write)\b/.test(fields.disallowedTools ?? '');
-  const instructions = body.includes("'''") ? `"""\n${body.replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"')}\n"""` : `'''\n${body}\n'''`;
-  return [
-    `# The ${fields.name} agent of the Dezaign Toolkit, for Codex. Made by dezaign skills from the toolkit's own file:`,
-    '# run dezaign skills again after an update of the package rather than editing it.',
-    `name = ${JSON.stringify(fields.name)}`,
-    `description = ${JSON.stringify(fields.description ?? '')}`,
-    ...(readOnly ? ['sandbox_mode = "read-only"'] : []),
-    `developer_instructions = ${instructions}`,
-    '',
-  ].join('\n');
+  if (values.agents) return legacy(() => namedAgentTools(values.agents));
+  return foundAgentTools((name) => exists(join(root, name)));
 }
 
 async function installAgents(root, values, report) {

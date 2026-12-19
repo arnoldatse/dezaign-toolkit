@@ -27,17 +27,10 @@ import { createInterface } from 'node:readline/promises';
 import { CONTENT, PACKAGE, PACKAGED, ROOT, TOOLKIT } from './paths.mjs';
 import { readChanges } from './journal.mjs';
 import { readComments } from './comments-store.mjs';
+import { DESIGN_PARTS, parseArguments, checkRequest, candidateParts, noLocalPart, skippedPart, designFolder, targetOf as coreTargetOf, groupParts, same } from './core/delivery.mjs';
 
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((arg) => arg.startsWith('--') && arg !== '--message'));
-const messageIndex = args.indexOf('--message');
-const customMessage = messageIndex >= 0 ? args[messageIndex + 1] : null;
-const words = args.filter((arg, index) => !arg.startsWith('--') && (messageIndex < 0 || index !== messageIndex + 1));
-const pulling = words[0] === 'pull';
-// the parts asked: one word each or separated by commas (ui documents, ui,documents), or all
-const asked = (pulling ? words.slice(1) : words).flatMap((word) => word.split(',')).map((word) => word.trim()).filter(Boolean);
-const DESIGN_PARTS = ['ui', 'architecture', 'documents'];
-const PARTS = [...DESIGN_PARTS, 'toolkit'];
+const { flags, customMessage, pulling, asked } = parseArguments(args);
 
 const fail = (message) => {
   console.error(`deliver: ${message}`);
@@ -47,55 +40,36 @@ const fail = (message) => {
 const config = JSON.parse(await readFile(join(CONTENT, 'design.json'), 'utf8'));
 const delivery = config.delivery;
 const word = pulling ? 'pull' : 'deliver';
-if (!delivery?.repository && !Object.values(delivery?.parts ?? {}).some((part) => part?.repository)) fail('no "delivery" in design.json: set { "repository": "<git URL or local path>", "base": "main", "folder": "design" } (skill design-toolkit, "Delivering the design")');
-if (!asked.length) fail(`say what to ${word}: ${[...PARTS, 'all'].join(', ')} (several: ui documents)`);
-const unknown = asked.filter((part) => part !== 'all' && !PARTS.includes(part));
-if (unknown.length) fail(`unknown part: ${unknown.join(', ')} (${[...PARTS, 'all'].join(', ')})`);
-if (asked.includes('toolkit') && asked.length > 1) fail('the toolkit goes alone, in its own pull request: npm run deliver -- toolkit');
-if (asked.includes('toolkit') && PACKAGED) fail('the toolkit is installed as a package here: the developers update it with npm (npm update dezaign), it is not delivered');
+try {
+  checkRequest({ delivery, asked, pulling, packaged: PACKAGED });
+} catch (error) {
+  fail(error.message);
+}
 const all = asked.includes('all');
 // a part with nothing here is not sent (it would empty the developers' copy); asked by its name, it is an error
 const hasLocal = async (part) => part === 'toolkit' || (await stat(join(CONTENT, part)).then(() => true, () => false));
 const parts = [];
-for (const part of [...new Set(all ? [...DESIGN_PARTS.filter((name) => config.features?.[name] !== false), ...asked.filter((name) => name !== 'all')] : asked)]) {
+for (const part of candidateParts(asked, config.features)) {
   if (await hasLocal(part)) parts.push(part);
-  else if (!all || asked.includes(part)) fail(`there is no content/${part}/ here: nothing to ${pulling ? 'pull into' : 'deliver'}${pulling ? ' (create the folder first)' : ''}`);
-  else console.log(`${part}: no content/${part}/ here, not ${pulling ? 'pulled' : 'sent'}.`);
+  else if (!all || asked.includes(part)) fail(noLocalPart(part, pulling));
+  else console.log(skippedPart(part, pulling));
 }
 if (!parts.length) fail(`nothing to ${word}.`);
 
 // -- where each part goes: its repository, branch, folder and path (design.json "delivery", "parts" overriding the top level)
-const isLocal = (url) => /^(\.|\/|[A-Za-z]:[\\/])/.test(url);
 function targetOf(part) {
-  const own = delivery.parts?.[part] ?? {};
-  const repository = own.repository ?? delivery.repository;
-  if (!repository) fail(`${part}: no repository for it in design.json "delivery" (nor "parts.${part}.repository")`);
-  const folder = (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
-  return {
-    repository,
-    url: isLocal(repository) ? resolve(ROOT, repository) : repository,
-    base: own.base ?? delivery.base ?? 'main',
-    folder,
-    host: own.host ?? delivery.host ?? null,
-    // where the design sits in their repository: <folder>/content (a cloned toolkit), or <folder> itself when the
-    // toolkit is a package there ("layout": "package")
-    path: (own.path ?? delivery.paths?.[part] ?? `${designFolder(own)}/${part}`).replace(/\/$/, ''),
-  };
+  let target;
+  try {
+    target = coreTargetOf(delivery, part);
+  } catch (error) {
+    fail(error.message);
+  }
+  return { ...target, url: target.local ? resolve(ROOT, target.repository) : target.repository };
 }
-function designFolder(own = {}) {
-  const folder = (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
-  return (own.layout ?? delivery.layout) === 'package' ? folder : `${folder}/content`;
-}
-const designFolderOf = (part) => designFolder(delivery.parts?.[part] ?? {});
+const designFolderOf = (part) => designFolder(delivery, delivery.parts?.[part] ?? {});
 
 // the parts that go to the same repository and branch travel together: one clone, one branch, one pull request
-const groups = [];
-for (const part of parts) {
-  const target = targetOf(part);
-  const group = groups.find((item) => item.target.url === target.url && item.target.base === target.base);
-  if (group) group.parts.push(part);
-  else groups.push({ target, parts: [part] });
-}
+const groups = groupParts(parts, targetOf);
 
 // -- what a part is: its files here (source) and where each goes in the developers' repository (target), and the folders
 // it owns there (a file in them that is not sent anymore is removed)
@@ -148,7 +122,6 @@ async function remoteState(part, clone) {
   return state;
 }
 
-const same = (a, b) => a && b && Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value);
 const baselineFile = (part) => join(CONTENT, '.delivery', `${part}.json`);
 const readBaseline = async (part) => JSON.parse(await readFile(baselineFile(part), 'utf8').catch(() => 'null'));
 async function writeBaseline(part, before, delivered, branch = null) {
