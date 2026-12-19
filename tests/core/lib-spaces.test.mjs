@@ -61,3 +61,10 @@ test('helpers return null or no entry for unknown input', () => {
   assert.equal(splitRef({}, 'home').entry, null);
   assert.equal(spaceOfPath(undefined), null);
 });
+
+test('entryOfPath reads no entry from a URL without pages or components, spacesOf sorts the declared spaces', () => {
+  const config = { pages: [{ id: 'home' }], components: [], spaces: [{ id: 'zeta', title: 'Z' }, { id: 'alpha', title: 'A' }] };
+  assert.equal(entryOfPath(config, '/'), null);
+  assert.equal(entryOfPath(config, '/spec/'), null);
+  assert.deepEqual(spacesOf(config), [{ id: '', title: 'Shared' }, { id: 'alpha', title: 'A' }, { id: 'zeta', title: 'Z' }]);
+});

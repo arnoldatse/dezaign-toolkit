@@ -51,3 +51,7 @@ test('embedSyntax writes the Markdown line that embeds a canvas, a link for a pa
   assert.equal(embedSyntax('page', 'client/web/home', 'Home', 'documents', '?state=empty'), "[Page: Home](../ui/client/web/pages/home/index.html \"dezaign:page/client/web/home?state=empty\")");
   assert.equal(embedSyntax('page', 'home', 'Home', 'documents'), "[Page: Home](../ui/pages/home/index.html \"dezaign:page/home\")");
 });
+
+test('the embed files table cannot be changed by an importer', () => {
+  assert.equal(Object.isFrozen(EMBED_FILES), true);
+});

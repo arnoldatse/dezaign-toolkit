@@ -1,7 +1,7 @@
 // Characterization of toolkit/lib/core/wireframe.js (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, numbered, renderSvg, renderElement, strokeToElement, readingOrder, TYPES } from '../../toolkit/lib/core/wireframe.js';
+import { normalize, numbered, renderSvg, renderElement, strokeToElement, readingOrder, TYPES, SIZES, DEFAULT_SIZE } from '../../toolkit/lib/core/wireframe.js';
 
 const TODAY = '2026-12-18';
 const base = { id: 'home', title: 'Home', width: 375, height: 812, elements: [{ type: 'button', x: 10, y: 20, w: 100, h: 40, text: 'Go', note: 'Starts' }] };
@@ -78,6 +78,7 @@ const RENDERED = {
 };
 
 test('every element type draws as it did in 0.1.x (with and without text), an unknown one draws nothing', () => {
+  assert.deepEqual(Object.keys(ELEMENTS).sort(), Object.keys(RENDERED).sort());
   for (const [name, element] of Object.entries(ELEMENTS)) assert.equal(renderElement(element), RENDERED[name], name);
 });
 
@@ -145,4 +146,14 @@ test('normalize drops a page that is not an id, clips every text and drops contr
 test('normalize refuses a missing id and takes an elements field that is not a list as no elements', () => {
   assert.throws(() => normalize({}, TODAY), { name: 'Error', message: 'The id must be kebab-case (letters, digits, dashes), with folders if wanted (mobile/onboarding): ' });
   assert.deepEqual(normalize({ id: 'a', elements: 'nope' }, TODAY).elements, []);
+});
+
+test('a stroke through the four corners of a square is a box, not an icon', () => {
+  assert.deepEqual(strokeToElement([[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]], { recognise: true }), {"type":"box","x":0,"y":0,"w":104,"h":104});
+});
+
+test('the element types and the sizes cannot be changed by an importer, rows included', () => {
+  assert.deepEqual([Object.isFrozen(TYPES), Object.isFrozen(SIZES), Object.isFrozen(DEFAULT_SIZE)], [true, true, true]);
+  assert.deepEqual(Object.values(SIZES).map((row) => Object.isFrozen(row)), [true, true, true]);
+  assert.deepEqual(Object.values(DEFAULT_SIZE).map((row) => Object.isFrozen(row)), [true, true, true, true, true, true, true, true, true, true, true]);
 });

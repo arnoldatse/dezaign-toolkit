@@ -75,7 +75,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a list or a table exported from `toolkit/tools/core/` or `toolkit/lib/core/` that an importer could widen (a set of statuses, of platforms, of roots, of parts) is made with `Object.freeze`, nested objects too.
 - **Risk**: any importer could widen a validation allow-list for the whole process.
 - **Scope**: `toolkit/tools/core`, `toolkit/lib/core`.
-- **Check**: review; `grep -nE "^export const [A-Z_]+ = [\[{]" toolkit/tools/core toolkit/lib/core` returns nothing without `Object.freeze` (except `COLORS` and `RESERVED`).
+- **Check**: review; `grep -nE "^export const [A-Z_]+ = [\[{]" toolkit/tools/core toolkit/lib/core` returns nothing without `Object.freeze` (except `COLORS`; `RESERVED`, a `Set` exported by `lib/core/spaces.js`, is the other kept exception and is checked by review).
 - **Source**: the guardians' round 1 on DT-19a unit 1 (the shared constants of `lib/core`, `COLORS` and `RESERVED`, are kept as they were: they are the public API of modules the browser loads).
 
 ### CR-10 — A layer's coverage comes from its own tests
