@@ -11,3 +11,6 @@ export function legacy(action) {
     throw error instanceof DesignError ? new Error(error.message) : error;
   }
 }
+
+/** The plain Error that stands for a DesignError (for a store that throws an error it just built). */
+export const toLegacy = (error) => new Error(error.message);

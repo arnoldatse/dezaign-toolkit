@@ -9,6 +9,7 @@
     "toolkit/tools/core/folders.mjs",
     "toolkit/tools/core/documents.mjs",
     "toolkit/tools/core/journal.mjs",
+    "toolkit/tools/core/spaces-config.mjs",
     "scripts/dev/lib/rules.mjs",
     "scripts/dev/lib/layers.mjs"
   ]
