@@ -20,7 +20,8 @@
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { CONTENT } from './paths.mjs';
 import { dirname, join } from 'node:path';
-import { AREAS, FOLDER, areaOf as areaRule, checkFolder as folderRule, inside, withParents, holderOf as holderRule, entriesOf, pruneEmptyFolders, designText, movedPath, targetId } from './core/folders.mjs';
+import { AREAS, FOLDER, areaOf as areaRule, checkFolder as folderRule, inside, withParents, holderOf as holderRule, entriesOf, pruneEmptyFolders, designText, targetId } from './core/folders.mjs';
+import { moved as movedPath } from './core/tree.mjs';
 import { legacy } from './legacy-error.mjs';
 
 export { AREAS };

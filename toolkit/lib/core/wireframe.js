@@ -10,9 +10,9 @@
 //   note: what the owner says about the whole screen; an element's note: what they say about that element ("this is the
 //   page X", "put the filters here"); text: what the element shows (a button's label, a list's rows, one per line)
 
-export const TYPES = ['box', 'heading', 'text', 'button', 'input', 'image', 'list', 'icon', 'line', 'note', 'sketch'];
-export const SIZES = { phone: [375, 812], tablet: [768, 1024], desktop: [1440, 900] };
-export const DEFAULT_SIZE = { box: [240, 160], heading: [240, 40], text: [280, 64], button: [120, 40], input: [240, 40], image: [240, 160], list: [280, 160], icon: [32, 32], line: [240, 8], note: [200, 96], sketch: [120, 80] };
+export const TYPES = Object.freeze(['box', 'heading', 'text', 'button', 'input', 'image', 'list', 'icon', 'line', 'note', 'sketch']);
+export const SIZES = Object.freeze({ phone: Object.freeze([375, 812]), tablet: Object.freeze([768, 1024]), desktop: Object.freeze([1440, 900]) });
+export const DEFAULT_SIZE = Object.freeze({ box: Object.freeze([240, 160]), heading: Object.freeze([240, 40]), text: Object.freeze([280, 64]), button: Object.freeze([120, 40]), input: Object.freeze([240, 40]), image: Object.freeze([240, 160]), list: Object.freeze([280, 160]), icon: Object.freeze([32, 32]), line: Object.freeze([240, 8]), note: Object.freeze([200, 96]), sketch: Object.freeze([120, 80]) });
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // folders allowed: mobile/onboarding
 const MAX_ELEMENTS = 400;
 

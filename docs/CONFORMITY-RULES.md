@@ -50,7 +50,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: code that calls a core rule and turns its error into a message for the user (a command, a route, a store wrapper) converts only `DesignError`; any other error is rethrown.
 - **Risk**: a defect (a TypeError) disguised as a user message hides the bug and changes the crash behavior of 0.1.x.
-- **Scope**: `toolkit/tools/*.mjs` now; `details/cli` and `details/http` later.
+- **Scope**: `toolkit/tools/*.mjs` now; `details/cli` and `details/http` later. Applies to the rules of `tools/core`, which throw `DesignError`; `check.mjs` also catches the plain `Error` of `lib/core` `normalize` and a `SyntaxError` on purpose (those are the data errors it reports).
 - **Check**: review; a `catch (error)` near `fail(` or `send(` starts with `if (!(error instanceof DesignError)) throw error;`.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
@@ -75,7 +75,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a list or a table exported from `toolkit/tools/core/` or `toolkit/lib/core/` that an importer could widen (a set of statuses, of platforms, of roots, of parts) is made with `Object.freeze`, nested objects too.
 - **Risk**: any importer could widen a validation allow-list for the whole process.
 - **Scope**: `toolkit/tools/core`, `toolkit/lib/core`.
-- **Check**: review; `grep -nE "^export const [A-Z_]+ = [\[{]" toolkit/tools/core` returns nothing without `Object.freeze`.
+- **Check**: review; `grep -nE "^export const [A-Z_]+ = [\[{]" toolkit/tools/core toolkit/lib/core` returns nothing without `Object.freeze` (except `COLORS` and `RESERVED`).
 - **Source**: the guardians' round 1 on DT-19a unit 1 (the shared constants of `lib/core`, `COLORS` and `RESERVED`, are kept as they were: they are the public API of modules the browser loads).
 
 ### CR-10 — A layer's coverage comes from its own tests
@@ -85,3 +85,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/core`, `tests/app`, `tests/coverage-scope.json`.
 - **Check**: `node --test --experimental-test-coverage --test-coverage-include="toolkit/tools/core/**" --test-coverage-include="toolkit/lib/core/**" tests/core/*.test.mjs` shows at least 90 % branches on each file.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
+
+### CR-11 — Literals generated from the code are read once against their fixture
+
+- **Rule**: when the expected literals of a characterization test were produced by running the code, they are read once against the fixture before the commit: every flag or branch the test name promises must show in the literal (for example `"zone":true`). A fixture table and its expectation table have the same keys, and the test asserts it.
+- **Risk**: a broken fixture becomes a pinned truth (DT-19a unit 1: `data-zone` without a value, so no shape was a zone); an expectation without input never runs.
+- **Scope**: `tests/**`.
+- **Check**: review by the test guardian; `Object.keys(INPUTS)` equals `Object.keys(EXPECTED)` where both tables exist.
+- **Source**: the test guardian's round 2 on DT-19a unit 1.

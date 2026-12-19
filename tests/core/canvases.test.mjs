@@ -8,6 +8,7 @@ test('ids allow folders, kebab-case only', () => {
   assert.equal(c.checkWireframeId('mobile/onboarding'), 'mobile/onboarding');
   assert.equal(c.checkDiagramId('backend/payments'), 'backend/payments');
   refused(() => c.checkWireframeId('A'), 'wireframe-id', 'Not a wireframe id: A', { id: 'A' });
+  refused(() => c.checkWireframeId(undefined), 'wireframe-id', 'Not a wireframe id: undefined', { id: undefined });
   refused(() => c.checkDiagramId('a//b'), 'diagram-id', 'Not a diagram id: a//b', { id: 'a//b' });
   refused(() => c.checkDiagramId(undefined), 'diagram-id', 'Not a diagram id: undefined', { id: undefined });
   refused(() => c.checkWireframeId('a/'), 'wireframe-id', 'Not a wireframe id: a/', { id: 'a/' });

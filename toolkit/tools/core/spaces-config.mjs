@@ -1,13 +1,14 @@
 // Pure rules of the spaces of the UI design as design.json keeps them (lib/core/spaces.js says what a space is): making,
-// changing, renaming and deleting a space, moving a page or a component into another, the lines that register a component, the
-// texts that follow a moved page, the spec page of a space. Functions that take the design change it in place, as 0.1.x did.
+// changing, renaming and deleting a space, moving a page or a component into another, planning the texts that follow a moved page.
+// (component-registry.mjs holds the lines that register a component, space-spec.mjs the spec page.) Functions that take the design change it in place, as 0.1.x did.
 // No I/O (spaces-store.mjs reads and writes the files).
 //
-// @typedef {{ id: string, title: string, platform?: 'web' | 'mobile' | 'desktop', folders?: Record<string, string[]> }} Space
-// @typedef {{ languages: string[], spaces?: Space[], pages: object[], components: object[] }} Design  (the parts of design.json used here)
 import { DesignError } from './errors.mjs';
 import { chainOf, dirOf, spaceOf } from '../../lib/core/spaces.js';
 import { inside, moved } from './tree.mjs';
+
+/** @typedef {{ id: string, title: string, platform?: 'web' | 'mobile' | 'desktop', folders?: Record<string, string[]> }} Space */
+/** @typedef {{ languages: string[], spaces?: Space[], pages: object[], components: object[] }} Design  (the parts of design.json used here) */
 
 export const PLATFORMS = Object.freeze(['web', 'mobile', 'desktop']);
 
@@ -29,7 +30,7 @@ export function checkPlatform(platform) {
 
 /** An error when the space is already declared. */
 export function checkNewSpace(design, space) {
-  if (knownSpace(design, space)) throw new DesignError('space-exists', `The space ${space} already exists`, { space });
+  if (knownSpace(design, space)) throw spaceTakenError(space);
 }
 
 /** An error when the folder of a new space already holds a design. */
@@ -71,7 +72,8 @@ export function checkNotInside(source, target) {
 export function checkKnownSource(design, source) {
   if (!knownSpace(design, source)) throw unknownSpaceError(source);
 }
-export const spaceTakenError = (target) => new DesignError('space-exists', `The space ${target} already exists`, { space: target });
+/** The error of a space that is already declared (new space or rename target). */
+export const spaceTakenError = (space) => new DesignError('space-exists', `The space ${space} already exists`, { space });
 
 /** Renames a space and everything under it in the design: the spaces, the spaces above the target, the pages and components. */
 export function renameInDesign(design, source, target) {

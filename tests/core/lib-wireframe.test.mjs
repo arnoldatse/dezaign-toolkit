@@ -110,3 +110,39 @@ test('strokeToElement recognises a box, a line (either way) or a round shape whe
   assert.deepEqual(strokeToElement(STROKES.line), {"type":"sketch","x":0,"y":0,"w":104,"h":6,"points":[[0,0],[962,333]]});
   assert.deepEqual(strokeToElement(STROKES.closed, { recognise: true, grid: 10 }), {"type":"box","x":0,"y":0,"w":100,"h":60});
 });
+
+test('normalize accepts 400 elements and refuses 401', () => {
+  const element = { type: 'box', x: 0, y: 0, w: 10, h: 10 };
+  assert.equal(normalize({ id: 'a', elements: Array.from({ length: 400 }, () => element) }, TODAY).elements.length, 400);
+  assert.throws(() => normalize({ id: 'a', elements: Array.from({ length: 401 }, () => element) }, TODAY), { name: 'Error', message: 'At most 400 elements' });
+});
+
+test('normalize clamps the points of a sketch to 0..1000 and keeps 2000 of them', () => {
+  const points = [[-5, 2000], [10, 20], ...Array.from({ length: 1999 }, (_, index) => [index % 1001, 5])];
+  const sketch = normalize({ id: 'a', elements: [{ type: 'sketch', x: 0, y: 0, w: 50, h: 50, points }] }, TODAY).elements[0];
+  assert.equal(sketch.points.length, 2000);
+  assert.deepEqual(sketch.points[0], [0, 1000]);
+  assert.deepEqual(sketch.points[1], [10, 20]);
+  assert.deepEqual(sketch.points[1999], [996, 5]);
+  assert.throws(() => normalize({ id: 'a', elements: [{ type: 'sketch', points: [[1, 1]] }] }, TODAY), { name: 'Error', message: 'A sketch needs at least two points (e1)' });
+});
+
+test('normalize numbers again an element id that is taken', () => {
+  assert.deepEqual(normalize({ id: 'a', elements: [{ type: 'box', id: 'e2' }, { type: 'box' }] }, TODAY).elements.map((element) => element.id), ['e2', 'e3']);
+});
+
+test('normalize drops a page that is not an id, clips every text and drops control characters but tab and newline', () => {
+  assert.equal(normalize({ id: 'a', page: 'Bad Page' }, TODAY).page, null);
+  assert.equal(normalize({ id: 'a', page: 'good-page' }, TODAY).page, 'good-page');
+  const long = normalize({ id: 'a', title: 'x'.repeat(121), note: 'y'.repeat(4001), elements: [{ type: 'text', text: 'a\u0001b\tc\nd' }, { type: 'text', text: 't'.repeat(2001), note: 'n'.repeat(2001) }] }, TODAY);
+  assert.equal(long.title, 'x'.repeat(120));
+  assert.equal(long.note, 'y'.repeat(4000));
+  assert.equal(long.elements[0].text, 'ab\tc\nd');
+  assert.equal(long.elements[1].text, 't'.repeat(2000));
+  assert.equal(long.elements[1].note, 'n'.repeat(2000));
+});
+
+test('normalize refuses a missing id and takes an elements field that is not a list as no elements', () => {
+  assert.throws(() => normalize({}, TODAY), { name: 'Error', message: 'The id must be kebab-case (letters, digits, dashes), with folders if wanted (mobile/onboarding): ' });
+  assert.deepEqual(normalize({ id: 'a', elements: 'nope' }, TODAY).elements, []);
+});

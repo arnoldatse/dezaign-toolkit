@@ -35,8 +35,8 @@ const header = ['# The guard agent of the Dezaign Toolkit, for Codex. Made by de
 
 test('the Codex agent: read-only when the reviewer may not Edit or Write, a plain literal when the body allows it', () => {
   assert.equal(s.codexAgent({ fields: { name: 'guard', description: 'D', disallowedTools: 'Write' }, body: 'B' }), [...header, 'name = "guard"', 'description = "D"', 'sandbox_mode = "read-only"', "developer_instructions = '''\nB\n'''", ''].join('\n'));
-  assert.equal(s.codexAgent({ fields: { name: 'guard', disallowedTools: 'Edit, Bash' }, body: 'B' }).includes('sandbox_mode = "read-only"'), true);
-  assert.equal(s.codexAgent({ fields: { name: 'guard', disallowedTools: 'Editor' }, body: 'B' }).includes('sandbox_mode'), false);
+  assert.equal(s.codexAgent({ fields: { name: 'guard', disallowedTools: 'Edit, Bash' }, body: 'B' }), [...header, 'name = "guard"', 'description = ""', 'sandbox_mode = "read-only"', "developer_instructions = '''\nB\n'''", ''].join('\n'));
+  assert.equal(s.codexAgent({ fields: { name: 'guard', disallowedTools: 'Editor' }, body: 'B' }), [...header, 'name = "guard"', 'description = ""', "developer_instructions = '''\nB\n'''", ''].join('\n'));
   assert.equal(s.codexAgent({ fields: { name: 'guard' }, body: 'B' }), [...header, 'name = "guard"', 'description = ""', "developer_instructions = '''\nB\n'''", ''].join('\n'));
 });
 

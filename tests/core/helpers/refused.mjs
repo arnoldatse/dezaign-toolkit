@@ -3,6 +3,12 @@
 import assert from 'node:assert/strict';
 import { DesignError } from '../../../toolkit/tools/core/errors.mjs';
 
+// Asserts that an error a factory returned is a DesignError with this code, message and params.
+export function designError(error, code, message, params = {}) {
+  assert.equal(error instanceof DesignError, true);
+  assert.deepEqual({ code: error.code, message: error.message, params: error.params }, { code, message, params });
+}
+
 export function refused(action, code, message, params = {}) {
   assert.throws(action, (error) => {
     assert.equal(error instanceof DesignError, true);

@@ -24,11 +24,9 @@ test('a folder is kebab-case names separated by /, cleaned of outer slashes and 
   refused(() => f.checkFolder('a_b', { root: true }), 'folder-name', message('a_b'), { path: 'a_b' });
 });
 
-test('inside, withParents, movedPath, targetId', () => {
+test('inside, withParents, targetId', () => {
   assert.deepEqual([f.inside('a/b', 'a'), f.inside('a', 'a'), f.inside('ab', 'a')], [true, true, false]);
   assert.deepEqual(f.withParents(['a/b/c', '', 'd', 'a']), ['a', 'a/b', 'a/b/c', 'd']);
-  assert.equal(f.movedPath('a/b/c', 'a/b', 'x'), 'x/c');
-  assert.equal(f.movedPath('z', 'a', 'x'), 'z');
   assert.equal(f.targetId('old/name', 'new'), 'new/name');
   assert.equal(f.targetId('old/name', ''), 'name');
   assert.equal(f.targetId('name', 'a/b'), 'a/b/name');

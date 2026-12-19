@@ -102,13 +102,24 @@ test('the cleaning advice: nothing under 20 done comments unless one is old; the
   assert.equal(c.cleaningAdvice([{ ...done('2026-11-01'), status: 'open' }], now), '');
 });
 
+test('applyAnchor: an old anchor without text, texts kept to 40 characters, a note kept to 1000', () => {
+  const list = [made({ anchor: { selector: '.a' } })];
+  c.applyAnchor(list, 'C-001', { selector: '.b', text: 'x'.repeat(50) }, '', '2026-12-19');
+  assert.equal(list[0].history[1].note, `anchor moved: .a -> .b ("${'x'.repeat(40)}")`);
+  c.applyAnchor(list, 'C-001', { selector: '.c', text: 'y'.repeat(50) }, 'z'.repeat(1500), '2026-12-20');
+  const head = `anchor moved: .b ("${'x'.repeat(40)}") -> .c ("${'y'.repeat(40)}"); `;
+  assert.equal(list[0].history[2].note, head + 'z'.repeat(1000 - head.length));
+});
+
 test('describe: where the comment is, its element, text and origin, as one block', () => {
   const plain = { ...made({ anchor: { selector: '.a', marker: 'M1', text: 'Hi' } }), state: 'default' };
   assert.equal(c.describe(plain), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  section M1\n  text: "Hi"\n  comment: Fix this');
   const full = { ...made({ anchor: { selector: '.b', marker: 'M2', component: 'card', i18n: 'home.title', text: 'Yo' } }), origin: { selector: '.a', text: 'Old'.repeat(30) } };
   assert.equal(c.describe(full), `C-001 [open] /pages/home/?state=default&lang=en\n  element: .b\n  section M2, component card, text key home.title\n  text: "Yo"\n  first pinned on: .a ("${'Old'.repeat(30).slice(0, 60)}")\n  comment: Fix this`);
   const same = { ...made({ anchor: { selector: '.a', text: 'Hi' } }), origin: { selector: '.a', text: 'Hi' } };
-  assert.equal(c.describe(same).includes('first pinned on'), false);
+  assert.equal(c.describe(same), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  text: "Hi"\n  comment: Fix this');
+  const otherText = { ...made({ anchor: { selector: '.a', text: 'Hi' } }), origin: { selector: '.a', text: 'Old' } };
+  assert.equal(c.describe(otherText), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  text: "Hi"\n  first pinned on: .a ("Old")\n  comment: Fix this');
   const noText = { ...made({ anchor: { selector: '.a' } }), origin: { selector: '.z' } };
   assert.equal(c.describe(noText), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  first pinned on: .z\n  comment: Fix this');
 });

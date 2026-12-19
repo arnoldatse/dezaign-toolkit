@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as s from '../../toolkit/tools/core/spaces-config.mjs';
-import { refused } from './helpers/refused.mjs';
+import { designError, refused } from './helpers/refused.mjs';
 
 const design = () => ({ languages: ['en'], spaces: [{ id: 'client', title: 'Client' }, { id: 'client/web', title: 'Web', platform: 'web' }], pages: [{ id: 'home', space: 'client' }, { id: 'root' }], components: [{ id: 'btn' }] });
 
@@ -16,7 +16,7 @@ test('titles, platforms, known spaces', () => {
   s.checkPlatform('mobile');
   refused(() => s.checkPlatform('tv'), 'space-platform', 'A platform is web, mobile, desktop', { platform: 'tv' });
   assert.deepEqual([s.knownSpace(design(), ''), s.knownSpace(design(), 'client'), s.knownSpace({}, 'client'), s.knownSpace(design(), 'x')], [true, true, false, false]);
-  assert.equal(s.unknownSpaceError('x').message, 'No space x');
+  designError(s.unknownSpaceError('x'), 'space-unknown', 'No space x', { space: 'x' });
 });
 
 test('adding a space creates the missing spaces above it, and keeps the list sorted', () => {
@@ -34,7 +34,7 @@ test('adding a space creates the missing spaces above it, and keeps the list sor
   assert.deepEqual(known.spaces, [{ id: 'client', title: 'Mine' }, { id: 'client/web', title: 'Web' }]);
   refused(() => s.checkNewSpace(design(), 'client'), 'space-exists', 'The space client already exists', { space: 'client' });
   s.checkNewSpace(design(), 'admin');
-  assert.equal(s.spaceHoldsDesignError('x').message, 'content/ui/x/ already holds a design: declare it in design.json instead');
+  designError(s.spaceHoldsDesignError('x'), 'space-holds-design', 'content/ui/x/ already holds a design: declare it in design.json instead', { space: 'x' });
 });
 
 test('changing a space: title, platform, removal of the platform, unknown space', () => {
@@ -55,7 +55,7 @@ test('rename: the checks, then the design follows (spaces, parents, pages and co
   s.checkKnownSource(d, 'client');
   s.checkKnownSource(d, '');
   refused(() => s.checkKnownSource(d, 'zz'), 'space-unknown', 'No space zz', { space: 'zz' });
-  assert.equal(s.spaceTakenError('y').message, 'The space y already exists');
+  designError(s.spaceTakenError('y'), 'space-exists', 'The space y already exists', { space: 'y' });
   d.components.push({ id: 'c2', space: 'client/web' }, { id: 'c3', space: 'other' });
   s.renameInDesign(d, 'client', 'app/main');
   assert.deepEqual(d.spaces.map((x) => x.id), ['app', 'app/main', 'app/main/web']);
@@ -70,14 +70,14 @@ test('delete: not with spaces below it, nor with pages or components', () => {
   refused(() => s.checkDelete({ ...d, spaces: [{ id: 'client' }] }, 'client'), 'space-not-empty', 'The space client is not empty: home', { space: 'client' });
   refused(() => s.checkDelete({ ...d, spaces: [{ id: 'client' }], pages: [], components: [{ id: 'a', space: 'client' }, { id: 'b', space: 'client' }] }, 'client'), 'space-not-empty', 'The space client is not empty: a, b', { space: 'client' });
   s.checkDelete(d, 'client/web');
-  assert.equal(s.spaceHoldsFilesError('a', 2).message, 'content/ui/a/ still holds 2 file(s) (tokens, styles, texts or spec): move or delete them first');
+  designError(s.spaceHoldsFilesError('a', 2), 'space-has-files', 'content/ui/a/ still holds 2 file(s) (tokens, styles, texts or spec): move or delete them first', { space: 'a', count: 2 });
 });
 
 test('the spec of a space: the listed space, and the error when it exists', () => {
   assert.equal(s.specSpace(design(), 'client').title, 'Client');
   refused(() => s.specSpace(design(), 'zz'), 'space-unknown', 'No space zz', { space: 'zz' });
   refused(() => s.specSpace({}, 'zz'), 'space-unknown', 'No space zz', { space: 'zz' });
-  assert.equal(s.specExistsError('a').message, 'The space a already has its spec');
+  designError(s.specExistsError('a'), 'space-spec-exists', 'The space a already has its spec', { space: 'a' });
 });
 
 test('texts that start with the id move unless the new space has the key, in any language', () => {
@@ -97,8 +97,8 @@ test('moving a page or a component: the checks, in order, and the placement', ()
   refused(() => s.checkPageFree(d, 'root', ''), 'move-exists', 'The space shared already has a page root', { id: 'root', space: '' });
   refused(() => s.checkPageFree({ pages: [{ id: 'a', space: 'client' }] }, 'a', 'client'), 'move-exists', 'The space client already has a page a', { id: 'a', space: 'client' });
   s.checkPageFree(d, 'home', '');
-  assert.equal(s.moveTakenError('client', 'pages', 'home').message, 'content/ui/client/pages/home already exists');
-  assert.equal(s.moveTakenError('', 'components', 'btn').message, 'content/ui/components/btn already exists');
+  designError(s.moveTakenError('client', 'pages', 'home'), 'move-taken', 'content/ui/client/pages/home already exists', { target: 'client', kind: 'pages', id: 'home' });
+  designError(s.moveTakenError('', 'components', 'btn'), 'move-taken', 'content/ui/components/btn already exists', { target: '', kind: 'components', id: 'btn' });
   entry.folder = 'f';
   s.placeEntry(entry, '');
   assert.deepEqual(entry, { id: 'home' });

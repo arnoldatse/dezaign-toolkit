@@ -57,3 +57,8 @@ test('only a top-level rule is edited: not one inside @media, after a comment, a
   assert.equal(editRule('.a {\n  color: red;\n', '.a', 'color', 'blue'), '.a {\n  color: red;\n\n.a {\n  color: blue;\n}\n');
   assert.equal(editRule('.a .b {\n  color: red;\n}\n', '.a', 'color', 'blue'), '.a .b {\n  color: red;\n}\n\n.a {\n  color: blue;\n}\n');
 });
+
+test('editRule: a rule whose body holds a nested block is closed by its own brace', () => {
+  assert.equal(editRule('.a {\n  color: red;\n  .b { color: blue; }\n}\n.c { x: 1; }\n', '.a', 'margin', '0'), '.a {\n  color: red;\n  .b { color: blue; }\n  margin: 0;\n}\n.c { x: 1; }\n');
+  assert.equal(editRule('.a {\n  color: red;\n  .b { color: blue; }\n}\n', '.a', 'color', 'green'), '.a {\n  color: green;\n  .b { color: blue; }\n}\n');
+});

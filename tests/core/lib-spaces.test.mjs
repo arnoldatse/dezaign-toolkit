@@ -35,6 +35,8 @@ test('spaceOfPath and entryOfPath read a URL', () => {
   const config = { pages: [{ id: 'home', space: 'client' }], components: [] };
   assert.deepEqual(entryOfPath(config, '/client/pages/home/index.html'), { kind: 'page', entry: config.pages[0] });
   assert.equal(entryOfPath(config, '/pages/home/'), null);
+  const shared = { pages: [{ id: 'home' }], components: [] };
+  assert.deepEqual(entryOfPath(shared, '/pages/home/'), { kind: 'page', entry: shared.pages[0] });
   const withComponent = { pages: [], components: [{ id: 'btn', space: 'client' }] };
   assert.deepEqual(entryOfPath(withComponent, '/client/components/btn/demo.html'), { kind: 'component', entry: withComponent.components[0] });
 });

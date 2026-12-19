@@ -2,13 +2,13 @@
 // done ones, describing one for an agent. The date and the owner come in as arguments; no I/O (comments-store.mjs reads and
 // writes the file). The functions that change a comment change the list given, as 0.1.x did.
 //
-// @typedef {{ selector: string, marker: string, component: string, i18n: string, text: string, tag: string }} Anchor
-// @typedef {{ on: string, by: string, status: string, note: string }} HistoryEntry
-// @typedef {{ id: string, status: 'open' | 'resolved' | 'done', page: string, state: string, lang: string, anchor: Anchor, origin?: Anchor & { on: string }, body: string, createdOn: string, history: HistoryEntry[] }} Comment
-//
 // A comment: { id: "C-001", status: "open" | "resolved" | "done", page: "/pages/dashboard/", state: "default", lang: "en",
 //   anchor: { selector, marker, component, i18n, text, tag }, body, createdOn, history: [{ on, by, status, note }] }
 import { DesignError } from './errors.mjs';
+
+/** @typedef {{ selector: string, marker: string, component: string, i18n: string, text: string, tag: string }} Anchor */
+/** @typedef {{ on: string, by: string, status: string, note: string }} HistoryEntry */
+/** @typedef {{ id: string, status: 'open' | 'resolved' | 'done', page: string, state: string, lang: string, anchor: Anchor, origin?: Anchor & { on: string }, body: string, createdOn: string, history: HistoryEntry[] }} Comment */
 
 export const STATUSES = Object.freeze(['open', 'resolved', 'done']);
 const LIMITS = { body: 4000, note: 1000, field: 500 };
@@ -130,10 +130,10 @@ export function describe(comment) {
   return `${comment.id} [${comment.status}] ${comment.page}?state=${comment.state}&lang=${comment.lang}\n  element: ${comment.anchor.selector}${where ? `\n  ${where}` : ''}${comment.anchor.text ? `\n  text: "${comment.anchor.text}"` : ''}${origin}\n  comment: ${comment.body}`;
 }
 
-/** The comments with their page path rewritten; whether any changed. */
-export function rewriteCommentPages(comments, rewritePath) {
+/** The comments of the comments.json object `file` with their page path rewritten; whether any changed. */
+export function rewriteCommentPages(file, rewritePath) {
   let changed = false;
-  for (const comment of comments.comments ?? []) {
+  for (const comment of file.comments ?? []) {
     const next = rewritePath(comment.page);
     if (next !== comment.page) {
       comment.page = next;

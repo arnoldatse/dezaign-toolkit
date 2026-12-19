@@ -153,12 +153,12 @@ export function relativePath(fromFolder, to) {
   return [...from.map(() => '..'), ...target].join('/') || '.';
 }
 
-export const EMBED_FILES = {
+export const EMBED_FILES = Object.freeze({
   diagram: (id) => `architecture/diagrams/${id}.svg`,
   wireframe: (id) => `ui/wireframes/${id}.svg`,
   // a page's reference holds its space: client/web/home is ui/client/web/pages/home/
   page: (ref) => `ui/${ref.split('/').slice(0, -1).map((part) => `${part}/`).join('')}pages/${ref.split('/').pop()}/index.html`,
-};
+});
 
 export function embedSyntax(kind, id, title, fromFolder, query = '') {
   const path = relativePath(fromFolder, EMBED_FILES[kind](id));

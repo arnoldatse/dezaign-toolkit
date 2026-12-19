@@ -26,10 +26,10 @@ const ALLOWED = {
 };
 /** The layers that may also import the files of toolkit/ that are in no layer. */
 const MAY_IMPORT_UNLAYERED = new Set(['tools/details', 'lib/details']);
-/** The browser globals that lib/core never touches (it also runs in Node). */
 /** The clock and randomness, which a core or an app never reads (ADR-0001 D6: the clock is a port; the date comes in as a parameter). */
 const CLOCK = /(?<![.\w$])(new\s+Date\s*\(\s*\)|Date\s*\.\s*now\s*\(|Math\s*\.\s*random\s*\()/g;
 const CLOCK_NAMES = { n: 'new Date()', D: 'Date.now(', M: 'Math.random(' };
+/** The browser globals that lib/core never touches (it also runs in Node). */
 const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
 
 /**

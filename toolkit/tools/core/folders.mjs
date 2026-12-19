@@ -1,7 +1,7 @@
 // Pure rules of the folders of the design: the parts that have folders and where they are, what a folder name is, how a path
 // sits inside a folder, how design.json keeps the folders of pages and components. No I/O (folders-store.mjs reads and writes).
 import { DesignError } from './errors.mjs';
-import { inside, moved } from './tree.mjs';
+import { inside } from './tree.mjs';
 import { unknownSpaceError } from './spaces-config.mjs';
 
 export { inside };
@@ -57,9 +57,6 @@ export function pruneEmptyFolders(design) {
 
 /** The text of design.json for a design whose empty folder lists have been removed. */
 export const designText = (design) => `${JSON.stringify(design, null, 2)}\n`;
-
-/** The path of an item once the folder `source` becomes `target`. */
-export const movedPath = moved;
 
 /** The new id of an item moved to a folder (the root: ''), keeping its name. */
 export const targetId = (id, folder) => `${folder ? `${folder}/` : ''}${id.split('/').pop()}`;
