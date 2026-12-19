@@ -8,18 +8,13 @@ content/*/screenshots/*
 design/
 
 # The development of the toolkit itself (never pushed, never in the npm package): the instructions for the coding agents
-# (AGENTS.md) and the development skills, agents, model tiers and hooks they use. They live in .agents/ next to the
-# toolkit's own shipped skills and agent, which stay tracked: only design-toolkit, design-prototyping and design-guardian.md.
+# (AGENTS.md) and everything they use to develop it (skills, agents, model tiers, hooks) in .dev-agents/. .agents/ holds
+# only what the toolkit installs in its users' projects (design-toolkit, design-prototyping, design-guardian.md) and is tracked.
 AGENTS.md
 CLAUDE.md
-.agents/skills/*
-!.agents/skills/design-toolkit/
-!.agents/skills/design-prototyping/
-.agents/agents/*
-!.agents/agents/design-guardian.md
-.agents/models.json
-.agents/models.local.json
-.agents/hooks/
-# Tool-specific local files (Claude Code: launch.json, the desktop app's preview configuration).
+.dev-agents/
+# Tool-specific local files (Claude Code: launch.json, the desktop app's preview configuration, the agent-tier hook wiring).
 .claude/
 pnpm-lock.yaml
+# Local test of the agent-tier hook (the hook is in .dev-agents/, never pushed).
+tests/tooling/agent-tier.test.mjs
