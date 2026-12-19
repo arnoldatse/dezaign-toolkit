@@ -68,3 +68,9 @@ test('entryOfPath reads no entry from a URL without pages or components, spacesO
   assert.equal(entryOfPath(config, '/spec/'), null);
   assert.deepEqual(spacesOf(config), [{ id: '', title: 'Shared' }, { id: 'alpha', title: 'A' }, { id: 'zeta', title: 'Z' }]);
 });
+
+test('splitRef finds a page only when its id and its space both match', () => {
+  const config = { pages: [{ id: 'home', space: 'a' }, { id: 'other', space: '' }] };
+  assert.deepEqual(splitRef(config, 'a/other'), { space: 'a', id: 'other', entry: null });
+  assert.deepEqual(splitRef(config, 'a/home'), { space: 'a', id: 'home', entry: config.pages[0] });
+});

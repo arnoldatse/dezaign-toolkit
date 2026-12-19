@@ -56,3 +56,7 @@ test('design.json keeps "folders" only when one holds an empty folder (the desig
   assert.deepEqual(bare, { pages: [] });
   assert.equal(f.designText({ a: 1 }), '{\n  "a": 1\n}\n');
 });
+
+test('withParents adds the parents of a path whose parents are not listed', () => {
+  assert.deepEqual(f.withParents(['a/b/c']), ['a', 'a/b', 'a/b/c']);
+});

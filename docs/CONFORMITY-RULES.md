@@ -93,3 +93,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/**`.
 - **Check**: review by the test guardian; `Object.keys(INPUTS)` equals `Object.keys(EXPECTED)` where both tables exist.
 - **Source**: the test guardian's round 2 on DT-19a unit 1.
+
+### CR-12 — A threshold is pinned on both sides
+
+- **Rule**: a characterization test written or changed for a rule with a threshold, a clamp or geometry pins each threshold it targets on both sides (exactly on the limit, just past it), and uses at least one fixture away from the origin and the defaults. A 100 % branch coverage report is not proof that both sides of a condition run (V8 marks an `if` covered even when its false side never runs).
+- **Risk**: a condition can be loosened or removed with every test still green (`nearEdge > 0.8` became `> 0.72` or `true` in DT-19a unit 1).
+- **Scope**: `tests/core`, `tests/app`, `tests/legacy`.
+- **Check**: review by the `test-guardian`, by reading; mutation testing only in the audit phase (skill `test-guardian` section 1).
+- **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.js`; `markdown.js`; `styles.mjs`).

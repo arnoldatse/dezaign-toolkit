@@ -43,3 +43,9 @@ test('the Codex agent: read-only when the reviewer may not Edit or Write, a plai
 test('the Codex agent: a body with three quotes is written in a basic string, escaped', () => {
   assert.equal(s.codexAgent({ fields: { name: 'guard' }, body: "it's '''x\\y\"\"\"" }), [...header, 'name = "guard"', 'description = ""', 'developer_instructions = """\nit\'s \'\'\'x\\\\y\\"\\"\\"\n"""', ''].join('\n'));
 });
+
+test('parseAgent: a line of the body shaped like a field is not a field, an empty body stays empty', () => {
+  assert.deepEqual(s.parseAgent('---\nname: a\n---\nnote: text'), { fields: { name: 'a' }, body: 'note: text' });
+  assert.deepEqual(s.parseAgent('---\nname: a\n---\n'), { fields: { name: 'a' }, body: '' });
+  assert.deepEqual(s.parseAgent('---\nname: a\n---'), { fields: { name: 'a' }, body: '' });
+});

@@ -22,3 +22,8 @@ test('the limits: 1 and 65535 are accepted, 0 and 65536 are not', () => {
   assert.equal(portAsked([], 'x'), null);
   assert.equal(portAsked(['--port'], undefined), 4300);
 });
+
+test('portAsked: a bare word that is not a number is ignored, an empty --port= is refused', () => {
+  assert.equal(portAsked(['abc'], ''), 4300);
+  assert.equal(portAsked(['--port='], ''), null);
+});

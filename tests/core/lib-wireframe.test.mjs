@@ -161,3 +161,17 @@ test('the element types and the sizes cannot be changed by an importer, rows inc
 test('a closed wavy stroke along the edges of a wide box, without corners, is a box', () => {
   assert.deepEqual(strokeToElement([[0, 50], [200, 0], [200, 18], [200, 0], [400, 50], [200, 100], [200, 82], [200, 100], [0, 50]], { recognise: true }), {"type":"box","x":0,"y":0,"w":400,"h":104});
 });
+
+test('the sizes of the boards and of a new element are those of 0.1.x', () => {
+  assert.deepEqual(SIZES, {"phone":[375,812],"tablet":[768,1024],"desktop":[1440,900]});
+  assert.deepEqual(DEFAULT_SIZE, {"box":[240,160],"heading":[240,40],"text":[280,64],"button":[120,40],"input":[240,40],"image":[240,160],"list":[280,160],"icon":[32,32],"line":[240,8],"note":[200,96],"sketch":[120,80]});
+});
+
+test('a closed stroke is a box when more than 80 % of its points are near the edges, else it stays a sketch', () => {
+  const exactly = [[0, 50], [200, 0], [200, 18], [200, 50], [200, 0], [400, 50], [300, 50], [200, 100], [200, 100], [0, 50]];
+  const over = [[0, 50], [200, 0], [200, 18], [200, 50], [200, 0], [400, 50], [300, 50], [200, 100], [200, 82], [200, 100], [0, 50]];
+  const far = [[0, 50], [200, 0], [200, 18], [200, 50], [250, 50], [200, 0], [400, 50], [300, 50], [200, 100], [200, 100], [0, 50]];
+  assert.deepEqual(strokeToElement(exactly, { recognise: true }), {"type":"sketch","x":0,"y":0,"w":404,"h":104,"points":[[0,481],[495,0],[495,173],[495,481],[495,0],[990,481],[743,481],[495,962],[495,962],[0,481]]});
+  assert.deepEqual(strokeToElement(over, { recognise: true }), {"type":"box","x":0,"y":0,"w":400,"h":104});
+  assert.deepEqual(strokeToElement(far, { recognise: true }), {"type":"sketch","x":0,"y":0,"w":404,"h":104,"points":[[0,481],[495,0],[495,173],[495,481],[619,481],[495,0],[990,481],[743,481],[495,962],[495,962],[0,481]]});
+});

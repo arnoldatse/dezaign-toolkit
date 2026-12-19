@@ -72,3 +72,8 @@ test('parts to the same repository and branch travel together; another repositor
 test('two maps are the same only when both exist with the same entries', () => {
   assert.deepEqual([d.same({ a: '1' }, { a: '1' }), d.same({ a: '1' }, { a: '2' }), d.same({ a: '1' }, { a: '1', b: '2' }), d.same({ a: '1', b: '2' }, { a: '1' }), d.same(null, {}), d.same({}, undefined), d.same({}, {})], [true, false, false, false, false, false, true]);
 });
+
+test('parseArguments: --message as the first argument, its text is not a part', () => {
+  assert.deepEqual(d.parseArguments(['--message', 'hello', 'pull', 'a']), { flags: new Set(), customMessage: 'hello', pulling: true, asked: ['a'] });
+  assert.deepEqual(d.parseArguments(['--message', 'hi', 'x,y']), { flags: new Set(), customMessage: 'hi', pulling: false, asked: ['x', 'y'] });
+});

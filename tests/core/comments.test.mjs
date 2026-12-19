@@ -135,3 +135,15 @@ test('comment pages are rewritten, and the change is reported', () => {
 test('the statuses cannot be changed by an importer', () => {
   assert.equal(Object.isFrozen(c.STATUSES), true);
 });
+
+test('the next id goes past C-099, and a list of bad ids starts at C-001', () => {
+  const context = { today: '2026-12-18', owner: 'Ana' };
+  assert.equal(c.newComment([{ id: 'C-100' }], { body: 'x', page: '/p/' }, context).id, 'C-101');
+  assert.equal(c.newComment([{ id: 'x' }, { id: 'C-ab' }], { body: 'x', page: '/p/' }, context).id, 'C-001');
+});
+
+test('removeComment takes the comment out of the list and returns it', () => {
+  const list = [{ id: 'C-001' }, { id: 'C-002' }];
+  assert.deepEqual(c.removeComment(list, 'C-001'), { id: 'C-001' });
+  assert.deepEqual(list, [{ id: 'C-002' }]);
+});

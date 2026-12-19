@@ -58,3 +58,7 @@ test('every problem of the decisions is listed, duplicates once', () => {
     assert.deepEqual(journalErrors([], [{ ...decision, [missing]: null }]), ['DECISIONS.md: D-001 needs Decision, Why and Memory lines'], missing);
   }
 });
+
+test('parseDecisions: a field with no text reads an empty string, a field that is absent reads null', () => {
+  assert.deepEqual(parseDecisions('## D-1 · T\n- Decision:\n- Why: w\n'), [{ id: 'D-1', title: 'T', decision: '', why: 'w', memory: null }]);
+});
