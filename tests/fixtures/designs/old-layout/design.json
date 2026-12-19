@@ -1,0 +1,8 @@
+{
+  "name": "Old layout design",
+  "owner": "Tester",
+  "languages": ["en"],
+  "defaultLanguage": "en",
+  "pages": [{ "id": "home", "title": "Home", "status": "draft" }],
+  "components": []
+}

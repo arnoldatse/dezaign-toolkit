@@ -1,0 +1,8 @@
+{
+  "name": "Broken design",
+  "owner": "Tester",
+  "languages": ["en", "fr"],
+  "defaultLanguage": "en",
+  "pages": [{ "id": "home", "title": "Home", "status": "validated" }],
+  "components": []
+}
