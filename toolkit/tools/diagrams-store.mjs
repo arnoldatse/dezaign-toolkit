@@ -100,4 +100,3 @@ async function walk(dir) {
   const nested = await Promise.all(entries.map((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)])));
   return nested.flat();
 }
-

@@ -1,0 +1,22 @@
+# Checks every pull request into a release branch or main: the L1 command of the development loop.
+name: CI
+on:
+  pull_request:
+    branches:
+      - main
+      - 'release/**'
+permissions:
+  contents: read
+jobs:
+  check:
+    name: L1 (check:dev)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - run: npm ci
+      - run: npm run check:dev
+      - run: npm run coverage
