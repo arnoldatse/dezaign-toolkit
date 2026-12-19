@@ -157,3 +157,7 @@ test('the element types and the sizes cannot be changed by an importer, rows inc
   assert.deepEqual(Object.values(SIZES).map((row) => Object.isFrozen(row)), [true, true, true]);
   assert.deepEqual(Object.values(DEFAULT_SIZE).map((row) => Object.isFrozen(row)), [true, true, true, true, true, true, true, true, true, true, true]);
 });
+
+test('a closed wavy stroke along the edges of a wide box, without corners, is a box', () => {
+  assert.deepEqual(strokeToElement([[0, 50], [200, 0], [200, 18], [200, 0], [400, 50], [200, 100], [200, 82], [200, 100], [0, 50]], { recognise: true }), {"type":"box","x":0,"y":0,"w":400,"h":104});
+});
