@@ -5,7 +5,7 @@
 //   npm run wireframes -- svg          makes every <id>.svg again from its JSON (after the JSON was edited by hand)
 import { DESIGN_DIR } from './paths.mjs';
 import { listWireframes, readWireframe, writeSvg } from './wireframes-store.mjs';
-import { numbered, readingOrder } from '../lib/wireframe.js';
+import { numbered, readingOrder } from '../lib/core/wireframe.js';
 
 const [command] = process.argv.slice(2);
 

@@ -13,10 +13,10 @@ import { dirname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { CONTENT, ROOT, SHOTS, UI, startServer } from './serve.mjs';
 import { listWireframes, readWireframe } from './wireframes-store.mjs';
-import { renderSvg } from '../lib/wireframe.js';
+import { renderSvg } from '../lib/core/wireframe.js';
 import { listDiagrams, listShapes, readDiagram } from './diagrams-store.mjs';
-import { renderSvg as renderDiagram } from '../lib/diagram.js';
-import { dirOf, spaceOf } from '../lib/spaces.js';
+import { renderSvg as renderDiagram } from '../lib/core/diagram.js';
+import { dirOf, spaceOf } from '../lib/core/spaces.js';
 
 const config = JSON.parse(await readFile(join(CONTENT, 'design.json'), 'utf8'));
 const options = parseArguments(process.argv.slice(2));

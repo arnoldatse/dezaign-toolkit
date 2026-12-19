@@ -11,12 +11,12 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { CONTENT, ROOT, UI } from './serve.mjs';
 import { journalErrors, readChanges, readDecisions } from './journal.mjs';
-import { normalize } from '../lib/wireframe.js';
-import { normalize as normalizeDiagram } from '../lib/diagram.js';
+import { normalize } from '../lib/core/wireframe.js';
+import { normalize as normalizeDiagram } from '../lib/core/diagram.js';
 import { listShapes } from './diagrams-store.mjs';
 import { ROOTS as DOCUMENT_ROOTS, listDocuments, readDocument, readEmbeds } from './documents-store.mjs';
-import { RESERVED, chainOf, checkSpaceId, dirOf, parentOf, spaceOf } from '../lib/spaces.js';
-import { EMBED_FILES } from '../lib/markdown.js';
+import { RESERVED, chainOf, checkSpaceId, dirOf, parentOf, spaceOf } from '../lib/core/spaces.js';
+import { EMBED_FILES } from '../lib/core/markdown.js';
 
 const errors = [];
 const warnings = [];

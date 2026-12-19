@@ -10,6 +10,8 @@
     "toolkit/tools/core/documents.mjs",
     "toolkit/tools/core/journal.mjs",
     "toolkit/tools/core/spaces-config.mjs",
+    "toolkit/tools/core/canvases.mjs",
+    "toolkit/tools/core/server-args.mjs",
     "scripts/dev/lib/rules.mjs",
     "scripts/dev/lib/layers.mjs"
   ]

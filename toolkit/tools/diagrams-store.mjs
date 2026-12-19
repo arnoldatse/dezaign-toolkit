@@ -13,17 +13,14 @@ import { fileURLToPath } from 'node:url';
 import { ARCHITECTURE } from './paths.mjs';
 import { fillFolder, keepFolder } from './folders-store.mjs';
 import { dirname, join, relative, sep } from 'node:path';
-import { normalize, numbered, parseShape, renderSvg } from '../lib/diagram.js';
+import { normalize, parseShape, renderSvg } from '../lib/core/diagram.js';
+import { checkDiagramId, idOfFile, diagramRow, isShapeId, shapeNameError, shapeReadError } from './core/canvases.mjs';
+import { legacy } from './legacy-error.mjs';
 
 export const FOLDER = join(ARCHITECTURE, 'diagrams');
 export const PROJECT_SHAPES = join(ARCHITECTURE, 'shapes');
 const BASE_SHAPES = fileURLToPath(new URL('../shapes/', import.meta.url));
-const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/; // a shape's id
-const ITEM = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // a diagram's id: folders allowed (backend/payments)
-const pathOf = (id, extension) => {
-  if (!ITEM.test(id ?? '')) throw new Error(`Not a diagram id: ${id}`);
-  return join(FOLDER, `${id}.${extension}`);
-};
+const pathOf = (id, extension) => join(FOLDER, `${legacy(() => checkDiagramId(id))}.${extension}`);
 
 // Shapes that cannot be read are reported, not fatal: the check lists them
 export async function listShapes({ errors = [] } = {}) {
@@ -31,14 +28,14 @@ export async function listShapes({ errors = [] } = {}) {
   for (const [folder, source] of [[BASE_SHAPES, 'toolkit'], [PROJECT_SHAPES, 'project']]) {
     for (const file of (await readdir(folder).catch(() => [])).filter((name) => name.endsWith('.svg')).sort()) {
       const id = file.slice(0, -4);
-      if (!ID.test(id)) {
-        errors.push(`${source === 'project' ? 'architecture/shapes' : 'toolkit/shapes'}/${file}: the name must be kebab-case`);
+      if (!isShapeId(id)) {
+        errors.push(shapeNameError(source, file));
         continue;
       }
       try {
         shapes.set(id, { ...parseShape(id, await readFile(join(folder, file), 'utf8')), source });
       } catch (error) {
-        errors.push(`${source === 'project' ? 'architecture/shapes' : 'toolkit/shapes'}/${error.message}`);
+        errors.push(shapeReadError(source, error.message));
       }
     }
   }
@@ -48,8 +45,8 @@ export async function listShapes({ errors = [] } = {}) {
 export async function listDiagrams() {
   const shapes = await listShapes();
   const files = (await walk(FOLDER)).filter((file) => file.endsWith('.json')).map((file) => relative(FOLDER, file).split(sep).join('/')).sort();
-  const all = await Promise.all(files.map((file) => readDiagram(file.slice(0, -5)).catch(() => null)));
-  return all.filter(Boolean).map((diagram) => ({ id: diagram.id, title: diagram.title, nodes: diagram.nodes.length, links: diagram.links.length, notes: numbered(diagram, shapes).length + (diagram.note ? 1 : 0), updated: diagram.updated }));
+  const all = await Promise.all(files.map((file) => readDiagram(idOfFile(file)).catch(() => null)));
+  return all.filter(Boolean).map((diagram) => diagramRow(diagram, shapes));
 }
 
 export async function readDiagram(id) {
