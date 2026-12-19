@@ -1,0 +1,141 @@
+// The use cases of the review comments (comments.json, committed with the design): list, add, change the status, move the anchor,
+// edit, delete, delete the old done ones. The rules are in core/comments.mjs; the file is reached through the DesignFiles port.
+// The owner's name in the history is design.json "owner" (else "owner").
+import * as core from '../../core/comments.mjs';
+
+const FILE = 'comments.json';
+const CONFIG = 'design.json';
+
+/** The owner of the design: design.json "owner", at most 80 characters, else "owner". */
+async function ownerOf(files) {
+  try {
+    return String(JSON.parse(await files.read(CONFIG)).owner ?? '').trim().slice(0, 80) || 'owner';
+  } catch {
+    return 'owner';
+  }
+}
+
+/** The comments of the design, [] when there is no comments.json. */
+async function readComments(files) {
+  return JSON.parse((await files.read(FILE)) ?? '{"comments":[]}').comments ?? [];
+}
+
+const save = (files, comments) => files.write(FILE, `${JSON.stringify({ comments }, null, 2)}\n`);
+
+/** @typedef {import('../../core/comments.mjs').Comment} Comment */
+
+export class ListCommentsUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles }} ports */
+  constructor({ files }) {
+    this.files = files;
+  }
+
+  /** @returns {Promise<Comment[]>} */
+  execute() {
+    return readComments(this.files);
+  }
+}
+
+export class AddCommentUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {object} input the body, the page, the state, the language and the anchor of the new comment @returns {Promise<Comment>} */
+  async execute(input) {
+    core.checkCommentText(input.body);
+    core.checkCommentPage(input.page);
+    const comments = await readComments(this.files);
+    const comment = core.newComment(comments, input, { today: this.clock.today(), owner: await ownerOf(this.files) });
+    comments.push(comment);
+    await save(this.files, comments);
+    return comment;
+  }
+}
+
+export class SetCommentStatusUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {{ id: string, status: string, by?: string, note?: string }} input @returns {Promise<Comment>} */
+  async execute({ id, status, by, note = '' }) {
+    core.checkStatus(status);
+    const comments = await readComments(this.files);
+    const comment = core.applyStatus(comments, id, status, { by: by ?? (await ownerOf(this.files)), note }, this.clock.today());
+    await save(this.files, comments);
+    return comment;
+  }
+}
+
+/** An agent moves a comment onto the element that now stands for its original one. */
+export class MoveCommentAnchorUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {{ id: string, anchor: object, note?: string }} input @returns {Promise<Comment>} */
+  async execute({ id, anchor, note = '' }) {
+    const comments = await readComments(this.files);
+    const comment = core.applyAnchor(comments, id, anchor, note, this.clock.today());
+    await save(this.files, comments);
+    return comment;
+  }
+}
+
+/** The owner changes the text of a comment while it is open. */
+export class EditCommentUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {{ id: string, body: string }} input @returns {Promise<Comment>} */
+  async execute({ id, body }) {
+    core.checkCommentText(body);
+    const comments = await readComments(this.files);
+    const comment = core.applyEdit(comments, id, body, { today: this.clock.today(), owner: await ownerOf(this.files) });
+    await save(this.files, comments);
+    return comment;
+  }
+}
+
+/** The owner deletes a comment. */
+export class DeleteCommentUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles }} ports */
+  constructor({ files }) {
+    this.files = files;
+  }
+
+  /** @param {{ id: string }} input @returns {Promise<Comment>} the comment removed */
+  async execute({ id }) {
+    const comments = await readComments(this.files);
+    const removed = core.removeComment(comments, id);
+    await save(this.files, comments);
+    return removed;
+  }
+}
+
+/** Deletes the comments done more than `days` days ago (after the owner's OK). */
+export class DeleteOldDoneCommentsUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {{ days?: number }} [input] @returns {Promise<Comment[]>} the comments removed */
+  async execute({ days = core.CLEAN_AFTER_DAYS } = {}) {
+    const comments = await readComments(this.files);
+    const removed = core.oldDone(comments, days, this.clock.now());
+    await save(this.files, comments.filter((comment) => !removed.includes(comment)));
+    return removed;
+  }
+}

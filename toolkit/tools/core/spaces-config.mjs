@@ -4,13 +4,23 @@
 // No I/O (spaces-store.mjs reads and writes the files).
 //
 import { DesignError } from './errors.mjs';
-import { chainOf, dirOf, spaceOf } from '../../lib/core/spaces.js';
+import { chainOf, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';
 import { inside, moved } from './tree.mjs';
 
 /** @typedef {{ id: string, title: string, platform?: 'web' | 'mobile' | 'desktop', folders?: Record<string, string[]> }} Space */
 /** @typedef {{ languages: string[], spaces?: Space[], pages: object[], components: object[] }} Design  (the parts of design.json used here) */
 
 export const PLATFORMS = Object.freeze(['web', 'mobile', 'desktop']);
+
+/** The space id cleaned, or the DesignError of what is wrong with it (the text of lib/core/spaces.js checkSpaceId). */
+export function checkedSpaceId(id) {
+  const problem = spaceIdProblem(id);
+  if (problem) throw new DesignError(problem.code, problem.message, problem.reserved === undefined ? { space: id } : { space: id, reserved: problem.reserved });
+  return String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
+}
+
+/** The error of a move that is not a page nor a component. */
+export const moveKindError = (kind) => new DesignError('move-kind', 'Only a page or a component moves into another space', { kind });
 
 /** The error of a space that is not listed in the design. */
 export const unknownSpaceError = (space) => new DesignError('space-unknown', `No space ${space}`, { space });
@@ -114,7 +124,7 @@ export function planTextMove(id, sources, targets, languages) {
 
 /** The checks before a move and the entry that moves; the target is '' for the shared space. */
 export function checkMove(design, { kind, id, from, target }) {
-  if (!['pages', 'components'].includes(kind)) throw new DesignError('move-kind', 'Only a page or a component moves into another space', { kind });
+  if (!['pages', 'components'].includes(kind)) throw moveKindError(kind);
   if (!knownSpace(design, target)) throw unknownSpaceError(target);
   const entry = design[kind].find((item) => item.id === id && spaceOf(item) === from);
   if (!entry) throw new DesignError('move-missing', `No ${kind.slice(0, -1)} ${id} in ${from || 'the shared space'}`, { kind, id, from });

@@ -1,0 +1,287 @@
+// The use cases of the spaces of the UI design, on the in-memory design (behavior of the spaces store of 0.1.x).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../../toolkit/tools/app/spaces/use-cases.mjs';
+import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
+import { refusedLater } from './helpers/refused.mjs';
+
+const DESIGN = {
+  languages: ['en', 'fr'],
+  spaces: [{ id: 'client', title: 'Client' }, { id: 'client/web', title: 'Web', platform: 'web' }],
+  pages: [{ id: 'home' }, { id: 'login', space: 'client/web', folder: 'auth' }],
+  components: [{ id: 'button' }, { id: 'card', space: 'client' }],
+};
+const SHARED_SCRIPTS = "// Registers every component of this space (shared). A new component adds its import here and its stylesheet in components.css.\nimport './button/button.js';\nimport './card/card.js';\n";
+const SHARED_STYLES = "/* Every component stylesheet of this space (shared). A new component adds its line here and its import in index.js. */\n@import url('/components/button/button.css');\n";
+const COMMENTS = { comments: [{ id: 'C-001', page: '/pages/home/' }, { id: 'C-002', page: '/client/web/pages/login/' }, { id: 'C-003', page: '/components/button/demo.html' }] };
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+/** The fixture design: two spaces, a page and a component in the shared space, one of each in a space. */
+const fixture = (extra = {}) => new MemoryDesignFiles({
+  'design.json': json(DESIGN),
+  'comments.json': JSON.stringify(COMMENTS),
+  'ui/.gitkeep': '',
+  'ui/pages/home/index.html': '<p>home</p>',
+  'ui/client/web/pages/login/index.html': '<p>login</p>',
+  'ui/client/web/spec/index.html': '<p>spec</p>',
+  'ui/client/web/i18n/en.json': '{"login.title":"Login","login.help":"Help"}',
+  'ui/client/web/i18n/fr.json': '{"login.title":"Connexion"}',
+  'ui/i18n/en.json': '{"home.title":"Home"}',
+  'ui/i18n/fr.json': '{"login.title":"Ancienne"}',
+  'ui/tokens/tokens.css': ':root {}',
+  'ui/tokens/themes/dark.css': '',
+  'ui/tokens/themes/notes.txt': '',
+  'ui/styles/base.css': '',
+  'ui/styles/Print.css': '',
+  'ui/styles/readme.md': '',
+  'ui/components/index.js': SHARED_SCRIPTS,
+  'ui/components/components.css': SHARED_STYLES,
+  'ui/components/button/button.js': '',
+  'ui/client/components/card/card.js': '',
+  'ui/screenshots/client/web/pages/login/desktop.png': 'png',
+  ...extra,
+});
+
+/** The documents feature's relink use case: records what each ref of the documents becomes. */
+const relinker = () => {
+  const calls = [];
+  return { calls, execute: async (rename) => calls.push(['home', 'client/web/login', 'client/webs/login', 'client'].map(rename)) };
+};
+const design = (files) => JSON.parse(files.files.get('design.json'));
+const pagesOf = (files) => JSON.parse(files.files.get('comments.json')).comments.map((comment) => comment.page);
+const MISSING_DESIGN = ['file-missing', 'No such file: design.json', { path: 'design.json' }];
+
+test('describing gives every space, the shared one first, with the files it has; names are sorted by code unit', async () => {
+  assert.deepEqual(await new DescribeSpacesUseCase({ files: fixture() }).execute(), [
+    { id: '', title: '', files: { tokens: true, themes: ['dark'], styles: ['Print.css', 'base.css'], i18n: ['en', 'fr'], components: true, spec: false } },
+    { id: 'client', title: 'Client', files: { tokens: false, themes: [], styles: [], i18n: [], components: false, spec: false } },
+    { id: 'client/web', title: 'Web', platform: 'web', files: { tokens: false, themes: [], styles: [], i18n: ['en', 'fr'], components: false, spec: true } },
+  ]);
+});
+
+test('a design with no spaces describes the shared space only; no design.json is a file-missing error', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{}' });
+  assert.deepEqual(await new DescribeSpacesUseCase({ files }).execute(), [
+    { id: '', title: '', files: { tokens: false, themes: [], styles: [], i18n: [], components: false, spec: false } },
+  ]);
+  await refusedLater(() => new DescribeSpacesUseCase({ files: new MemoryDesignFiles() }).execute(), ...MISSING_DESIGN);
+});
+
+test('creating a space lists it with the missing spaces above it, sorted, and gives its empty folder a .gitkeep', async () => {
+  const files = fixture();
+  assert.deepEqual(await new CreateSpaceUseCase({ files }).execute({ id: ' /shop/web-app/ ', title: '', platform: 'mobile' }), { id: 'shop/web-app' });
+  assert.deepEqual(design(files).spaces, [
+    { id: 'client', title: 'Client' },
+    { id: 'client/web', title: 'Web', platform: 'web' },
+    { id: 'shop', title: 'Shop' },
+    { id: 'shop/web-app', title: 'Web app', platform: 'mobile' },
+  ]);
+  assert.equal(files.files.get('ui/shop/web-app/.gitkeep'), '');
+  assert.equal(await files.kind('ui/shop/.gitkeep'), null);
+});
+
+test('a new space whose folder holds files gets no .gitkeep; a design with no spaces gets its list', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{"pages":[]}', 'ui/admin/tokens/tokens.css': '' });
+  assert.deepEqual(await new CreateSpaceUseCase({ files }).execute({ id: 'admin', title: ' Back office ' }), { id: 'admin' });
+  assert.equal(files.files.get('design.json'), '{\n  "pages": [],\n  "spaces": [\n    {\n      "id": "admin",\n      "title": "Back office"\n    }\n  ]\n}\n');
+  assert.equal(await files.kind('ui/admin/.gitkeep'), null);
+});
+
+test('a bad id is refused before design.json is read, a bad platform after the design is read and the id checked (the order of 0.1.x)', async () => {
+  const create = new CreateSpaceUseCase({ files: new MemoryDesignFiles() });
+  await refusedLater(() => create.execute({ id: 'Bad Id' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): Bad Id', { space: 'Bad Id' });
+  await refusedLater(() => create.execute({}), 'space-id', 'A space is kebab-case names separated by / (client, client/web): undefined', { space: undefined });
+  await refusedLater(() => create.execute({ id: 'pages/Bad' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): pages/Bad', { space: 'pages/Bad' });
+  await refusedLater(() => create.execute({ id: 'client/pages' }), 'space-name-reserved', '"pages" is a folder of the design, not a space name', { space: 'client/pages', reserved: 'pages' });
+  await refusedLater(() => new CreateSpaceUseCase({ files: fixture() }).execute({ id: 'admin', platform: 'tv' }), 'space-platform', 'A platform is web, mobile, desktop', { platform: 'tv' });
+  await refusedLater(() => create.execute({ id: 'admin', platform: 'web' }), ...MISSING_DESIGN);
+});
+
+test('an id that cannot be read as text is a defect, not a space error', async () => {
+  const id = { toString() { throw new TypeError('no text'); } };
+  await assert.rejects(new CreateSpaceUseCase({ files: fixture() }).execute({ id }), { name: 'TypeError', message: 'no text' });
+});
+
+test('a space already listed, or whose folder holds pages or components, is refused and nothing is written', async () => {
+  const files = fixture({ 'ui/admin/pages/x/index.html': '', 'ui/shop/components/y/y.js': '' });
+  const create = new CreateSpaceUseCase({ files });
+  await refusedLater(() => create.execute({ id: 'client' }), 'space-exists', 'The space client already exists', { space: 'client' });
+  await refusedLater(() => create.execute({ id: 'admin' }), 'space-holds-design', 'content/ui/admin/ already holds a design: declare it in design.json instead', { space: 'admin' });
+  await refusedLater(() => create.execute({ id: 'shop' }), 'space-holds-design', 'content/ui/shop/ already holds a design: declare it in design.json instead', { space: 'shop' });
+  assert.equal(files.files.get('design.json'), json(DESIGN));
+});
+
+test('updating a space changes its title and platform, keeping the CRLF line ends of design.json', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{\r\n  "spaces": [{ "id": "client", "title": "Client", "platform": "web" }]\r\n}\r\n' });
+  const update = new UpdateSpaceUseCase({ files });
+  assert.deepEqual(await update.execute({ id: 'client', title: ' Customers ', platform: '' }), { id: 'client', title: 'Customers' });
+  assert.equal(files.files.get('design.json'), '{\r\n  "spaces": [\r\n    {\r\n      "id": "client",\r\n      "title": "Customers"\r\n    }\r\n  ]\r\n}\r\n');
+  assert.deepEqual(await update.execute({ id: 'client', platform: 'desktop' }), { id: 'client', title: 'Customers', platform: 'desktop' });
+  await refusedLater(() => update.execute({ id: 'nope', title: 'x' }), 'space-unknown', 'No space nope', { space: 'nope' });
+  await refusedLater(() => new UpdateSpaceUseCase({ files: new MemoryDesignFiles() }).execute({ id: 'client' }), ...MISSING_DESIGN);
+});
+
+test('renaming a space moves its folder and screenshots, renames it in design.json, the comments and the documents', async () => {
+  const files = fixture();
+  const relinkPages = relinker();
+  assert.deepEqual(await new RenameSpaceUseCase({ files, relinkPages }).execute({ id: 'client/web', to: 'shop/web' }), { id: 'shop/web' });
+  assert.equal(files.files.get('ui/shop/web/pages/login/index.html'), '<p>login</p>');
+  assert.equal(await files.kind('ui/client/web'), null);
+  assert.equal(files.files.get('ui/screenshots/shop/web/pages/login/desktop.png'), 'png');
+  assert.equal(await files.kind('ui/screenshots/client/web'), null);
+  assert.deepEqual(design(files).spaces, [{ id: 'client', title: 'Client' }, { id: 'shop', title: 'Shop' }, { id: 'shop/web', title: 'Web', platform: 'web' }]);
+  assert.deepEqual(design(files).pages, [{ id: 'home' }, { id: 'login', space: 'shop/web', folder: 'auth' }]);
+  assert.deepEqual(pagesOf(files), ['/pages/home/', '/shop/web/pages/login/', '/components/button/demo.html']);
+  assert.equal(files.files.get('comments.json'), json({ comments: [{ id: 'C-001', page: '/pages/home/' }, { id: 'C-002', page: '/shop/web/pages/login/' }, { id: 'C-003', page: '/components/button/demo.html' }] }));
+  assert.deepEqual(relinkPages.calls, [['home', 'shop/web/login', 'client/webs/login', 'client']]);
+});
+
+test('a space with no screenshots nor comments to change is renamed; comments.json is left as it was or absent', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{"spaces":[{"id":"admin","title":"Admin"}],"pages":[],"components":[]}', 'ui/admin/.gitkeep': '' });
+  const relinkPages = relinker();
+  assert.deepEqual(await new RenameSpaceUseCase({ files, relinkPages }).execute({ id: 'admin', to: 'office' }), { id: 'office' });
+  assert.equal(files.files.get('ui/office/.gitkeep'), '');
+  assert.equal(await files.kind('comments.json'), null);
+  assert.equal(await files.kind('ui/screenshots'), null);
+  assert.deepEqual(relinkPages.calls, [['home', 'client/web/login', 'client/webs/login', 'client']]);
+  const kept = fixture();
+  await new RenameSpaceUseCase({ files: kept, relinkPages: relinker() }).execute({ id: 'client', to: 'customer' });
+  assert.equal(kept.files.get('comments.json'), json({ comments: [{ id: 'C-001', page: '/pages/home/' }, { id: 'C-002', page: '/customer/web/pages/login/' }, { id: 'C-003', page: '/components/button/demo.html' }] }));
+  const unchanged = new MemoryDesignFiles({ 'design.json': '{"spaces":[{"id":"admin","title":"Admin"}],"pages":[],"components":[]}', 'ui/admin/.gitkeep': '', 'comments.json': '{"comments":[{"page":"/pages/x/"}]}' });
+  await new RenameSpaceUseCase({ files: unchanged, relinkPages: relinker() }).execute({ id: 'admin', to: 'office' });
+  assert.equal(unchanged.files.get('comments.json'), '{"comments":[{"page":"/pages/x/"}]}');
+});
+
+test('renaming to the same id does nothing; into itself, a bad id, an unknown source or a taken target are refused', async () => {
+  const rename = new RenameSpaceUseCase({ files: new MemoryDesignFiles(), relinkPages: relinker() });
+  assert.deepEqual(await rename.execute({ id: 'client', to: ' client/' }), { id: 'client' });
+  await refusedLater(() => rename.execute({ id: 'client', to: 'client/web' }), 'space-into-itself', 'A space cannot go into itself: client → client/web', { source: 'client', target: 'client/web' });
+  await refusedLater(() => rename.execute({ id: 'client', to: 'Web' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): Web', { space: 'Web' });
+  await refusedLater(() => rename.execute({ id: 'client', to: 'web' }), ...MISSING_DESIGN);
+  const files = fixture({ 'ui/admin/notes.txt': '' });
+  const taken = new RenameSpaceUseCase({ files, relinkPages: relinker() });
+  await refusedLater(() => taken.execute({ id: 'nope', to: 'web' }), 'space-unknown', 'No space nope', { space: 'nope' });
+  await refusedLater(() => taken.execute({ id: 'client/web', to: 'client' }), 'space-exists', 'The space client already exists', { space: 'client' });
+  await refusedLater(() => taken.execute({ id: 'client/web', to: 'admin' }), 'space-exists', 'The space admin already exists', { space: 'admin' });
+  assert.equal(files.files.get('design.json'), json(DESIGN));
+});
+
+test('deleting an empty space removes its folder and its entry; the last one removes the list', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{"spaces":[{"id":"admin","title":"Admin"}],"pages":[],"components":[]}', 'ui/admin/.gitkeep': '', 'ui/admin/tokens/.gitkeep': '' });
+  assert.deepEqual(await new DeleteSpaceUseCase({ files }).execute({ id: 'admin' }), { id: 'admin' });
+  assert.equal(await files.kind('ui/admin'), null);
+  assert.equal(files.files.get('design.json'), '{\n  "pages": [],\n  "components": []\n}\n');
+  const noFolder = new MemoryDesignFiles({ 'design.json': '{"spaces":[{"id":"a","title":"A"},{"id":"b","title":"B"}],"pages":[],"components":[]}' });
+  await new DeleteSpaceUseCase({ files: noFolder }).execute({ id: 'a' });
+  assert.deepEqual(design(noFolder).spaces, [{ id: 'b', title: 'B' }]);
+});
+
+test('a space that is unknown, holds spaces, pages, components or files is not deleted', async () => {
+  const del = new DeleteSpaceUseCase({ files: fixture() });
+  await refusedLater(() => del.execute({ id: 'nope' }), 'space-unknown', 'No space nope', { space: 'nope' });
+  await refusedLater(() => del.execute({ id: 'client' }), 'space-has-spaces', 'The space client holds other spaces: client/web', { space: 'client' });
+  await refusedLater(() => del.execute({ id: 'client/web' }), 'space-not-empty', 'The space client/web is not empty: login', { space: 'client/web' });
+  await refusedLater(() => del.execute({ id: '' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): ', { space: '' });
+  await refusedLater(() => new DeleteSpaceUseCase({ files: new MemoryDesignFiles() }).execute({ id: 'a' }), ...MISSING_DESIGN);
+  const files = new MemoryDesignFiles({ 'design.json': '{"spaces":[{"id":"admin","title":"Admin"}],"pages":[],"components":[]}', 'ui/admin/.gitkeep': '', 'ui/admin/tokens/tokens.css': '', 'ui/admin/i18n/en.json': '{}' });
+  await refusedLater(() => new DeleteSpaceUseCase({ files }).execute({ id: 'admin' }), 'space-has-files', 'content/ui/admin/ still holds 2 file(s) (tokens, styles, texts or spec): move or delete them first', { space: 'admin', count: 2 });
+  assert.equal(files.files.get('ui/admin/tokens/tokens.css'), '');
+});
+
+test('a space gets its own spec page and screens file; its .gitkeep goes', async () => {
+  const files = fixture({ 'ui/client/.gitkeep': '' });
+  assert.deepEqual(await new CreateSpaceSpecUseCase({ files }).execute({ id: 'client' }), { id: 'client' });
+  const page = files.files.get('ui/client/spec/index.html').split('\n');
+  assert.equal(page.length, 45);
+  assert.equal(page[5], '    <title>Design specification: Client</title>');
+  assert.equal(page[14], '      The specification of the space client: what it adds to the shared specification (/spec/) or gives another value.');
+  assert.deepEqual(page.slice(-2), ['</html>', '']);
+  assert.equal(files.files.get('ui/client/spec/screens.json'), '[{ "name": "spec", "viewports": ["desktop"] }]\n');
+  assert.equal(await files.kind('ui/client/.gitkeep'), null);
+});
+
+test('a spec is refused for an unknown space or one that has its spec already', async () => {
+  const spec = new CreateSpaceSpecUseCase({ files: fixture() });
+  await refusedLater(() => spec.execute({ id: 'nope' }), 'space-unknown', 'No space nope', { space: 'nope' });
+  await refusedLater(() => spec.execute({ id: 'client/web' }), 'space-spec-exists', 'The space client/web already has its spec', { space: 'client/web' });
+  await refusedLater(() => spec.execute({ id: 'Bad' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): Bad', { space: 'Bad' });
+  await refusedLater(() => new CreateSpaceSpecUseCase({ files: new MemoryDesignFiles() }).execute({ id: 'client' }), ...MISSING_DESIGN);
+});
+
+test('a page moved into the shared space takes its folder, its free texts and its comments; its screenshots go', async () => {
+  const files = fixture();
+  const relinkPages = relinker();
+  const move = new MoveSpaceEntryUseCase({ files, relinkPages });
+  assert.deepEqual(await move.execute({ kind: 'pages', id: 'login', from: 'client/web' }), { id: 'login', space: '', texts: 1, kept: ['login.title'] });
+  assert.equal(files.files.get('ui/pages/login/index.html'), '<p>login</p>');
+  assert.equal(await files.kind('ui/client/web/pages/login'), null);
+  assert.equal(await files.kind('ui/.gitkeep'), null);
+  assert.equal(await files.kind('ui/screenshots/client/web/pages/login'), null);
+  assert.equal(files.files.get('ui/i18n/en.json'), '{\n  "home.title": "Home",\n  "login.help": "Help"\n}\n');
+  assert.equal(files.files.get('ui/client/web/i18n/en.json'), '{\n  "login.title": "Login"\n}\n');
+  assert.equal(files.files.get('ui/i18n/fr.json'), '{"login.title":"Ancienne"}');
+  assert.equal(files.files.get('ui/client/web/i18n/fr.json'), '{"login.title":"Connexion"}');
+  assert.deepEqual(design(files).pages, [{ id: 'home' }, { id: 'login' }]);
+  assert.deepEqual(pagesOf(files), ['/pages/home/', '/pages/login/', '/components/button/demo.html']);
+  assert.deepEqual(relinkPages.calls, [['home', 'login', 'client/webs/login', 'client']]);
+});
+
+test('texts of a page moved into a new space folder are written there, its i18n folder made', async () => {
+  const back = fixture({ 'design.json': json({ ...DESIGN, spaces: [...DESIGN.spaces, { id: 'shop', title: 'Shop' }] }) });
+  const moved = await new MoveSpaceEntryUseCase({ files: back, relinkPages: relinker() }).execute({ kind: 'pages', id: 'login', from: 'client/web', to: 'shop' });
+  assert.deepEqual(moved, { id: 'login', space: 'shop', texts: 3, kept: [] });
+  assert.equal(back.files.get('ui/shop/i18n/en.json'), '{\n  "login.help": "Help",\n  "login.title": "Login"\n}\n');
+  assert.equal(back.files.get('ui/shop/i18n/fr.json'), '{\n  "login.title": "Connexion"\n}\n');
+  assert.equal(back.files.get('ui/client/web/i18n/fr.json'), '{}\n');
+  assert.equal(back.files.get('ui/client/web/i18n/en.json'), '{}\n');
+  assert.deepEqual(design(back).pages, [{ id: 'home' }, { id: 'login', space: 'shop' }]);
+});
+
+test('a component moved into a space below is unregistered from the old space and registered in the new one', async () => {
+  const files = fixture();
+  const relinkPages = relinker();
+  assert.deepEqual(await new MoveSpaceEntryUseCase({ files, relinkPages }).execute({ kind: 'components', id: 'button', to: 'client' }), { id: 'button', space: 'client', texts: 0, kept: [] });
+  assert.equal(files.files.get('ui/client/components/button/button.js'), '');
+  assert.equal(files.files.get('ui/components/index.js'), "// Registers every component of this space (shared). A new component adds its import here and its stylesheet in components.css.\nimport './card/card.js';\n");
+  assert.equal(files.files.get('ui/components/components.css'), '/* Every component stylesheet of this space (shared). A new component adds its line here and its import in index.js. */\n');
+  assert.equal(files.files.get('ui/client/components/index.js'), "// Registers every component of this space (client). A new component adds its import here and its stylesheet in components.css.\nimport './button/button.js';\n");
+  assert.equal(files.files.get('ui/client/components/components.css'), "/* Every component stylesheet of this space (client). A new component adds its line here and its import in index.js. */\n@import url('/client/components/button/button.css');\n");
+  assert.deepEqual(design(files).components, [{ id: 'button', space: 'client' }, { id: 'card', space: 'client' }]);
+  assert.deepEqual(pagesOf(files), ['/pages/home/', '/client/web/pages/login/', '/client/components/button/demo.html']);
+  assert.deepEqual(relinkPages.calls, [['home', 'client/web/login', 'client/webs/login', 'client']]);
+});
+
+test('a component whose old space has no registry files writes none there; a line already registered is not written again', async () => {
+  const files = fixture();
+  await new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'components', id: 'card', from: 'client' });
+  assert.equal(await files.kind('ui/client/components/index.js'), null);
+  assert.equal(await files.kind('ui/client/components/components.css'), null);
+  assert.equal(files.files.get('ui/components/index.js'), SHARED_SCRIPTS);
+  assert.equal(files.files.get('ui/components/components.css'), `${SHARED_STYLES}@import url('/components/card/card.css');\n`);
+  assert.deepEqual(design(files).components, [{ id: 'button' }, { id: 'card' }]);
+});
+
+test('a move to the same space does nothing; a bad kind is refused before design.json is read, a bad target after (the order of 0.1.x)', async () => {
+  const files = fixture();
+  const move = new MoveSpaceEntryUseCase({ files, relinkPages: relinker() });
+  assert.deepEqual(await move.execute({ kind: 'pages', id: 'home' }), { id: 'home', space: '' });
+  assert.equal(files.files.get('design.json'), json(DESIGN));
+  const empty = new MoveSpaceEntryUseCase({ files: new MemoryDesignFiles(), relinkPages: relinker() });
+  await refusedLater(() => empty.execute({ kind: 'wireframes', id: 'x' }), 'move-kind', 'Only a page or a component moves into another space', { kind: 'wireframes' });
+  await refusedLater(() => move.execute({ kind: 'pages', id: 'x', to: 'spec' }), 'space-name-reserved', '"spec" is a folder of the design, not a space name', { space: 'spec', reserved: 'spec' });
+  await refusedLater(() => empty.execute({ kind: 'pages', id: 'x' }), ...MISSING_DESIGN);
+});
+
+test('a move to an unknown space, of a missing entry, onto a page of the same id or a taken folder is refused', async () => {
+  const files = fixture({
+    'design.json': json({ ...DESIGN, pages: [...DESIGN.pages, { id: 'home', space: 'client' }, { id: 'about' }] }),
+    'ui/client/web/pages/about/index.html': '',
+  });
+  const move = new MoveSpaceEntryUseCase({ files, relinkPages: relinker() });
+  await refusedLater(() => move.execute({ kind: 'pages', id: 'home', to: 'nope' }), 'space-unknown', 'No space nope', { space: 'nope' });
+  await refusedLater(() => move.execute({ kind: 'pages', id: 'ghost', to: 'client' }), 'move-missing', 'No page ghost in the shared space', { kind: 'pages', id: 'ghost', from: '' });
+  await refusedLater(() => move.execute({ kind: 'components', id: 'card', from: 'client/web', to: 'client' }), 'move-missing', 'No component card in client/web', { kind: 'components', id: 'card', from: 'client/web' });
+  await refusedLater(() => move.execute({ kind: 'pages', id: 'home', to: 'client' }), 'move-exists', 'The space client already has a page home', { id: 'home', space: 'client' });
+  await refusedLater(() => move.execute({ kind: 'pages', id: 'about', to: 'client/web' }), 'move-taken', 'content/ui/client/web/pages/about already exists', { target: 'client/web', kind: 'pages', id: 'about' });
+  assert.equal(files.files.get('ui/pages/home/index.html'), '<p>home</p>');
+});

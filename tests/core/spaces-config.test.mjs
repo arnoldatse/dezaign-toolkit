@@ -105,3 +105,10 @@ test('moving a page or a component: the checks, in order, and the placement', ()
   s.placeEntry(entry, 'client/web');
   assert.deepEqual(entry, { id: 'home', space: 'client/web' });
 });
+
+test('checkedSpaceId cleans an id or refuses it with the code, the text and the params of what is wrong', () => {
+  assert.equal(s.checkedSpaceId('/client/web/'), 'client/web');
+  refused(() => s.checkedSpaceId('Bad Id'), 'space-id', 'A space is kebab-case names separated by / (client, client/web): Bad Id', { space: 'Bad Id' });
+  refused(() => s.checkedSpaceId('client/pages'), 'space-name-reserved', '"pages" is a folder of the design, not a space name', { space: 'client/pages', reserved: 'pages' });
+  designError(s.moveKindError('menus'), 'move-kind', 'Only a page or a component moves into another space', { kind: 'menus' });
+});

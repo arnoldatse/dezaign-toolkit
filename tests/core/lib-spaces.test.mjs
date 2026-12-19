@@ -1,7 +1,7 @@
 // Characterization of toolkit/lib/core/spaces.js (behavior of 0.1.x, to keep through the refactor).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSpaceId, chainOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../toolkit/lib/core/spaces.js';
+import { spaceIdProblem, checkSpaceId, chainOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../toolkit/lib/core/spaces.js';
 
 test('checkSpaceId cleans kebab-case ids and rejects the others, with the exact message', () => {
   assert.equal(checkSpaceId('/client/web/'), 'client/web');
@@ -73,4 +73,11 @@ test('splitRef finds a page only when its id and its space both match', () => {
   const config = { pages: [{ id: 'home', space: 'a' }, { id: 'other', space: '' }] };
   assert.deepEqual(splitRef(config, 'a/other'), { space: 'a', id: 'other', entry: null });
   assert.deepEqual(splitRef(config, 'a/home'), { space: 'a', id: 'home', entry: config.pages[0] });
+});
+
+test('spaceIdProblem says what is wrong with an id: not kebab-case, or a reserved folder name', () => {
+  assert.equal(spaceIdProblem('client/web'), null);
+  assert.deepEqual(spaceIdProblem('Bad Id'), { code: 'space-id', message: 'A space is kebab-case names separated by / (client, client/web): Bad Id' });
+  assert.deepEqual(spaceIdProblem(undefined), { code: 'space-id', message: 'A space is kebab-case names separated by / (client, client/web): undefined' });
+  assert.deepEqual(spaceIdProblem('client/pages'), { code: 'space-name-reserved', message: '"pages" is a folder of the design, not a space name', reserved: 'pages' });
 });

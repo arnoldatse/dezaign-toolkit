@@ -22,6 +22,17 @@
     "toolkit/tools/core/delivery.mjs",
     "toolkit/tools/core/setup.mjs",
     "scripts/dev/lib/rules.mjs",
-    "scripts/dev/lib/layers.mjs"
+    "scripts/dev/lib/layers.mjs",
+    "toolkit/tools/app/comments/use-cases.mjs",
+    "toolkit/tools/app/diagrams/use-cases.mjs",
+    "toolkit/tools/app/documents/use-cases.mjs",
+    "toolkit/tools/app/folders/use-cases.mjs",
+    "toolkit/tools/app/spaces/use-cases.mjs",
+    "toolkit/tools/app/styles/use-cases.mjs",
+    "toolkit/tools/app/texts/use-cases.mjs",
+    "toolkit/tools/app/themes/use-cases.mjs",
+    "toolkit/tools/app/wireframes/use-cases.mjs",
+    "toolkit/tools/app/folders/folder-support.mjs",
+    "toolkit/tools/app/shared/files.mjs"
   ]
 }

@@ -20,13 +20,20 @@ export const RESERVED = new Set(['pages', 'components', 'spec', 'tokens', 'style
   'lib', 'list', 'tools', 'shapes', 'architecture', 'comments', 'documents', 'frame', 'preferences', 'themes']);
 const SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-export function checkSpaceId(id) {
-  const clean = String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
-  const parts = clean.split('/');
-  if (!clean || !parts.every((part) => SEGMENT.test(part))) throw new Error(`A space is kebab-case names separated by / (client, client/web): ${id}`);
+const cleanSpaceId = (id) => String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
+
+// What is wrong with a space id, or null: { code: 'space-id' | 'space-name-reserved', message, reserved? }
+export function spaceIdProblem(id) {
+  const parts = cleanSpaceId(id).split('/');
+  if (!cleanSpaceId(id) || !parts.every((part) => SEGMENT.test(part))) return { code: 'space-id', message: `A space is kebab-case names separated by / (client, client/web): ${id}` };
   const reserved = parts.find((part) => RESERVED.has(part));
-  if (reserved) throw new Error(`"${reserved}" is a folder of the design, not a space name`);
-  return clean;
+  return reserved ? { code: 'space-name-reserved', message: `"${reserved}" is a folder of the design, not a space name`, reserved } : null;
+}
+
+export function checkSpaceId(id) {
+  const problem = spaceIdProblem(id);
+  if (problem) throw new Error(problem.message);
+  return cleanSpaceId(id);
 }
 
 export const chainOf = (space = '') => ['', ...(space ? space.split('/').map((x, index, parts) => parts.slice(0, index + 1).join('/')) : [])];
