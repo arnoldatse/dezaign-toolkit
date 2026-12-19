@@ -6,6 +6,9 @@
     "toolkit/tools/core/comments.mjs",
     "toolkit/tools/core/texts.mjs",
     "toolkit/tools/core/themes.mjs",
+    "toolkit/tools/core/folders.mjs",
+    "toolkit/tools/core/documents.mjs",
+    "toolkit/tools/core/journal.mjs",
     "scripts/dev/lib/rules.mjs",
     "scripts/dev/lib/layers.mjs"
   ]
