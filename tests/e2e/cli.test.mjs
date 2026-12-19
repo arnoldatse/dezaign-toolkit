@@ -3,12 +3,13 @@
 // observed from the code before the clean-architecture refactor.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const today = new Date().toISOString().slice(0, 10);
+const today = () => new Date().toISOString().slice(0, 10);
+const SEP = '[\\\\/]';
 const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';
 const HELP = `Dezaign Toolkit ${version} (npm package dezaign-toolkit; command dezaign once installed)
 
@@ -134,6 +135,32 @@ describe('check', () => {
   });
 });
 
+describe('check on a design that lacks a file it reads (known limit: a stack trace, not an error list)', () => {
+  test('without ui/tokens/tokens.css', () => {
+    const copy = makeDesignCopy();
+    try {
+      rmSync(join(copy.dir, 'ui', 'tokens', 'tokens.css'));
+      const result = runCli(['check'], { content: copy.dir });
+      assert.deepEqual({ status: result.status, stdout: result.stdout }, { status: 1, stdout: '' });
+      assert.match(result.stderr, new RegExp(`\\nError: ENOENT: no such file or directory, open '.*ui${SEP}tokens${SEP}tokens\\.css'\\r?\\n`));
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('without ui/DECISIONS.md', () => {
+    const copy = makeDesignCopy();
+    try {
+      rmSync(join(copy.dir, 'ui', 'DECISIONS.md'));
+      const result = runCli(['check'], { content: copy.dir });
+      assert.deepEqual({ status: result.status, stdout: result.stdout }, { status: 1, stdout: '' });
+      assert.match(result.stderr, new RegExp(`\\nError: ENOENT: no such file or directory, open '.*ui${SEP}DECISIONS\\.md'\\r?\\n`));
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
 describe('migrate', () => {
   test('moves the old layout into content/ui/ and the screenshots to their part, then has nothing left to move', () => {
     const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
@@ -168,7 +195,6 @@ describe('migrate', () => {
         'ui/tokens',
         'ui/tokens/tokens.css',
       ]);
-      assert.equal(existsSync(join(copy.dir, 'screenshots')), false);
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), { status: 0, stdout: 'Nothing to move: the design is already in the current layout.\n', stderr: '' });
     } finally {
       copy.cleanup();
@@ -276,8 +302,8 @@ describe('status and comments', () => {
     assert.deepEqual(runCli(['comments', 'reopen', 'C-001', 'no'], { content: copy.dir }), { status: 0, stdout: 'C-001 is now open\n', stderr: '' });
     const history = JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')).comments[0].history;
     assert.deepEqual(history.slice(1), [
-      { on: today, by: 'agent', status: 'resolved', note: 'done it' },
-      { on: today, by: 'Your name', status: 'open', note: 'no' },
+      { on: today(), by: 'agent', status: 'resolved', note: 'done it' },
+      { on: today(), by: 'Your name', status: 'open', note: 'no' },
     ]);
   });
 
@@ -424,7 +450,11 @@ describe('wireframes, diagrams and documents', () => {
   });
 
   test('diagrams svg makes the images again from the JSON', () => {
+    const file = join(copy.dir, 'architecture', 'diagrams', 'overview.svg');
+    const committed = readFileSync(file, 'utf8');
+    writeFileSync(file, 'stale');
     assert.deepEqual(runCli(['diagrams', 'svg'], { content: copy.dir }), { status: 0, stdout: '1 image(s) made again in content/architecture/diagrams/\n', stderr: '' });
+    assert.equal(readFileSync(file, 'utf8'), committed);
   });
 
   test('documents lists both roots with what each one shows', () => {

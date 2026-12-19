@@ -7,7 +7,7 @@
 //   tools/core     imports tools/core, lib/core
 //   tools/app      imports tools/app, tools/core, lib/core
 //   tools/details  imports tools/details, tools/app, tools/core, lib/core, and files in no layer of toolkit/
-//   lib/core       imports lib/core, by relative paths only; uses no document, window nor fetch(
+//   lib/core       imports lib/core, by relative paths only; uses no document, window, globalThis, self nor fetch(
 //   lib/app        imports lib/app, lib/core
 //   lib/details    imports lib/details, lib/app, lib/core, and files in no layer of toolkit/
 // And in every core and app: no `node:` module, no package, no import whose specifier is computed.
@@ -26,7 +26,7 @@ const ALLOWED = {
 /** The layers that may also import the files of toolkit/ that are in no layer. */
 const MAY_IMPORT_UNLAYERED = new Set(['tools/details', 'lib/details']);
 /** The browser globals that lib/core never touches (it also runs in Node). */
-const BROWSER_ONLY = /(?<![.\w$])(document|window)\b|(?<![.\w$])fetch\s*\(/g;
+const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
 
 /**
  * The layer of a file, from its path relative to the repository root (with `/`).
@@ -41,46 +41,95 @@ export function layerOf(path) {
 /**
  * The code of a source file in two forms of the same length: without its comments, and further with the content of its
  * strings, template texts and regular expressions blanked (so that a word in a string is not taken for code).
+ * Known limit of this small scanner: a slash after `)` is read as a division, so a regular expression right after a
+ * condition (`if (a) /re/.test(b)`) is misread; after `}` and after an operator or a keyword it starts a regular expression.
  * @param {string} source
  * @returns {{ code: string, blank: string }}
  */
 export function scan(source) {
-  let code = '';
-  let blank = '';
-  const emit = (kept, shown = kept) => { code += kept; blank += shown; };
-  const templates = [];
-  let depth = 0;
-  let mode = 'code';
-  let last = '';
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-    const next = source[index + 1] ?? '';
-    if (mode === 'line') {
-      if (char === '\n') { mode = 'code'; emit(char); }
-    } else if (mode === 'block') {
-      if (char === '*' && next === '/') { mode = 'code'; index += 1; emit('  '); } else emit(char === '\n' ? '\n' : ' ');
-    } else if (mode === "'" || mode === '"' || mode === '`') {
-      if (char === '\\') { emit(char + next, '  '); index += 1; }
-      else if (char === mode) { mode = 'code'; last = char; emit(char); }
-      else if (mode === '`' && char === '$' && next === '{') { templates.push(depth); depth = 0; mode = 'code'; emit('${', '  '); index += 1; }
-      else emit(char, char === '\n' ? '\n' : ' ');
-    } else if (char === '/' && next === '/') { mode = 'line'; index += 1; emit('  '); }
-    else if (char === '/' && next === '*') { mode = 'block'; index += 1; emit('  '); }
-    else if (char === '"' || char === "'" || char === '`') { mode = char; emit(char); }
-    else if (char === '/' && (last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(last) || /\b(return|typeof|case|in|of)$/.test(blank.trimEnd()))) {
-      const end = regexEnd(source, index);
-      emit(source.slice(index, end), ' '.repeat(end - index));
-      index = end - 1;
-      last = '/';
-    } else if (char === '}' && depth === 0 && templates.length) { depth = templates.pop(); mode = '`'; emit('}', ' '); }
-    else {
-      if (char === '{') depth += 1;
-      if (char === '}') depth -= 1;
-      if (!/\s/.test(char)) last = char;
-      emit(char);
-    }
+  const state = { source, index: 0, mode: 'code', last: '', depth: 0, templates: [], code: '', blank: '' };
+  while (state.index < source.length) {
+    MODES[state.mode](state, source[state.index], source[state.index + 1] ?? '');
+    state.index += 1;
   }
-  return { code, blank };
+  return { code: state.code, blank: state.blank };
+}
+
+// the scanner's modes: each one reads the character at state.index (and moves state.index on when it takes more than one)
+const MODES = { code: inCode, line: inLine, block: inBlock, "'": inString, '"': inString, '`': inString };
+
+function emit(state, kept, shown = kept) {
+  state.code += kept;
+  state.blank += shown;
+}
+
+function inLine(state, char) {
+  if (char !== '\n') return;
+  state.mode = 'code';
+  emit(state, char);
+}
+
+function inBlock(state, char, next) {
+  if (char === '*' && next === '/') {
+    state.mode = 'code';
+    state.index += 1;
+    emit(state, '  ');
+  } else emit(state, char === '\n' ? '\n' : ' ');
+}
+
+// a string or a template text (the mode is its quote)
+function inString(state, char, next) {
+  if (char === '\\') {
+    emit(state, char + next, '  ');
+    state.index += 1;
+  } else if (char === state.mode) {
+    state.mode = 'code';
+    state.last = char;
+    emit(state, char);
+  } else if (state.mode === '`' && char === '$' && next === '{') {
+    state.templates.push(state.depth);
+    state.depth = 0;
+    state.mode = 'code';
+    emit(state, '${', '  ');
+    state.index += 1;
+  } else emit(state, char, char === '\n' ? '\n' : ' ');
+}
+
+// whether a slash here starts a regular expression: at the start, after an operator, a bracket or a keyword (not after `)`)
+function startsRegex(state) {
+  return state.last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(state.last) || /\b(return|typeof|case|in|of)$/.test(state.blank.trimEnd());
+}
+
+function inRegex(state) {
+  const end = regexEnd(state.source, state.index);
+  emit(state, state.source.slice(state.index, end), ' '.repeat(end - state.index));
+  state.index = end - 1;
+  state.last = '/';
+}
+
+function inCode(state, char, next) {
+  if (char === '/' && next === '/') {
+    state.mode = 'line';
+    state.index += 1;
+    emit(state, '  ');
+  } else if (char === '/' && next === '*') {
+    state.mode = 'block';
+    state.index += 1;
+    emit(state, '  ');
+  } else if (char === '"' || char === "'" || char === '`') {
+    state.mode = char;
+    emit(state, char);
+  } else if (char === '/' && startsRegex(state)) inRegex(state);
+  else if (char === '}' && state.depth === 0 && state.templates.length) {
+    state.depth = state.templates.pop();
+    state.mode = '`';
+    emit(state, '}', ' ');
+  } else {
+    if (char === '{') state.depth += 1;
+    if (char === '}') state.depth -= 1;
+    if (!/\s/.test(char)) state.last = char;
+    emit(state, char);
+  }
 }
 
 // the index after the regular expression literal that starts at `start` (a class [...] may hold a slash)
@@ -102,22 +151,29 @@ function regexEnd(source, start) {
 }
 
 /**
- * Every module specifier a source file imports, in order of appearance, and whether a dynamic import has a computed one.
+ * Every module specifier a source file imports: the static imports and re-exports in order, then the dynamic ones. An
+ * `import()` counts only when its argument is one string literal (alone, or followed by import attributes); any other
+ * argument, or none, makes `computed` true.
  * @param {string} source
  * @returns {{ specifiers: string[], computed: boolean }}
  */
 export function importsOf(source) {
   const { code, blank } = scan(source);
-  const found = [];
-  const literal = /\b(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])( *)\1|\bimport\s*(['"])( *)\3|\bimport\s*\(\s*(['"])( *)\5\s*\)/g;
-  for (const match of blank.matchAll(literal)) {
-    const blanks = (match[2] ?? match[4] ?? match[6]).length;
-    const closing = match.index + match[0].lastIndexOf(match[1] ?? match[3] ?? match[5]);
-    found.push({ at: match.index, specifier: code.slice(closing - blanks, closing) });
+  const specifiers = [];
+  const fixed = /\b(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])( *)\1|\bimport\s*(['"])( *)\3/g;
+  for (const match of blank.matchAll(fixed)) specifiers.push(literalAt(code, match.index + match[0].length - 1, (match[2] ?? match[4]).length));
+  let computed = false;
+  for (const call of blank.matchAll(/\bimport\s*\(/g)) {
+    const start = call.index + call[0].length;
+    const argument = /^\s*(['"])( *)\1\s*[,)]/.exec(blank.slice(start));
+    if (argument) specifiers.push(literalAt(code, start + argument[0].search(/['"]/) + argument[2].length + 1, argument[2].length));
+    else computed = true;
   }
-  const computed = /\bimport\s*\(\s*(?!['"]|\))/.test(blank);
-  return { specifiers: found.sort((a, b) => a.at - b.at).map((item) => item.specifier), computed };
+  return { specifiers, computed };
 }
+
+// the text of a string whose closing quote is at `closing` and that is `length` characters long
+const literalAt = (code, closing, length) => code.slice(closing - length, closing);
 
 /**
  * The path a relative specifier points at.
@@ -164,7 +220,7 @@ export function layerProblems(path, source) {
   }
   if (layer === 'lib/core') {
     const { blank } = scan(source);
-    for (const match of blank.matchAll(BROWSER_ONLY)) report(`uses ${match[1] ?? 'fetch('}: lib/core runs in Node and in the browser, so it uses no document, window nor fetch(`);
+    for (const match of blank.matchAll(BROWSER_ONLY)) report(`uses ${match[1] ?? 'fetch('}: lib/core runs in Node and in the browser, so it uses no document, window, globalThis, self nor fetch(`);
   }
   return problems;
 }

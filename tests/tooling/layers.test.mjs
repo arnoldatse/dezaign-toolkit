@@ -42,7 +42,7 @@ test('scan keeps the two forms the same length, and survives an unfinished strin
   }
 });
 
-test('importsOf finds static, side-effect, export-from and dynamic imports with a literal specifier', () => {
+test('importsOf finds the static imports in order, then the dynamic ones with a literal specifier', () => {
   const source = [
     "import a from './a.js';",
     "import { b, c as d } from \"../b.js\";",
@@ -57,13 +57,44 @@ test('importsOf finds static, side-effect, export-from and dynamic imports with 
     "  multi,",
     "} from './multi.js';",
   ].join('\n');
-  assert.deepEqual(importsOf(source), { specifiers: ['./a.js', '../b.js', 'node:fs', './side.js', './re.js', 'pkg', './dyn.js', './multi.js'], computed: false });
+  assert.deepEqual(importsOf(source), { specifiers: ['./a.js', '../b.js', 'node:fs', './side.js', './re.js', 'pkg', './multi.js', './dyn.js'], computed: false });
 });
 
-test('importsOf says when an import() has a computed specifier', () => {
-  assert.deepEqual(importsOf('const m = await import(path);'), { specifiers: [], computed: true });
-  assert.deepEqual(importsOf("const m = await import(`./${name}.js`);"), { specifiers: [], computed: true });
+test('every import() is a lone string literal, or it is reported as computed', () => {
+  const computed = (source) => assert.deepEqual(importsOf(source), { specifiers: [], computed: true }, source);
+  computed('const m = await import(path);');
+  computed('const m = await import(`./${name}.js`);');
+  computed("const m = await import('./a' + suffix);");
+  computed("const m = await import('node:fs' + '');");
+  computed("const m = await import(cond ? './a.js' : './b.js');");
+  computed('const m = await import();');
+  computed("const m = await import('./a.js' + '');");
   assert.deepEqual(importsOf('const m = import.meta.url;'), { specifiers: [], computed: false });
+  assert.deepEqual(importsOf("const m = await import('./a.js');"), { specifiers: ['./a.js'], computed: false });
+  assert.deepEqual(importsOf("const m = await import ( \"./b.json\" , { with: { type: 'json' } });"), { specifiers: ['./b.json'], computed: false });
+  assert.deepEqual(importsOf("await import('./a.js'); await import(x);"), { specifiers: ['./a.js'], computed: true });
+});
+
+test('a regular expression, a template or a division does not hide the imports after it', () => {
+  const found = (source, specifiers) => assert.deepEqual(importsOf(source), { specifiers, computed: false }, source);
+  found("/'/.test(a); import x from './a.js'", ['./a.js']);
+  found("return /'/;\nimport './b.js'", ['./b.js']);
+  found("`${ {a:'x'} }`; import './c.js'", ['./c.js']);
+  found("a = b /\nc; import './d.js'", ['./d.js']);
+  found("/\\/'/; import './e.js'", ['./e.js']);
+  found("/'/\nimport './f.js'", ['./f.js']);
+  found("const r = /[/']/; import './g.js'", ['./g.js']);
+  found("typeof /'/; import './h.js'", ['./h.js']);
+  found("a = 1 / 2 / 3; import './i.js'", ['./i.js']);
+  found("`${ {a:1}, `'` }`; import './l.js'", ['./l.js']);
+  found("{ x = `${a}`; } import './m.js'", ['./m.js']);
+  found("x = /\nimport './n.js'; // c", ['./n.js']);
+  found("x = /a/ / '/'; import './o.js'", ['./o.js']);
+});
+
+test('known limit: a slash after ) is read as a division, so a regular expression there is not understood; after } it starts one', () => {
+  assert.deepEqual(importsOf("if (a) /'/.test(b);\nimport './j.js';"), { specifiers: [], computed: false });
+  assert.deepEqual(importsOf("if (a) { } /'/.test(b);\nimport './k.js';"), { specifiers: ['./k.js'], computed: false });
 });
 
 test('resolveRelative walks the path of the importing file', () => {
@@ -117,9 +148,10 @@ test('lib/core imports relative files of lib/core only', () => {
 
 test('lib/core uses no document, no window and no fetch(, but may name them in a comment, a string or a property', () => {
   const path = 'toolkit/lib/core/spaces.js';
-  const message = 'lib/core runs in Node and in the browser, so it uses no document, window nor fetch(';
+  const message = 'lib/core runs in Node and in the browser, so it uses no document, window, globalThis, self nor fetch(';
   assert.deepEqual(layerProblems(path, 'const a = document.body;\n'), [`${path}: uses document: ${message}`]);
   assert.deepEqual(layerProblems(path, 'window.addEventListener("x", f);\nconst r = await fetch(url);\n'), [`${path}: uses window: ${message}`, `${path}: uses fetch(: ${message}`]);
+  assert.deepEqual(layerProblems(path, 'const g = globalThis.location;\nself.postMessage(1);\n'), [`${path}: uses globalThis: ${message}`, `${path}: uses self: ${message}`]);
   assert.deepEqual(layerProblems(path, "// document and window\nconst s = 'fetch(1) document';\nconst o = { x: entry.document, y: this.window, z: refetch(1) };\n"), []);
 });
 
@@ -167,7 +199,7 @@ test('the script reports every problem and exits 1', () => {
       status: 1,
       stdout: '',
       stderr: [
-        'toolkit/lib/core/bad.js: uses document: lib/core runs in Node and in the browser, so it uses no document, window nor fetch(',
+        'toolkit/lib/core/bad.js: uses document: lib/core runs in Node and in the browser, so it uses no document, window, globalThis, self nor fetch(',
         'toolkit/tools/core/bad.mjs: imports node:path: no node: module in core or app (tools/core)',
         '',
         'Layers: 2 problem(s)',

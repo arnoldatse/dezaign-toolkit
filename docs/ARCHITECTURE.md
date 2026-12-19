@@ -61,7 +61,7 @@ Found by `toolkit/tools/paths.mjs`: `DEZAIGN_CONTENT`, else the first `design/de
 
 Started by `dezaign serve` (`toolkit/tools/serve.mjs`). Frozen by DT-19a: `tests/e2e/http-api.test.mjs` pins every cell below, and the refactor must keep them all.
 
-**Binding and port.** Bound to `127.0.0.1` only. Port, in this order: `--port N`, `--port=N`, `-p N`, a bare `N`, the `PORT` variable, 4300. An invalid port prints `The port must be a whole number from 1 to 65535: npm run serve -- --port 4400` (exit 1); a port in use prints `Port N is already used: choose another one (npm run serve -- --port N+1)` (exit 1). On start it prints `Design served on http://localhost:N/ (the board; the comments are /comments/, the preferences /preferences/)`.
+**Binding and port.** Bound to `127.0.0.1` only. Port: the last of `--port N`, `--port=N`, `-p N` and a bare `N` on the command line (a trailing `--port` with no value counts as none); else the `PORT` variable when it is not empty; else 4300. An invalid port prints `The port must be a whole number from 1 to 65535: npm run serve -- --port 4400` (exit 1); a port in use prints `Port N is already used: choose another one (npm run serve -- --port N+1)` (exit 1). On start it prints `Design served on http://localhost:N/ (the board; the comments are /comments/, the preferences /preferences/)`.
 
 **Answers.** A JSON answer is `application/json; charset=utf-8` with `cache-control: no-store`. An error is `text/plain; charset=utf-8` with the text alone and no cache header. An error text is today's text of the failing rule (see ADR-0001, D7).
 
@@ -70,7 +70,7 @@ Started by `dezaign serve` (`toolkit/tools/serve.mjs`). Frozen by DT-19a: `tests
 | Route | Method and input | Success | Errors |
 |---|---|---|---|
 | `/__comments` (and any path under it for GET) | GET | 200, the list | |
-| | POST `{ body, page, state?, lang?, anchor? }` | 201, the comment | 400 `A comment needs a text`, `A comment needs the page path` |
+| | POST `{ body, page, state?, lang?, anchor? }` (also under `/__comments/<x>`, known limit) | 201, the comment | 400 `A comment needs a text`, `A comment needs the page path` |
 | | PATCH `/__comments/<id>` `{ body }` (text, open only) or `{ status, note? }` | 200, the comment | 400 `Only an open comment can be changed: reopen it first`, `Status must be open or resolved or done`, `No comment <id>` |
 | | DELETE `/__comments/<id>` `{}` | 200, the removed comment | 400 `No comment <id>` |
 | | any other method or path | | 405 `Method not allowed` |
@@ -92,7 +92,7 @@ Started by `dezaign serve` (`toolkit/tools/serve.mjs`). Frozen by DT-19a: `tests
 | | POST `{ area, action: create \| rename \| delete \| move, path, to, id, space }` | 200 `{ folder }` or `{ id }` | 400 `Unknown action: …`, `The folder … already exists`, `No folder …`, `The folder … is not empty …`, … |
 | `/__spaces` | GET | 200, the spaces with their files | |
 | | POST `{ action: create \| update \| rename \| delete \| spec \| move, … }` | 200, `{ id }`, the space, or `{ id, space, texts, kept }` | 400 `Unknown action: …`, `The space … already exists`, `No space …`, `The space … is not empty: …`, … |
-| `/__themes` | PATCH `{ theme, name, value, space? }` | 200, the token | 400 `Not a token name: …`, `Not an acceptable value: …`, `No theme …` |
+| `/__themes` | PATCH `{ theme, name, value, space? }` | 200, the token | 400 `Not a token name: …`, `Not an acceptable value: …`, `No theme …`, with a space `No space …` or `No token <name> in the tokens of <space>: add it in a tokens.css first` |
 | | POST `{ id, title, from? }` | 201 `{ id, title }` | 400 `A theme id is lowercase letters, digits and dashes`, `The theme … exists` |
 | | PUT `{ id }` | 200 `{ theme }` | 400 `No theme …` |
 | | any other method (with the guard passed) | | 405 `Method not allowed` |
@@ -102,13 +102,14 @@ Static files: `.html`, `.css`, `.js`, `.mjs`, `.json` (with `charset=utf-8`), `.
 
 ## Known limits of 0.1.x (characterized, kept by the refactor, ticketed for 0.2.0)
 
-- **Style and theme writes do nothing.** `styles-store.mjs` and `themes-store.mjs` build paths as `UI + file` where `UI` has no trailing separator (`…/uicomponents/button/button.css`, `…/uitokens/tokens.css`): `PATCH /__styles`, `PATCH` and `POST /__themes` answer `400` with the file system error. Space-level themes are affected the same way. (`PUT /__themes` works: it writes `design.json`.)
+- **Style and theme writes do nothing.** `styles-store.mjs` and `themes-store.mjs` build paths as `UI + file` where `UI` has no trailing separator (`…/uicomponents/button/button.css`, `…/uitokens/tokens.css`): `PATCH /__styles`, `PATCH` and `POST /__themes` answer `400` with the file system error. A token of a space answers 400 `No token <name> in the tokens of <space>: add it in a tokens.css first` when no token of the chain has that name, and fails the same way on the path when one has. (`PUT /__themes` works: it writes `design.json`.)
 - **No locking.** Two writes at the same moment on the same file can lose one: every store reads, changes and writes the whole file.
 - **The body limit is 20 000 characters**, counted on the decoded text: a longer body closes the connection with no answer, so a large wireframe or diagram cannot be saved through the API (a document body is limited to 2 MB by the rules, but the 20 000 limit comes first).
 - **The guard compares `Origin` with `Host` only**: a client that controls both headers passes it. The server listens on the loopback only.
 - **Paths are confined lexically**, not by `realpath`: a symbolic link inside the design folder can lead out of it.
 - **File system errors reach the client as they are**, with the absolute path of the file, as the text of a 400 or 404.
-- **`GET /__comments/<anything>` and `/__commentsXYZ` list the comments**; static files answer any method.
+- **`GET /__comments/<anything>` and `/__commentsXYZ` list the comments**, and `POST /__comments/<x>` adds a comment like `POST /__comments`; static files answer any method.
+- **`deliver` can leave its temporary clone behind**: `fail()` calls `process.exit` inside the `try`/`finally` that removes the `dezaign-deliver-*` folder of the temporary folder, so a refused delivery (the developers' copy changed, a git error) never cleans it.
 - **An unknown `--agents` of `init` is refused after the design folder was written**, which stays.
 - **`dezaign check` stops with a stack trace**, instead of an error list, when `ui/tokens/tokens.css` or `ui/DECISIONS.md` is missing.
 

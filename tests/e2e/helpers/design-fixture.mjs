@@ -2,7 +2,7 @@
 // started on it as a real process, a small HTTP client and the command line run as a real process. Every test works on a
 // copy in the system's temporary folder: content/ and design/ are never written.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { request as httpRequest, createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,6 +35,25 @@ export function makeTempFolder() {
 /** Creates a folder (and its parents). */
 export const ensureFolder = (path) => mkdirSync(path, { recursive: true });
 
+/**
+ * Every file under a folder, as sorted paths relative to it, with `/`.
+ * @param {string} dir
+ * @returns {string[]}
+ */
+export function listFiles(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1).split('\\').join('/'))
+    .sort();
+}
+
+// the environment of a child process: ours, without what changes the toolkit's behavior (PORT, NODE_OPTIONS, the design folder)
+function childEnvironment(extra = {}) {
+  const env = { ...process.env, ...extra };
+  for (const name of ['PORT', 'NODE_OPTIONS', 'DEZAIGN_CONTENT']) if (!(name in extra)) delete env[name];
+  return env;
+}
+
 export function freePort() {
   return new Promise((done, fail) => {
     const probe = createServer();
@@ -55,12 +74,12 @@ export function freePort() {
  */
 export async function startToolkit(dir, { port: asked, arguments: argumentsOf = (value) => ['--port', String(value)], env = {} } = {}) {
   const port = asked ?? (await freePort());
-  const child = spawn(process.execPath, [SERVE, ...argumentsOf(port)], { cwd: ROOT, env: { ...process.env, ...env, DEZAIGN_CONTENT: dir }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [SERVE, ...argumentsOf(port)], { cwd: ROOT, env: childEnvironment({ ...env, DEZAIGN_CONTENT: dir }), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });
   await new Promise((done, fail) => {
-    const timer = setTimeout(() => fail(new Error(`the server did not start: ${output}`)), 15000);
+    const timer = setTimeout(() => { child.kill(); fail(new Error(`the server did not start: ${output}`)); }, 15000);
     child.once('exit', () => { clearTimeout(timer); fail(new Error(`the server stopped: ${output}`)); });
     child.stdout.on('data', () => { if (output.includes('Design served on')) { clearTimeout(timer); done(); } });
   });
@@ -110,25 +129,41 @@ export function send(port, method, path, { headers = {}, body, origin = `http://
   });
 }
 
+const DESIGN_COMMANDS = ['serve', 'check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate'];
+
 /**
- * Runs `node bin/dezaign.mjs <args>` as a real process.
+ * Runs `node bin/dezaign.mjs <args>` as a real process. Without a folder to work in (content, --content or cwd) a command
+ * that reads or writes a design is refused: it would find the design of this repository; every other command runs in a
+ * fresh temporary folder.
  * @param {string[]} args
  * @param {{ content?: string, cwd?: string, env?: Record<string, string>, input?: string }} [options] content: DEZAIGN_CONTENT
  * @returns {{ status: number | null, stdout: string, stderr: string }}
  */
-export function runCli(args, { content, cwd = ROOT, env = {}, input } = {}) {
-  const base = { ...process.env, ...env };
-  delete base.DEZAIGN_CONTENT;
-  if (content) base.DEZAIGN_CONTENT = content;
-  const result = spawnSync(process.execPath, [BIN, ...args], { cwd, env: base, encoding: 'utf8', input, timeout: 120000 });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+export function runCli(args, { content, cwd, env = {}, input } = {}) {
+  const command = args[0] === '--content' ? args[2] : args[0];
+  if (DESIGN_COMMANDS.includes(command) && !content && !cwd && !args.includes('--content')) throw new Error(`runCli(['${command}']) needs content or cwd: it would work on the design of this repository`);
+  const temp = cwd ? null : makeTempFolder();
+  try {
+    const base = childEnvironment(env);
+    if (content) base.DEZAIGN_CONTENT = content;
+    const result = spawnSync(process.execPath, [BIN, ...args], { cwd: cwd ?? temp.dir, env: base, encoding: 'utf8', input, timeout: 120000 });
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  } finally {
+    temp?.cleanup();
+  }
 }
 
-/** Runs a git command (for the delivery tests); returns its trimmed stdout. */
-export function git(cwd, ...args) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
-  return result.stdout.trim();
+/**
+ * A function that runs a git command (for the delivery tests) with the given environment, and returns its trimmed stdout.
+ * @param {Record<string, string>} [env] added to ours
+ * @returns {(cwd: string, ...args: string[]) => string}
+ */
+export function makeGit(env = {}) {
+  return (cwd, ...args) => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  };
 }
 
 /** Whether git is installed. */
@@ -142,8 +177,6 @@ export const hasGit = spawnSync('git', ['--version'], { encoding: 'utf8' }).stat
  * @returns {{ status: number | null, stdout: string, stderr: string }}
  */
 export function runServe(dir, args, env = {}) {
-  const base = { ...process.env, ...env, DEZAIGN_CONTENT: dir };
-  if (!('PORT' in env)) delete base.PORT;
-  const result = spawnSync(process.execPath, [SERVE, ...args], { cwd: ROOT, env: base, encoding: 'utf8', timeout: 20000 });
+  const result = spawnSync(process.execPath, [SERVE, ...args], { cwd: ROOT, env: childEnvironment({ ...env, DEZAIGN_CONTENT: dir }), encoding: 'utf8', timeout: 20000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }

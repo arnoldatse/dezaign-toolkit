@@ -27,5 +27,13 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a test that pins the behavior of 0.1.x (`tests/e2e/`, `tests/legacy/`, and the tests moved from them) compares with `assert.equal` or `assert.deepEqual` against a literal value written in the test (a status, a text, an object, a list), observed from the code before it changes. It never uses `assert.ok` on an object or an array, never computes the expected value with a production function, and never uses `.catch` to hide a failure (a failure that must be tested uses `assert.rejects` or `assert.throws` with the expected error). What varies by machine or day (an absolute path, today's date, a branch name with a time) is built in the test from node's own API, or matched with a pattern that fixes everything else.
 - **Risk**: a test that checks only that something exists, or that recomputes its expectation with the code under test, still passes when the behavior changes, so the refactor loses the very safety net it was given.
 - **Scope**: every test file of `tests/`.
-- **Check**: review by the test guardian; a search for `assert.ok(` and `.catch(` in `tests/` finds the exceptions.
+- **Check**: review by the test guardian; a search for `assert.ok(`, `.catch(` and `assert.equal(…, true)` / `assert.equal(…, false)` in `tests/` finds the exceptions (a boolean is asserted only when it is the thing under test, and the test says why).
 - **Source**: the tooling review of DT-18 (2026-12-18), applied to the characterization tests of DT-19a.
+
+### CR-04 — Every `import()` in a layer is a lone string literal, or it is reported
+
+- **Rule**: in a file of a layer (`scripts/dev/lib/layers.mjs`), a dynamic `import(` takes one string literal (alone, or followed by import attributes) and is then checked like a static import; any other argument (a variable, a concatenation, a template with a hole, a condition, nothing) is reported as computed. A concatenation of literals counts as computed.
+- **Risk**: a computed specifier cannot be resolved, so a file can reach a forbidden layer or a `node:` module without the layer check seeing it.
+- **Scope**: every file of `toolkit/tools/{core,app,details}/` and `toolkit/lib/{core,app,details}/`.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`); the cases are pinned in `tests/tooling/layers.test.mjs`.
+- **Source**: the guardians' round 1 on DT-19a unit 0 (2026-12-18).

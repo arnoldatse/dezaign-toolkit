@@ -3,17 +3,15 @@
 // checkout has more than the package): the tests fix the report lines that do not, and the shipped files.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { EXAMPLE, ROOT, makeTempFolder, runCli } from './helpers/design-fixture.mjs';
+import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/design-fixture.mjs';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const ARGS = ['--yes', '--no-install'];
 
 // the report without the lines that name the agent files, and the lists of skills cut off
 const stable = (stdout) => stdout.split('\n').filter((line) => !line.startsWith('  agent ')).map((line) => line.replace(/^(  skills    \S+)  \(.*\)$/, '$1'));
-const files = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
-  .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1).split('\\').join('/')).sort();
 const withTemp = (work) => {
   const temp = makeTempFolder();
   try {
@@ -42,7 +40,7 @@ describe('init', () => {
       'Nothing was committed: look at the change (git status), then commit it.',
       '',
     ]);
-    assert.deepEqual(files(dir).filter((path) => path.startsWith('design/') || path === '.gitignore'), [
+    assert.deepEqual(listFiles(dir).filter((path) => path.startsWith('design/') || path === '.gitignore'), [
       '.gitignore',
       'design/architecture/diagrams/.gitkeep',
       'design/architecture/docs/.gitkeep',
@@ -63,8 +61,7 @@ describe('init', () => {
       'design/ui/tokens/tokens.css',
       'design/ui/wireframes/.gitkeep',
     ]);
-    assert.equal(existsSync(join(dir, '.agents', 'agents', 'design-guardian.md')), true);
-    assert.equal(existsSync(join(dir, '.agents', 'skills', 'design-toolkit', 'SKILL.md')), true);
+    assert.deepEqual(listFiles(dir).filter((path) => path === '.agents/agents/design-guardian.md' || path === '.agents/skills/design-toolkit/SKILL.md'), ['.agents/agents/design-guardian.md', '.agents/skills/design-toolkit/SKILL.md']);
   }));
 
   test('with no package.json it puts the scripts in design/package.json and ignores the screenshots', () => withTemp((dir) => {
@@ -131,9 +128,8 @@ describe('init', () => {
     });
     assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), '# Agents\n\n<!-- dezaign:start -->\n## Design\nThe design is in `dz/` (Dezaign Toolkit, the npm package dezaign-toolkit: the toolkit itself is in node_modules, never copied here). Read the skills `design-toolkit` and `design-prototyping` before any design work and before implementing a screen. Commands: npm run design, npm run design:check, npm run design:shoot (or npx dezaign help).\n<!-- dezaign:end -->\n');
     assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'node_modules/\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed\ndz/*/screenshots/*\n');
-    assert.equal(existsSync(join(dir, '.claude', 'agents', 'design-guardian.md')), true);
-    assert.equal(existsSync(join(dir, '.claude', 'skills', 'design-prototyping', 'SKILL.md')), true);
-    assert.equal(readdirSync(join(dir, 'dz', 'ui', 'pages')).join(), 'home,settings');
+    assert.deepEqual(listFiles(dir).filter((path) => path === '.claude/agents/design-guardian.md' || path === '.claude/skills/design-prototyping/SKILL.md'), ['.claude/agents/design-guardian.md', '.claude/skills/design-prototyping/SKILL.md']);
+    assert.deepEqual(readdirSync(join(dir, 'dz', 'ui', 'pages')).sort(), ['home', 'settings']);
   }));
 
   test('refuses an existing folder, conflicting options, unknown arguments and unknown agent tools', () => withTemp((dir) => {
@@ -146,7 +142,7 @@ describe('init', () => {
     ];
     for (const [args, stderr] of cases) assert.deepEqual([args, runCli(args, { cwd: dir })], [args, { status: 1, stdout: '', stderr }]);
     // known limit: the agent tools are checked after the design folder was written, so a refused --agents leaves it behind
-    assert.equal(existsSync(join(dir, 'other', 'design.json')), true);
+    assert.deepEqual(listFiles(join(dir, 'other')).filter((path) => path === 'design.json'), ['design.json']);
   }));
 });
 
@@ -155,10 +151,10 @@ describe('skills', () => {
     const result = runCli(['skills', '--agents', 'claude,codex'], { cwd: dir });
     assert.equal(result.status, 0);
     assert.deepEqual(stable(result.stdout).filter((line) => line !== ''), ['  skills    .agents/skills', '  skills    .claude/skills']);
-    assert.equal(existsSync(join(dir, '.claude', 'agents', 'design-guardian.md')), true);
+    assert.deepEqual(listFiles(dir).filter((path) => path === '.claude/agents/design-guardian.md' || path === '.codex/agents/design-guardian.toml'), ['.claude/agents/design-guardian.md', '.codex/agents/design-guardian.toml']);
     const codex = readFileSync(join(dir, '.codex', 'agents', 'design-guardian.toml'), 'utf8');
-    assert.equal(codex.startsWith('# The design-guardian agent of the Dezaign Toolkit, for Codex. Made by dezaign skills from the toolkit\'s own file:\n# run dezaign skills again after an update of the package rather than editing it.\nname = "design-guardian"\n'), true);
-    assert.equal(codex.includes('sandbox_mode = "read-only"\n'), true);
+    assert.deepEqual(codex.split('\n').slice(0, 3), ['# The design-guardian agent of the Dezaign Toolkit, for Codex. Made by dezaign skills from the toolkit\'s own file:', '# run dezaign skills again after an update of the package rather than editing it.', 'name = "design-guardian"']);
+    assert.deepEqual(codex.split('\n').filter((line) => line.startsWith('sandbox_mode')), ['sandbox_mode = "read-only"']);
   }));
 
   test('refuses an unknown agent tool', () => withTemp((dir) => {

@@ -5,7 +5,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git, hasGit, makeDesignCopy, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
+import { hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
 
 const designFiles = (dir) => readdirSync(join(dir, 'ui'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
   .map((entry) => `design/content/ui/${join(entry.parentPath, entry.name).slice(join(dir, 'ui').length + 1).split('\\').join('/')}`)
@@ -18,22 +18,26 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
   before(() => {
     state.work = makeTempFolder();
     state.design = makeDesignCopy();
+    // the temporary folder of the child processes is inside the work folder: what `deliver` leaves behind goes with it
+    state.tmp = join(state.work.dir, 'tmp');
+    mkdirSync(state.tmp);
     state.env = {
+      TMP: state.tmp, TEMP: state.tmp, TMPDIR: state.tmp,
       GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
       GIT_CONFIG_GLOBAL: join(state.work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
     };
-    Object.assign(process.env, state.env);
+    state.git = makeGit(state.env);
     state.bare = join(state.work.dir, 'remote.git');
     mkdirSync(state.bare);
-    git(state.bare, 'init', '--bare', '--quiet', '-b', 'main');
+    state.git(state.bare, 'init', '--bare', '--quiet', '-b', 'main');
     state.seed = join(state.work.dir, 'seed');
     mkdirSync(state.seed);
-    git(state.seed, 'init', '--quiet', '-b', 'main');
+    state.git(state.seed, 'init', '--quiet', '-b', 'main');
     writeFileSync(join(state.seed, 'README.md'), 'the developers\' repository\n');
-    git(state.seed, 'add', '-A');
-    git(state.seed, 'commit', '--quiet', '-m', 'initial commit');
-    git(state.seed, 'remote', 'add', 'origin', state.bare);
-    git(state.seed, 'push', '--quiet', 'origin', 'main');
+    state.git(state.seed, 'add', '-A');
+    state.git(state.seed, 'commit', '--quiet', '-m', 'initial commit');
+    state.git(state.seed, 'remote', 'add', 'origin', state.bare);
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
     const config = JSON.parse(readFileSync(join(state.design.dir, 'design.json'), 'utf8'));
     config.delivery = { repository: state.bare, base: 'main', folder: 'design' };
     writeFileSync(join(state.design.dir, 'design.json'), `${JSON.stringify(config, null, 2)}\n`);
@@ -73,7 +77,7 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
       const result = runCli(['deliver', 'ui'], { content: copy.dir, env: state.env });
       assert.equal(result.status, 1);
       assert.equal(result.stdout, '');
-      assert.equal(result.stderr.startsWith('deliver: npm run check fails: fix the design first.\nerror: pages/home/page.md: missing\n'), true);
+      assert.deepEqual(result.stderr.split('\n').slice(0, 2), ['deliver: npm run check fails: fix the design first.', 'error: pages/home/page.md: missing']);
     } finally {
       copy.cleanup();
     }
@@ -89,21 +93,21 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
       tail: ['Dry run: nothing was sent.', ''],
     });
     assert.deepEqual(lines.slice(2, -2).sort(), state.files.map((file) => `  ui + ${file}`).sort());
-    assert.equal(git(state.bare, 'branch', '--list', 'design/*'), '');
+    assert.equal(state.git(state.bare, 'branch', '--list', 'design/*'), '');
   });
 
   test('a real delivery without pull request sends a branch with one commit', () => {
     const result = deliver('ui', '--no-pr', '--yes', '--message', 'design: test');
-    const branch = /^design\/ui-\d{12}$/m.exec(git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/gm, ''))[0];
+    const branch = /^design\/ui-\d{12}$/m.exec(state.git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/gm, ''))[0];
     state.branch = branch;
     assert.deepEqual(result, {
       status: 0,
       stdout: `${state.reading}ui: ${state.files.length} added, 0 changed, 0 removed\nSending the branch ${branch}…\nBranch ${branch} sent to ${state.bare} (no pull request, as asked).\n`,
       stderr: '',
     });
-    assert.equal(git(state.bare, 'log', '--format=%s', '-1', branch), 'design: test');
-    assert.deepEqual(git(state.bare, 'ls-tree', '-r', '--name-only', branch).split('\n').sort(), ['README.md', ...state.files].sort());
-    assert.equal(git(state.bare, 'ls-tree', '-r', '--name-only', 'main'), 'README.md');
+    assert.equal(state.git(state.bare, 'log', '--format=%s', '-1', branch), 'design: test');
+    assert.deepEqual(state.git(state.bare, 'ls-tree', '-r', '--name-only', branch).split('\n').sort(), ['README.md', ...state.files].sort());
+    assert.equal(state.git(state.bare, 'ls-tree', '-r', '--name-only', 'main'), 'README.md');
   });
 
   test('the delivery is recorded in content/.delivery/ui.json', () => {
@@ -122,9 +126,9 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
   });
 
   test('once merged, there is nothing left to deliver', () => {
-    git(state.seed, 'fetch', '--quiet', 'origin', state.branch);
-    git(state.seed, 'merge', '--quiet', '--ff-only', 'FETCH_HEAD');
-    git(state.seed, 'push', '--quiet', 'origin', 'main');
+    state.git(state.seed, 'fetch', '--quiet', 'origin', state.branch);
+    state.git(state.seed, 'merge', '--quiet', '--ff-only', 'FETCH_HEAD');
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
     assert.deepEqual(deliver('ui', '--dry-run'), { status: 0, stdout: `${state.reading}ui: 0 added, 0 changed, 0 removed\nNothing to deliver: the developers already have this version.\n`, stderr: '' });
   });
 
@@ -139,22 +143,24 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
 
   test('when the developers changed their copy, nothing is sent until it is pulled here', () => {
     appendFileSync(join(state.seed, 'design', 'content', 'ui', 'DECISIONS.md'), '\nremote edit\n');
-    git(state.seed, 'add', '-A');
-    git(state.seed, 'commit', '--quiet', '-m', 'the developers edit a decision');
-    git(state.seed, 'push', '--quiet', 'origin', 'main');
+    state.git(state.seed, 'add', '-A');
+    state.git(state.seed, 'commit', '--quiet', '-m', 'the developers edit a decision');
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
     assert.deepEqual(deliver('ui', '--no-pr', '--yes'), {
       status: 1,
       stdout: state.reading,
       stderr: "deliver: ui: the developers' copy changed since the last delivery or pull (1 file(s)):\n  design/content/ui/DECISIONS.md\nBring it here first: npm run deliver -- pull ui\n",
     });
+    // known limit: the refusal ends the process inside the try/finally that removes the temporary clone, which stays
+    assert.deepEqual(readdirSync(state.tmp).map((name) => name.slice(0, 16)), ['dezaign-deliver-']);
   });
 
   test('pull --dry-run lists the files that differ, pull --yes brings them, and a second pull finds the same', () => {
     const differ = `ui: 1 file(s) differ from the developers' version:\n  design/content/ui/DECISIONS.md\n`;
     assert.deepEqual(deliver('pull', 'ui', '--dry-run'), { status: 0, stdout: `${state.reading}${differ}Dry run: nothing changed here.\n`, stderr: '' });
-    assert.equal(readFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), 'utf8').endsWith('local edit\n'), true);
+    assert.equal(readFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), 'utf8').slice(-11), 'local edit\n');
     assert.deepEqual(deliver('pull', 'ui', '--yes'), { status: 0, stdout: `${state.reading}${differ}ui: pulled. Look at the change (git diff), run npm run check, and commit it here.\n`, stderr: '' });
-    assert.equal(readFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), 'utf8').endsWith('\nremote edit\n'), true);
+    assert.equal(readFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), 'utf8').slice(-13), '\nremote edit\n');
     assert.deepEqual(deliver('pull', 'ui', '--yes'), { status: 0, stdout: `${state.reading}ui: already the same as the developers' version.\n`, stderr: '' });
   });
 

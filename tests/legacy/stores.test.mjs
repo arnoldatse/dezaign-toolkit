@@ -14,7 +14,7 @@ const comments = await import('../../toolkit/tools/comments-store.mjs');
 const journal = await import('../../toolkit/tools/journal.mjs');
 
 const NOT_A_DOCUMENT = (path) => `Not a document path: ${path} (documents/<folders>/<name>.md or architecture/docs/<folders>/<name>.md)`;
-const today = new Date().toISOString().slice(0, 10);
+const today = () => new Date().toISOString().slice(0, 10);
 const anchor = { selector: 'h1', marker: '', component: '', i18n: '', text: '', tag: '' };
 const comment = (id, status, doneOn, extra = {}) => ({
   id, status, page: '/pages/home/', state: 'default', lang: 'en', anchor, body: 'Body', createdOn: '2000-01-01',
@@ -103,17 +103,17 @@ test('doneOn gives the date of the last done entry, else the creation date', () 
 });
 
 test('oldDone keeps the comments done for more than the given days', () => {
-  const all = [comment('C-001', 'done', '2000-02-02'), comment('C-002', 'done', today), comment('C-003', 'open'), comment('C-004', 'done', '2000-02-02')];
+  const all = [comment('C-001', 'done', '2000-02-02'), comment('C-002', 'done', today()), comment('C-003', 'open'), comment('C-004', 'done', '2000-02-02')];
   assert.deepEqual(comments.oldDone(all).map((item) => item.id), ['C-001', 'C-004']);
-  assert.deepEqual(comments.oldDone([comment('C-002', 'done', today)], 0), []);
+  assert.deepEqual(comments.oldDone([comment('C-002', 'done', today())], 0), []);
 });
 
 test('cleaningAdvice speaks only when many comments are done or one is old', () => {
   const advice = (done, old) => `${done} comment(s) done, ${old} done more than 30 days ago: ask the design owner whether to delete the old done ones (npm run comments -- clean shows them; -- clean --yes deletes them, only after the owner's OK).`;
   assert.equal(comments.cleaningAdvice([comment('C-001', 'open')]), '');
   assert.equal(comments.cleaningAdvice([comment('C-001', 'done', '2000-02-02')]), advice(1, 1));
-  assert.equal(comments.cleaningAdvice(Array.from({ length: 20 }, (_, index) => comment(`C-${index}`, 'done', today))), advice(20, 0));
-  assert.equal(comments.cleaningAdvice(Array.from({ length: 19 }, (_, index) => comment(`C-${index}`, 'done', today))), '');
+  assert.equal(comments.cleaningAdvice(Array.from({ length: 20 }, (_, index) => comment(`C-${index}`, 'done', today()))), advice(20, 0));
+  assert.equal(comments.cleaningAdvice(Array.from({ length: 19 }, (_, index) => comment(`C-${index}`, 'done', today()))), '');
 });
 
 test('describe gives one line an agent can act on', () => {

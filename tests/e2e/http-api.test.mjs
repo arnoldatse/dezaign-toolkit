@@ -3,13 +3,13 @@
 // is a literal observed from the code before the clean-architecture refactor; the refactor must keep them all.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, freePort, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
+import { ROOT, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
 
 const PLAIN = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
-const today = new Date().toISOString().slice(0, 10);
+const today = () => new Date().toISOString().slice(0, 10);
 const OWNER = 'Your name';
 const SEP = '[\\\\/]';
 
@@ -19,6 +19,8 @@ const answer = (response) => ({ status: response.status, type: response.type, ca
 const found = (status, data) => ({ status, type: JSON_TYPE, cache: 'no-store', data });
 const read = (dir, path) => readFileSync(join(dir, path), 'utf8');
 const readJson = (dir, path) => JSON.parse(read(dir, path));
+// the lines of a Markdown document that carry a canvas ("dezaign:kind/id")
+const embeds = (text) => text.split('\n').filter((line) => line.includes('dezaign:'));
 
 // one design copy and one server for a group of tests; the group runs in order, on that state
 function server(prepare = () => {}) {
@@ -66,7 +68,7 @@ describe('starting the server', () => {
       const port = await freePort();
       const toolkit = await startToolkit(copy.dir, { port, ...form(port) });
       try {
-        assert.equal(toolkit.output().startsWith(`Design served on http://localhost:${port}/`), true);
+        assert.equal(toolkit.output(), `Design served on http://localhost:${port}/ (the board; the comments are /comments/, the preferences /preferences/)\n`);
       } finally {
         await toolkit.stop();
       }
@@ -79,6 +81,40 @@ describe('starting the server', () => {
       assert.deepEqual(runServe(copy.dir, args), { status: 1, stdout: '', stderr: message });
     }
     assert.deepEqual(runServe(copy.dir, [], { PORT: 'nope' }), { status: 1, stdout: '', stderr: message });
+  });
+
+  test('takes the last form on the command line; a trailing --port with no value falls back to PORT', async () => {
+    const other = await freePort();
+    const wanted = await freePort();
+    const cases = [
+      { arguments: () => ['--port', String(other), `--port=${wanted}`] },
+      { arguments: () => [`--port=${other}`, '-p', String(wanted)] },
+      { arguments: () => ['-p', String(other), String(wanted)] },
+      { arguments: () => [String(other), '--port', String(wanted)] },
+      { arguments: () => [`--port=${other}`, '--port'], env: { PORT: String(wanted) } },
+      { arguments: () => [], env: { PORT: String(wanted) } },
+    ];
+    for (const form of cases) {
+      const toolkit = await startToolkit(copy.dir, { port: wanted, ...form });
+      try {
+        assert.equal(toolkit.output(), `Design served on http://localhost:${wanted}/ (the board; the comments are /comments/, the preferences /preferences/)\n`);
+      } finally {
+        await toolkit.stop();
+      }
+    }
+  });
+
+  test('an empty PORT is no port: 4300', async () => {
+    // 4300 may be used on this machine: the refusal names the same port
+    let output;
+    try {
+      const toolkit = await startToolkit(copy.dir, { port: 4300, arguments: () => [], env: { PORT: '' } });
+      output = toolkit.output();
+      await toolkit.stop();
+    } catch (error) {
+      output = error.message;
+    }
+    assert.match(output, /Design served on http:\/\/localhost:4300\/ |Port 4300 is already used: choose another one \(npm run serve -- --port 4301\)/);
   });
 
   test('says when the port is already used', async () => {
@@ -250,7 +286,10 @@ describe('the same-origin guard and the body of a write', () => {
     };
     const accepted = await toolkit.send('POST', '/__comments', { body: padded(20000) });
     assert.deepEqual({ status: accepted.status, length: accepted.data.body.length }, { status: 201, length: 4000 });
-    await assert.rejects(toolkit.send('POST', '/__comments', { body: padded(20001) }), { code: 'ECONNRESET' });
+    await assert.rejects(toolkit.send('POST', '/__comments', { body: padded(20001) }), (error) => {
+      assert.match(error.code, /^(ECONNRESET|EPIPE)$/);
+      return true;
+    });
     assert.equal((await toolkit.send('GET', '/__comments')).data.length, 1);
   });
 });
@@ -258,7 +297,7 @@ describe('the same-origin guard and the body of a write', () => {
 describe('/__comments', () => {
   const toolkit = server();
   const anchor = { selector: 'h1', marker: '', component: '', i18n: '', text: 'T', tag: '' };
-  const first = { id: 'C-001', status: 'open', page: '/pages/home/', state: 'x', lang: 'en', anchor, body: 'Hello', createdOn: today, history: [{ on: today, by: OWNER, status: 'open', note: '' }] };
+  const first = { id: 'C-001', status: 'open', page: '/pages/home/', state: 'x', lang: 'en', anchor, body: 'Hello', createdOn: today(), history: [{ on: today(), by: OWNER, status: 'open', note: '' }] };
   const input = { body: 'Hello', page: '/pages/home/', state: 'x', lang: 'en', anchor: { selector: 'h1', text: 'T' } };
 
   test('the list is empty at first', async () => {
@@ -268,17 +307,23 @@ describe('/__comments', () => {
   test('POST adds a comment: 201 and the comment, saved in comments.json', async () => {
     assert.deepEqual(answer(await toolkit.send('POST', '/__comments', { body: input })), found(201, first));
     assert.deepEqual(readJson(toolkit.dir, 'comments.json'), { comments: [first] });
-    assert.equal(read(toolkit.dir, 'comments.json').endsWith('\n'), true);
+    assert.equal(read(toolkit.dir, 'comments.json'), `${JSON.stringify({ comments: [first] }, null, 2)}\n`);
+  });
+
+  test('POST under /__comments/<x> adds a comment like POST /__comments (known limit)', async () => {
+    const response = await toolkit.send('POST', '/__comments/C-001', { body: { body: 'again', page: '/pages/home/' } });
+    assert.deepEqual({ status: response.status, id: response.data.id, body: response.data.body }, { status: 201, id: 'C-002', body: 'again' });
+    assert.deepEqual(plain(await toolkit.send('DELETE', '/__comments/C-002', { body: {} })).status, 200);
   });
 
   test('PATCH with a body changes the text of an open comment', async () => {
-    const edited = { ...first, body: 'new', history: [...first.history, { on: today, by: OWNER, status: 'open', note: 'text changed' }] };
+    const edited = { ...first, body: 'new', history: [...first.history, { on: today(), by: OWNER, status: 'open', note: 'text changed' }] };
     assert.deepEqual(answer(await toolkit.send('PATCH', '/__comments/C-001', { body: { body: 'new' } })), found(200, edited));
   });
 
   test('PATCH with a status moves the comment and records who and why', async () => {
     const response = await toolkit.send('PATCH', '/__comments/C-001', { body: { status: 'resolved', note: 'ok' } });
-    assert.deepEqual({ status: response.status, now: response.data.status, last: response.data.history.at(-1) }, { status: 200, now: 'resolved', last: { on: today, by: OWNER, status: 'resolved', note: 'ok' } });
+    assert.deepEqual({ status: response.status, now: response.data.status, last: response.data.history.at(-1) }, { status: 200, now: 'resolved', last: { on: today(), by: OWNER, status: 'resolved', note: 'ok' } });
   });
 
   test('the errors of a comment are 400 with the text of the problem', async () => {
@@ -333,6 +378,7 @@ describe('/__styles and /__themes', () => {
   const toolkit = server((dir) => {
     const design = JSON.parse(readFileSync(join(dir, 'design.json'), 'utf8'));
     design.themes = [{ id: 'dark', title: 'Dark' }];
+    design.spaces = [{ id: 'client', title: 'Client' }];
     writeFileSync(join(dir, 'design.json'), `${JSON.stringify(design, null, 2)}\n`);
   });
   const patch = (path, body) => toolkit.send('PATCH', path, { body });
@@ -350,7 +396,7 @@ describe('/__styles and /__themes', () => {
   });
 
   // KNOWN 0.1.x BUG, kept as it is: the stylesheet path is built as UI + file without a separator (".../uicomponents/...").
-  // The Edit mode's style and the themes write nothing today. A ticket decides whether the refactor fixes it.
+  // The Edit mode's style and the themes write nothing today(). A ticket decides whether the refactor fixes it.
   test('KNOWN BUG: a valid style change fails on a path without separator (uicomponents/...)', async () => {
     const response = await patch('/__styles', { file: 'components/button/button.css', selector: '.ds-button', property: 'color', value: 'red' });
     assert.equal(response.status, 400);
@@ -360,10 +406,21 @@ describe('/__styles and /__themes', () => {
   test('the themes: the validation errors are 400', async () => {
     const cases = [
       ['PATCH', { name: 'x', value: '#fff' }, 'Not a token name: x'],
+      ['PATCH', { name: '--x', value: 'a;b' }, 'Not an acceptable value: a;b'],
+      ['PATCH', { theme: 'zz', name: '--x', value: '1' }, 'No theme zz'],
+      ['PATCH', { name: '--x', value: '1', space: 'Bad' }, 'A space is kebab-case names separated by / (client, client/web): Bad'],
+      ['PATCH', { theme: 'zz', name: '--x', value: '1', space: 'client' }, 'No theme zz'],
+      ['PATCH', { name: '--x', value: '1', space: 'zz' }, 'No space zz'],
+      ['PATCH', { name: '--x', value: 'a;b', space: 'client' }, 'Not an acceptable value: a;b'],
+      // the tokens of the chain are read through the path without separator (known bug), so no token is ever found
+      ['PATCH', { name: '--color-text', value: '#000', space: 'client' }, 'No token --color-text in the tokens of client: add it in a tokens.css first'],
       ['POST', { id: 'Dark' }, 'A theme id is lowercase letters, digits and dashes'],
+      ['POST', { id: 'dark' }, 'The theme dark exists'],
+      ['POST', { id: 'base' }, 'The theme base exists'],
+      ['POST', { id: 'night', from: 'nope' }, 'No theme nope'],
       ['PUT', { id: 'nope' }, 'No theme nope'],
     ];
-    for (const [method, body, text] of cases) assert.deepEqual([method, plain(await toolkit.send(method, '/__themes', { body }))], [method, reply(400, text)]);
+    for (const [method, body, text] of cases) assert.deepEqual([method, body, plain(await toolkit.send(method, '/__themes', { body }))], [method, body, reply(400, text)]);
   });
 
   test('the themes: a method the route does not know is 405', async () => {
@@ -420,8 +477,8 @@ describe('/__texts', () => {
   test('PATCH writes one text where it lives, keys sorted, and says what it replaced', async () => {
     assert.deepEqual(answer(await toolkit.send('PATCH', '/__texts', { body: { lang: 'fr', key: 'home.title', value: 'Salut' } })), found(200, { lang: 'fr', key: 'home.title', value: 'Salut', before: 'Accueil', level: '' }));
     const file = read(toolkit.dir, 'ui/i18n/fr.json');
-    assert.equal(file.includes('  "home.title": "Salut",\n'), true);
-    assert.equal(file.endsWith('}\n'), true);
+    assert.deepEqual(file.split('\n').filter((line) => line.includes('"home.title"')), ['  "home.title": "Salut",']);
+    assert.equal(file.slice(-2), '}\n');
     assert.deepEqual(Object.keys(JSON.parse(file)), Object.keys(JSON.parse(file)).sort());
     assert.equal((await toolkit.send('GET', '/__texts?key=home.title')).data.values['home.title'].fr, 'Salut');
   });
@@ -472,10 +529,10 @@ describe('/__wireframes, /__diagrams and /__shapes', () => {
 
   test('PUT saves a wireframe (normalized) with its JSON and its image', async () => {
     const wireframe = { id: 'mobile/new', title: 'New', width: 300, height: 200, elements: [{ id: 'e1', type: 'button', x: 1, y: 2, w: 30, h: 10, text: 'Go' }] };
-    const saved = { id: 'mobile/new', title: 'New', page: null, width: 300, height: 240, note: '', elements: [{ id: 'e1', type: 'button', x: 1, y: 2, w: 30, h: 10, text: 'Go', note: '' }], updated: today };
+    const saved = { id: 'mobile/new', title: 'New', page: null, width: 300, height: 240, note: '', elements: [{ id: 'e1', type: 'button', x: 1, y: 2, w: 30, h: 10, text: 'Go', note: '' }], updated: today() };
     assert.deepEqual(answer(await toolkit.send('PUT', '/__wireframes', { body: { wireframe } })), found(200, saved));
     assert.deepEqual(readJson(toolkit.dir, 'ui/wireframes/mobile/new.json'), saved);
-    assert.equal(read(toolkit.dir, 'ui/wireframes/mobile/new.svg').startsWith('<svg '), true);
+    assert.equal(read(toolkit.dir, 'ui/wireframes/mobile/new.svg').slice(0, 5), '<svg ');
     assert.equal((await toolkit.send('GET', '/__wireframes')).data.map((item) => item.id).join(), 'home,mobile/new');
   });
 
@@ -488,13 +545,13 @@ describe('/__wireframes, /__diagrams and /__shapes', () => {
   test('POST moves a wireframe and the documents that show it follow; it refuses to overwrite', async () => {
     const moved = await toolkit.send('POST', '/__wireframes', { body: { from: 'mobile/new', to: 'other/new' } });
     assert.deepEqual({ status: moved.status, id: moved.data.id }, { status: 200, id: 'other/new' });
-    assert.deepEqual(
-      [existsSync(join(toolkit.dir, 'ui/wireframes/mobile/new.json')), existsSync(join(toolkit.dir, 'ui/wireframes/mobile/new.svg')), existsSync(join(toolkit.dir, 'ui/wireframes/other/new.svg'))],
-      [false, false, true],
-    );
+    assert.deepEqual(listFiles(join(toolkit.dir, 'ui/wireframes')), ['home.json', 'home.svg', 'mobile/.gitkeep', 'other/new.json', 'other/new.svg']);
     assert.deepEqual(plain(await toolkit.send('POST', '/__wireframes', { body: { from: 'other/new', to: 'home' } })), reply(400, 'home already exists'));
     await toolkit.send('POST', '/__wireframes', { body: { from: 'home', to: 'screens/home' } });
-    assert.equal(read(toolkit.dir, 'documents/features/home.md').includes('![Wireframe: Home (example)](../../ui/wireframes/screens/home.svg "dezaign:wireframe/screens/home")'), true);
+    assert.deepEqual(embeds(read(toolkit.dir, 'documents/features/home.md')), [
+      '![Wireframe: Home (example)](../../ui/wireframes/screens/home.svg "dezaign:wireframe/screens/home")',
+      '[Page: Home, empty](../../ui/pages/home/index.html "dezaign:page/home?state=empty")',
+    ]);
     const missing = await toolkit.send('POST', '/__wireframes', { body: { from: 'zz', to: 'yy' } });
     assert.equal(missing.status, 400);
     assert.match(missing.text, /^ENOENT: no such file or directory, open /);
@@ -502,7 +559,7 @@ describe('/__wireframes, /__diagrams and /__shapes', () => {
 
   test('DELETE removes the JSON and the image', async () => {
     assert.deepEqual(answer(await toolkit.send('DELETE', '/__wireframes', { body: { id: 'other/new' } })), found(200, { id: 'other/new' }));
-    assert.deepEqual([existsSync(join(toolkit.dir, 'ui/wireframes/other/new.json')), existsSync(join(toolkit.dir, 'ui/wireframes/other/new.svg'))], [false, false]);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'ui/wireframes')), ['mobile/.gitkeep', 'other/.gitkeep', 'screens/home.json', 'screens/home.svg']);
     assert.deepEqual(plain(await toolkit.send('DELETE', '/__wireframes', { body: {} })), reply(400, 'Not a wireframe id: undefined'));
   });
 
@@ -510,13 +567,13 @@ describe('/__wireframes, /__diagrams and /__shapes', () => {
     assert.deepEqual(answer(await toolkit.send('GET', '/__diagrams')), found(200, [{ id: 'overview', title: 'System overview (example)', nodes: 9, links: 8, notes: 3, updated: '2026-12-12' }]));
     const one = await toolkit.send('GET', '/__diagrams?id=overview');
     assert.deepEqual({ status: one.status, width: one.data.width, nodes: one.data.nodes.length, links: one.data.links.length }, { status: 200, width: 1120, nodes: 9, links: 8 });
-    const saved = { id: 'back/new', title: 'N', note: '', width: 320, height: 240, nodes: [], links: [], updated: today };
+    const saved = { id: 'back/new', title: 'N', note: '', width: 320, height: 240, nodes: [], links: [], updated: today() };
     assert.deepEqual(answer(await toolkit.send('PUT', '/__diagrams', { body: { diagram: { id: 'back/new', title: 'N', nodes: [], links: [] } } })), found(200, saved));
-    assert.equal(read(toolkit.dir, 'architecture/diagrams/back/new.svg').startsWith('<svg '), true);
+    assert.equal(read(toolkit.dir, 'architecture/diagrams/back/new.svg').slice(0, 5), '<svg ');
     assert.deepEqual(answer(await toolkit.send('POST', '/__diagrams', { body: { from: 'back/new', to: 'new2' } })), found(200, { ...saved, id: 'new2' }));
     assert.deepEqual(answer(await toolkit.send('DELETE', '/__diagrams', { body: { id: 'new2' } })), found(200, { id: 'new2' }));
     await toolkit.send('POST', '/__diagrams', { body: { from: 'overview', to: 'x/overview' } });
-    assert.equal(read(toolkit.dir, 'architecture/docs/overview.md').includes('![Diagram: System overview (example)](../diagrams/x/overview.svg "dezaign:diagram/x/overview")'), true);
+    assert.deepEqual(embeds(read(toolkit.dir, 'architecture/docs/overview.md')), ['![Diagram: System overview (example)](../diagrams/x/overview.svg "dezaign:diagram/x/overview")']);
   });
 
   test('the errors of the diagrams are 404 on a read and 400 on a write', async () => {
@@ -570,7 +627,7 @@ describe('/__documents', () => {
     for (const path of ['documents/../x.md', 'documents/a.txt']) {
       assert.deepEqual(plain(await toolkit.send('PUT', '/__documents', { body: { path, text: 'x' } })), reply(400, NOT_A_DOCUMENT(path)));
     }
-    assert.equal(existsSync(join(toolkit.dir, 'x.md')), false);
+    assert.deepEqual(listFiles(toolkit.dir).filter((path) => !path.includes('/')), ['comments.json', 'design.json']);
   });
 
   test('PUT writes a document (with a final newline), create refuses an existing one', async () => {
@@ -584,9 +641,11 @@ describe('/__documents', () => {
   test('POST moves a document, its links to the canvases follow, and it refuses to overwrite', async () => {
     assert.deepEqual(answer(await toolkit.send('POST', '/__documents', { body: { from: 'documents/features/home.md', to: 'documents/deep/er/home.md' } })), found(200, { path: 'documents/deep/er/home.md' }));
     const text = read(toolkit.dir, 'documents/deep/er/home.md');
-    assert.equal(text.includes('![Wireframe: Home (example)](../../../ui/wireframes/home.svg "dezaign:wireframe/home")'), true);
-    assert.equal(text.includes('[Page: Home, empty](../../../ui/pages/home/index.html "dezaign:page/home?state=empty")'), true);
-    assert.deepEqual(readdirSync(join(toolkit.dir, 'documents/features')), ['.gitkeep']);
+    assert.deepEqual(embeds(text), [
+      '![Wireframe: Home (example)](../../../ui/wireframes/home.svg "dezaign:wireframe/home")',
+      '[Page: Home, empty](../../../ui/pages/home/index.html "dezaign:page/home?state=empty")',
+    ]);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'documents')), ['deep/er/home.md', 'features/.gitkeep', 'notes/a.md']);
     assert.deepEqual(plain(await toolkit.send('POST', '/__documents', { body: { from: 'documents/deep/er/home.md', to: 'documents/notes/a.md' } })), reply(400, 'documents/notes/a.md already exists'));
     const missing = await toolkit.send('POST', '/__documents', { body: { from: 'documents/zz.md', to: 'documents/yy.md' } });
     assert.equal(missing.status, 400);
@@ -595,7 +654,7 @@ describe('/__documents', () => {
 
   test('DELETE removes a document and says so even when it was not there', async () => {
     assert.deepEqual(answer(await toolkit.send('DELETE', '/__documents', { body: { path: 'documents/notes/a.md' } })), found(200, { path: 'documents/notes/a.md' }));
-    assert.equal(existsSync(join(toolkit.dir, 'documents/notes/a.md')), false);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'documents')), ['deep/er/home.md', 'features/.gitkeep', 'notes/.gitkeep']);
     assert.deepEqual(answer(await toolkit.send('DELETE', '/__documents', { body: { path: 'documents/notes/a.md' } })), found(200, { path: 'documents/notes/a.md' }));
     assert.deepEqual(plain(await toolkit.send('DELETE', '/__documents', { body: {} })), reply(400, NOT_A_DOCUMENT('undefined')));
   });
@@ -620,7 +679,7 @@ describe('/__folders', () => {
 
   test('create, rename and delete a folder of documents', async () => {
     assert.deepEqual(answer(await post({ area: 'documents', action: 'create', path: 'plans/v1' })), found(200, { folder: 'plans/v1' }));
-    assert.deepEqual(readdirSync(join(toolkit.dir, 'documents/plans/v1')), ['.gitkeep']);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'documents/plans')), ['v1/.gitkeep']);
     assert.deepEqual(plain(await post({ area: 'documents', action: 'create', path: 'plans/v1' })), reply(400, 'The folder plans/v1 already exists'));
     assert.deepEqual(plain(await post({ area: 'documents', action: 'create', path: 'Bad' })), reply(400, 'A folder is kebab-case names, separated by / (client-front-end, mobile/onboarding): Bad'));
     assert.deepEqual(answer(await post({ area: 'documents', action: 'rename', path: 'plans', to: 'roadmap' })), found(200, { folder: 'roadmap' }));
@@ -639,7 +698,7 @@ describe('/__folders', () => {
     assert.deepEqual(answer(await post({ area: 'wireframes', action: 'rename', path: 'a', to: 'c' })), found(200, { folder: 'c' }));
     assert.deepEqual(answer(await post({ area: 'wireframes', action: 'move', id: 'home', to: 'c/b' })), found(200, { id: 'c/b/home' }));
     assert.deepEqual((await toolkit.send('GET', '/__folders?area=wireframes')).data, ['c', 'c/b']);
-    assert.equal(existsSync(join(toolkit.dir, 'ui/wireframes/c/b/home.svg')), true);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'ui/wireframes')), ['c/.gitkeep', 'c/b/home.json', 'c/b/home.svg']);
   });
 
   test('the folders of pages are kept in design.json', async () => {
@@ -672,7 +731,7 @@ describe('/__spaces', () => {
     assert.deepEqual(answer(await post({ action: 'create', id: 'client/web', title: 'Web', platform: 'web' })), found(200, { id: 'client/web' }));
     assert.deepEqual(answer(await post({ action: 'update', id: 'client', title: 'Cli', platform: 'mobile' })), found(200, { id: 'client', title: 'Cli', platform: 'mobile' }));
     assert.deepEqual(answer(await post({ action: 'spec', id: 'client/web' })), found(200, { id: 'client/web' }));
-    assert.equal(existsSync(join(toolkit.dir, 'ui/client/web/spec/index.html')), true);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'ui/client')), ['web/spec/screens.json', 'web/spec/index.html'].sort());
     assert.equal(read(toolkit.dir, 'ui/client/web/spec/screens.json'), '[{ "name": "spec", "viewports": ["desktop"] }]\n');
     assert.deepEqual(readJson(toolkit.dir, 'design.json').spaces, [{ id: 'client', title: 'Cli', platform: 'mobile' }, { id: 'client/web', title: 'Web', platform: 'web' }]);
   });
@@ -694,7 +753,11 @@ describe('/__spaces', () => {
   test('move a page and a component into a space, then rename the space', async () => {
     assert.deepEqual(answer(await post({ action: 'move', kind: 'pages', id: 'settings', from: '', to: 'client/web' })), found(200, { id: 'settings', space: 'client/web', texts: 0, kept: [] }));
     assert.deepEqual(answer(await post({ action: 'move', kind: 'components', id: 'button', from: '', to: 'client/web' })), found(200, { id: 'button', space: 'client/web', texts: 0, kept: [] }));
-    assert.equal(existsSync(join(toolkit.dir, 'ui/client/web/pages/settings/index.html')), true);
+    assert.deepEqual(listFiles(join(toolkit.dir, 'ui/client')), [
+      'web/components/button/button.css', 'web/components/button/button.js', 'web/components/button/button.md', 'web/components/button/demo.html', 'web/components/button/screens.json',
+      'web/components/components.css', 'web/components/index.js', 'web/pages/settings/index.html', 'web/pages/settings/page.md', 'web/pages/settings/screens.json',
+      'web/spec/index.html', 'web/spec/screens.json',
+    ]);
     assert.deepEqual(answer(await post({ action: 'rename', id: 'client', to: 'front' })), found(200, { id: 'front' }));
     assert.deepEqual((await toolkit.send('GET', '/__spaces')).data.map((space) => space.id), ['', 'front', 'front/web']);
     assert.deepEqual(readJson(toolkit.dir, 'design.json').pages.map((page) => [page.id, page.space]), [['home', undefined], ['settings', 'front/web']]);

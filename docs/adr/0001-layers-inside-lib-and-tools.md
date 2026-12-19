@@ -14,6 +14,8 @@ The method asks for clean architecture (`core`, then `app`, then `details`) on e
 
 ## Decisions
 
+The D numbers are those of the plan DT-19 (`docs/plans/2026-12-18-dt-19-clean-architecture-refactor.md`); D8 (strangler order) and D9 (characterization first) are in the plan only.
+
 **D1. No new top-level folder under `toolkit/`.** The layers live inside `toolkit/tools/` (the Node side) and `toolkit/lib/` (the browser side and the core shared with Node).
 
 **D2. Layout.**
@@ -25,6 +27,8 @@ The method asks for clean architecture (`core`, then `app`, then `details`) on e
 - `toolkit/tools/<command>.mjs`, `setup.mjs`, `paths.mjs` stay as thin entry points; the four shared modules of `toolkit/lib/` stay at their old paths as one-line `export *` façades of `toolkit/lib/core/`, because their URLs are public.
 
 **D3. Dependency rule.** `details` depends on `app`, `core` and `lib/core`; `app` on `core` and `lib/core`; `core` on `lib/core`; `lib/core` on itself. No `node:` import in a `core` or an `app` (nor any package: they import layers only). `lib/core` imports by relative paths only and uses no `document`, `window` nor `fetch(`. The rule is enforced by `scripts/dev/check-layers.mjs` (pure rules in `scripts/dev/lib/layers.mjs`, tested in `tests/tooling/layers.test.mjs`), part of L1 (`npm run check:dev`). It passes while a layer folder does not exist yet: each unit of the refactor adds its files under the rule.
+
+**D4. Public URLs and entry points are a contract.** `/lib/runtime.js`, `component.js`, `interact.js`, `demo.css`, `runtime.css`, `favicon.svg`, `i18n/*.json` and `toolkit-tokens.css` are loaded by installed designs and do not move; the four shared modules at their old paths become one-line `export *` façades of `toolkit/lib/core/`; every `toolkit/tools/<command>.mjs`, `setup.mjs` and `paths.mjs` stay. The `*-store.mjs` modules are internal and are deleted at the end of DT-19a; the shipped skill `design-toolkit` is updated in the same ticket if a path it names moves.
 
 **D5. A use case is a class with one `execute` method**, its ports given by the constructor, one file per feature: `toolkit/tools/app/<feature>/use-cases.mjs` next to that feature's `ports.mjs` and `errors.mjs`. A use case never reads the environment, the clock or the file system itself.
 
