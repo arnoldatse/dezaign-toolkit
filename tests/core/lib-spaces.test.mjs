@@ -1,7 +1,7 @@
-// Characterization of toolkit/lib/spaces.js (behavior of 0.1.x, to keep through the refactor).
+// Characterization of toolkit/lib/core/spaces.js (behavior of 0.1.x, to keep through the refactor).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSpaceId, chainOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../toolkit/lib/spaces.js';
+import { checkSpaceId, chainOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../toolkit/lib/core/spaces.js';
 
 test('checkSpaceId cleans kebab-case ids and rejects the others', () => {
   assert.equal(checkSpaceId('/client/web/'), 'client/web');

@@ -1,7 +1,7 @@
-// Characterization of toolkit/lib/wireframe.js.
+// Characterization of toolkit/lib/core/wireframe.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, numbered, renderSvg, strokeToElement, readingOrder, TYPES } from '../../toolkit/lib/wireframe.js';
+import { normalize, numbered, renderSvg, strokeToElement, readingOrder, TYPES } from '../../toolkit/lib/core/wireframe.js';
 
 const base = { id: 'home', title: 'Home', width: 375, height: 812, elements: [{ type: 'button', x: 10, y: 20, w: 100, h: 40, text: 'Go', note: 'Starts' }] };
 

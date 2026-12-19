@@ -1,6 +1,8 @@
 {
   "include": [
-    "toolkit/lib/spaces.js",
+    "toolkit/lib/core/spaces.js",
+    "toolkit/tools/core/styles.mjs",
+    "toolkit/tools/core/errors.mjs",
     "scripts/dev/lib/rules.mjs",
     "scripts/dev/lib/layers.mjs"
   ]

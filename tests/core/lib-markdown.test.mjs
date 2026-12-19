@@ -1,7 +1,7 @@
-// Characterization of toolkit/lib/markdown.js.
+// Characterization of toolkit/lib/core/markdown.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED } from '../../toolkit/lib/markdown.js';
+import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED } from '../../toolkit/lib/core/markdown.js';
 
 test('slugOf makes ids from titles', () => {
   assert.equal(slugOf('Été à Paris!'), 'ete-a-paris');

@@ -1,8 +1,8 @@
-// Characterization of toolkit/lib/diagram.js.
+// Characterization of toolkit/lib/core/diagram.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { normalize, parseShape, renderSvg, describe, numbered } from '../../toolkit/lib/diagram.js';
+import { normalize, parseShape, renderSvg, describe, numbered } from '../../toolkit/lib/core/diagram.js';
 
 const shapeSvg = '<svg viewBox="0 0 100 60"><rect width="100" height="60" class="fill"/></svg>';
 
