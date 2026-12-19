@@ -6,13 +6,14 @@
 import { DesignError } from './errors.mjs';
 import { chainOf, cleanSpaceId, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';
 import { inside, moved } from './tree.mjs';
+import { FOLDER_PARTS } from './layout.mjs';
 
 /** @typedef {{ id: string, title: string, platform?: 'web' | 'mobile' | 'desktop', folders?: Record<string, string[]> }} Space */
 /** @typedef {{ languages: string[], spaces?: Space[], pages: object[], components: object[] }} Design  (the parts of design.json used here) */
 
 export const PLATFORMS = Object.freeze(['web', 'mobile', 'desktop']);
 /** What moves into another space: a page or a component (the parts of design.json). */
-export const MOVE_KINDS = Object.freeze(['pages', 'components']);
+export const MOVE_KINDS = FOLDER_PARTS;
 
 /** The space id cleaned, or the DesignError of what is wrong with it (the text of lib/core/spaces.js checkSpaceId). */
 export function checkedSpaceId(id) {

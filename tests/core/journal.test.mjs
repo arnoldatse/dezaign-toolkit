@@ -1,7 +1,7 @@
 // Rules of the design journal (toolkit/tools/core/journal.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHANGE_FIELDS, parseDecisions, frontMatter, journalErrors } from '../../toolkit/tools/core/journal.mjs';
+import { CHANGE_FIELDS, parseDecisions, frontMatter, journalErrors, changeFileNames, changeOf, changesToBacklog, decisionsToMemory } from '../../toolkit/tools/core/journal.mjs';
 
 test('the fields of a change and their values, frozen', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(CHANGE_FIELDS)), { status: ['in-progress', 'done'], design: ['draft', 'review', 'validated'], backlog: ['not-synced', 'synced'] });
@@ -61,4 +61,31 @@ test('every problem of the decisions is listed, duplicates once', () => {
 
 test('parseDecisions: a field with no text reads an empty string, a field that is absent reads null', () => {
   assert.deepEqual(parseDecisions('## D-1 · T\n- Decision:\n- Why: w\n'), [{ id: 'D-1', title: 'T', decision: '', why: 'w', memory: null }]);
+});
+
+test('the change files of a folder: DC-*.md only, sorted', () => {
+  assert.deepEqual(changeFileNames(['DC-002-b.md', '_TEMPLATE.md', 'DC-001-a.md', 'DC-003.txt', 'xDC-004.md', 'DC-.md', 'notes.md']), ['DC-.md', 'DC-001-a.md', 'DC-002-b.md']);
+  assert.deepEqual(changeFileNames([]), []);
+});
+
+test('a change: its path from the journal and its front matter, CRLF accepted; no front matter is reported', () => {
+  assert.deepEqual(changeOf('DC-001-a.md', '---\r\nid: DC-001\r\nstatus: done\r\n---\r\nbody'), { file: 'changes/DC-001-a.md', id: 'DC-001', status: 'done' });
+  assert.deepEqual(changeOf('DC-002-b.md', 'no front matter'), { file: 'changes/DC-002-b.md', invalid: 'no front matter' });
+});
+
+test('the decisions still to carry to the memory: not synced, not marked not used (a missing memory counts)', () => {
+  const decisions = [{ id: 'a', memory: 'synced 2026-01-01' }, { id: 'b', memory: 'not used' }, { id: 'c', memory: 'to do' }, { id: 'd', memory: null }, { id: 'e' }, { id: 'f', memory: 'synchronised' }];
+  assert.deepEqual(decisionsToMemory(decisions).map((decision) => decision.id), ['c', 'd', 'e', 'f']);
+});
+
+test('the changes still to carry to the backlog: done and not synced (both sides of each condition)', () => {
+  const changes = [
+    { id: 'a', status: 'in-progress', backlog: 'not-synced' },
+    { id: 'b', status: 'done', backlog: 'not-synced' },
+    { id: 'c', status: 'done', backlog: 'synced' },
+    { id: 'd', status: 'in-progress', backlog: 'synced' },
+    { id: 'e', invalid: 'no front matter' },
+    { id: 'f', status: 'done' },
+  ];
+  assert.deepEqual(changesToBacklog(changes).map((change) => change.id), ['b', 'f']);
 });

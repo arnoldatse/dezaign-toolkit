@@ -5,16 +5,17 @@
 import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, serializeDictionary, usePattern } from '../../core/texts.mjs';
 import { chainOf, dirOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
+import { LAYOUT, UI_LAYOUT } from '../../core/layout.mjs';
 import { newlineOf } from '../../core/tree.mjs';
 import { filesUnder, parentOf, readDesign, readExisting } from '../shared/files.mjs';
 import { textLanguageError, textNewKeyError } from './errors.mjs';
 
-const UI = 'ui'; // the UI design's own files
+const UI = LAYOUT.ui; // the UI design's own files
 
 /** The space cleaned ('' for the shared one): never a path out of ui/. */
 const cleanSpace = (space) => (space ? checkedSpaceId(space) : '');
 
-const fileOf = (lang, level = '') => `${UI}/${dirOf(level)}i18n/${lang}.json`;
+const fileOf = (lang, level = '') => `${UI}/${dirOf(level)}${UI_LAYOUT.i18n}/${lang}.json`;
 const readLevel = async (files, lang, level = '') => JSON.parse((await files.read(fileOf(lang, level))) ?? '{}');
 // the texts a page of the space sees in that language: every level of its chain merged
 const readLanguage = async (files, lang, space = '') => Object.assign({}, ...(await Promise.all(chainOf(space).map((level) => readLevel(files, lang, level)))));

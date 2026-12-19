@@ -1,6 +1,7 @@
 // Pure rules of the folders of the design: the parts that have folders and where they are, what a folder name is, how a path
 // sits inside a folder, how design.json keeps the folders of pages and components. No I/O (folders-store.mjs reads and writes).
 import { DesignError } from './errors.mjs';
+import { LAYOUT, UI_LAYOUT } from './layout.mjs';
 import { inside } from './tree.mjs';
 import { unknownSpaceError } from './spaces-config.mjs';
 
@@ -8,12 +9,12 @@ export { inside };
 
 /** The parts with folders: a directory of content/ and a file extension, or the list of design.json they live in. */
 export const AREAS = Object.freeze({
-  wireframes: Object.freeze({ dir: 'ui/wireframes', extension: '.json' }),
-  diagrams: Object.freeze({ dir: 'architecture/diagrams', extension: '.json' }),
-  documents: Object.freeze({ dir: 'documents', extension: '.md' }),
-  'architecture-docs': Object.freeze({ dir: 'architecture/docs', extension: '.md' }),
-  pages: Object.freeze({ design: 'pages' }),
-  components: Object.freeze({ design: 'components' }),
+  wireframes: Object.freeze({ dir: LAYOUT.wireframes, extension: '.json' }),
+  diagrams: Object.freeze({ dir: LAYOUT.diagrams, extension: '.json' }),
+  documents: Object.freeze({ dir: LAYOUT.documents, extension: '.md' }),
+  'architecture-docs': Object.freeze({ dir: LAYOUT.architectureDocs, extension: '.md' }),
+  pages: Object.freeze({ design: UI_LAYOUT.pages }),
+  components: Object.freeze({ design: UI_LAYOUT.components }),
 });
 /** A folder path: kebab-case names separated by /. */
 export const FOLDER = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/;

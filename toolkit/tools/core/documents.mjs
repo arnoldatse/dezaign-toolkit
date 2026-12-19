@@ -2,9 +2,10 @@
 // document to its canvases are written again when something moves. No I/O (documents-store.mjs reads and writes the files).
 import { DesignError } from './errors.mjs';
 import { EMBED_FILES, relativePath } from '../../lib/core/markdown.js';
+import { LAYOUT } from './layout.mjs';
 
 /** The folders of content/ that hold documents. */
-export const ROOTS = Object.freeze(['documents', 'architecture/docs']);
+export const ROOTS = Object.freeze([LAYOUT.documents, LAYOUT.architectureDocs]);
 /** The most characters a document holds. */
 export const MAX_LENGTH = 2_000_000;
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -26,7 +27,7 @@ export function checkRoot(root) {
 }
 
 /** The root a document path is in. */
-export const rootOf = (path) => (path.startsWith('documents/') ? 'documents' : 'architecture/docs');
+export const rootOf = (path) => (path.startsWith(`${LAYOUT.documents}/`) ? LAYOUT.documents : LAYOUT.architectureDocs);
 
 /** The title of a document: its first heading, else its file name. */
 export const titleOf = (text, path) => text.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1] ?? path.split('/').pop().replace(/\.md$/, '');

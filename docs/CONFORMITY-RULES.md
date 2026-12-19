@@ -141,3 +141,27 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/core`, `tests/app`.
 - **Check**: review by the test guardian.
 - **Source**: the guardians' round 1 on DT-19a unit 2.
+
+### CR-18 — The names of the design folder are written once, in the layout
+
+- **Rule**: the names of the folders and files of the design folder (`ui`, `pages`, `components`, `tokens/themes`, `i18n`, `screenshots`, `architecture/diagrams`, `documents`, `DECISIONS.md`, `design.json`, `.delivery`, …) are written once, in `toolkit/tools/core/layout.mjs` (`LAYOUT` for the root, `UI_LAYOUT` for the names inside `ui/`, `ARCHITECTURE_LAYOUT` for the ones inside `architecture/`, `SHOT_FOLDERS`), and read from there by the core, the app and the commands. Every entry of those objects is read somewhere. The names of the old layout that `migrate` moves are the exception: they stay literals, named `OLD_LAYOUT`. The words of a message that name `design.json` as the file the user edits are user-facing text, not layout.
+- **Risk**: a name written in several places drifts when one is renamed, and a layout entry nobody reads hides a place that still has its own copy.
+- **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, the commands of `toolkit/tools`.
+- **Check**: `tests/core/layout.test.mjs` (every entry read, and no line of a core or app file with a quote followed by `ui/`, `architecture/` or `documents/`).
+- **Source**: the guardians' round 1 on DT-19a unit 2b (core).
+
+### CR-19 — A rule with a list of accepted values is tested with every accepted value and one refused value
+
+- **Rule**: a rule that accepts a closed list (the platforms, the feature parts, the delivery parts, the plural forms, the attributes that take a text key, the kinds of step of a scenario) has a test that gives it every accepted value, in a table whose size is asserted, and at least one refused value; the list itself is imported from its one source, never copied into the test.
+- **Risk**: a value dropped from the list, or a list copied twice that drifts, passes every test that only tries one value.
+- **Scope**: `tests/core`, `tests/app`.
+- **Check**: review by the test guardian; a hand mutant that drops a value of the list must fail a test.
+- **Source**: the guardians' round 1 on DT-19a unit 2b (core).
+
+### CR-20 — A moved rule keeps the timing and the manner of 0.1.x
+
+- **Rule**: when a rule moves out of a command into the core, the command keeps what 0.1.x did when the change would write data, lose a result or change the output on valid data (the order of reads and writes, what is printed before a failure, the assignment that stops on a malformed value). A crash that becomes an error report is an accepted change when it is documented in `docs/ARCHITECTURE.md` and pinned by a test. HEAD and the working tree are compared side by side on malformed fixtures as well as on valid ones.
+- **Risk**: a refactor that is neutral on valid data silently writes, loses or reorders on a malformed file (a `package.json` whose `scripts` is a text, a `screens.json` that is not a list).
+- **Scope**: every unit of DT-19 that moves a rule out of a command.
+- **Check**: the side-by-side run on malformed fixtures, then `tests/e2e` for each accepted difference.
+- **Source**: the decision proxy on DT-19a unit 2b (core), Q1.

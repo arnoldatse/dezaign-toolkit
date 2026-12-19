@@ -6,45 +6,21 @@
 // 2. The screenshots move from content/screenshots/ to the root of the part they show: content/ui/screenshots/ (pages,
 //    components, spec, wireframes) and content/architecture/screenshots/ (diagrams). They are not committed.
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { CONTENT, SHOTS, UI } from './serve.mjs';
+import { dirname, join } from 'node:path';
+import { CONTENT } from './serve.mjs';
+import { OLD_LAYOUT, isOnlyGitkeep, migrationReport, planMigration, probedPaths } from './core/migration.mjs';
 
-const UI_ENTRIES = ['pages', 'components', 'tokens', 'styles', 'i18n', 'spec', 'wireframes', 'changes', 'DECISIONS.md'];
 const exists = (path) => stat(path).then(() => true, () => false);
+const here = (path) => join(CONTENT, ...path.split('/'));
 
-const moved = [];
-const skipped = [];
-for (const entry of UI_ENTRIES) {
-  const from = join(CONTENT, entry);
-  const to = join(UI, entry);
-  if (!(await exists(from))) continue;
-  if (await exists(to)) {
-    skipped.push(entry);
-    continue;
-  }
-  await mkdir(UI, { recursive: true });
-  await rename(from, to);
-  moved.push(entry);
-}
-
-// 2. the screenshots, kind by kind (a kind already in its new place stays where it was, to merge by hand)
-const OLD_SHOTS = join(CONTENT, 'screenshots');
-for (const kind of Object.keys(SHOTS)) {
-  const from = join(OLD_SHOTS, kind);
-  const to = join(SHOTS[kind], kind);
-  if (!(await exists(from))) continue;
-  if (await exists(to)) {
-    skipped.push(`screenshots/${kind}`);
-    continue;
-  }
-  await mkdir(SHOTS[kind], { recursive: true });
-  await rename(from, to);
-  moved.push(`screenshots/${kind} → ${to.slice(CONTENT.length + 1).replace(/\\/g, '/')}`);
+const present = new Set();
+for (const path of probedPaths()) if (await exists(here(path))) present.add(path);
+const { moves, skipped } = planMigration(present);
+for (const { from, to } of moves) {
+  await mkdir(dirname(here(to)), { recursive: true });
+  await rename(here(from), here(to));
 }
 // the old folder goes once nothing but its .gitkeep is left in it
-if ((await exists(OLD_SHOTS)) && (await readdir(OLD_SHOTS)).every((name) => name === '.gitkeep')) await rm(OLD_SHOTS, { recursive: true, force: true });
+if ((await exists(here(OLD_LAYOUT.screenshots))) && isOnlyGitkeep(await readdir(here(OLD_LAYOUT.screenshots)))) await rm(here(OLD_LAYOUT.screenshots), { recursive: true, force: true });
 
-if (moved.length) console.log(`Moved: ${moved.join(', ')}`);
-if (skipped.length) console.log(`Left in place (already in their new place, merge them by hand): ${skipped.join(', ')}`);
-if (!moved.length && !skipped.length) console.log('Nothing to move: the design is already in the current layout.');
-if (moved.length) console.log('Then: npm run check, and commit the move (git sees it as renames).');
+for (const line of migrationReport(moves.map((move) => move.label), skipped)) console.log(line);

@@ -1,14 +1,15 @@
 // Rules of the delivery (toolkit/tools/core/delivery.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import * as d from '../../toolkit/tools/core/delivery.mjs';
 import { refused } from './helpers/refused.mjs';
 
 const delivery = { repository: '../dev', base: 'main', folder: 'design/', parts: { documents: { repository: 'https://x/y.git', base: 'develop', path: 'docs/', host: 'github' } } };
 
 test('the parts, frozen', () => {
-  assert.deepEqual([[...d.DESIGN_PARTS], [...d.PARTS]], [['ui', 'architecture', 'documents'], ['ui', 'architecture', 'documents', 'toolkit']]);
-  assert.deepEqual([Object.isFrozen(d.DESIGN_PARTS), Object.isFrozen(d.PARTS)], [true, true]);
+  assert.deepEqual([...d.PARTS], ['ui', 'architecture', 'documents', 'toolkit']);
+  assert.equal(Object.isFrozen(d.PARTS), true);
 });
 
 test('the arguments: flags, message, pull, parts split on commas', () => {
@@ -76,4 +77,111 @@ test('two maps are the same only when both exist with the same entries', () => {
 test('parseArguments: --message as the first argument, its text is not a part', () => {
   assert.deepEqual(d.parseArguments(['--message', 'hello', 'pull', 'a']), { flags: new Set(), customMessage: 'hello', pulling: true, asked: ['a'] });
   assert.deepEqual(d.parseArguments(['--message', 'hi', 'x,y']), { flags: new Set(), customMessage: 'hi', pulling: false, asked: ['x', 'y'] });
+});
+
+test('what the toolkit part sends: two folders and the root files of the package', () => {
+  assert.deepEqual([...d.TOOLKIT_FOLDERS], ['toolkit', '.agents']);
+  assert.equal(Object.isFrozen(d.TOOLKIT_FOLDERS), true);
+  const sent = ['README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', '.gitignore', '.gitattributes'];
+  const kept = ['README', 'README.txt', 'LICENSE.md', 'package-lock.yaml', 'packages.json', 'pnpm-lock.yaml', 'xpackage.json', 'node_modules', '.gitignore2'];
+  assert.deepEqual([sent.map(d.isToolkitRootFile), kept.map(d.isToolkitRootFile)], [sent.map(() => true), kept.map(() => false)]);
+});
+
+test('a target is owned when it is inside one of the folders of the part', () => {
+  assert.deepEqual([d.isOwned(['design/ui'], 'design/ui/a.css'), d.isOwned(['design/ui'], 'design/ui'), d.isOwned(['design/ui'], 'design/uix/a.css'), d.isOwned([], 'a'), d.isOwned(['a', 'design/ui'], 'design/ui/b/c')], [true, false, false, false, true]);
+});
+
+test('the fingerprint of a text file ignores CRLF, a file with a zero byte is taken as it is (the limit is the 8000th byte)', () => {
+  assert.equal(d.hashInput(Buffer.from('a\r\nb\r\n')), 'a\nb\n');
+  assert.equal(d.hashInput(Buffer.from('a\rb\n')), 'a\rb\n');
+  const binary = Buffer.from([97, 13, 10, 0, 98]);
+  assert.equal(d.hashInput(binary), binary);
+  const late = Buffer.concat([Buffer.alloc(7999, 97), Buffer.from([0]), Buffer.from('\r\n')]);
+  assert.equal(d.hashInput(late), late);
+  const past = Buffer.concat([Buffer.alloc(8000, 97), Buffer.from([0]), Buffer.from('\r\n')]);
+  assert.equal(d.hashInput(past), `${'a'.repeat(8000)}\u0000\n`);
+});
+
+test('the fingerprint keeps a byte order mark and a bad byte as 0.1.x did (the text of Buffer.toString, then LF newlines)', () => {
+  const sha1 = (input) => createHash('sha1').update(input).digest('hex');
+  const before = (bytes) => (bytes.subarray(0, 8000).includes(0) ? bytes : bytes.toString('utf8').replace(/\r\n/g, '\n'));
+  const withBom = Buffer.from([0xef, 0xbb, 0xbf, 97, 13, 10, 98]);
+  assert.equal(d.hashInput(withBom), '\uFEFFa\nb');
+  assert.equal(d.hashInput(Buffer.from([0xef, 0xbb, 0xbf])), '\uFEFF');
+  const badByte = Buffer.from([97, 0xff, 13, 10, 0xc3]);
+  assert.equal(d.hashInput(badByte), 'a\uFFFD\n\uFFFD');
+  for (const bytes of [withBom, badByte, Buffer.from('é\r\nü', 'utf8'), Buffer.from([1, 0, 2]), Buffer.alloc(0), Buffer.from('plain')]) assert.equal(sha1(d.hashInput(bytes)), sha1(before(bytes)));
+  assert.equal(d.hashInput(new Uint8Array([104, 105, 13, 10])), 'hi\n');
+});
+
+test('the targets that differ between two maps, the remote ones first', () => {
+  assert.deepEqual(d.differing({ a: '1', b: '2', c: '3' }, { b: '2', c: 'x', d: '4' }), ['a', 'c', 'd']);
+  assert.deepEqual(d.differing({}, {}), []);
+});
+
+test('what changed in the developers copy since the baseline: neither the delivered nor the earlier version', () => {
+  const baseline = { before: { a: '1', b: '2', e: '5' }, delivered: { a: '9', b: '2', c: '3' } };
+  assert.deepEqual(d.changedSinceBaseline({ a: '1', b: '2', c: '3', d: '7', e: '5' }, baseline), ['d']);
+  assert.deepEqual(d.changedSinceBaseline({ a: '8', b: '2' }, baseline), ['a']);
+  assert.deepEqual(d.changedSinceBaseline({}, { before: { c: '1' }, delivered: { c: '3' } }), ['c']);
+  assert.deepEqual(d.changedSinceBaseline({ a: '9' }, { before: {}, delivered: { a: '9' } }), []);
+  assert.deepEqual(d.changedSinceBaseline({ a: '1' }, { before: { a: '1' } }), []);
+  assert.deepEqual(d.changedSinceBaseline({ a: '2' }, { before: { a: '1' } }), ['a']);
+});
+
+test('the copy changed: a baseline exists and the copy is neither the one before nor the one delivered', () => {
+  const baseline = { before: { a: '1' }, delivered: { a: '2' } };
+  assert.deepEqual([d.copyChanged(null, { a: '3' }), d.copyChanged(baseline, { a: '1' }), d.copyChanged(baseline, { a: '2' }), d.copyChanged(baseline, { a: '3' })], [false, false, false, true]);
+});
+
+test('waiting for a merge: the same content was delivered, the copy is still the old one, and the delivery changed something', () => {
+  const baseline = { before: { a: '1' }, delivered: { a: '2' } };
+  assert.deepEqual([d.waitingForMerge(baseline, { a: '2' }, { a: '1' }), d.waitingForMerge(null, { a: '2' }, { a: '1' }), d.waitingForMerge(baseline, { a: '3' }, { a: '1' }), d.waitingForMerge(baseline, { a: '2' }, { a: '2' }), d.waitingForMerge({ before: { a: '1' }, delivered: { a: '1' } }, { a: '1' }, { a: '1' })], [true, false, false, false, false]);
+});
+
+test('the summary of a delivery: added, changed, removed, and its lines', () => {
+  const summary = d.summaryOf({ a: '1', b: '2', c: '3' }, { b: '2', c: 'x', e: '5' });
+  assert.deepEqual(summary, { added: ['a'], changed: ['c'], removed: ['e'] });
+  assert.equal(d.countLine('ui', summary), 'ui: 1 added, 1 changed, 1 removed');
+  assert.deepEqual(d.dryRunLines('ui', summary), ['  ui + a', '  ui ~ c', '  ui - e']);
+  assert.deepEqual([d.isEmptySummary(summary), d.isEmptySummary({ added: [], changed: [], removed: [] }), d.isEmptySummary({ added: [], changed: ['x'], removed: [] }), d.isEmptySummary({ added: [], changed: [], removed: ['x'] }), d.isEmptySummary({ added: ['x'], changed: [], removed: [] })], [false, true, false, false, false]);
+  assert.deepEqual(d.summaryOf({}, {}), { added: [], changed: [], removed: [] });
+});
+
+test('what is still open: changes not done (by id, else by file) and open comments', () => {
+  const changes = [{ id: 'DC-1', status: 'in-progress' }, { file: 'changes/x.md', invalid: 'no front matter' }, { id: 'DC-2', status: 'done' }];
+  assert.deepEqual(d.openNotes(changes, [{}, {}]), ['changes still in progress: DC-1, changes/x.md', 'open review comments: 2']);
+  assert.deepEqual(d.openNotes([{ id: 'DC-2', status: 'done' }], [{}]), ['open review comments: 1']);
+  assert.deepEqual(d.openNotes([{ id: 'DC-3' }], []), ['changes still in progress: DC-3']);
+  assert.deepEqual(d.openNotes([], []), []);
+});
+
+test('the branch: the parts, the stamp of the minute, the single change done', () => {
+  assert.equal(d.stampOf('2026-12-18T09:05:42.123Z'), '202612180905');
+  assert.equal(d.branchName(['ui'], '202612180905', []), 'design/ui-202612180905');
+  assert.equal(d.branchName(['ui', 'documents'], '202612180905', [{ id: 'DC-1' }, { id: 'DC-2' }]), 'design/ui-documents-202612180905');
+  assert.equal(d.branchName(['ui', 'architecture', 'documents'], '202612180905', []), 'design/all-202612180905');
+  assert.equal(d.branchName(['ui'], '202612180905', [{ id: 'DC-12' }]), 'design/ui-202612180905-dc-12');
+  assert.equal(d.branchName(['ui'], '202612180905', [{ title: 'no id' }]), 'design/ui-202612180905');
+  assert.equal(d.branchName(['toolkit'], '202612180905', []), 'design/toolkit-202612180905');
+});
+
+test('the commit title and body', () => {
+  assert.equal(d.deliveryTitle('my title', ['ui'], [{ id: 'DC-1' }]), 'my title');
+  assert.equal(d.deliveryTitle(null, ['ui', 'documents'], []), 'design: deliver ui, documents');
+  assert.equal(d.deliveryTitle(null, ['ui'], [{ id: 'DC-1' }, { title: 'no id' }, { id: 'DC-3' }]), 'design: deliver ui (DC-1, DC-3)');
+  assert.equal(d.deliveryTitle('', ['ui'], []), '');
+  const summaries = [{ part: 'ui', added: ['a'], changed: [], removed: [] }, { part: 'documents', added: [], changed: ['b', 'c'], removed: ['d'] }];
+  assert.equal(d.deliveryBody(['ui', 'documents'], summaries, []), 'Delivered from the design repository with npm run deliver -- ui documents.\n\n- ui: 1 added, 0 changed, 0 removed\n- documents: 0 added, 2 changed, 1 removed');
+  assert.equal(
+    d.deliveryBody(['all'], summaries.slice(0, 1), [{ id: 'DC-1', title: 'Zoom', design: 'validated' }, { file: 'changes/x.md' }]),
+    'Delivered from the design repository with npm run deliver -- all.\n\n- ui: 1 added, 0 changed, 0 removed\n\nDesign changes (content/ui/changes/):\n- DC-1: Zoom (design: validated)\n- changes/x.md:  (design: ?)',
+  );
+});
+
+test('the baseline file: fixed key order, two spaces, a closing newline', () => {
+  assert.equal(
+    d.baselineText({ repository: '../dev', base: 'main', branch: null, updated: '2026-12-18T09:05:42.123Z', before: { a: '1' }, delivered: { a: '2' } }),
+    '{\n  "repository": "../dev",\n  "base": "main",\n  "branch": null,\n  "updated": "2026-12-18T09:05:42.123Z",\n  "before": {\n    "a": "1"\n  },\n  "delivered": {\n    "a": "2"\n  }\n}\n',
+  );
 });

@@ -6,8 +6,9 @@
 // ("uicomponents/button/button.css"), so the write fails on a missing folder.
 import { checkDeclaration, editRule } from '../../core/styles.mjs';
 import { newlineOf } from '../../core/tree.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 
-const UI = 'ui'; // the UI design's own files
+const UI = LAYOUT.ui; // the UI design's own files
 
 export class SetStyleDeclarationUseCase {
   /** @param {{ files: import('../ports.mjs').DesignFiles }} ports */

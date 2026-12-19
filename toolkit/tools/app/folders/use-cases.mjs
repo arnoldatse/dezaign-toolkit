@@ -9,6 +9,7 @@ import { FOLDER, areaOf, checkFolder, designText, entriesOf, holderOf, inside, p
 import { moved as movedPath } from '../../core/tree.mjs';
 import { countFiles, foldersUnder, filesUnder, parentOf, pathIn, readDesign } from '../shared/files.mjs';
 import { keepFolder } from '../shared/folders.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 import { folderExistsError, folderInUseError, folderIntoItselfError, folderItemMissingError, folderMissingError, folderNotAFolderError, folderNotEmptyError } from './errors.mjs';
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
@@ -18,7 +19,7 @@ import { folderExistsError, folderInUseError, folderIntoItselfError, folderItemM
 /** @typedef {import('../documents/use-cases.mjs').MoveDocumentUseCase} MoveDocumentUseCase */
 /** @typedef {import('../documents/use-cases.mjs').FixEmbedPathsUseCase} FixEmbedPathsUseCase */
 
-const DESIGN = 'design.json';
+const DESIGN = LAYOUT.designFile;
 
 function writeDesign(files, design) {
   pruneEmptyFolders(design);

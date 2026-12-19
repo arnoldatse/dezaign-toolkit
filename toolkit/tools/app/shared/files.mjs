@@ -3,10 +3,11 @@
 // design.json, the JSON written with the line endings of the file it replaces. A feature imports these, never another feature.
 import { DesignError, fileMissingError } from '../../core/errors.mjs';
 import { newlineOf } from '../../core/tree.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
 
-const DESIGN = 'design.json';
+const DESIGN = LAYOUT.designFile;
 
 /** The folder a path is in ('' for a path at the root of the design). */
 export const parentOf = (path) => path.split('/').slice(0, -1).join('/');

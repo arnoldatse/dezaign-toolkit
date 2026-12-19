@@ -3,9 +3,10 @@
 // The owner's name in the history is given by the constructor: 0.1.x read design.json "owner" once at start, so the composition
 // root reads it once (core/comments.mjs ownerOf) and gives it to the use cases that write it.
 import * as core from '../../core/comments.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 import { jsonText } from '../shared/files.mjs';
 
-const FILE = 'comments.json';
+const FILE = LAYOUT.commentsFile;
 
 /** The comments of the design, [] when there is no comments.json. */
 async function readComments(files) {

@@ -8,12 +8,13 @@ import * as core from '../../core/spaces-config.mjs';
 import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
+import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
 import { moved, sortedKeys } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { countFiles, exists, parentOf, readDesign, writeJson } from '../shared/files.mjs';
 
-const DESIGN = 'design.json';
-const COMMENTS = 'comments.json';
+const DESIGN = LAYOUT.designFile;
+const COMMENTS = LAYOUT.commentsFile;
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
 /** @typedef {import('../../core/spaces-config.mjs').Space} Space */
@@ -23,7 +24,7 @@ const COMMENTS = 'comments.json';
  */
 
 /** A path of the UI design: ui/ and the parts given, the empty ones (the shared space) left out. */
-const ui = (...parts) => ['ui', ...parts].filter((part) => part !== '').join('/');
+const ui = uiPath;
 
 function writeDesign(files, design) {
   if (design.spaces && !design.spaces.length) delete design.spaces;
@@ -81,7 +82,7 @@ export class CreateSpaceUseCase {
     const space = core.checkedSpaceId(id);
     const design = await readDesign(files);
     core.checkNewSpace(design, space);
-    if (await exists(files, ui(space, 'pages')) || await exists(files, ui(space, 'components'))) throw core.spaceHoldsDesignError(space);
+    if (await exists(files, ui(space, UI_LAYOUT.pages)) || await exists(files, ui(space, UI_LAYOUT.components))) throw core.spaceHoldsDesignError(space);
     if (platform !== undefined) core.checkPlatform(platform);
     core.addSpace(design, space, title, platform);
     await files.makeFolder(ui(space));
@@ -126,10 +127,10 @@ export class RenameSpaceUseCase {
     if (core.knownSpace(design, target) || await exists(files, ui(target))) throw core.spaceTakenError(target);
     await files.makeFolder(parentOf(ui(target)));
     await files.move(ui(source), ui(target));
-    const shots = ui('screenshots', source);
+    const shots = ui(UI_LAYOUT.screenshots, source);
     if (await exists(files, shots)) {
-      await files.makeFolder(parentOf(ui('screenshots', target)));
-      await files.move(shots, ui('screenshots', target));
+      await files.makeFolder(parentOf(ui(UI_LAYOUT.screenshots, target)));
+      await files.move(shots, ui(UI_LAYOUT.screenshots, target));
     }
     core.renameInDesign(design, source, target);
     await writeDesign(files, design);
@@ -178,7 +179,7 @@ export class CreateSpaceSpecUseCase {
     const space = core.checkedSpaceId(id);
     const design = await readDesign(files);
     const entry = core.specSpace(design, space);
-    const folder = ui(space, 'spec');
+    const folder = ui(space, UI_LAYOUT.spec);
     if (await exists(files, `${folder}/index.html`)) throw core.specExistsError(space);
     await files.makeFolder(folder);
     await fillFolder(files, ui(space));
@@ -190,7 +191,7 @@ export class CreateSpaceSpecUseCase {
 
 // -- moving a page or a component into another space
 async function unregister(files, space, id) {
-  const folder = ui(space, 'components');
+  const folder = ui(space, UI_LAYOUT.components);
   const [scripts, styles] = await Promise.all(['index.js', 'components.css'].map((file) => files.read(`${folder}/${file}`)));
   const [nextScripts, nextStyles] = registry.withoutComponent(scripts ?? '', styles ?? '', space, id);
   if (scripts !== null) await files.write(`${folder}/index.js`, nextScripts);
@@ -198,7 +199,7 @@ async function unregister(files, space, id) {
 }
 
 async function register(files, space, id) {
-  const folder = ui(space, 'components');
+  const folder = ui(space, UI_LAYOUT.components);
   await files.makeFolder(folder);
   const scripts = (await files.read(`${folder}/index.js`)) ?? registry.startScripts(space);
   const styles = (await files.read(`${folder}/components.css`)) ?? registry.startStyles(space);
@@ -217,15 +218,15 @@ async function moveTexts(files, id, from, to, languages) {
   const targets = {};
   const sources = {};
   for (const lang of languages) {
-    targets[lang] = await readTexts(files, ui(to, 'i18n', `${lang}.json`));
-    sources[lang] = await readTexts(files, ui(from, 'i18n', `${lang}.json`));
+    targets[lang] = await readTexts(files, ui(to, UI_LAYOUT.i18n, `${lang}.json`));
+    sources[lang] = await readTexts(files, ui(from, UI_LAYOUT.i18n, `${lang}.json`));
   }
   const { free, kept } = core.planTextMove(id, sources, targets, languages);
   for (const lang of languages) {
     const own = sources[lang];
     const keys = free.filter((key) => own[key] !== undefined);
     if (!keys.length) continue;
-    const targetFile = ui(to, 'i18n', `${lang}.json`);
+    const targetFile = ui(to, UI_LAYOUT.i18n, `${lang}.json`);
     const target = targets[lang];
     for (const key of keys) {
       target[key] = own[key];
@@ -234,7 +235,7 @@ async function moveTexts(files, id, from, to, languages) {
     count += keys.length;
     await files.makeFolder(parentOf(targetFile));
     await writeJson(files, targetFile, sortedKeys(target));
-    await writeJson(files, ui(from, 'i18n', `${lang}.json`), sortedKeys(own));
+    await writeJson(files, ui(from, UI_LAYOUT.i18n, `${lang}.json`), sortedKeys(own));
   }
   return { moved: count, kept };
 }
@@ -272,7 +273,7 @@ export class MoveSpaceEntryUseCase {
       await register(files, target, id);
     }
     const { moved: texts, kept } = await moveTexts(files, id, from, target, design.languages);
-    const shots = ui('screenshots', from, kind, id);
+    const shots = ui(UI_LAYOUT.screenshots, from, kind, id);
     if (await exists(files, shots)) await files.removeFolder(shots);
     core.placeEntry(entry, target);
     await writeDesign(files, design);

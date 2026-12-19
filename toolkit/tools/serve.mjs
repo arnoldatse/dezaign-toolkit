@@ -29,7 +29,6 @@ export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
 // The pictures made by npm run shoot sit at the root of the part they show, always in a screenshots/ folder, so that one
 // rule ignores them all in git (content/*/screenshots/*): content/ui/screenshots/ (pages, components, spec, wireframes),
 // content/architecture/screenshots/ (diagrams). /screenshots/pages/home/… serves content/ui/screenshots/pages/home/….
-export const SHOTS = { pages: join(UI, 'screenshots'), components: join(UI, 'screenshots'), spec: join(UI, 'screenshots'), wireframes: join(UI, 'screenshots'), diagrams: join(CONTENT, 'architecture', 'screenshots') };
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

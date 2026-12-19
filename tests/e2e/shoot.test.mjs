@@ -3,7 +3,7 @@
 // skipped with that reason.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listFiles, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
 
@@ -48,5 +48,51 @@ describe('shoot', () => {
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /\nError: Unknown target nope\/zz: use \[<space>\/\]pages\/<id>, \[<space>\/\]components\/<id>, \[<space>\/\]spec, a space, wireframes, wireframes\/<id>, diagrams or diagrams\/<id>\r?\n/);
     assert.deepEqual(listFiles(join(state.dir, 'ui', 'screenshots')), ['pages/home/default.en.mobile.png', 'pages/home/empty.en.mobile.png', 'pages/home/measure-card.en.mobile.png', 'wireframes/home.png']);
+  });
+});
+
+describe('shoot with a screens.json that is not a list of scenarios (the 0.1.x behavior, kept)', () => {
+  const NO_BROWSER = 'no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)';
+  const shootWith = (t, target, screens, ...args) => {
+    const copy = makeDesignCopy();
+    try {
+      writeFileSync(join(copy.dir, 'ui', target, 'screens.json'), screens);
+      const result = runCli(['shoot', target, ...args], { content: copy.dir });
+      if (result.stderr.includes('No Chrome or Edge found')) return t.skip(NO_BROWSER) ?? null;
+      const folder = join(copy.dir, 'ui', 'screenshots');
+      return { result, pictures: existsSync(folder) ? listFiles(folder).filter((path) => path.startsWith(target)) : [] };
+    } finally {
+      copy.cleanup();
+    }
+  };
+  const stops = (shot, message) => {
+    assert.equal(shot.result.status, 1);
+    assert.equal(shot.result.stdout, '');
+    assert.match(shot.result.stderr, new RegExp(`\\nTypeError: ${message}\\r?\\n`));
+  };
+
+  test('a component whose scenarios are an object, a text, a number or null stops on the assignment of its demo page, with no picture', (t) => {
+    for (const [screens, message] of [['{"name":"x"}', 'scenarios\\.forEach is not a function'], ['["abc"]', "Cannot create property 'url' on string 'abc'"], ['[5]', "Cannot create property 'url' on number '5'"], ['[null]', "Cannot read properties of null \\(reading 'url'\\)"]]) {
+      const shot = shootWith(t, 'components/button', screens);
+      if (!shot) return;
+      stops(shot, message);
+      assert.deepEqual(shot.pictures, [], screens);
+    }
+  });
+
+  test('a page whose scenarios are an object stops, with no picture', (t) => {
+    const shot = shootWith(t, 'pages/home', '{"name":"x"}');
+    if (shot) {
+      stops(shot, 'scenarios is not iterable');
+      assert.deepEqual(shot.pictures, []);
+    }
+  });
+
+  test('a page with a null scenario second: the pictures of the first are made before the command stops', (t) => {
+    const shot = shootWith(t, 'pages/home', '[{"name":"one","viewports":["desktop"]},null]', '--lang', 'en');
+    if (shot) {
+      stops(shot, "Cannot read properties of null \\(reading 'viewports'\\)");
+      assert.deepEqual(shot.pictures, ['pages/home/one.en.desktop.png']);
+    }
   });
 });

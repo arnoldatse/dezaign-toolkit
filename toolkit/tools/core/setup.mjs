@@ -1,6 +1,7 @@
 // Pure rules of `dezaign init`, `adopt` and `skills`: reading the options, choosing the agent tools, turning an agent file
 // into the one of another tool. No I/O (setup.mjs does the files and the questions).
 import { DesignError } from './errors.mjs';
+import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, uiPath } from './layout.mjs';
 
 /** The agent tools the toolkit installs its agent for. */
 export const AGENT_TOOLS = Object.freeze(['claude', 'codex']);
@@ -58,3 +59,147 @@ export function codexAgent({ fields, body }) {
     '',
   ].join('\n');
 }
+
+// -- what init, adopt and skills decide (texts and lists; setup.mjs does the files, the git and npm calls and the questions)
+
+/** The commands of the toolkit that get a script in the package.json of the project. */
+export const TOOL_SCRIPTS = Object.freeze(['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills']);
+
+/** Whether a file of the example design is copied (its screenshots and delivery records are not); the path is from the design, with `/`. */
+export const isTemplateFile = (path) => !path.split('/').some((name) => name === UI_LAYOUT.screenshots || name === LAYOUT.delivery);
+
+/** The folders made empty in the new design for the screenshots. */
+export const SCREENSHOT_FOLDERS = Object.freeze([...new Set(Object.values(SHOT_FOLDERS))]);
+/** The folders of the example that an empty design does not keep (each gets a .gitkeep). */
+export const EXAMPLE_FOLDERS = Object.freeze([uiPath(UI_LAYOUT.pages), uiPath(UI_LAYOUT.components), LAYOUT.wireframes, LAYOUT.diagrams, LAYOUT.architectureDocs, LAYOUT.documents]);
+/** The components index of an empty design. */
+export const EMPTY_COMPONENTS_INDEX = '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n';
+/** The components stylesheet of an empty design. */
+export const EMPTY_COMPONENTS_CSS = '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n';
+
+/** design.json of a new design: the name of the application and the design owner (when git knows one) over the example's. */
+export const describedDesign = (design, projectName, folderName, owner) => ({ ...design, name: projectName ?? folderName, ...(owner ? { owner } : {}) });
+/** design.json of an empty design: no page, no component. */
+export const emptiedDesign = (design) => ({ ...design, pages: [], components: [] });
+
+/** The package.json made when the project has none: for design/ (`inside`) or for the repository. */
+export const newPackageJson = (inside, folderName) => (inside ? { name: `${folderName}-design`, private: true } : { name: folderName, private: true });
+
+/** The scripts to add: `serve` and the commands by their names inside design/, `design` and `design:<command>` in the repository's package.json. */
+export const wantedScripts = (inside) => (inside
+  ? { serve: 'dezaign serve', ...Object.fromEntries(TOOL_SCRIPTS.map((name) => [name, `dezaign ${name}`])) }
+  : { design: 'dezaign serve', ...Object.fromEntries(TOOL_SCRIPTS.map((name) => [`design:${name}`, `dezaign ${name}`])) });
+
+/**
+ * What the wanted scripts change in the `scripts` of a package.json: the ones to set (each as [name, command]), and the names of the
+ * project's own scripts that are kept because their command differs. Only reads `existing` (the command sets the scripts, as 0.1.x
+ * did: `scripts` that is a text, a number or true stops the command with the TypeError of the assignment).
+ * @param {any} existing
+ * @param {Record<string, string>} wanted
+ * @returns {{ set: [string, string][], kept: string[] }}
+ */
+export function scriptChanges(existing, wanted) {
+  const set = [];
+  const kept = [];
+  for (const [name, command] of Object.entries(wanted)) {
+    if (existing[name] && existing[name] !== command) kept.push(name);
+    else set.push([name, command]);
+  }
+  return { set, kept };
+}
+
+/** The devDependencies with the toolkit at the version written. */
+export const withToolkit = (devDependencies, spec) => ({ ...(devDependencies ?? {}), 'dezaign-toolkit': spec });
+/** The note of the report for the package.json. */
+export const scriptsNote = (inside) => `scripts ${inside ? 'serve, check…' : 'design, design:check…'} and the devDependency dezaign-toolkit`;
+/** The command that starts the design. */
+export const runCommand = (inside, dir) => (inside ? `cd ${dir} && npm run serve` : 'npm run design');
+/** The line saying which scripts of the project were kept. */
+export const keptScriptsLine = (kept) => `Kept the project's own scripts ${kept.join(', ')} (dezaign <command> does the same).`;
+
+/** A line of the report of what was done: the verb, the path (from the repository, with `/`), and a note. */
+export const reportLine = (verb, shown, note = '') => `  ${verb.padEnd(9)} ${shown}${note ? `  (${note})` : ''}`;
+
+/** The .gitignore lines the design needs and the text has not got. */
+export const missingIgnoreLines = (text, dir, inside) => [`${dir}/*/${ARCHITECTURE_LAYOUT.screenshots}/*`, ...(inside ? [`${dir}/node_modules/`] : [])].filter((line) => !text.split(/\r?\n/).includes(line));
+/** The .gitignore with the block of the missing lines added (after a blank line). */
+export function withIgnoreBlock(text, lines, inside) {
+  const block = `# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed${inside ? '; the package of design/' : ''}\n${lines.join('\n')}\n`;
+  return `${text}${text && !text.endsWith('\n') ? '\n' : ''}${text ? '\n' : ''}${block}`;
+}
+/** The .gitignore of a cloned design without the rule of the cloned layout (it matches nothing once adopted); `changed` tells whether a line went. */
+export function withoutClonedRule(ignore, dir) {
+  const text = ignore.split(/\r?\n/).filter((line) => line.trim() !== `${dir}/content/*/${ARCHITECTURE_LAYOUT.screenshots}/*`).join('\n');
+  return { text, changed: text !== ignore.replace(/\r\n/g, '\n') };
+}
+/** The line telling that the .gitignore still names the cloned layout. */
+export const staleIgnoreLine = (dir) => `.gitignore still names ${dir}/content/: look at those lines.`;
+
+/** The names of the skills folders of the toolkit are copied to: the .agents/ convention, and Claude Code's own. */
+export const skillTargets = (tools) => ['.agents/skills', ...(tools.includes('claude') ? ['.claude/skills'] : [])];
+/** The agent files of the package among the names of its folder. */
+export const agentFiles = (names) => names.filter((file) => file.endsWith('.md'));
+/** Where an agent file goes, from the repository: [path with `/`, content], for each tool found (else the .agents/ convention). */
+export function agentTargets(tools, file, text, agent) {
+  const name = agent.fields.name ?? file.slice(0, -'.md'.length);
+  const targets = [];
+  if (tools.includes('claude')) targets.push([`.claude/agents/${file}`, text]);
+  if (tools.includes('codex')) targets.push([`.codex/agents/${name}.toml`, codexAgent(agent)]);
+  if (!targets.length) targets.push([`.agents/agents/${file}`, text]);
+  return targets;
+}
+
+/** The note for the agents, put between markers in the instructions files of the repository. */
+export function agentNote(dir, inside) {
+  const run = inside ? `in ${dir}/: npm run serve, npm run check, npm run shoot` : 'npm run design, npm run design:check, npm run design:shoot';
+  return [
+    '<!-- dezaign:start -->',
+    '## Design',
+    `The design is in \`${dir}/\` (Dezaign Toolkit, the npm package dezaign-toolkit: the toolkit itself is in node_modules, never copied here). Read the skills \`design-toolkit\` and \`design-prototyping\` before any design work and before implementing a screen. Commands: ${run} (or npx dezaign help).`,
+    '<!-- dezaign:end -->',
+  ].join('\n');
+}
+/** The instructions files that may hold the note. */
+export const NOTE_FILES = Object.freeze(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
+/** A file's text with the note: the note between its markers replaced, else added at the end. */
+export function withAgentNote(text, note) {
+  const markers = /<!-- dezaign:start -->[\s\S]*?<!-- dezaign:end -->/;
+  return markers.test(text) ? text.replace(markers, note) : `${text}${text.endsWith('\n') ? '' : '\n'}\n${note}\n`;
+}
+
+/** The question about where the scripts go, with its default answer. */
+export const placeQuestion = (dir, isJs) => `Scripts and dependency: in the repository's package.json (a JavaScript project) or in ${dir}/package.json (any other)? [${isJs ? 'ROOT/inside' : 'root/INSIDE'}]`;
+/** Whether the answer chooses design/package.json (it starts with i). */
+export const isInsideAnswer = (answer) => answer.toLowerCase().startsWith('i');
+/** The answer when nobody is asked. */
+export const defaultPlace = (isJs) => (isJs ? 'root' : 'inside');
+
+/** What `init` says after its report, from what was found. */
+export function finishLines(run, tools, noted) {
+  return [
+    `\nNext: ${run}, then open http://localhost:4300/`,
+    ...(!tools.length ? ['No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.'] : []),
+    ...(!noted ? ['No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.'] : []),
+    'Nothing was committed: look at the change (git status), then commit it.',
+  ];
+}
+/** What `skills` says when no agent tool is found. */
+export const noToolLine = () => 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.';
+
+/** The folder name asked by --dir, without its closing slashes (design by default). */
+export const designDirOption = (value) => (value ?? 'design').replace(/[\\/]+$/, '');
+
+/** The errors of `init` and `adopt` (the message is the text printed). */
+export const clonedToolkitError = (dir) => new DesignError('setup-cloned-toolkit', `${dir}/ holds a toolkit cloned from its repository: npx dezaign-toolkit adopt turns it into this install`, { dir });
+export const designExistsError = (dir) => new DesignError('setup-design-exists', `${dir}/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)`, { dir });
+export const nothingToAdoptError = (dir) => new DesignError('setup-nothing-to-adopt', `no toolkit cloned in ${dir}/ (${dir}/toolkit/ and ${dir}/content/design.json): nothing to adopt`, { dir });
+export const adoptClashError = (dir, clash) => new DesignError('setup-adopt-clash', `${dir}/ already has ${clash.join(', ')} next to content/: move them first`, { dir, clash });
+
+/** What goes from a cloned design/: the copy of the toolkit and its repository files (`content` stays: it is what moves up). */
+export const adoptedCopies = (names) => names.filter((name) => name !== 'content' && /^(toolkit|\.agents|node_modules|README.*\.md|LICENSE|package(-lock)?\.json|pnpm-lock\.yaml|\.gitignore|\.gitattributes)$/.test(name));
+/** The entries of content/ that would clash with what design/ holds already. */
+export const adoptClash = (entries, hasInDesign) => entries.filter((name) => hasInDesign(name) && name !== 'content');
+/** What `adopt` is about to do. */
+export const adoptSummary = (dir, entries, copies) => `${dir}/content/ (${entries.join(', ')}) moves to ${dir}/;\nremoved from ${dir}/: ${copies.join(', ')} (the toolkit comes from the package from now on).`;
+/** Whether the answer to "Go on?" stops `adopt` (anything but y, unless --yes). */
+export const adoptStops = (answer, yes) => answer.toLowerCase()[0] !== 'y' && !yes;

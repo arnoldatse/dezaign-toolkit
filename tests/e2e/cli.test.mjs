@@ -161,6 +161,70 @@ describe('check on a design that lacks a file it reads (known limit: a stack tra
   });
 });
 
+describe('check and status on malformed data (what 0.1.x did, and what changed on purpose)', () => {
+  const NOT_SHOWN = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
+  const withConfig = (change, work) => {
+    const copy = makeDesignCopy();
+    try {
+      const file = join(copy.dir, 'design.json');
+      const config = JSON.parse(readFileSync(file, 'utf8'));
+      change(config);
+      writeFileSync(file, JSON.stringify(config, null, 2));
+      return work(copy.dir);
+    } finally {
+      copy.cleanup();
+    }
+  };
+
+  test('a page with no id: 0.1.x stopped on a stack trace (TypeError, exit 1), now an error list (exit 1)', () => {
+    withConfig((config) => config.pages.push({ status: 'draft' }), (dir) => {
+      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${NOT_SHOWN}\nerror: pages/undefined: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
+    });
+  });
+
+  test('a page with a number as its id: the same, the id is written as it is', () => {
+    withConfig((config) => config.pages.push({ id: 5, status: 'draft' }), (dir) => {
+      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${NOT_SHOWN}\nerror: pages/5: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
+    });
+  });
+
+  test('a component with no id: the folder error and the two registration errors, exit 1', () => {
+    withConfig((config) => config.components.push({ status: 'draft' }), (dir) => {
+      assert.deepEqual(runCli(['check'], { content: dir }), {
+        status: 1,
+        stdout: `${NOT_SHOWN}\nerror: components/undefined: declared in design.json, folder missing\nerror: components/index.js: undefined not imported\nerror: components/components.css: undefined not imported\n\n3 error(s)\n`,
+        stderr: '',
+      });
+    });
+  });
+
+  test('an id written ./zz: its document is named as written (0.1.x joined the path and showed pages/zz/page.md)', () => {
+    withConfig((config) => config.pages.push({ id: './zz', status: 'draft' }), (dir) => {
+      mkdirSync(join(dir, 'ui', 'pages', 'zz'), { recursive: true });
+      writeFileSync(join(dir, 'ui', 'pages', 'zz', 'page.md'), '# zz\n');
+      assert.deepEqual(runCli(['check'], { content: dir }), {
+        status: 1,
+        stdout: `${NOT_SHOWN}\nwarning: pages/./zz/page.md: sections missing (How the design builds it, Implementing it)\nerror: pages/./zz: declared in design.json, folder missing\nerror: pages/zz: folder not declared in design.json\n\n2 error(s)\n`,
+        stderr: '',
+      });
+    });
+  });
+
+  test('status with a comment that has no body stops on a stack trace (exit 1), as 0.1.x did; only the lines printed before it differ', () => {
+    const copy = makeDesignCopy();
+    try {
+      writeFileSync(join(copy.dir, 'comments.json'), JSON.stringify({ comments: [{ id: 'C-001', status: 'open', page: '/pages/home/', state: 'default', lang: 'en', anchor: {}, createdOn: '2000-01-01', history: [] }] }));
+      const result = runCli(['status'], { content: copy.dir });
+      assert.equal(result.status, 1);
+      // 0.1.x had printed its "Review comments still open: 1" title too before the error (the lines are now made, then printed)
+      assert.equal(result.stdout, ['', 'Design changes in progress (not finished): 0', '', 'Design changes done, NOT yet in the backlog (create or update their ticket): 0', '', 'Design changes in the backlog: 0', ''].join('\n'));
+      assert.match(result.stderr, /\nTypeError: Cannot read properties of undefined \(reading 'slice'\)\r?\n/);
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
 describe('migrate', () => {
   test('moves the old layout into content/ui/ and the screenshots to their part, then has nothing left to move', () => {
     const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));

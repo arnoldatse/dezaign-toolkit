@@ -3,6 +3,7 @@
 // (texts-store.mjs reads and writes the files).
 import { DesignError } from './errors.mjs';
 import { sortedKeys } from './tree.mjs';
+import { FOLDER_PARTS, UI_LAYOUT } from './layout.mjs';
 
 const KEY = /^[\w-]+(\.[\w-]+)+$/;
 const PLURAL = Object.freeze(['zero', 'one', 'two', 'few', 'many', 'other']);
@@ -64,5 +65,5 @@ export function usePattern(key) {
 
 /** Whether a design file (path relative to content/ui/) can use text keys: a page or component script or markup. */
 export function mayUseTexts(path) {
-  return /\.(html|js)$/.test(path) && /(^|\/)(pages|components)\//.test(path) && !path.startsWith('screenshots/');
+  return /\.(html|js)$/.test(path) && new RegExp(`(^|/)(${FOLDER_PARTS.join('|')})/`).test(path) && !path.startsWith(`${UI_LAYOUT.screenshots}/`);
 }

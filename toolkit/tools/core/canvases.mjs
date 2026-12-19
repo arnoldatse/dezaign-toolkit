@@ -1,6 +1,7 @@
 // Pure rules of the two kinds of canvas of the design, wireframes and architecture diagrams: what an id is, what the list shows
 // of each, how a shape file's problems are worded. No I/O (wireframes-store.mjs and diagrams-store.mjs read and write the files).
 import { DesignError } from './errors.mjs';
+import { LAYOUT } from './layout.mjs';
 import { numbered as numberedWireframe } from '../../lib/core/wireframe.js';
 import { numbered as numberedDiagram } from '../../lib/core/diagram.js';
 
@@ -20,9 +21,9 @@ export function checkDiagramId(id) {
 /** Whether a shape file name (without .svg) is kebab-case. */
 export const isShapeId = (id) => SHAPE.test(id);
 /** The error text of a shape file that is not kebab-case, from where it is. */
-export const shapeNameError = (source, file) => `${source === 'project' ? 'architecture/shapes' : 'toolkit/shapes'}/${file}: the name must be kebab-case`;
+export const shapeNameError = (source, file) => `${source === 'project' ? LAYOUT.shapes : `toolkit/${LAYOUT.baseShapes}`}/${file}: the name must be kebab-case`;
 /** The error text of a shape file that cannot be read (the message already names the file). */
-export const shapeReadError = (source, message) => `${source === 'project' ? 'architecture/shapes' : 'toolkit/shapes'}/${message}`;
+export const shapeReadError = (source, message) => `${source === 'project' ? LAYOUT.shapes : `toolkit/${LAYOUT.baseShapes}`}/${message}`;
 
 /** The id of a canvas from its file path relative to its folder (with /), without the .json. */
 export const idOfFile = (file) => file.slice(0, -5);

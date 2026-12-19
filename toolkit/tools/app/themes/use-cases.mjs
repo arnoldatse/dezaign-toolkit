@@ -11,10 +11,11 @@
 import * as core from '../../core/themes.mjs';
 import { chainOf, dirOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 import { parentOf, readDesign, readExisting, writeJson } from '../shared/files.mjs';
 
-const UI = 'ui'; // the UI design's own files
-const CONFIG = 'design.json';
+const UI = LAYOUT.ui; // the UI design's own files
+const CONFIG = LAYOUT.designFile;
 
 const fileOf = (theme, space = '') => (theme === 'base' ? `${UI}${dirOf(space)}tokens/tokens.css` : `${UI}${dirOf(space)}tokens/themes/${theme}.css`);
 

@@ -5,6 +5,7 @@
 import { normalize, parseShape, renderSvg } from '../../../lib/core/diagram.js';
 import { checkDiagramId, diagramRow, idOfFile, isShapeId, shapeNameError, shapeReadError } from '../../core/canvases.mjs';
 import { AREAS } from '../../core/folders.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 import { filesUnder, jsonText, parentOf, readExisting, unreadable } from '../shared/files.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { diagramExistsError } from './errors.mjs';
@@ -18,8 +19,8 @@ import { diagramExistsError } from './errors.mjs';
 
 const FOLDER = AREAS.diagrams.dir;
 /** Where the base shapes are in the toolkit, and the project's own in the design. */
-const BASE_SHAPES = 'shapes';
-const PROJECT_SHAPES = 'architecture/shapes';
+const BASE_SHAPES = LAYOUT.baseShapes;
+const PROJECT_SHAPES = LAYOUT.shapes;
 const pathOf = (id, extension) => `${FOLDER}/${checkDiagramId(id)}.${extension}`;
 
 /**

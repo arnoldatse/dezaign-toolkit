@@ -3,7 +3,7 @@
 // checkout has more than the package): the tests fix the report lines that do not, and the shipped files.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/design-fixture.mjs';
 
@@ -218,5 +218,41 @@ describe('adopt', () => {
       stdout: 'warning: no design/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n\nDesign check: OK\n',
       stderr: '',
     });
+  }));
+});
+
+describe('init in a repository whose package.json has a "scripts" that is not an object (the 0.1.x behavior, kept)', () => {
+  const scriptsOf = (dir, raw) => {
+    writeFileSync(join(dir, 'package.json'), `{"name":"x","scripts":${raw}}\n`);
+    return runCli(['init', '--empty', '--root', ...ARGS], { cwd: dir });
+  };
+
+  test('a text, a number or true: the command stops on the TypeError of the assignment (said as `dezaign: <message>`), package.json is left as it was (the design folder is already made)', () => withTemp((dir) => {
+    for (const [raw, kind, shown] of [['"text"', 'string', "'text'"], ['5', 'number', "'5'"], ['true', 'boolean', "'true'"]]) {
+      const result = scriptsOf(dir, raw);
+      assert.equal(result.status, 1, raw);
+      assert.equal(result.stdout, '', raw);
+      assert.equal(result.stderr, `dezaign: Cannot create property 'design' on ${kind} ${shown}\n`, raw);
+      assert.equal(readFileSync(join(dir, 'package.json'), 'utf8'), `{"name":"x","scripts":${raw}}\n`, raw);
+      rmSync(join(dir, 'design'), { recursive: true, force: true });
+    }
+  }));
+
+  test('an array: no error, no script added, the array is written back as it was and the toolkit is added to the devDependencies', () => withTemp((dir) => {
+    for (const raw of ['[]', '["a"]']) {
+      const result = scriptsOf(dir, raw);
+      assert.equal(result.status, 0, raw);
+      assert.deepEqual(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')), { name: 'x', scripts: JSON.parse(raw), devDependencies: { 'dezaign-toolkit': `^${version}` } }, raw);
+      rmSync(join(dir, 'design'), { recursive: true, force: true });
+    }
+  }));
+
+  test('null: it is replaced by an object holding the scripts', () => withTemp((dir) => {
+    const result = scriptsOf(dir, 'null');
+    assert.equal(result.status, 0);
+    const data = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    assert.equal(data.scripts.design, 'dezaign serve');
+    assert.equal(data.scripts['design:check'], 'dezaign check');
+    assert.equal(Object.keys(data.scripts).length, 11);
   }));
 });
