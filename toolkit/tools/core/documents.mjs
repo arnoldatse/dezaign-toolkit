@@ -4,7 +4,7 @@ import { DesignError } from './errors.mjs';
 import { EMBED_FILES, relativePath } from '../../lib/core/markdown.js';
 
 /** The folders of content/ that hold documents. */
-export const ROOTS = ['documents', 'architecture/docs'];
+export const ROOTS = Object.freeze(['documents', 'architecture/docs']);
 /** The most characters a document holds. */
 export const MAX_LENGTH = 2_000_000;
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

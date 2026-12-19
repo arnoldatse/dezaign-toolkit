@@ -2,56 +2,77 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as t from '../../toolkit/tools/core/themes.mjs';
-import { DesignError } from '../../toolkit/tools/core/errors.mjs';
+import { refused } from './helpers/refused.mjs';
 
-const refused = (action, code, message) => assert.throws(action, (error) => error instanceof DesignError && error.code === code && error.message === message);
-
-test('declarations are read in order, trimmed', () => {
+test('declarations are read in order, trimmed, only custom properties at the start of a line', () => {
   assert.deepEqual(t.declarations(':root {\n  --a: 1px;\n  --b : red ;\n  color: blue;\n}'), [{ name: '--a', value: '1px' }, { name: '--b', value: 'red' }]);
+  assert.deepEqual(t.declarations(':root { --a: 1; }'), []);
 });
 
 test('names, values and ids are checked', () => {
   t.checkName('--a-b');
-  refused(() => t.checkName('a'), 'token-name', 'Not a token name: a');
-  assert.equal(t.checkValue(' red '), 'red');
-  assert.equal(t.checkValue('', true), '');
-  refused(() => t.checkValue(''), 'token-value', 'Not an acceptable value: ');
-  refused(() => t.checkValue('a;b'), 'token-value', 'Not an acceptable value: a;b');
+  for (const name of ['a', '--', '-a', undefined]) refused(() => t.checkName(name), 'token-name', `Not a token name: ${name}`, { name });
+  assert.deepEqual([t.checkValue(' red '), t.checkValue('', true), t.checkValue(undefined, true), t.checkValue('x'.repeat(300)).length], ['red', '', '', 300]);
+  refused(() => t.checkValue(''), 'token-value', 'Not an acceptable value: ', { value: '' });
+  refused(() => t.checkValue('a;b'), 'token-value', 'Not an acceptable value: a;b', { value: 'a;b' });
+  refused(() => t.checkValue('x'.repeat(301), true), 'token-value', `Not an acceptable value: ${'x'.repeat(301)}`, { value: 'x'.repeat(301) });
   t.checkThemeId('dark-2');
-  refused(() => t.checkThemeId('Dark'), 'theme-id', 'A theme id is lowercase letters, digits and dashes');
+  t.checkThemeId(`a${'b'.repeat(40)}`);
+  const message = 'A theme id is lowercase letters, digits and dashes';
+  for (const id of ['Dark', '2dark', `a${'b'.repeat(41)}`, '', undefined]) refused(() => t.checkThemeId(id), 'theme-id', message);
 });
 
-test('themes and spaces must be known, a new theme must be new', () => {
+test('themes and spaces must be listed, a new theme must be new, with or without the optional lists', () => {
   const config = { themes: [{ id: 'dark' }], spaces: [{ id: 'client' }] };
   t.knownTheme(config, 'base');
   t.knownTheme(config, 'dark');
-  refused(() => t.knownTheme(config, 'x'), 'theme-unknown', 'No theme x');
-  refused(() => t.checkNewTheme(config, 'dark'), 'theme-exists', 'The theme dark exists');
-  refused(() => t.checkNewTheme(config, 'base'), 'theme-exists', 'The theme base exists');
-  t.knownSpace(config, 'client');
-  refused(() => t.knownSpace(config, 'admin'), 'space-unknown', 'No space admin');
+  refused(() => t.knownTheme(config, 'x'), 'theme-unknown', 'No theme x', { theme: 'x' });
+  refused(() => t.knownTheme({}, 'x'), 'theme-unknown', 'No theme x', { theme: 'x' });
+  t.checkNewTheme({}, 'dark');
+  refused(() => t.checkNewTheme(config, 'dark'), 'theme-exists', 'The theme dark exists', { id: 'dark' });
+  refused(() => t.checkNewTheme(config, 'base'), 'theme-exists', 'The theme base exists', { id: 'base' });
+  t.checkListedSpace(config, 'client');
+  refused(() => t.checkListedSpace(config, 'admin'), 'space-unknown', 'No space admin', { space: 'admin' });
+  refused(() => t.checkListedSpace({}, 'admin'), 'space-unknown', 'No space admin', { space: 'admin' });
 });
 
-test('a shared token is changed, added to a theme, or refused in the base when missing', () => {
-  assert.equal(t.setSharedToken(':root {\n  --a: 1;\n}\n', 'base', '--a', '2'), ':root {\n  --a: 2;\n}\n');
+test('a shared token is changed, added to a theme (with the newline of the file), refused in the base when missing', () => {
+  assert.equal(t.setSharedToken(':root {\n  --a: 1;\n}\n', 'base', '--a', ' 2 '), ':root {\n  --a: 2;\n}\n');
   assert.equal(t.setSharedToken(":root[data-theme='d'] {\n  --a: 1;\n}\n", 'd', '--b', '3'), ":root[data-theme='d'] {\n  --a: 1;\n  --b: 3;\n}\n");
-  refused(() => t.setSharedToken(':root {\n}\n', 'base', '--b', '3'), 'token-missing', 'No token --b in tokens.css: add it there first');
+  assert.equal(t.setSharedToken(":root[data-theme='d'] {\r\n  --a: 1;\r\n}\r\n", 'd', '--b', '3'), ":root[data-theme='d'] {\r\n  --a: 1;\r\n  --b: 3;\r\n}\r\n");
+  refused(() => t.setSharedToken(':root {\n}\n', 'base', '--b', '3'), 'token-missing', 'No token --b in tokens.css: add it there first', { name: '--b' });
 });
 
-test('a space token needs a token of the chain, and is set or removed', () => {
+test('a non-string value is a TypeError exactly where 0.1.x trimmed it (when it writes), not before', () => {
+  assert.throws(() => t.setSharedToken(':root {\n  --a: 1;\n}\n', 'base', '--a', 12), { name: 'TypeError', message: 'value.trim is not a function' });
+  assert.throws(() => t.setSharedToken(":root[data-theme='d'] {\n}\n", 'd', '--a', 12), { name: 'TypeError', message: 'value.trim is not a function' });
+  refused(() => t.setSharedToken(':root {\n}\n', 'base', '--b', 12), 'token-missing', 'No token --b in tokens.css: add it there first', { name: '--b' });
+});
+
+test('a space token needs a token of the chain', () => {
   t.checkTokenInChain([':root {\n  --a: 1;\n}'], '--a', 'client');
-  refused(() => t.checkTokenInChain([''], '--a', 'client'), 'token-not-in-chain', 'No token --a in the tokens of client: add it in a tokens.css first');
-  const sheet = t.newSpaceSheet('client', 'base');
-  assert.equal(sheet, '/* The values of the space client: they replace the inherited ones. Edited on the themes page. */\n:root {\n}\n');
-  const set = t.setSpaceToken(sheet, '--a', '2');
-  assert.equal(set, '/* The values of the space client: they replace the inherited ones. Edited on the themes page. */\n:root {\n  --a: 2;\n}\n');
-  assert.equal(t.setSpaceToken(set, '--a', '3').includes('--a: 3;'), true);
-  assert.equal(t.setSpaceToken(set, '--a', ''), sheet);
-  assert.equal(t.newSpaceSheet('client', 'dark').includes(":root[data-theme='dark'] {"), true);
+  t.checkTokenInChain(['', ':root {\n  --a: 1;\n}'], '--a', 'client');
+  refused(() => t.checkTokenInChain([''], '--a', 'client'), 'token-not-in-chain', 'No token --a in the tokens of client: add it in a tokens.css first', { name: '--a', space: 'client' });
+  refused(() => t.checkTokenInChain([':root {\n  --b: 1;\n}'], '--a', 'client'), 'token-not-in-chain', 'No token --a in the tokens of client: add it in a tokens.css first', { name: '--a', space: 'client' });
 });
 
-test('a new theme copies the base values, overridden by its source', () => {
-  assert.equal(t.newThemeSheet('dark', 'Dark', 'base', ':root {\n  --a: 1;\n  --b: 2;\n}', ''),
-    '/* Theme "Dark", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme=\'dark\'] {\n  --a: 1;\n  --b: 2;\n}\n');
-  assert.equal(t.newThemeSheet('x', '', 'dark', ':root {\n  --a: 1;\n}', ':root {\n  --a: 9;\n}').includes('--a: 9;'), true);
+test('a space stylesheet starts empty, gets its own value, changes it, or loses it', () => {
+  const sheet = t.newSpaceSheet('client', 'base');
+  const head = '/* The values of the space client: they replace the inherited ones. Edited on the themes page. */\n';
+  assert.equal(sheet, `${head}:root {\n}\n`);
+  assert.equal(t.newSpaceSheet('client', 'dark'), "/* The values of the space client in the theme dark: they replace the inherited ones. Edited on the themes page. */\n:root[data-theme='dark'] {\n}\n");
+  const set = t.setSpaceToken(sheet, '--a', '2');
+  assert.equal(set, `${head}:root {\n  --a: 2;\n}\n`);
+  assert.equal(t.setSpaceToken(set, '--a', '3'), `${head}:root {\n  --a: 3;\n}\n`);
+  assert.equal(t.setSpaceToken(set, '--a', ''), sheet);
+  assert.equal(t.setSpaceToken(sheet, '--a', ''), sheet);
+  assert.equal(t.setSpaceToken(`${head}:root {\r\n  --a: 2;\r\n}\r\n`, '--a', ''), `${head}:root {\r}\r\n`); // quirk of 0.1.x, kept: removing eats the line's \n
+});
+
+test('a new theme copies the base values, overridden by its source, and names itself by its title (else its id)', () => {
+  const base = ':root {\n  --a: 1;\n  --b: 2;\n}';
+  assert.equal(t.newThemeSheet('dark', 'Dark', 'base', base, ''), "/* Theme \"Dark\", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme='dark'] {\n  --a: 1;\n  --b: 2;\n}\n");
+  assert.equal(t.newThemeSheet('x', '', 'dark', ':root {\n  --a: 1;\n}', ':root {\n  --a: 9;\n}'), "/* Theme \"x\", copied from dark. Edited on the themes page (/themes/). */\n:root[data-theme='x'] {\n  --a: 9;\n}\n");
+  assert.equal(t.newThemeSheet('y', 'a */ b', 'base', ':root {\n  --a: 1;\n}', ''), "/* Theme \"a  b\", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme='y'] {\n  --a: 1;\n}\n");
+  assert.equal(t.newThemeSheet('z', 'Z', 'base', ':root {\n  --a: 1;\n}', ':root {\n  --a: 9;\n}'), "/* Theme \"Z\", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme='z'] {\n  --a: 1;\n}\n");
 });

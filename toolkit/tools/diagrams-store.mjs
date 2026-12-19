@@ -18,6 +18,7 @@ import { checkDiagramId, idOfFile, diagramRow, isShapeId, shapeNameError, shapeR
 import { legacy } from './legacy-error.mjs';
 
 export const FOLDER = join(ARCHITECTURE, 'diagrams');
+const today = () => new Date().toISOString().slice(0, 10); // the clock; a Clock port in unit 3a
 export const PROJECT_SHAPES = join(ARCHITECTURE, 'shapes');
 const BASE_SHAPES = fileURLToPath(new URL('../shapes/', import.meta.url));
 const pathOf = (id, extension) => join(FOLDER, `${legacy(() => checkDiagramId(id))}.${extension}`);
@@ -50,12 +51,12 @@ export async function listDiagrams() {
 }
 
 export async function readDiagram(id) {
-  return normalize(JSON.parse(await readFile(pathOf(id, 'json'), 'utf8')));
+  return normalize(JSON.parse(await readFile(pathOf(id, 'json'), 'utf8')), null, today());
 }
 
 export async function saveDiagram(input) {
   const shapes = await listShapes();
-  const diagram = normalize({ ...input, updated: new Date().toISOString().slice(0, 10) }, new Set(shapes.keys()));
+  const diagram = normalize({ ...input, updated: today() }, new Set(shapes.keys()), today());
   await mkdir(dirname(pathOf(diagram.id, 'json')), { recursive: true });
   await fillFolder(dirname(pathOf(diagram.id, 'json')));
   await writeFile(pathOf(diagram.id, 'json'), `${JSON.stringify(diagram, null, 2)}\n`, 'utf8');

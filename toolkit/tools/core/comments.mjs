@@ -2,11 +2,15 @@
 // done ones, describing one for an agent. The date and the owner come in as arguments; no I/O (comments-store.mjs reads and
 // writes the file). The functions that change a comment change the list given, as 0.1.x did.
 //
+// @typedef {{ selector: string, marker: string, component: string, i18n: string, text: string, tag: string }} Anchor
+// @typedef {{ on: string, by: string, status: string, note: string }} HistoryEntry
+// @typedef {{ id: string, status: 'open' | 'resolved' | 'done', page: string, state: string, lang: string, anchor: Anchor, origin?: Anchor & { on: string }, body: string, createdOn: string, history: HistoryEntry[] }} Comment
+//
 // A comment: { id: "C-001", status: "open" | "resolved" | "done", page: "/pages/dashboard/", state: "default", lang: "en",
 //   anchor: { selector, marker, component, i18n, text, tag }, body, createdOn, history: [{ on, by, status, note }] }
 import { DesignError } from './errors.mjs';
 
-export const STATUSES = ['open', 'resolved', 'done'];
+export const STATUSES = Object.freeze(['open', 'resolved', 'done']);
 const LIMITS = { body: 4000, note: 1000, field: 500 };
 const ANCHOR_KEYS = ['selector', 'marker', 'component', 'i18n', 'text', 'tag'];
 /** Days after which a done comment is old. */
@@ -16,23 +20,40 @@ export const DONE_MANY = 20;
 
 const clip = (value, max) => String(value ?? '').slice(0, max);
 const cleanAnchor = (anchor) => Object.fromEntries(ANCHOR_KEYS.map((key) => [key, clip(anchor?.[key], LIMITS.field)]));
-const missing = (id) => new DesignError('comment-missing', `No comment ${id}`, { id });
+const commentMissingError = (id) => new DesignError('comment-missing', `No comment ${id}`, { id });
 const find = (comments, id) => {
   const comment = comments.find((item) => item.id === id);
-  if (!comment) throw missing(id);
+  if (!comment) throw commentMissingError(id);
   return comment;
 };
 
+/** The text of a new comment, or an error (checked before the comments are read). */
+export function checkCommentText(body) {
+  const text = clip(body, LIMITS.body).trim();
+  if (!text) throw new DesignError('comment-text', 'A comment needs a text');
+  return text;
+}
+
+/** An error unless the page is a path (checked before the comments are read). */
+export function checkCommentPage(page) {
+  if (typeof page !== 'string' || !page.startsWith('/')) throw new DesignError('comment-page', 'A comment needs the page path');
+}
+
+/** An error unless the status is one of the statuses (checked before the comments are read). */
+export function checkStatus(status) {
+  if (!STATUSES.includes(status)) throw new DesignError('comment-status', `Status must be ${STATUSES.join(' or ')}`);
+}
+
 /**
  * A new comment, not yet added to the list.
- * @param {object[]} comments the existing comments (for the next id)
+ * @param {Comment[]} comments the existing comments (for the next id)
  * @param {{ body?: unknown, page?: unknown, state?: unknown, lang?: unknown, anchor?: object }} input
  * @param {{ today: string, owner: string }} context today as YYYY-MM-DD
+ * @returns {Comment}
  */
 export function newComment(comments, input, { today, owner }) {
-  const body = clip(input.body, LIMITS.body).trim();
-  if (!body) throw new DesignError('comment-text', 'A comment needs a text');
-  if (typeof input.page !== 'string' || !input.page.startsWith('/')) throw new DesignError('comment-page', 'A comment needs the page path');
+  const body = checkCommentText(input.body);
+  checkCommentPage(input.page);
   const last = comments.reduce((max, comment) => Math.max(max, Number(comment.id.slice(2)) || 0), 0);
   return {
     id: `C-${String(last + 1).padStart(3, '0')}`,
@@ -49,7 +70,7 @@ export function newComment(comments, input, { today, owner }) {
 
 /** Sets the status of a comment of the list and adds it to the history. */
 export function applyStatus(comments, id, status, { by, note = '' }, today) {
-  if (!STATUSES.includes(status)) throw new DesignError('comment-status', `Status must be ${STATUSES.join(' or ')}`);
+  checkStatus(status);
   const comment = find(comments, id);
   comment.status = status;
   comment.history.push({ on: today, by: clip(by, 50), status, note: clip(note, LIMITS.note) });
@@ -70,8 +91,7 @@ export function applyAnchor(comments, id, anchor, note, today) {
 
 /** Changes the text of an open comment. */
 export function applyEdit(comments, id, body, { today, owner }) {
-  const text = clip(body, LIMITS.body).trim();
-  if (!text) throw new DesignError('comment-text', 'A comment needs a text');
+  const text = checkCommentText(body);
   const comment = find(comments, id);
   if (comment.status !== 'open') throw new DesignError('comment-not-open', 'Only an open comment can be changed: reopen it first');
   comment.body = text;
@@ -82,7 +102,7 @@ export function applyEdit(comments, id, body, { today, owner }) {
 /** Removes a comment from the list and returns it. */
 export function removeComment(comments, id) {
   const index = comments.findIndex((item) => item.id === id);
-  if (index < 0) throw missing(id);
+  if (index < 0) throw commentMissingError(id);
   return comments.splice(index, 1)[0];
 }
 
@@ -108,4 +128,17 @@ export function describe(comment) {
     .join(', ');
   const origin = comment.origin && (comment.origin.selector !== comment.anchor.selector || comment.origin.text !== comment.anchor.text) ? `\n  first pinned on: ${comment.origin.selector}${comment.origin.text ? ` ("${comment.origin.text.slice(0, 60)}")` : ''}` : '';
   return `${comment.id} [${comment.status}] ${comment.page}?state=${comment.state}&lang=${comment.lang}\n  element: ${comment.anchor.selector}${where ? `\n  ${where}` : ''}${comment.anchor.text ? `\n  text: "${comment.anchor.text}"` : ''}${origin}\n  comment: ${comment.body}`;
+}
+
+/** The comments with their page path rewritten; whether any changed. */
+export function rewriteCommentPages(comments, rewritePath) {
+  let changed = false;
+  for (const comment of comments.comments ?? []) {
+    const next = rewritePath(comment.page);
+    if (next !== comment.page) {
+      comment.page = next;
+      changed = true;
+    }
+  }
+  return changed;
 }

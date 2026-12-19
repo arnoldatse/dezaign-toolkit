@@ -52,7 +52,9 @@ export function parseShape(id, svgText) {
   };
 }
 
-export function normalize(input, shapeIds = null) {
+// `today` (YYYY-MM-DD) is the date given to a diagram whose own `updated` is missing or not a date: the caller knows the clock, this
+// module does not (ADR-0001 D6).
+export function normalize(input, shapeIds = null, today) {
   if (!input || typeof input !== 'object') throw new Error('A diagram is a JSON object');
   const id = String(input.id ?? '');
   if (!DIAGRAM_ID.test(id)) throw new Error(`The id must be kebab-case (letters, digits, dashes), with folders if wanted (backend/payments): ${id}`);
@@ -76,7 +78,7 @@ export function normalize(input, shapeIds = null) {
     linkIds.add(linkId);
     return { id: linkId, from: link.from, to: link.to, label: clean(link.label, 300), note: clean(link.note, 2000), style: link.style === 'dashed' ? 'dashed' : 'solid', arrow: ['both', 'none'].includes(link.arrow) ? link.arrow : 'end' };
   });
-  return { id, title: clean(input.title, 120) || id, note: clean(input.note, 4000), width, height, nodes, links, updated: /^\d{4}-\d{2}-\d{2}$/.test(input.updated ?? '') ? input.updated : new Date().toISOString().slice(0, 10) };
+  return { id, title: clean(input.title, 120) || id, note: clean(input.note, 4000), width, height, nodes, links, updated: /^\d{4}-\d{2}-\d{2}$/.test(input.updated ?? '') ? input.updated : today };
 }
 
 // -- geometry: a link goes from the edge of one box to the edge of the other, on the line between their centres

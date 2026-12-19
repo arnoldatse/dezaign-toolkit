@@ -1,6 +1,13 @@
 {
   "include": [
     "toolkit/lib/core/spaces.js",
+    "toolkit/lib/core/diagram.js",
+    "toolkit/lib/core/markdown.js",
+    "toolkit/lib/core/wireframe.js",
+    "toolkit/tools/core/tree.mjs",
+    "toolkit/tools/core/css.mjs",
+    "toolkit/tools/core/space-spec.mjs",
+    "toolkit/tools/core/component-registry.mjs",
     "toolkit/tools/core/styles.mjs",
     "toolkit/tools/core/errors.mjs",
     "toolkit/tools/core/comments.mjs",

@@ -155,6 +155,16 @@ test('lib/core uses no document, no window and no fetch(, but may name them in a
   assert.deepEqual(layerProblems(path, "// document and window\nconst s = 'fetch(1) document';\nconst o = { x: entry.document, y: this.window, z: refetch(1) };\n"), []);
 });
 
+test('a core or an app never reads the clock or randomness, but may build a date from a value it was given', () => {
+  const message = (layer) => `core and app never read the clock or randomness (${layer}): it comes in as a parameter`;
+  const core = 'toolkit/tools/core/dates.mjs';
+  assert.deepEqual(layerProblems(core, 'const a = new Date();\nconst b = Date.now();\nconst c = Math.random();\n'), [`${core}: uses new Date(): ${message('tools/core')}`, `${core}: uses Date.now(: ${message('tools/core')}`, `${core}: uses Math.random(: ${message('tools/core')}`]);
+  assert.deepEqual(layerProblems('toolkit/lib/core/x.js', 'const a = new  Date( );\n'), ['toolkit/lib/core/x.js: uses new Date(): ' + message('lib/core')]);
+  assert.deepEqual(layerProblems('toolkit/tools/app/x/use-cases.mjs', 'const t = Date .now ();\n'), ['toolkit/tools/app/x/use-cases.mjs: uses Date.now(: ' + message('tools/app')]);
+  assert.deepEqual(layerProblems(core, "const a = new Date(value);\nconst b = new Date(`${day}T00:00:00Z`);\n// new Date() and Date.now() in a comment\nconst s = 'Math.random(';\nconst o = { x: clock.Date.now(), y: this.new };\n"), []);
+  assert.deepEqual(layerProblems('toolkit/tools/details/clock.mjs', 'export const now = () => new Date();\n'), []);
+});
+
 test('an import() with a computed specifier is reported in a layer', () => {
   assert.deepEqual(layerProblems('toolkit/tools/details/x.mjs', 'const m = await import(name);\n'), ['toolkit/tools/details/x.mjs: an import() with a computed specifier cannot be checked: give it a literal one']);
 });

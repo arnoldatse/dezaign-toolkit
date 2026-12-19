@@ -15,14 +15,12 @@ import { fillFolder, keepFolder } from './folders-store.mjs';
 import { dirname, join, relative, sep } from 'node:path';
 import { renderMarkdown } from '../lib/core/markdown.js';
 import * as core from './core/documents.mjs';
+import { ROOTS, titleOf, folderOf, rootOf, relink } from './core/documents.mjs';
 import { legacy } from './legacy-error.mjs';
-
-import { ROOTS } from './core/documents.mjs';
 
 export { ROOTS };
 
 export const checkPath = (path) => legacy(() => core.checkPath(path));
-const { titleOf, folderOf, rootOf } = core;
 
 async function walk(dir) {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -78,7 +76,6 @@ export async function deleteDocument(path) {
 
 export const readEmbeds = (text) => renderMarkdown(text).embeds;
 
-const relink = core.relink;
 async function rewrite(path, change) {
   const file = join(CONTENT, path);
   const text = await readFile(file, 'utf8');

@@ -2,7 +2,7 @@
 //   npm run serve [-- --port 4400]      (default 4300) then open http://localhost:4300/
 //   The port: --port 4400, --port=4400, -p 4400 or a bare 4400; else the PORT environment variable; else 4300.
 import { createServer } from 'node:http';
-import { contentType, portAsked } from './core/server-args.mjs';
+import { portAsked } from './core/server-args.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,20 @@ export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
 // rule ignores them all in git (content/*/screenshots/*): content/ui/screenshots/ (pages, components, spec, wireframes),
 // content/architecture/screenshots/ (diagrams). /screenshots/pages/home/… serves content/ui/screenshots/pages/home/….
 export const SHOTS = { pages: join(UI, 'screenshots'), components: join(UI, 'screenshots'), spec: join(UI, 'screenshots'), wireframes: join(UI, 'screenshots'), diagrams: join(CONTENT, 'architecture', 'screenshots') };
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+};
+const contentType = (extension) => TYPES[extension] ?? 'application/octet-stream';
 
 export function startServer(port = 4300) {
   const server = createServer((request, response) => {

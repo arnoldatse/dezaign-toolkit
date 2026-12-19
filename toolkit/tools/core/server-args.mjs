@@ -1,21 +1,4 @@
-// Pure rules of the local server: the port asked on the command line, the content types of the files it serves. No I/O.
-
-/** The content type of each file extension the server knows (others: application/octet-stream). */
-export const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-};
-
-/** The content type of a file extension. */
-export const contentType = (extension) => TYPES[extension] ?? 'application/octet-stream';
+// Pure rules of the local server's command line: the port asked. No I/O.
 
 /**
  * The port asked on the command line (--port 4400, --port=4400, -p 4400, or a bare 4400; the last one wins), else in PORT

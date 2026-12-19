@@ -3,11 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSpaceId, chainOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../toolkit/lib/core/spaces.js';
 
-test('checkSpaceId cleans kebab-case ids and rejects the others', () => {
+test('checkSpaceId cleans kebab-case ids and rejects the others, with the exact message', () => {
   assert.equal(checkSpaceId('/client/web/'), 'client/web');
-  assert.throws(() => checkSpaceId('Client'), /kebab-case names separated by \//);
-  assert.throws(() => checkSpaceId(''), /kebab-case names separated by \//);
-  assert.throws(() => checkSpaceId('pages'), /folder of the design/);
+  for (const id of ['Client', '', 'a//b', undefined]) {
+    assert.throws(() => checkSpaceId(id), { name: 'Error', message: `A space is kebab-case names separated by / (client, client/web): ${id}` });
+  }
+  for (const id of ['pages', 'a/pages']) assert.throws(() => checkSpaceId(id), { name: 'Error', message: '"pages" is a folder of the design, not a space name' });
 });
 
 test('chain, dir and parent of a space', () => {
@@ -29,9 +30,13 @@ test('spaceOfPath and entryOfPath read a URL', () => {
   assert.equal(spaceOfPath('/client/web/pages/home/'), 'client/web');
   assert.equal(spaceOfPath('/pages/home/'), '');
   assert.equal(spaceOfPath('/lib/x.js'), null);
+  assert.equal(spaceOfPath('/client/components/button/demo.html'), 'client');
+  assert.equal(spaceOfPath('/client/spec/'), 'client');
   const config = { pages: [{ id: 'home', space: 'client' }], components: [] };
   assert.deepEqual(entryOfPath(config, '/client/pages/home/index.html'), { kind: 'page', entry: config.pages[0] });
   assert.equal(entryOfPath(config, '/pages/home/'), null);
+  const withComponent = { pages: [], components: [{ id: 'btn', space: 'client' }] };
+  assert.deepEqual(entryOfPath(withComponent, '/client/components/btn/demo.html'), { kind: 'component', entry: withComponent.components[0] });
 });
 
 test('splitRef finds the page of a reference', () => {
@@ -39,13 +44,14 @@ test('splitRef finds the page of a reference', () => {
   const { space, id, entry } = splitRef(config, 'client/home');
   assert.deepEqual([space, id, entry], ['client', 'home', config.pages[0]]);
   assert.equal(splitRef(config, 'nope').entry, null);
+  assert.deepEqual(splitRef({ pages: [{ id: 'home' }] }, 'home'), { space: '', id: 'home', entry: { id: 'home' } });
 });
 
 test('spacesOf lists the shared space then the declared ones', () => {
   const list = spacesOf({ spaces: [{ id: 'client', title: 'Client' }] }, 'Shared');
   assert.equal(list[0].id, '');
-  assert.ok(list.some((space) => space.id === 'client'));
-  assert.deepEqual(spacesOf({}).map((space) => space.id), ['']);
+  assert.deepEqual(list, [{ id: '', title: 'Shared' }, { id: 'client', title: 'Client' }]);
+  assert.deepEqual(spacesOf({}), [{ id: '', title: 'Shared' }]);
 });
 
 test('helpers return null or no entry for unknown input', () => {

@@ -2,23 +2,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as f from '../../toolkit/tools/core/folders.mjs';
-import { DesignError } from '../../toolkit/tools/core/errors.mjs';
+import { refused } from './helpers/refused.mjs';
 
-const refused = (action, code, message) => assert.throws(action, (error) => error instanceof DesignError && error.code === code && error.message === message);
-
-test('areas: the parts that have folders', () => {
+test('areas: the parts that have folders, frozen', () => {
   assert.deepEqual(f.areaOf('documents'), { dir: 'documents', extension: '.md' });
   assert.deepEqual(f.areaOf('pages'), { design: 'pages' });
-  refused(() => f.areaOf('x'), 'folder-area', 'Not a part with folders: x (wireframes, diagrams, documents, architecture-docs, pages, components)');
+  assert.deepEqual(Object.keys(f.AREAS), ['wireframes', 'diagrams', 'documents', 'architecture-docs', 'pages', 'components']);
+  assert.deepEqual([Object.isFrozen(f.AREAS), Object.isFrozen(f.AREAS.documents)], [true, true]);
+  refused(() => f.areaOf('x'), 'folder-area', 'Not a part with folders: x (wireframes, diagrams, documents, architecture-docs, pages, components)', { name: 'x' });
 });
 
-test('a folder is kebab-case names separated by /, cleaned of outer slashes', () => {
+test('a folder is kebab-case names separated by /, cleaned of outer slashes and spaces', () => {
   assert.equal(f.checkFolder(' /mobile/onboarding/ '), 'mobile/onboarding');
   assert.equal(f.checkFolder('', { root: true }), '');
-  const message = 'A folder is kebab-case names, separated by / (client-front-end, mobile/onboarding): ';
-  refused(() => f.checkFolder(''), 'folder-name', message);
-  refused(() => f.checkFolder('Mobile'), 'folder-name', `${message}Mobile`);
-  refused(() => f.checkFolder('a//b'), 'folder-name', `${message}a//b`);
+  assert.equal(f.checkFolder(' / ', { root: true }), '');
+  const message = (path) => `A folder is kebab-case names, separated by / (client-front-end, mobile/onboarding): ${path}`;
+  refused(() => f.checkFolder(''), 'folder-name', message(''), { path: '' });
+  refused(() => f.checkFolder(undefined), 'folder-name', message(undefined), { path: undefined });
+  refused(() => f.checkFolder('Mobile'), 'folder-name', message('Mobile'), { path: 'Mobile' });
+  refused(() => f.checkFolder('a//b'), 'folder-name', message('a//b'), { path: 'a//b' });
+  refused(() => f.checkFolder('a_b', { root: true }), 'folder-name', message('a_b'), { path: 'a_b' });
 });
 
 test('inside, withParents, movedPath, targetId', () => {
@@ -28,17 +31,30 @@ test('inside, withParents, movedPath, targetId', () => {
   assert.equal(f.movedPath('z', 'a', 'x'), 'z');
   assert.equal(f.targetId('old/name', 'new'), 'new/name');
   assert.equal(f.targetId('old/name', ''), 'name');
+  assert.equal(f.targetId('name', 'a/b'), 'a/b/name');
 });
 
 test('the holder of folders is the design, or a listed space', () => {
   const design = { spaces: [{ id: 'client' }] };
   assert.equal(f.holderOf(design, ''), design);
   assert.equal(f.holderOf(design, 'client'), design.spaces[0]);
-  refused(() => f.holderOf(design, 'admin'), 'space-unknown', 'No space admin');
-  assert.deepEqual(f.entriesOf({ pages: [{ id: 'a' }, { id: 'b', space: 'client' }] }, 'pages', ''), [{ id: 'a' }]);
+  refused(() => f.holderOf(design, 'admin'), 'space-unknown', 'No space admin', { space: 'admin' });
+  refused(() => f.holderOf({}, 'admin'), 'space-unknown', 'No space admin', { space: 'admin' });
 });
 
-test('design.json keeps "folders" only when one holds an empty folder', () => {
-  const design = { folders: { pages: [], components: ['a'] }, spaces: [{ id: 'c', folders: { pages: [] } }] };
-  assert.equal(f.designText(design), '{\n  "folders": {\n    "components": [\n      "a"\n    ]\n  },\n  "spaces": [\n    {\n      "id": "c"\n    }\n  ]\n}\n');
+test('the entries of a kind and a space', () => {
+  const design = { pages: [{ id: 'a' }, { id: 'b', space: 'client' }, { id: 'c', space: '' }] };
+  assert.deepEqual(f.entriesOf(design, 'pages', ''), [{ id: 'a' }, { id: 'c', space: '' }]);
+  assert.deepEqual(f.entriesOf(design, 'pages', 'client'), [{ id: 'b', space: 'client' }]);
+  assert.deepEqual(f.entriesOf(design, 'components', ''), []);
+});
+
+test('design.json keeps "folders" only when one holds an empty folder (the design is pruned in place)', () => {
+  const design = { folders: { pages: [], components: ['a'] }, spaces: [{ id: 'c', folders: { pages: [] } }, { id: 'd', folders: { pages: ['x'] } }, { id: 'e' }] };
+  f.pruneEmptyFolders(design);
+  assert.deepEqual(design, { folders: { components: ['a'] }, spaces: [{ id: 'c' }, { id: 'd', folders: { pages: ['x'] } }, { id: 'e' }] });
+  const bare = { pages: [] };
+  f.pruneEmptyFolders(bare);
+  assert.deepEqual(bare, { pages: [] });
+  assert.equal(f.designText({ a: 1 }), '{\n  "a": 1\n}\n');
 });

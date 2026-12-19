@@ -34,14 +34,14 @@ export async function setToken({ theme = 'base', name, value, space = '' }) {
   legacy(() => core.knownTheme(config, theme));
   const file = fileOf(theme);
   const text = await readFile(file, 'utf8');
-  await writeFile(file, legacy(() => core.setSharedToken(text, theme, name, clean)), 'utf8');
+  await writeFile(file, legacy(() => core.setSharedToken(text, theme, name, value)), 'utf8');
   return { theme, name, value: clean };
 }
 
 async function setSpaceToken({ theme, name, value, space }) {
   const config = await readConfig();
   legacy(() => core.knownTheme(config, theme));
-  legacy(() => core.knownSpace(config, space));
+  legacy(() => core.checkListedSpace(config, space));
   const clean = legacy(() => core.checkValue(value, true));
   // a token of the chain (the shared tokens or a space above): a space gives it its own value
   const chain = await Promise.all(chainOf(space).map((level) => readFile(fileOf('base', level), 'utf8').catch(() => '')));

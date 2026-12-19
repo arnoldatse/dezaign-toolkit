@@ -2,39 +2,50 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as d from '../../toolkit/tools/core/documents.mjs';
-import { DesignError } from '../../toolkit/tools/core/errors.mjs';
+import { refused } from './helpers/refused.mjs';
 
-const refused = (action, code, message) => assert.throws(action, (error) => error instanceof DesignError && error.code === code && error.message === message);
-
-test('a document path is under a root, ends in .md, with plain segments', () => {
+test('a document path is under a root, ends in .md, with plain segments; backslashes become /', () => {
   assert.equal(d.checkPath('documents\\a\\b.md'), 'documents/a/b.md');
+  assert.equal(d.checkPath('architecture/docs/x/y-1_2.md'), 'architecture/docs/x/y-1_2.md');
   const message = (path) => `Not a document path: ${path} (documents/<folders>/<name>.md or architecture/docs/<folders>/<name>.md)`;
-  for (const path of ['notes/a.md', 'documents/a.txt', 'documents/../a.md', 'documents/.hidden.md', 'documents/.md']) refused(() => d.checkPath(path), 'document-path', message(path));
+  for (const path of ['notes/a.md', 'documents/a.txt', 'documents/../a.md', 'documents/.hidden.md', 'documents/.md', 'documents/', 'documents/a/.md', undefined, 'documents/a b.md', 'documents/a..b.md']) {
+    refused(() => d.checkPath(path), 'document-path', message(path), { path });
+  }
 });
 
-test('roots', () => {
+test('roots, frozen', () => {
   d.checkRoot('documents');
-  refused(() => d.checkRoot('x'), 'document-root', 'Not a documents folder: x');
-  assert.equal(d.rootOf('documents/a.md'), 'documents');
-  assert.equal(d.rootOf('architecture/docs/a.md'), 'architecture/docs');
-  assert.equal(d.folderOf('documents/m/o/a.md', 'documents'), 'm/o');
+  d.checkRoot('architecture/docs');
+  refused(() => d.checkRoot('x'), 'document-root', 'Not a documents folder: x', { root: 'x' });
+  assert.deepEqual([...d.ROOTS], ['documents', 'architecture/docs']);
+  assert.equal(Object.isFrozen(d.ROOTS), true);
+  assert.deepEqual([d.rootOf('documents/a.md'), d.rootOf('architecture/docs/a.md')], ['documents', 'architecture/docs']);
+  assert.deepEqual([d.folderOf('documents/m/o/a.md', 'documents'), d.folderOf('documents/a.md', 'documents')], ['m/o', '']);
 });
 
-test('the title is the first heading, else the file name', () => {
+test('the title is the first level-one heading, else the file name', () => {
   assert.equal(d.titleOf('x\n# Title ##\ny', 'documents/a.md'), 'Title');
-  assert.equal(d.titleOf('no heading', 'documents/a.md'), 'a');
+  assert.equal(d.titleOf('## Sub\n# Main\n', 'documents/a.md'), 'Main');
+  assert.equal(d.titleOf('no heading', 'documents/m/a-b.md'), 'a-b');
 });
 
 test('the body ends with a newline and is at most 2 MB', () => {
-  assert.equal(d.bodyOf('a'), 'a\n');
-  assert.equal(d.bodyOf('a\n'), 'a\n');
-  assert.equal(d.bodyOf(undefined), '\n');
+  assert.deepEqual([d.bodyOf('a'), d.bodyOf('a\n'), d.bodyOf(undefined)], ['a\n', 'a\n', '\n']);
+  assert.equal(d.bodyOf('x'.repeat(2_000_000)).length, 2_000_001);
   refused(() => d.bodyOf('x'.repeat(2_000_001)), 'document-size', 'A document is at most 2 MB');
 });
 
-test('links to canvases and pages are made again from the document folder and follow a rename', () => {
-  const text = '![Flow](x "dezaign:diagram/a/flow?size=2") and [Home](y "dezaign:page/home")';
+test('links to canvases and pages are made again from the document folder', () => {
+  const text = '![Flow](x "dezaign:diagram/a/flow?size=2") and [Home](y "dezaign:page/home") and ![W](z "dezaign:wireframe/m/w")';
   assert.equal(d.relink(text, 'documents/a/b.md'),
-    '![Flow](../../architecture/diagrams/a/flow.svg "dezaign:diagram/a/flow?size=2") and [Home](../../ui/pages/home/index.html "dezaign:page/home")');
-  assert.equal(d.relink('![F](x "dezaign:diagram/old")', 'documents/b.md', (kind, id) => (kind === 'diagram' && id === 'old' ? 'new' : null)).includes('dezaign:diagram/new'), true);
+    '![Flow](../../architecture/diagrams/a/flow.svg "dezaign:diagram/a/flow?size=2") and [Home](../../ui/pages/home/index.html "dezaign:page/home") and ![W](../../ui/wireframes/m/w.svg "dezaign:wireframe/m/w")');
+  assert.equal(d.relink('![F](x "dezaign:diagram/f")', 'documents/b.md'), '![F](../architecture/diagrams/f.svg "dezaign:diagram/f")');
+  assert.equal(d.relink('![F](x "dezaign:diagram/f")', 'b.md'), '![F](../architecture/diagrams/f.svg "dezaign:diagram/f")');
+  assert.equal(d.relink('no link here', 'documents/b.md'), 'no link here');
+});
+
+test('a link follows a rename of its target, and only that target', () => {
+  const rename = (kind, id) => (kind === 'diagram' && id === 'old' ? 'new' : null);
+  assert.equal(d.relink('![F](x "dezaign:diagram/old")', 'documents/b.md', rename), '![F](../architecture/diagrams/new.svg "dezaign:diagram/new")');
+  assert.equal(d.relink('![F](x "dezaign:wireframe/old")', 'documents/b.md', rename), '![F](../ui/wireframes/old.svg "dezaign:wireframe/old")');
 });

@@ -1,36 +1,60 @@
 // Rules of the design journal (toolkit/tools/core/journal.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDecisions, frontMatter, journalErrors } from '../../toolkit/tools/core/journal.mjs';
+import { CHANGE_FIELDS, parseDecisions, frontMatter, journalErrors } from '../../toolkit/tools/core/journal.mjs';
 
-test('decisions are read from the ## blocks, code examples ignored', () => {
+test('the fields of a change and their values, frozen', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(CHANGE_FIELDS)), { status: ['in-progress', 'done'], design: ['draft', 'review', 'validated'], backlog: ['not-synced', 'synced'] });
+  assert.deepEqual([Object.isFrozen(CHANGE_FIELDS), Object.isFrozen(CHANGE_FIELDS.status)], [true, true]);
+});
+
+test('decisions are read from the ## blocks, code examples ignored, CRLF accepted', () => {
   const text = '# D\n\n```\n## D-999 · example\n```\n\n## D-001 · Title\n- Decision: yes\n- Why: because\n- Memory: m\n\n## D-002\n';
-  assert.deepEqual(parseDecisions(text), [
+  const expected = [
     { id: 'D-001', title: 'Title', decision: 'yes', why: 'because', memory: 'm' },
     { id: 'D-002', title: '', decision: null, why: null, memory: null },
-  ]);
+  ];
+  assert.deepEqual(parseDecisions(text), expected);
+  assert.deepEqual(parseDecisions(text.replace(/\n/g, '\r\n')), expected);
+  assert.deepEqual(parseDecisions('no decision here'), []);
 });
 
-test('front matter is read, or reported missing', () => {
-  assert.deepEqual(frontMatter('---\nid: DC-001\nstatus: done\nnote: a: b\n---\nbody'), { id: 'DC-001', status: 'done', note: 'a: b' });
+test('front matter is read (the first colon splits), a line without a colon is ignored, or it is reported missing', () => {
+  assert.deepEqual(frontMatter('---\nid: DC-001\nstatus: done\nnote: a: b\nstray line\n---\nbody'), { id: 'DC-001', status: 'done', note: 'a: b' });
   assert.deepEqual(frontMatter('body'), { invalid: 'no front matter' });
+  assert.deepEqual(frontMatter('---\nid: x'), { invalid: 'no front matter' });
 });
 
-test('every problem of the journal is listed', () => {
-  const good = { file: 'changes/DC-001-a.md', id: 'DC-001', status: 'done', design: 'validated', backlog: 'synced', ticket: 'T-1', syncedOn: '2026-01-01' };
-  assert.deepEqual(journalErrors([good], [{ id: 'D-001', decision: 'a', why: 'b', memory: 'c' }]), []);
-  assert.deepEqual(journalErrors([
-    { file: 'changes/x.md', invalid: 'no front matter' },
-    { ...good, file: 'changes/DC-009-a.md', status: 'x', backlog: 'synced', ticket: 'none' },
-    good,
-  ], [{ id: 'bad', decision: 'a', why: null, memory: 'c' }, { id: 'D-001', decision: 'a', why: 'b', memory: 'c' }, { id: 'D-001', decision: 'a', why: 'b', memory: 'c' }]), [
-    'changes/x.md: no front matter',
+const good = { file: 'changes/DC-001-a.md', id: 'DC-001', status: 'done', design: 'validated', backlog: 'synced', ticket: 'T-1', syncedOn: '2026-01-01' };
+const decision = { id: 'D-001', decision: 'a', why: 'b', memory: 'c' };
+
+test('a good journal has no error; each allowed value of each field is accepted', () => {
+  assert.deepEqual(journalErrors([good], [decision]), []);
+  const all = [['status', 'in-progress'], ['design', 'draft'], ['design', 'review'], ['backlog', 'not-synced']];
+  for (const [field, value] of all) assert.deepEqual(journalErrors([{ ...good, [field]: value }], []), [], `${field} ${value}`);
+});
+
+test('every problem of a change is listed with its file', () => {
+  assert.deepEqual(journalErrors([{ file: 'changes/x.md', invalid: 'no front matter' }], []), ['changes/x.md: no front matter']);
+  assert.deepEqual(journalErrors([{ ...good, file: 'changes/DC-009-a.md', status: 'x', design: 'y', backlog: 'z' }], []), [
     'changes/DC-009-a.md: id DC-001 does not match the file name',
     'changes/DC-009-a.md: status must be in-progress | done',
-    'changes/DC-009-a.md: synced needs a ticket and a syncedOn date',
-    'changes: DC-001 used twice',
-    'DECISIONS.md: D-001 used twice',
-    'DECISIONS.md: "bad" is not an id like D-001',
-    'DECISIONS.md: bad needs Decision, Why and Memory lines',
+    'changes/DC-009-a.md: design must be draft | review | validated',
+    'changes/DC-009-a.md: backlog must be not-synced | synced',
   ]);
+  const needs = 'changes/DC-001-a.md: synced needs a ticket and a syncedOn date';
+  assert.deepEqual(journalErrors([{ ...good, ticket: 'none' }], []), [needs]);
+  assert.deepEqual(journalErrors([{ ...good, syncedOn: 'none' }], []), [needs]);
+  assert.deepEqual(journalErrors([{ ...good, backlog: 'not-synced', ticket: 'none' }], []), []);
+});
+
+test('every problem of the decisions is listed, duplicates once', () => {
+  assert.deepEqual(journalErrors([good, { ...good, file: 'changes/DC-001-b.md' }], [decision, decision, { ...decision, id: 'D-001' }]), ['changes: DC-001 used twice', 'DECISIONS.md: D-001 used twice']);
+  assert.deepEqual(journalErrors([], [{ id: 'bad', decision: 'a', why: 'b', memory: 'c' }, { id: 'D-01', decision: 'a', why: 'b', memory: 'c' }, { id: 'D-1000', decision: 'a', why: 'b', memory: 'c' }]), [
+    'DECISIONS.md: "bad" is not an id like D-001',
+    'DECISIONS.md: "D-01" is not an id like D-001',
+  ]);
+  for (const missing of ['decision', 'why', 'memory']) {
+    assert.deepEqual(journalErrors([], [{ ...decision, [missing]: null }]), ['DECISIONS.md: D-001 needs Decision, Why and Memory lines'], missing);
+  }
 });

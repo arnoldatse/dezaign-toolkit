@@ -1,7 +1,7 @@
 // Rules of the server arguments (toolkit/tools/core/server-args.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { portAsked, contentType } from '../../toolkit/tools/core/server-args.mjs';
+import { portAsked } from '../../toolkit/tools/core/server-args.mjs';
 
 test('the port: the last of the forms on the command line, else PORT when not empty, else 4300', () => {
   assert.equal(portAsked([], undefined), 4300);
@@ -13,16 +13,12 @@ test('the port: the last of the forms on the command line, else PORT when not em
   assert.equal(portAsked(['4403'], undefined), 4403);
   assert.equal(portAsked(['--port', '4400', '4405'], undefined), 4405);
   assert.equal(portAsked(['--port', '4400', '-p', '4406'], undefined), 4406);
+  assert.equal(portAsked(['--other', '4407'], undefined), 4407);
 });
 
-test('an invalid port is null', () => {
-  for (const args of [['--port', '0'], ['--port', '65536'], ['--port', 'abc'], ['--port=1.5']]) assert.equal(portAsked(args, undefined), null, args.join(' '));
+test('the limits: 1 and 65535 are accepted, 0 and 65536 are not', () => {
+  assert.deepEqual([portAsked(['--port', '1'], undefined), portAsked(['--port', '65535'], undefined)], [1, 65535]);
+  for (const args of [['--port', '0'], ['--port', '65536'], ['--port', 'abc'], ['--port=1.5'], ['--port=-1']]) assert.equal(portAsked(args, undefined), null, args.join(' '));
   assert.equal(portAsked([], 'x'), null);
   assert.equal(portAsked(['--port'], undefined), 4300);
-});
-
-test('content types by extension, binary by default', () => {
-  assert.equal(contentType('.svg'), 'image/svg+xml');
-  assert.equal(contentType('.js'), 'text/javascript; charset=utf-8');
-  assert.equal(contentType('.xyz'), 'application/octet-stream');
 });

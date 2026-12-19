@@ -3,7 +3,7 @@
 import { DesignError } from './errors.mjs';
 
 /** The agent tools the toolkit installs its agent for. */
-export const AGENT_TOOLS = ['claude', 'codex'];
+export const AGENT_TOOLS = Object.freeze(['claude', 'codex']);
 
 /** The options of a command: --flag and --agents / --dir <value>; any other word is an error. */
 export function options(args) {

@@ -2,16 +2,18 @@
 // acceptable, how the declarations of a stylesheet are read, how a token is set or removed in the text of a stylesheet, how a
 // new theme's stylesheet is written. No I/O (themes-store.mjs reads and writes the files).
 import { DesignError } from './errors.mjs';
+import { CSS_VALUE } from './css.mjs';
+import { unknownSpaceError } from './spaces-config.mjs';
 
 const ID = /^[a-z][a-z0-9-]{0,40}$/;
 const NAME = /^--[\w-]+$/;
-const VALUE = /^[^;{}<>\\]{1,300}$/;
 
 /** Every "--name: value;" of a stylesheet, in order (the base: only the :root block). */
 export function declarations(text) {
   return [...text.matchAll(/^\s*(--[\w-]+)\s*:\s*([^;]+);/gm)].map((match) => ({ name: match[1], value: match[2].trim() }));
 }
 
+/** An error unless the token name is `--name`. */
 export function checkName(name) {
   if (!NAME.test(name ?? '')) throw new DesignError('token-name', `Not a token name: ${name}`, { name });
 }
@@ -20,7 +22,7 @@ export function checkName(name) {
 export function checkValue(value, allowEmpty = false) {
   const clean = String(value ?? '').trim();
   if (allowEmpty && !clean) return clean;
-  if (!VALUE.test(clean)) throw new DesignError('token-value', `Not an acceptable value: ${value}`, { value });
+  if (!CSS_VALUE.test(clean)) throw new DesignError('token-value', `Not an acceptable value: ${value}`, { value });
   return clean;
 }
 
@@ -39,17 +41,20 @@ export function checkNewTheme(config, id) {
 }
 
 /** An error unless the space is listed in the config. */
-export function knownSpace(config, space) {
-  if (!(config.spaces ?? []).some((item) => item.id === space)) throw new DesignError('space-unknown', `No space ${space}`, { space });
+export function checkListedSpace(config, space) {
+  if (!(config.spaces ?? []).some((item) => item.id === space)) throw unknownSpaceError(space);
 }
 
-/** The stylesheet text with the token set in the shared space (the base needs the token to exist already). */
+/**
+ * The stylesheet text with the token set in the shared space (the base needs the token to exist already).
+ * @param {unknown} value the value as asked: 0.1.x trimmed it where it wrote it, so a non-string is a TypeError exactly there
+ */
 export function setSharedToken(text, theme, name, value) {
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   const line = new RegExp(`^(\\s*${name}\\s*:\\s*)[^;]+;`, 'm');
-  if (line.test(text)) return text.replace(line, `$1${value};`);
+  if (line.test(text)) return text.replace(line, `$1${value.trim()};`);
   if (theme === 'base') throw new DesignError('token-missing', `No token ${name} in tokens.css: add it there first`, { name });
-  return text.replace(/\}\s*$/, `  ${name}: ${value};${newline}}${newline}`);
+  return text.replace(/\}\s*$/, `  ${name}: ${value.trim()};${newline}}${newline}`);
 }
 
 /** An error unless a token of the chain (the shared tokens or a space above) has the name. */

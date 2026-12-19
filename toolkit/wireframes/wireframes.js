@@ -76,7 +76,7 @@ function change(apply) {
   if (undo.length > 100) undo.shift();
   redo.length = 0;
   apply();
-  wireframe = normalize(wireframe);
+  wireframe = normalize(wireframe, new Date().toISOString().slice(0, 10));
   renderCanvas();
   renderInspector();
   renderBar();
@@ -468,7 +468,7 @@ $('.tk-wireframes__inspector').addEventListener('change', (event) => {
   // a typed text is already in its field: the inspector is not drawn again (its field may be leaving the page, a Save
   // drawing it while the field loses the focus)
   if (field.matches('[data-wf="title"], [data-wf="page"], [data-wf="note"], [data-field="text"], [data-field="note"]')) {
-    wireframe = normalize(wireframe);
+    wireframe = normalize(wireframe, new Date().toISOString().slice(0, 10));
     renderSide();
     renderBar();
     renderCanvas();

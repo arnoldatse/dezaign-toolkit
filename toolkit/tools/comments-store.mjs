@@ -27,6 +27,8 @@ async function save(comments) {
 const today = () => new Date().toISOString().slice(0, 10);
 
 export async function addComment(input) {
+  legacy(() => core.checkCommentText(input.body));
+  legacy(() => core.checkCommentPage(input.page));
   const comments = await readComments();
   const comment = legacy(() => core.newComment(comments, input, { today: today(), owner: OWNER }));
   comments.push(comment);
@@ -35,6 +37,7 @@ export async function addComment(input) {
 }
 
 export async function setStatus(id, status, { by = OWNER, note = '' } = {}) {
+  legacy(() => core.checkStatus(status));
   const comments = await readComments();
   const comment = legacy(() => core.applyStatus(comments, id, status, { by, note }, today()));
   await save(comments);
@@ -51,6 +54,7 @@ export async function setAnchor(id, anchor, note = '') {
 
 // The owner changes the text of a comment while it is open (a comment marked done keeps its text: reopen it first)
 export async function editComment(id, body) {
+  legacy(() => core.checkCommentText(body));
   const comments = await readComments();
   const comment = legacy(() => core.applyEdit(comments, id, body, { today: today(), owner: OWNER }));
   await save(comments);

@@ -20,7 +20,7 @@
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { CONTENT } from './paths.mjs';
 import { dirname, join } from 'node:path';
-import { AREAS, FOLDER, areaOf as areaRule, checkFolder as folderRule, inside, withParents, holderOf as holderRule, entriesOf, designText, movedPath, targetId } from './core/folders.mjs';
+import { AREAS, FOLDER, areaOf as areaRule, checkFolder as folderRule, inside, withParents, holderOf as holderRule, entriesOf, pruneEmptyFolders, designText, movedPath, targetId } from './core/folders.mjs';
 import { legacy } from './legacy-error.mjs';
 
 export { AREAS };
@@ -47,7 +47,10 @@ async function filesUnder(dir, extension) {
 }
 
 const readDesign = async () => JSON.parse(await readFile(DESIGN, 'utf8'));
-const writeDesign = (design) => writeFile(DESIGN, designText(design), 'utf8');
+const writeDesign = (design) => {
+  pruneEmptyFolders(design);
+  return writeFile(DESIGN, designText(design), 'utf8');
+};
 
 export async function listFolders(name, space = '') {
   const area = areaOf(name);

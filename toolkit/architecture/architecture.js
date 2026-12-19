@@ -86,7 +86,7 @@ function change(apply) {
   if (undo.length > 100) undo.shift();
   redo.length = 0;
   apply();
-  diagram = normalize(diagram);
+  diagram = normalize(diagram, null, new Date().toISOString().slice(0, 10));
   if (selected && !current()) selected = null;
   renderCanvas();
   renderInspector();
@@ -512,7 +512,7 @@ $('.tk-arch__inspector').addEventListener('change', (event) => {
   if (field.matches('input[type="number"][data-dg]')) return change(() => (diagram[field.dataset.dg] = Number(field.value)));
   // a typed text is already in its field: the inspector is not drawn again (it may be leaving the page)
   if (field.matches('textarea, input[data-dg="title"]')) {
-    diagram = normalize(diagram);
+    diagram = normalize(diagram, null, new Date().toISOString().slice(0, 10));
     renderSide();
     renderBar();
     renderCanvas();

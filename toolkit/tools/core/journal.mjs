@@ -2,11 +2,11 @@
 // the errors they can hold. No I/O (journal.mjs reads the files, check.mjs prints the errors).
 
 /** The fields of a change and the values each may take. */
-export const CHANGE_FIELDS = {
-  status: ['in-progress', 'done'],
-  design: ['draft', 'review', 'validated'],
-  backlog: ['not-synced', 'synced'],
-};
+export const CHANGE_FIELDS = Object.freeze({
+  status: Object.freeze(['in-progress', 'done']),
+  design: Object.freeze(['draft', 'review', 'validated']),
+  backlog: Object.freeze(['not-synced', 'synced']),
+});
 
 /** The decisions of the text of DECISIONS.md (code blocks are examples, not decisions). */
 export function parseDecisions(text) {

@@ -1,12 +1,12 @@
 // Pure rules of the style edits (Edit mode): which stylesheets, selectors, properties and values are editable, and how
 // one declaration of a top-level rule is set. No I/O (toolkit/tools/styles-store.mjs reads and writes the file).
 import { DesignError } from './errors.mjs';
+import { CSS_VALUE } from './css.mjs';
 
 // a stylesheet of the shared space, or of a space (client/web/pages/home/page.css)
 const FILE = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)*(pages\/[\w-]+\/page\.css|components\/[\w-]+\/[\w-]+\.css|styles\/[\w-]+\.css)$/;
 const SELECTOR = /^\.[A-Za-z][\w-]*$/;
 const PROPERTY = /^-?[a-z][a-z-]*$/;
-const VALUE = /^[^;{}<>\\]{1,300}$/;
 
 /**
  * Checks a declaration request and returns it cleaned.
@@ -18,7 +18,7 @@ export function checkDeclaration({ file, selector, property, value }) {
   if (!SELECTOR.test(selector ?? '')) throw new DesignError('style-selector', `Only a single class selector can be edited: ${selector}`, { selector });
   if (!PROPERTY.test(property ?? '')) throw new DesignError('style-property', `Not a CSS property: ${property}`, { property });
   const clean = String(value ?? '').trim();
-  if (clean && !VALUE.test(clean)) throw new DesignError('style-value', `Not an acceptable value: ${value}`, { value });
+  if (clean && !CSS_VALUE.test(clean)) throw new DesignError('style-value', `Not an acceptable value: ${value}`, { value });
   return { file, selector, property, value: clean };
 }
 

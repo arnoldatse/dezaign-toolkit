@@ -37,3 +37,51 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: every file of `toolkit/tools/{core,app,details}/` and `toolkit/lib/{core,app,details}/`.
 - **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`); the cases are pinned in `tests/tooling/layers.test.mjs`.
 - **Source**: the guardians' round 1 on DT-19a unit 0 (2026-12-18).
+
+### CR-05 — A core or an app never reads the clock or randomness
+
+- **Rule**: a file of `toolkit/tools/{core,app}/` or `toolkit/lib/{core,app}/` never calls `new Date()` without an argument, `Date.now(` or `Math.random(`; the date, the time or the random value comes in as a parameter (the `Clock` port of ADR-0001 D6, a function argument in a core).
+- **Risk**: a hidden clock makes a pure rule return a different result on each call, untestable with exact literals, and it bypasses the port.
+- **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, `toolkit/lib/core`, `toolkit/lib/app`.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`); the cases are pinned in `tests/tooling/layers.test.mjs`.
+- **Source**: the guardians' round 1 on DT-19a unit 1 (2026-12-18): `normalize` of the wireframe and the diagram took today's date itself.
+
+### CR-06 — A wrapper converts only the expected error
+
+- **Rule**: code that calls a core rule and turns its error into a message for the user (a command, a route, a store wrapper) converts only `DesignError`; any other error is rethrown.
+- **Risk**: a defect (a TypeError) disguised as a user message hides the bug and changes the crash behavior of 0.1.x.
+- **Scope**: `toolkit/tools/*.mjs` now; `details/cli` and `details/http` later.
+- **Check**: review; a `catch (error)` near `fail(` or `send(` starts with `if (!(error instanceof DesignError)) throw error;`.
+- **Source**: the guardians' round 1 on DT-19a unit 1.
+
+### CR-07 — One `DesignError` code, one factory
+
+- **Rule**: a `DesignError` code that is raised from more than one place is built by one factory function (for example `unknownSpaceError(space)`); the message and the params exist once. A factory is named after the error (`spaceTakenError`), never like a predicate.
+- **Risk**: the same text copied at many sites drifts, and the 0.2.0 move to error keys has to find every copy.
+- **Scope**: `toolkit/tools/core`, `toolkit/tools/app`.
+- **Check**: review; `grep -c "DesignError('<code>'"` gives 1 per shared code.
+- **Source**: the guardians' round 1 on DT-19a unit 1.
+
+### CR-08 — A store checks the input before it reads the file
+
+- **Rule**: a store runs every check that needs only the request, in the order 0.1.x had them, before any file read; only the checks that need stored data come after the read.
+- **Risk**: with a damaged file the user would see the read error instead of the input error, and an invalid request would cost a read.
+- **Scope**: `toolkit/tools/*-store.mjs`, later the `app` use cases.
+- **Check**: review.
+- **Source**: the guardians' round 1 on DT-19a unit 1.
+
+### CR-09 — An allow-list exported by a core is frozen
+
+- **Rule**: a list or a table exported from `toolkit/tools/core/` or `toolkit/lib/core/` that an importer could widen (a set of statuses, of platforms, of roots, of parts) is made with `Object.freeze`, nested objects too.
+- **Risk**: any importer could widen a validation allow-list for the whole process.
+- **Scope**: `toolkit/tools/core`, `toolkit/lib/core`.
+- **Check**: review; `grep -nE "^export const [A-Z_]+ = [\[{]" toolkit/tools/core` returns nothing without `Object.freeze`.
+- **Source**: the guardians' round 1 on DT-19a unit 1 (the shared constants of `lib/core`, `COLORS` and `RESERVED`, are kept as they were: they are the public API of modules the browser loads).
+
+### CR-10 — A layer's coverage comes from its own tests
+
+- **Rule**: the 90 % threshold of the files of a layer is reached by the tests of that layer (`tests/<layer>/`), not by tests of other layers or of legacy code; every `DesignError` is asserted on its code, message and params together (`tests/core/helpers/refused.mjs`).
+- **Risk**: coverage borrowed from `tests/legacy` or `tests/e2e` disappears when those move, and hides untested rules meanwhile; the params are the future error keys.
+- **Scope**: `tests/core`, `tests/app`, `tests/coverage-scope.json`.
+- **Check**: `node --test --experimental-test-coverage --test-coverage-include="toolkit/tools/core/**" --test-coverage-include="toolkit/lib/core/**" tests/core/*.test.mjs` shows at least 90 % branches on each file.
+- **Source**: the guardians' round 1 on DT-19a unit 1.

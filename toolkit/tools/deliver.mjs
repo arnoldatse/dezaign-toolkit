@@ -27,6 +27,7 @@ import { createInterface } from 'node:readline/promises';
 import { CONTENT, PACKAGE, PACKAGED, ROOT, TOOLKIT } from './paths.mjs';
 import { readChanges } from './journal.mjs';
 import { readComments } from './comments-store.mjs';
+import { DesignError } from './core/errors.mjs';
 import { DESIGN_PARTS, parseArguments, checkRequest, candidateParts, noLocalPart, skippedPart, designFolder, targetOf as coreTargetOf, groupParts, same } from './core/delivery.mjs';
 
 const args = process.argv.slice(2);
@@ -43,6 +44,7 @@ const word = pulling ? 'pull' : 'deliver';
 try {
   checkRequest({ delivery, asked, pulling, packaged: PACKAGED });
 } catch (error) {
+  if (!(error instanceof DesignError)) throw error;
   fail(error.message);
 }
 const all = asked.includes('all');
@@ -62,6 +64,7 @@ function targetOf(part) {
   try {
     target = coreTargetOf(delivery, part);
   } catch (error) {
+    if (!(error instanceof DesignError)) throw error;
     fail(error.message);
   }
   return { ...target, url: target.local ? resolve(ROOT, target.repository) : target.repository };

@@ -3,8 +3,8 @@
 // the files, git and the questions).
 import { DesignError } from './errors.mjs';
 
-export const DESIGN_PARTS = ['ui', 'architecture', 'documents'];
-export const PARTS = [...DESIGN_PARTS, 'toolkit'];
+export const DESIGN_PARTS = Object.freeze(['ui', 'architecture', 'documents']);
+export const PARTS = Object.freeze([...DESIGN_PARTS, 'toolkit']);
 
 /**
  * The arguments of the command: flags (--x), --message <text>, `pull` first, the parts asked (one word each or separated by commas).
@@ -47,9 +47,11 @@ export const skippedPart = (part, pulling) => `${part}: no content/${part}/ here
 /** Whether a repository is a local path (not a URL). */
 export const isLocal = (url) => /^(\.|\/|[A-Za-z]:[\\/])/.test(url);
 
+const folderOf = (delivery, own) => (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
+
 /** The folder of the developers' repository that holds the design: <folder>/content, or <folder> when the toolkit is a package there. */
 export function designFolder(delivery, own = {}) {
-  const folder = (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
+  const folder = folderOf(delivery, own);
   return (own.layout ?? delivery.layout) === 'package' ? folder : `${folder}/content`;
 }
 
@@ -62,13 +64,17 @@ export function targetOf(delivery, part) {
     repository,
     local: isLocal(repository),
     base: own.base ?? delivery.base ?? 'main',
-    folder: (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, ''),
+    folder: folderOf(delivery, own),
     host: own.host ?? delivery.host ?? null,
     path: (own.path ?? delivery.paths?.[part] ?? `${designFolder(delivery, own)}/${part}`).replace(/\/$/, ''),
   };
 }
 
-/** The parts that go to the same repository (by `url`) and branch travel together: one clone, one branch, one pull request. */
+/**
+ * The parts that go to the same repository and branch travel together: one clone, one branch, one pull request.
+ * @param {string[]} parts
+ * @param {(part: string) => { url: string, base: string }} targetFor the target of a part; `url` is its repository, resolved by the caller when local
+ */
 export function groupParts(parts, targetFor) {
   const groups = [];
   for (const part of parts) {

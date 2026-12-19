@@ -2,9 +2,10 @@
 // markup key stands for (plural forms), which placeholders a text must keep, how a dictionary is written back. No I/O
 // (texts-store.mjs reads and writes the files).
 import { DesignError } from './errors.mjs';
+import { sortedKeys } from './tree.mjs';
 
 const KEY = /^[\w-]+(\.[\w-]+)+$/;
-const PLURAL = ['zero', 'one', 'two', 'few', 'many', 'other'];
+const PLURAL = Object.freeze(['zero', 'one', 'two', 'few', 'many', 'other']);
 const placeholders = (text) => [...String(text ?? '').matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort().join(',');
 
 /** The key, or an error when it is not a text key. */
@@ -53,9 +54,7 @@ export function checkPlaceholders(key, text, model) {
 
 /** The dictionary with the key set, keys in alphabetical order, as the files are kept; the file text. */
 export function serializeDictionary(dictionary, key, text, newline) {
-  const own = { ...dictionary, [key]: text };
-  const sorted = Object.fromEntries(Object.keys(own).sort().map((name) => [name, own[name]]));
-  return `${JSON.stringify(sorted, null, 2).replace(/\n/g, newline)}${newline}`;
+  return `${JSON.stringify(sortedKeys({ ...dictionary, [key]: text }), null, 2).replace(/\n/g, newline)}${newline}`;
 }
 
 /** The pattern that finds the exact key in a source file (not inside a longer key). */

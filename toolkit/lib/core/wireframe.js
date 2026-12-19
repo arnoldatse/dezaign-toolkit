@@ -19,7 +19,9 @@ const MAX_ELEMENTS = 400;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
 
-export function normalize(input) {
+// `today` (YYYY-MM-DD) is the date given to a wireframe whose own `updated` is missing or not a date: the caller knows the clock, this
+// module does not (ADR-0001 D6).
+export function normalize(input, today) {
   if (!input || typeof input !== 'object') throw new Error('A wireframe is a JSON object');
   const id = String(input.id ?? '');
   if (!ID.test(id)) throw new Error(`The id must be kebab-case (letters, digits, dashes), with folders if wanted (mobile/onboarding): ${id}`);
@@ -60,7 +62,7 @@ export function normalize(input) {
       }
       return normalized;
     }),
-    updated: /^\d{4}-\d{2}-\d{2}$/.test(input.updated ?? '') ? input.updated : new Date().toISOString().slice(0, 10),
+    updated: /^\d{4}-\d{2}-\d{2}$/.test(input.updated ?? '') ? input.updated : today,
   };
 }
 

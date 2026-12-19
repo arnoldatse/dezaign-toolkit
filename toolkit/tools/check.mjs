@@ -324,7 +324,7 @@ async function checkDiagrams() {
     let diagram;
     try {
       const raw = JSON.parse(await readFile(join(folder, file), 'utf8'));
-      diagram = normalizeDiagram(raw, new Set(shapes.keys()));
+      diagram = normalizeDiagram(raw, new Set(shapes.keys()), new Date().toISOString().slice(0, 10));
       const lost = (raw.links ?? []).length - diagram.links.length;
       if (lost) warnings.push(`architecture/diagrams/${file}: ${lost} link(s) to an element that does not exist (dropped at the next save)`);
     } catch (error) {
@@ -360,7 +360,7 @@ async function checkWireframes() {
     const id = file.slice(0, -5);
     let wireframe;
     try {
-      wireframe = normalize(JSON.parse(await readFile(join(folder, file), 'utf8')));
+      wireframe = normalize(JSON.parse(await readFile(join(folder, file), 'utf8')), new Date().toISOString().slice(0, 10));
     } catch (error) {
       errors.push(`wireframes/${file}: ${error.message}`);
       continue;

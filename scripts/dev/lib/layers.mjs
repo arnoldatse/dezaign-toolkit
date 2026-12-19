@@ -10,7 +10,8 @@
 //   lib/core       imports lib/core, by relative paths only; uses no document, window, globalThis, self nor fetch(
 //   lib/app        imports lib/app, lib/core
 //   lib/details    imports lib/details, lib/app, lib/core, and files in no layer of toolkit/
-// And in every core and app: no `node:` module, no package, no import whose specifier is computed.
+// And in every core and app: no `node:` module, no package, no import whose specifier is computed, and no read of the clock or
+// of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
 
 /** The layers of a side, lowest first. */
 export const LAYERS = ['core', 'app', 'details'];
@@ -26,6 +27,9 @@ const ALLOWED = {
 /** The layers that may also import the files of toolkit/ that are in no layer. */
 const MAY_IMPORT_UNLAYERED = new Set(['tools/details', 'lib/details']);
 /** The browser globals that lib/core never touches (it also runs in Node). */
+/** The clock and randomness, which a core or an app never reads (ADR-0001 D6: the clock is a port; the date comes in as a parameter). */
+const CLOCK = /(?<![.\w$])(new\s+Date\s*\(\s*\)|Date\s*\.\s*now\s*\(|Math\s*\.\s*random\s*\()/g;
+const CLOCK_NAMES = { n: 'new Date()', D: 'Date.now(', M: 'Math.random(' };
 const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
 
 /**
@@ -217,6 +221,10 @@ export function layerProblems(path, source) {
     else if (specifier.startsWith('node:')) {
       if (pure) report(`imports ${specifier}: no node: module in core or app (${layer})`);
     } else if (pure) report(`imports "${specifier}": no package in core or app (${layer})`);
+  }
+  if (pure) {
+    const { blank } = scan(source);
+    for (const match of blank.matchAll(CLOCK)) report(`uses ${CLOCK_NAMES[match[1][0]]}: core and app never read the clock or randomness (${layer}): it comes in as a parameter`);
   }
   if (layer === 'lib/core') {
     const { blank } = scan(source);

@@ -14,6 +14,10 @@ import { CONTENT, UI } from './paths.mjs';
 import { dirname, join } from 'node:path';
 import { chainOf, checkSpaceId, dirOf } from '../lib/core/spaces.js';
 import * as core from './core/spaces-config.mjs';
+import * as registry from './core/component-registry.mjs';
+import { specPage, SPEC_SCREENS } from './core/space-spec.mjs';
+import { rewriteCommentPages } from './core/comments.mjs';
+import { moved, sortedKeys } from './core/tree.mjs';
 import { legacy, toLegacy } from './legacy-error.mjs';
 
 const DESIGN = join(CONTENT, 'design.json');
@@ -58,7 +62,7 @@ export async function createSpace({ id, title, platform }) {
   const space = checkSpaceId(id);
   const design = await readDesign();
   legacy(() => core.checkNewSpace(design, space));
-  if (await exists(join(UI, space, 'pages')) || await exists(join(UI, space, 'components'))) throw toLegacy(core.holdsDesign(space));
+  if (await exists(join(UI, space, 'pages')) || await exists(join(UI, space, 'components'))) throw toLegacy(core.spaceHoldsDesignError(space));
   if (platform !== undefined) legacy(() => core.checkPlatform(platform));
   core.addSpace(design, space, title, platform);
   await mkdir(join(UI, space), { recursive: true });
@@ -77,7 +81,7 @@ export async function updateSpace({ id, title, platform }) {
 // A page's URL and its reference in documents carry its space: they follow a renamed space or a moved page
 async function followPaths(rewritePath, rewriteRef) {
   const comments = JSON.parse(await readFile(COMMENTS, 'utf8').catch(() => '{"comments":[]}'));
-  if (core.rewriteCommentPages(comments, rewritePath)) await writeJson(COMMENTS, comments);
+  if (rewriteCommentPages(comments, rewritePath)) await writeJson(COMMENTS, comments);
   const { relinkPages } = await import('./documents-store.mjs');
   await relinkPages(rewriteRef);
 }
@@ -85,9 +89,10 @@ async function followPaths(rewritePath, rewriteRef) {
 export async function renameSpace(from, to) {
   const [source, target] = [checkSpaceId(from), checkSpaceId(to)];
   if (source === target) return { id: target };
+  legacy(() => core.checkNotInside(source, target));
   const design = await readDesign();
-  legacy(() => core.checkRename(design, source, target));
-  if (core.knownSpace(design, target) || await exists(join(UI, target))) throw toLegacy(core.targetTaken(target));
+  legacy(() => core.checkKnownSource(design, source));
+  if (core.knownSpace(design, target) || await exists(join(UI, target))) throw toLegacy(core.spaceTakenError(target));
   await mkdir(dirname(join(UI, target)), { recursive: true });
   await rename(join(UI, source), join(UI, target));
   const shots = join(UI, 'screenshots', source);
@@ -99,7 +104,7 @@ export async function renameSpace(from, to) {
   await writeDesign(design);
   await followPaths(
     (path) => (path.startsWith(`/${source}/`) ? `/${target}/${path.slice(source.length + 2)}` : path),
-    (ref) => core.movedSpace(ref, source, target),
+    (ref) => moved(ref, source, target),
   );
   return { id: target };
 }
@@ -109,7 +114,7 @@ export async function deleteSpace(id) {
   const design = await readDesign();
   legacy(() => core.checkDelete(design, space));
   const files = (await readdir(join(UI, space), { withFileTypes: true, recursive: true }).catch(() => [])).filter((entry) => entry.isFile() && entry.name !== '.gitkeep');
-  if (files.length) throw toLegacy(core.holdsFiles(space, files.length));
+  if (files.length) throw toLegacy(core.spaceHoldsFilesError(space, files.length));
   await rm(join(UI, space), { recursive: true, force: true });
   design.spaces = design.spaces.filter((item) => item.id !== space);
   await writeDesign(design);
@@ -122,11 +127,11 @@ export async function createSpec(id) {
   const design = await readDesign();
   const entry = legacy(() => core.specSpace(design, space));
   const folder = join(UI, space, 'spec');
-  if (await exists(join(folder, 'index.html'))) throw toLegacy(core.specExists(space));
+  if (await exists(join(folder, 'index.html'))) throw toLegacy(core.specExistsError(space));
   await mkdir(folder, { recursive: true });
   await rm(join(UI, space, '.gitkeep'), { force: true });
-  await writeFile(join(folder, 'index.html'), core.specPage(space, entry.title), 'utf8');
-  await writeFile(join(folder, 'screens.json'), core.SPEC_SCREENS, 'utf8');
+  await writeFile(join(folder, 'index.html'), specPage(space, entry.title), 'utf8');
+  await writeFile(join(folder, 'screens.json'), SPEC_SCREENS, 'utf8');
   return { id: space };
 }
 
@@ -134,16 +139,16 @@ export async function createSpec(id) {
 async function unregister(space, id) {
   const folder = join(UI, space, 'components');
   const [scripts, styles] = await Promise.all(['index.js', 'components.css'].map((file) => readFile(join(folder, file), 'utf8').catch(() => null)));
-  const [nextScripts, nextStyles] = core.withoutComponent(scripts ?? '', styles ?? '', space, id);
+  const [nextScripts, nextStyles] = registry.withoutComponent(scripts ?? '', styles ?? '', space, id);
   if (scripts !== null) await writeFile(join(folder, 'index.js'), nextScripts, 'utf8');
   if (styles !== null) await writeFile(join(folder, 'components.css'), nextStyles, 'utf8');
 }
 async function register(space, id) {
   const folder = join(UI, space, 'components');
   await mkdir(folder, { recursive: true });
-  const scripts = await readFile(join(folder, 'index.js'), 'utf8').catch(() => core.startScripts(space));
-  const styles = await readFile(join(folder, 'components.css'), 'utf8').catch(() => core.startStyles(space));
-  const [nextScripts, nextStyles] = core.withComponent(scripts, styles, space, id);
+  const scripts = await readFile(join(folder, 'index.js'), 'utf8').catch(() => registry.startScripts(space));
+  const styles = await readFile(join(folder, 'components.css'), 'utf8').catch(() => registry.startStyles(space));
+  const [nextScripts, nextStyles] = registry.withComponent(scripts, styles, space, id);
   if (nextScripts !== scripts) await writeFile(join(folder, 'index.js'), nextScripts, 'utf8');
   if (nextStyles !== styles) await writeFile(join(folder, 'components.css'), nextStyles, 'utf8');
 }
@@ -174,8 +179,8 @@ async function moveTexts(id, from, to, languages) {
     }
     moved += keys.length;
     await mkdir(dirname(targetFile), { recursive: true });
-    await writeJson(targetFile, core.sortedKeys(target));
-    await writeJson(source, core.sortedKeys(own));
+    await writeJson(targetFile, sortedKeys(target));
+    await writeJson(source, sortedKeys(own));
   }
   return { moved, kept };
 }
@@ -189,7 +194,7 @@ export async function moveEntry({ kind, id, from = '', to = '' }) {
   if (kind === 'pages') legacy(() => core.checkPageFree(design, id, target));
   const source = join(UI, from, kind, id);
   const destination = join(UI, target, kind, id);
-  if (await exists(destination)) throw toLegacy(core.moveTaken(target, kind, id));
+  if (await exists(destination)) throw toLegacy(core.moveTakenError(target, kind, id));
   await mkdir(dirname(destination), { recursive: true });
   await rename(source, destination);
   await rm(join(UI, target, '.gitkeep'), { force: true });
