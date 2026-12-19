@@ -22,3 +22,4 @@ CLAUDE.md
 .agents/hooks/
 # Tool-specific local files (Claude Code: launch.json, the desktop app's preview configuration).
 .claude/
+pnpm-lock.yaml

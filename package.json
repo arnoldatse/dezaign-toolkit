@@ -49,7 +49,17 @@
     "deliver": "node toolkit/tools/deliver.mjs",
     "diagrams": "node toolkit/tools/diagrams.mjs",
     "documents": "node toolkit/tools/documents.mjs",
-    "skills": "node bin/dezaign.mjs skills"
+    "skills": "node bin/dezaign.mjs skills",
+    "test": "node scripts/dev/test.mjs all",
+    "test:core": "node scripts/dev/test.mjs core",
+    "test:app": "node scripts/dev/test.mjs app",
+    "test:details": "node scripts/dev/test.mjs details",
+    "test:from-core": "node scripts/dev/test.mjs core --dependents",
+    "test:from-app": "node scripts/dev/test.mjs app --dependents",
+    "test:e2e": "node scripts/dev/test.mjs e2e",
+    "coverage": "node scripts/dev/coverage.mjs",
+    "traceability": "node scripts/dev/check-traceability.mjs",
+    "check:dev": "node scripts/dev/check-dev.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.66.0"
