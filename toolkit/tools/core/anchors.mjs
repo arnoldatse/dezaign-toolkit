@@ -3,6 +3,17 @@
 // (anchors.mjs drives it).
 import { DesignError } from './errors.mjs';
 
+/**
+ * The anchor of a review comment (`anchorOf` of lib/anchor.js): what finds its element again on a page.
+ * @typedef {object} Anchor
+ * @property {string} selector the CSS path from the nearest id
+ * @property {string} marker the section marker before the element
+ * @property {string} component the nearest component around it ('' when none)
+ * @property {string} i18n the text key of the nearest element that has one ('' when none)
+ * @property {string} text its text, trimmed, runs of spaces made one, cut at 120 characters
+ * @property {string} tag its tag name, in lower case
+ */
+
 /** The text of an element as the comparison sees it: trimmed, its runs of spaces made one. */
 export const comparableText = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
 

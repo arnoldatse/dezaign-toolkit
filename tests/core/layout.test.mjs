@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, joinPath, uiPath } from '../../toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, isPortPath, joinPath, uiPath } from '../../toolkit/tools/core/layout.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
@@ -39,6 +39,10 @@ test('the names inside ui/ and inside architecture/, frozen', () => {
     changes: 'changes',
     changeTemplate: '_TEMPLATE.md',
     decisionsFile: 'DECISIONS.md',
+    screensFile: 'screens.json',
+    indexPage: 'index.html',
+    componentsIndex: 'index.js',
+    componentsStyles: 'components.css',
   });
   assert.deepEqual({ ...ARCHITECTURE_LAYOUT }, { diagrams: 'diagrams', screenshots: 'screenshots' });
   assert.deepEqual([UI_LAYOUT, ARCHITECTURE_LAYOUT].map(Object.isFrozen), [true, true]);
@@ -81,4 +85,9 @@ test('CR-18: every name of the layout is read somewhere, and no core or app file
     .flatMap(({ file, text }) => text.split('\n').map((line, index) => ({ line, where: `${file.slice(TOOLS.length)}:${index + 1}` })))
     .filter(({ line }) => /['`"](ui|architecture|documents)\//.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
   assert.deepEqual(written.map(({ where }) => where), []);
+});
+
+test('the form of the paths the file ports accept', () => {
+  for (const path of ['', 'design.json', 'ui/tokens/tokens.css', 'a/b.c/d', '.gitkeep', 'a..b']) assert.equal(isPortPath(path), true, path);
+  for (const path of ['/a', 'a/', 'a//b', './a', 'a/./b', '..', 'a/../b', 'a\\b', '\\a', '.']) assert.equal(isPortPath(path), false, path);
 });

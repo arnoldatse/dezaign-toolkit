@@ -185,3 +185,51 @@ test('the baseline file: fixed key order, two spaces, a closing newline', () => 
     '{\n  "repository": "../dev",\n  "base": "main",\n  "branch": null,\n  "updated": "2026-12-18T09:05:42.123Z",\n  "before": {\n    "a": "1"\n  },\n  "delivered": {\n    "a": "2"\n  }\n}\n',
   );
 });
+
+test('a yes is y, yes, o or oui, in any case and with spaces around; anything else is a no', () => {
+  for (const answer of ['y', 'Y', ' yes ', 'YES', 'o', 'Oui', '\toui\n']) assert.equal(d.isYesAnswer(answer), true, answer);
+  for (const answer of ['', 'n', 'no', 'non', 'yep', 'y y', 'yess']) assert.equal(d.isYesAnswer(answer), false, answer);
+});
+
+test('a question is asked with its choice and a space after it', () => {
+  assert.equal(d.confirmPrompt('Deliver anyway?'), 'Deliver anyway? [y/N] ');
+});
+
+test('the user name and the token of a repository URL are never shown, in a URL or in a text that holds one', () => {
+  assert.equal(d.withoutCredentials('https://user:tok3n@github.com/a/b.git'), 'https://github.com/a/b.git');
+  assert.equal(d.withoutCredentials('https://tok3n@github.com/a/b.git'), 'https://github.com/a/b.git');
+  assert.equal(d.withoutCredentials("fatal: unable to access 'https://u:p@h.test/x.git/' and 'ssh://git@h.test/y.git'"), "fatal: unable to access 'https://h.test/x.git/' and 'ssh://h.test/y.git'");
+  for (const text of ['https://github.com/a/b.git', 'git@github.com:a/b.git', '../dev', 'C:/dev/app', 'https://h.test/a@b', '']) assert.equal(d.withoutCredentials(text), text);
+});
+
+test('the error lines of the check are the ones that start with error', () => {
+  assert.deepEqual(d.errorLinesOf('warning: a\nerror: b\n  error: c\nerror: d\n'), ['error: b', 'error: d']);
+  assert.deepEqual(d.errorLinesOf(''), []);
+});
+
+test('a time in milliseconds is an ISO date in UTC', () => {
+  assert.equal(d.isoOf(Date.UTC(2031, 2, 4, 5, 6, 7, 89)), '2031-03-04T05:06:07.089Z');
+  assert.equal(d.isoOf(0), '1970-01-01T00:00:00.000Z');
+});
+
+test('what the delivery says and asks, word for word', () => {
+  assert.equal(d.stillOpenQuestion(['changes still in progress: DC-1', 'open review comments: 2']), 'Still open: changes still in progress: DC-1; open review comments: 2. Deliver anyway?');
+  assert.equal(d.readingLine('https://u:p@h.test/a.git', 'main', ['ui', 'documents']), 'Reading https://h.test/a.git (main) for ui, documents…');
+  assert.equal(d.alreadySameLine('ui'), "ui: already the same as the developers' version.");
+  assert.equal(d.differLines('ui', ['x/a.md', 'x/b.md']), "ui: 2 file(s) differ from the developers' version:\n  x/a.md\n  x/b.md");
+  assert.equal(d.PULL_DRY_RUN_LINE, 'Dry run: nothing changed here.');
+  assert.equal(d.PULL_QUESTION, "Replace them here with the developers' version?");
+  assert.equal(d.pulledLine('ui'), 'ui: pulled. Look at the change (git diff), run npm run check, and commit it here.');
+  assert.equal(d.replaceQuestion('ui', 3), "ui: the developers' repository already has 3 file(s) there and this repository never delivered nor pulled it. Replace them?");
+  assert.equal(d.alreadyDeliveredLine('ui', 'design/ui-1'), 'ui: already delivered (branch design/ui-1), waiting for its merge.');
+  assert.equal(d.alreadyDeliveredLine('ui', null), 'ui: already delivered, waiting for its merge.');
+  assert.equal(d.alreadyDeliveredLine('ui', undefined), 'ui: already delivered, waiting for its merge.');
+  assert.equal(d.OTHER_TOOLKIT_LINE, "Note: the developers' toolkit is another version than yours. Deliver it apart when they agree: npm run deliver -- toolkit");
+  assert.equal(d.NOTHING_TO_DELIVER_LINE, 'Nothing to deliver: the developers already have this version.');
+  assert.equal(d.DELIVER_DRY_RUN_LINE, 'Dry run: nothing was sent.');
+  assert.equal(d.sendingLine('design/ui-1'), 'Sending the branch design/ui-1…');
+  assert.equal(d.sentNoPullRequestLine('design/ui-1', 'https://u:p@h.test/a.git'), 'Branch design/ui-1 sent to https://h.test/a.git (no pull request, as asked).');
+  assert.equal(d.pullRequestOpenedLine('https://h.test/pr/1\n'), 'Pull request opened: https://h.test/pr/1');
+  assert.equal(d.branchSentLine('design/ui-1', 'main', 'gh', 'https://u:p@h.test/a.git'), 'Branch design/ui-1 sent. Open its pull request into main (gh is not installed or not signed in) on https://h.test/a.git.');
+  assert.equal(d.branchSentLine('design/ui-1', 'develop', null, '../dev'), 'Branch design/ui-1 sent. Open its pull request into develop on ../dev.');
+});

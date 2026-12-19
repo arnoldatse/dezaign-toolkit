@@ -28,11 +28,11 @@ export function namedAgentTools(agents) {
   return named;
 }
 
-/** The agent tools found in a repository, from what it holds (claude: .claude or CLAUDE.md; codex: .codex or AGENTS.md). */
-export const foundAgentTools = (has) => [
-  (has('.claude') || has('CLAUDE.md')) && 'claude',
-  (has('.codex') || has('AGENTS.md')) && 'codex',
-].filter(Boolean);
+/** What each agent tool leaves in a repository (the names the command looks for, in this order). */
+export const AGENT_TOOL_MARKERS = Object.freeze({ claude: Object.freeze(['.claude', 'CLAUDE.md']), codex: Object.freeze(['.codex', 'AGENTS.md']) });
+
+/** The agent tools found in a repository, from what it holds (`has` tells whether a name of AGENT_TOOL_MARKERS is there). */
+export const foundAgentTools = (has) => AGENT_TOOLS.filter((tool) => AGENT_TOOL_MARKERS[tool].some(has));
 
 /** An agent file (Markdown with a front matter, Claude Code's format) as its parts. */
 export function parseAgent(text) {
@@ -186,8 +186,24 @@ export function finishLines(run, tools, noted) {
 /** What `skills` says when no agent tool is found. */
 export const noToolLine = () => 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.';
 
-/** The folder name asked by --dir, without its closing slashes (design by default). */
+/** The folder name asked by --dir, without its closing slashes (design by default). It is the text the messages, the .gitignore line, the scripts and the note for the agents show. */
 export const designDirOption = (value) => (value ?? 'design').replace(/[\\/]+$/, '');
+
+/** The folder name asked by --dir as a path of the file ports: `/` for `\\`, no empty segment, no `.` ('' is the root of the repository). */
+export const designDirPath = (dir) => dir.replace(/\\/g, '/').split('/').filter((segment) => segment !== '' && segment !== '.').join('/');
+
+/** The refusal of a --dir that is not a folder inside the repository. */
+export const setupDirError = (dir) => new DesignError('setup-dir', `--dir ${dir}: a folder inside the repository is needed (no absolute path, no drive letter, no ..)`, { dir });
+
+/**
+ * The path of the folder asked by --dir (`designDirPath`); refuses a value that leaves the repository (an absolute path, a drive
+ * letter, a UNC path, a `..` segment) before anything is read or written.
+ * @param {string} dir the value of designDirOption
+ */
+export function checkedDesignDir(dir) {
+  if (/^[\\/]|^[A-Za-z]:/.test(dir) || dir.split(/[\\/]/).includes('..')) throw setupDirError(dir);
+  return designDirPath(dir);
+}
 
 /** The errors of `init` and `adopt` (the message is the text printed). */
 export const clonedToolkitError = (dir) => new DesignError('setup-cloned-toolkit', `${dir}/ holds a toolkit cloned from its repository: npx dezaign-toolkit adopt turns it into this install`, { dir });
@@ -203,3 +219,28 @@ export const adoptClash = (entries, hasInDesign) => entries.filter((name) => has
 export const adoptSummary = (dir, entries, copies) => `${dir}/content/ (${entries.join(', ')}) moves to ${dir}/;\nremoved from ${dir}/: ${copies.join(', ')} (the toolkit comes from the package from now on).`;
 /** Whether the answer to "Go on?" stops `adopt` (anything but y, unless --yes). */
 export const adoptStops = (answer, yes) => answer.toLowerCase()[0] !== 'y' && !yes;
+
+// -- what the commands say and ask beyond the lines above (the texts of 0.1.x, one function per line)
+
+/** The verbs of the report of what was done (the first column of a report line). */
+export const REPORT_VERBS = Object.freeze({ created: 'created', changed: 'changed', skills: 'skills', agent: 'agent', moved: 'moved', removed: 'removed' });
+/** The note of the report line of the new design. */
+export const designNote = (empty) => (empty ? 'the design, empty' : 'the design, with its example pages: delete them once you have yours');
+/** The note of the report line of an instructions file that got the note for the agents. */
+export const AGENT_NOTE_REPORT = 'the note "Design" for the agents';
+/** The note of the report line of an adopted design. */
+export const adoptedNote = (dir) => `the design, from ${dir}/content/`;
+/** A question as it is asked on the terminal (the answer is typed after the space). */
+export const askPrompt = (question) => `${question} `;
+/** The question of `adopt`. */
+export const ADOPT_QUESTION = 'Go on? [y/N]';
+/** The line of a dry run of `adopt`. */
+export const ADOPT_DRY_RUN_LINE = 'Dry run: nothing changed.';
+/** The line when the owner stops `adopt`. */
+export const ADOPT_STOPPED_LINE = 'Stopped: nothing changed.';
+/** The line before the packages are installed in a folder. */
+export const npmInstallLine = (cwd) => `npm install in ${cwd}…`;
+/** The line when npm did not finish. */
+export const NPM_INSTALL_FAILED_LINE = 'npm install did not finish: run it again there.';
+/** The line before the report of what was done. */
+export const DONE_LINE = '\nDone:';

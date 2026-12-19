@@ -26,6 +26,9 @@ export function checkRoot(root) {
   if (!ROOTS.includes(root)) throw new DesignError('document-root', `Not a documents folder: ${root}`, { root });
 }
 
+/** The UTC day ("YYYY-MM-DD") of a time in milliseconds since 1970. */
+export const dayOf = (milliseconds) => new Date(milliseconds).toISOString().slice(0, 10);
+
 /** The root a document path is in. */
 export const rootOf = (path) => (path.startsWith(`${LAYOUT.documents}/`) ? LAYOUT.documents : LAYOUT.architectureDocs);
 

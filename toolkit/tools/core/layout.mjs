@@ -24,6 +24,12 @@ export const UI_LAYOUT = Object.freeze({
   changes: 'changes',
   changeTemplate: '_TEMPLATE.md',
   decisionsFile: 'DECISIONS.md',
+  /** The scenarios of a page, a component or a spec (`screens.json`), and the page of a spec or a page folder (`index.html`). */
+  screensFile: 'screens.json',
+  indexPage: 'index.html',
+  /** The registry of a space's components: the scripts that import them and the stylesheet that imports theirs. */
+  componentsIndex: 'index.js',
+  componentsStyles: 'components.css',
 });
 
 /** The names inside the architecture (`architecture/`): paths relative to `architecture/`. */
@@ -72,6 +78,9 @@ export const FEATURE_PARTS = Object.freeze([UI, UI_LAYOUT.wireframes, ARCHITECTU
 
 /** The parts that hold folders in `design.json` (the folders of the pages and of the components), and that move into a space. */
 export const FOLDER_PARTS = Object.freeze([UI_LAYOUT.pages, UI_LAYOUT.components]);
+
+/** Whether a path is of the form the file ports accept: `/` as separator, no leading slash, no empty segment, no `.`, no `..`, no backslash ('' is the root). */
+export const isPortPath = (path) => path === '' || (!path.includes('\\') && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'));
 
 /** A path made of the parts that are not empty, joined with `/` (an empty part is the root, a shared space). */
 export const joinPath = (...parts) => parts.filter((part) => part !== '').join('/');

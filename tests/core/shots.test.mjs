@@ -119,3 +119,13 @@ test('the errors and the lines of the report', () => {
   assert.equal(s.summaryLine(3, 'content'), '3 screenshot(s) in content/ui/screenshots/ and content/architecture/screenshots/');
   assert.equal(s.summaryLine(0, 'design'), '0 screenshot(s) in design/ui/screenshots/ and design/architecture/screenshots/');
 });
+
+test('a target is the picture of a canvas (its kind and its id) or the scenarios of a page, a component or a spec', () => {
+  assert.deepEqual(s.shotTarget('wireframes/mobile/home'), { kind: 'wireframes', id: 'mobile/home' });
+  assert.deepEqual(s.shotTarget('diagrams/flow'), { kind: 'diagrams', id: 'flow' });
+  assert.deepEqual(s.shotTarget('pages/home'), { kind: 'screens', id: 'pages/home' });
+  assert.deepEqual(s.shotTarget('web/components/button'), { kind: 'screens', id: 'web/components/button' });
+  assert.deepEqual(s.shotTarget('spec'), { kind: 'screens', id: 'spec' });
+  // a space named like a kind is not a canvas: only the folders of the design itself are
+  assert.deepEqual(s.shotTarget('wireframes'), { kind: 'screens', id: 'wireframes' });
+});

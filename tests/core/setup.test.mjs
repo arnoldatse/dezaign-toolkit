@@ -206,3 +206,37 @@ test('adopt: what goes (the copy of the toolkit and its repository files, never 
   assert.equal(s.adoptSummary('design', ['design.json', 'ui'], ['toolkit', 'package.json']), 'design/content/ (design.json, ui) moves to design/;\nremoved from design/: toolkit, package.json (the toolkit comes from the package from now on).');
   assert.deepEqual([s.adoptStops('y', false), s.adoptStops('Yes', false), s.adoptStops('n', false), s.adoptStops('', false), s.adoptStops('n', true), s.adoptStops('', true), s.adoptStops('y', true)], [false, false, true, true, false, false, false]);
 });
+
+test('what each agent tool leaves in a repository, frozen, and the tools found from it', () => {
+  assert.deepEqual({ ...s.AGENT_TOOL_MARKERS }, { claude: ['.claude', 'CLAUDE.md'], codex: ['.codex', 'AGENTS.md'] });
+  assert.deepEqual([Object.isFrozen(s.AGENT_TOOL_MARKERS), ...Object.values(s.AGENT_TOOL_MARKERS).map(Object.isFrozen)], [true, true, true]);
+  assert.deepEqual(Object.keys(s.AGENT_TOOL_MARKERS), [...s.AGENT_TOOLS]);
+});
+
+test('the folder of --dir as a path of the file ports: `/` for a backslash, no empty segment, no `.`', () => {
+  const cases = [['design', 'design'], ['ui/design', 'ui/design'], ['.\\ui//./design', 'ui/design'], ['./design', 'design'], ['a\\b', 'a/b'], ['.', ''], ['', ''], ['././', '']];
+  for (const [dir, path] of cases) assert.equal(s.designDirPath(dir), path, dir);
+});
+
+test('a --dir that leaves the repository is the setup-dir refusal, any other gives its path', () => {
+  const message = (dir) => `--dir ${dir}: a folder inside the repository is needed (no absolute path, no drive letter, no ..)`;
+  for (const dir of ['/abs', '\\abs', '\\\\host\\share', '//host/share', 'C:', 'x:y/z', 'c:/x', 'D:rel', '..', '../x', 'a/../b', 'a\\..\\b', 'a/..']) refused(() => s.checkedDesignDir(dir), 'setup-dir', message(dir), { dir });
+  for (const [dir, path] of [['design', 'design'], ['.', ''], ['./a/./b', 'a/b'], ['a..b', 'a..b'], ['..x', '..x'], ['.hidden', '.hidden']]) assert.equal(s.checkedDesignDir(dir), path, dir);
+  refused(() => { throw s.setupDirError('../x'); }, 'setup-dir', message('../x'), { dir: '../x' });
+});
+
+test('what the setup commands say and ask, word for word', () => {
+  assert.deepEqual({ ...s.REPORT_VERBS }, { created: 'created', changed: 'changed', skills: 'skills', agent: 'agent', moved: 'moved', removed: 'removed' });
+  assert.equal(Object.isFrozen(s.REPORT_VERBS), true);
+  assert.equal(s.designNote(true), 'the design, empty');
+  assert.equal(s.designNote(false), 'the design, with its example pages: delete them once you have yours');
+  assert.equal(s.AGENT_NOTE_REPORT, 'the note "Design" for the agents');
+  assert.equal(s.adoptedNote('dz'), 'the design, from dz/content/');
+  assert.equal(s.askPrompt('Go on? [y/N]'), 'Go on? [y/N] ');
+  assert.equal(s.ADOPT_QUESTION, 'Go on? [y/N]');
+  assert.equal(s.ADOPT_DRY_RUN_LINE, 'Dry run: nothing changed.');
+  assert.equal(s.ADOPT_STOPPED_LINE, 'Stopped: nothing changed.');
+  assert.equal(s.npmInstallLine('R:/repo'), 'npm install in R:/repo…');
+  assert.equal(s.NPM_INSTALL_FAILED_LINE, 'npm install did not finish: run it again there.');
+  assert.equal(s.DONE_LINE, '\nDone:');
+});

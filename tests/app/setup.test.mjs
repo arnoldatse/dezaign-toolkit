@@ -1,0 +1,677 @@
+// The use cases of `init`, `adopt` and `skills` on an in-memory repository and package (behavior of toolkit/tools/setup.mjs of 0.1.x):
+// exact texts and files (CR-03), errors with their codes (CR-10), what is asked and when, and the order of what is written (CR-17).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { AdoptUseCase, InitUseCase, InstallSkillsUseCase } from '../../toolkit/tools/app/setup/use-cases.mjs';
+import { AGENT, BINARY, world } from './helpers/setup-world.mjs';
+import { refusedLater } from './helpers/refused.mjs';
+import { AGENT_TOOL_MARKERS } from '../../toolkit/tools/core/setup.mjs';
+
+const init = (w, ...args) => new InitUseCase(w).execute({ args });
+const adopt = (w, ...args) => new AdoptUseCase(w).execute({ args });
+const skills = (w, ...args) => new InstallSkillsUseCase(w).execute({ args });
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const SCRIPT_NAMES = ['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills'];
+const plainScripts = Object.fromEntries(SCRIPT_NAMES.map((name) => [name, `dezaign ${name}`]));
+const prefixedScripts = Object.fromEntries(SCRIPT_NAMES.map((name) => [`design:${name}`, `dezaign ${name}`]));
+const NO_AGENT_TOOL = 'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.';
+const NO_NOTE_FILE = 'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.';
+const COMMIT_LINE = 'Nothing was committed: look at the change (git status), then commit it.';
+const NEXT_INSIDE = '\nNext: cd design && npm run serve, then open http://localhost:4300/';
+const SCREENSHOT_RULE = '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed';
+const IGNORE_INSIDE = `${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n`;
+const IGNORE_ROOT = `${SCREENSHOT_RULE}\ndesign/*/screenshots/*\n`;
+const PLACE_QUESTION = (choice) => `Scripts and dependency: in the repository's package.json (a JavaScript project) or in design/package.json (any other)? [${choice}] `;
+const NOTE = '<!-- dezaign:start -->\n## Design\nThe design is in `design/` (Dezaign Toolkit, the npm package dezaign-toolkit: the toolkit itself is in node_modules, never copied here). Read the skills `design-toolkit` and `design-prototyping` before any design work and before implementing a screen. Commands: in design/: npm run serve, npm run check, npm run shoot (or npx dezaign help).\n<!-- dezaign:end -->';
+
+test('init copies the example design without its screenshots nor its delivery records, byte for byte, and says what it did', async () => {
+  const w = world();
+  const result = await init(w, '--yes');
+  assert.deepEqual(result, { dir: 'design', scriptsFile: 'design/package.json', tools: [], noted: 0 });
+  assert.deepEqual(w.output.lines, [
+    'npm install in R:/repo/design…',
+    '\nDone:',
+    [
+      '  created   design  (the design, with its example pages: delete them once you have yours)',
+      '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+      '  created   .gitignore',
+      '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+      '  agent     .agents/agents/design-guardian.md',
+    ].join('\n'),
+    NEXT_INSIDE,
+    NO_AGENT_TOOL,
+    NO_NOTE_FILE,
+    COMMIT_LINE,
+  ]);
+  assert.deepEqual(w.project.paths(), [
+    '.agents/agents/design-guardian.md',
+    '.agents/skills/design-prototyping/SKILL.md',
+    '.agents/skills/design-toolkit/SKILL.md',
+    '.agents/skills/design-toolkit/references/a.md',
+    '.gitignore',
+    'design/architecture/diagrams/d.json',
+    'design/architecture/docs/a.md',
+    'design/comments.json',
+    'design/design.json',
+    'design/documents/readme.md',
+    'design/package.json',
+    'design/ui/assets/logo.bin',
+    'design/ui/components/.gitkeep',
+    'design/ui/components/card/card.css',
+    'design/ui/components/components.css',
+    'design/ui/components/index.js',
+    'design/ui/i18n/en.json',
+    'design/ui/i18n/fr.json',
+    'design/ui/pages/home/page.md',
+    'design/ui/tokens/tokens.css',
+    'design/ui/wireframes/w.json',
+  ]);
+  assert.deepEqual(w.project.files.get('design/ui/assets/logo.bin'), BINARY);
+  // the folders of the screenshots exist and are empty
+  assert.deepEqual([await w.project.kind('design/ui/screenshots'), await w.project.kind('design/architecture/screenshots')], ['folder', 'folder']);
+  assert.equal(w.project.text('design/comments.json'), '{\n  "comments": []\n}\n');
+  assert.equal(w.project.text('design/design.json'), json({ name: 'my-app', pages: [{ id: 'home' }], components: [{ id: 'card' }], languages: ['en', 'fr'], owner: 'Ada Lovelace' }));
+  assert.equal(w.project.text('.gitignore'), IGNORE_INSIDE);
+  assert.equal(w.project.text('.agents/agents/design-guardian.md'), AGENT);
+});
+
+test('init puts the scripts and the dependency in design/package.json when the repository has none', async () => {
+  const w = world();
+  await init(w, '--yes');
+  assert.equal(w.project.text('design/package.json'), json({
+    name: 'my-app-design',
+    private: true,
+    scripts: { serve: 'dezaign serve', ...plainScripts },
+    devDependencies: { 'dezaign-toolkit': '^9.9.9' },
+  }));
+});
+
+test('init --empty keeps the tokens, the styles and the texts, drops the example, and empties design.json of its pages and components', async () => {
+  const w = world();
+  await init(w, '--empty', '--yes', '--no-install');
+  assert.equal(w.output.lines[1], [
+    '  created   design  (the design, empty)',
+    '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+    '  created   .gitignore',
+    '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+    '  agent     .agents/agents/design-guardian.md',
+  ].join('\n'));
+  assert.deepEqual(w.project.paths().filter((path) => path.startsWith('design/')), [
+    'design/architecture/diagrams/.gitkeep',
+    'design/architecture/docs/.gitkeep',
+    'design/comments.json',
+    'design/design.json',
+    'design/documents/.gitkeep',
+    'design/package.json',
+    'design/ui/assets/logo.bin',
+    'design/ui/components/components.css',
+    'design/ui/components/index.js',
+    'design/ui/i18n/en.json',
+    'design/ui/i18n/fr.json',
+    'design/ui/pages/.gitkeep',
+    'design/ui/tokens/tokens.css',
+    'design/ui/wireframes/.gitkeep',
+  ]);
+  assert.equal(w.project.text('design/ui/components/index.js'), '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n');
+  assert.equal(w.project.text('design/ui/components/components.css'), '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n');
+  assert.equal(w.project.text('design/ui/i18n/en.json'), '{}\n');
+  assert.equal(w.project.text('design/ui/i18n/fr.json'), '{}\n');
+  assert.equal(w.project.text('design/ui/pages/.gitkeep'), '');
+  assert.equal(w.project.text('design/design.json'), json({ name: 'my-app', pages: [], components: [], languages: ['en', 'fr'], owner: 'Ada Lovelace' }));
+});
+
+test('init names the design after the package.json of the repository, or its folder, and gives it an owner only when git knows one', async () => {
+  const named = world({ project: { 'package.json': '{"name":"shop","version":"1.0.0"}\n' } });
+  await init(named, '--yes', '--no-install');
+  assert.equal(JSON.parse(named.project.text('design/design.json')).name, 'shop');
+  const unnamed = world({ project: { 'package.json': '{"version":"1.0.0"}\n' }, owner: '' });
+  await init(unnamed, '--yes', '--no-install');
+  assert.deepEqual(JSON.parse(unnamed.project.text('design/design.json')), { name: 'my-app', pages: [{ id: 'home' }], components: [{ id: 'card' }], languages: ['en', 'fr'] });
+  // git is not installed: no owner either
+  const noGit = world({ owner: null });
+  await init(noGit, '--yes', '--no-install');
+  assert.equal('owner' in JSON.parse(noGit.project.text('design/design.json')), false);
+  assert.deepEqual(noGit.runner.calls[0], { command: 'git', args: ['config', 'user.name'], cwd: 'R:/repo' });
+});
+
+test('init puts the scripts in the package.json of a JavaScript project, prefixed, and keeps its own scripts', async () => {
+  const w = world({ project: { 'package.json': json({ name: 'shop', scripts: { check: 'eslint .', test: 'node --test' }, devDependencies: { vitest: '1' } }) } });
+  const result = await init(w, '--yes', '--no-install');
+  assert.equal(result.scriptsFile, 'package.json');
+  assert.deepEqual(JSON.parse(w.project.text('package.json')), {
+    name: 'shop',
+    scripts: { check: 'eslint .', test: 'node --test', design: 'dezaign serve', ...prefixedScripts },
+    devDependencies: { vitest: '1', 'dezaign-toolkit': '^9.9.9' },
+  });
+  assert.equal(w.project.paths().includes('design/package.json'), false);
+  assert.equal(w.output.lines[1], [
+    '  created   design  (the design, with its example pages: delete them once you have yours)',
+    '  changed   package.json  (scripts design, design:check… and the devDependency dezaign-toolkit)',
+    '  created   .gitignore',
+    '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+    '  agent     .agents/agents/design-guardian.md',
+  ].join('\n'));
+  assert.equal(w.output.lines.at(-4), '\nNext: npm run design, then open http://localhost:4300/');
+  assert.equal(w.project.text('.gitignore'), IGNORE_ROOT);
+});
+
+test('init says which scripts of the project it kept, when their command differs from the toolkit\'s', async () => {
+  const w = world({ project: { 'package.json': json({ name: 'shop', scripts: { 'design:check': 'my check', 'design:shoot': 'dezaign shoot' } }) } });
+  await init(w, '--yes', '--no-install');
+  assert.equal(w.output.lines[0], "Kept the project's own scripts design:check (dezaign <command> does the same).");
+  assert.equal(JSON.parse(w.project.text('package.json')).scripts['design:check'], 'my check');
+  assert.equal(JSON.parse(w.project.text('package.json')).scripts['design:shoot'], 'dezaign shoot');
+});
+
+test('init asks where the scripts go only when somebody can answer, and --root and --inside decide without asking', async () => {
+  const js = { 'package.json': '{"name":"shop"}\n' };
+  // not interactive: the default, with no question
+  const quiet = world({ project: js });
+  await init(quiet, '--no-install');
+  assert.deepEqual(quiet.prompt.questions, []);
+  assert.equal(quiet.project.paths().includes('design/package.json'), false);
+  // interactive, an empty answer: the default (root for a JavaScript project)
+  const asked = world({ project: js, interactive: true, answers: [''] });
+  await init(asked, '--no-install');
+  assert.deepEqual(asked.prompt.questions, [PLACE_QUESTION('ROOT/inside')]);
+  assert.equal(asked.project.paths().includes('design/package.json'), false);
+  // interactive, an answer that starts with i
+  const inside = world({ project: js, interactive: true, answers: ['  Inside '] });
+  await init(inside, '--no-install');
+  assert.equal(inside.project.paths().includes('design/package.json'), true);
+  // --yes does not ask even when somebody could answer
+  const yes = world({ interactive: true });
+  await init(yes, '--yes', '--no-install');
+  assert.deepEqual(yes.prompt.questions, []);
+  // a project that is not JavaScript: the default is inside, and the question says so
+  const other = world({ interactive: true, answers: ['root'] });
+  await init(other, '--no-install');
+  assert.deepEqual(other.prompt.questions, [PLACE_QUESTION('root/INSIDE')]);
+  assert.equal(other.project.paths().includes('package.json'), true);
+  assert.equal(other.project.paths().includes('design/package.json'), false);
+  // the options decide: no question
+  const forced = world({ project: js, interactive: true });
+  await init(forced, '--inside', '--no-install');
+  assert.deepEqual(forced.prompt.questions, []);
+  assert.equal(forced.project.paths().includes('design/package.json'), true);
+  const rooted = world({ interactive: true });
+  await init(rooted, '--root', '--no-install');
+  assert.deepEqual(rooted.prompt.questions, []);
+  assert.equal(rooted.project.paths().includes('package.json'), true);
+});
+
+test('init runs npm install where the package.json it wrote is, shows its output, and says when it did not finish', async () => {
+  const inside = world();
+  await init(inside, '--yes');
+  assert.deepEqual(inside.runner.calls.at(-1), { command: 'npm', args: ['install'], cwd: 'R:/repo/design', show: true });
+  const root = world({ project: { 'package.json': '{"name":"shop"}\n' }, npm: { status: 1 } });
+  await init(root, '--yes');
+  assert.deepEqual(root.runner.calls.at(-1), { command: 'npm', args: ['install'], cwd: 'R:/repo', show: true });
+  assert.deepEqual(root.output.lines.slice(0, 3), ['npm install in R:/repo…', 'npm install did not finish: run it again there.', '\nDone:']);
+  const missing = world({ npm: { status: null, error: 'spawn npm ENOENT' } });
+  await init(missing, '--yes');
+  assert.equal(missing.output.lines[1], 'npm install did not finish: run it again there.');
+  const skipped = world();
+  await init(skipped, '--yes', '--no-install');
+  assert.deepEqual(skipped.runner.calls.map((call) => call.command), ['git']);
+});
+
+test('init chooses the agent tools it finds in the repository and writes the note for the agents, once', async () => {
+  const w = world({ project: { '.claude/settings.json': '{}', 'AGENTS.md': '# Rules\n', 'CLAUDE.md': '# Claude\nline' } });
+  const result = await init(w, '--yes', '--no-install');
+  assert.deepEqual(result, { dir: 'design', scriptsFile: 'design/package.json', tools: ['claude', 'codex'], noted: 2 });
+  assert.equal(w.project.text('AGENTS.md'), `# Rules\n\n${NOTE}\n`);
+  assert.equal(w.project.text('CLAUDE.md'), `# Claude\nline\n\n${NOTE}\n`);
+  assert.deepEqual(w.project.paths().filter((path) => /^\.(claude|codex|agents)\//.test(path)), [
+    '.agents/skills/design-prototyping/SKILL.md',
+    '.agents/skills/design-toolkit/SKILL.md',
+    '.agents/skills/design-toolkit/references/a.md',
+    '.claude/agents/design-guardian.md',
+    '.claude/settings.json',
+    '.claude/skills/design-prototyping/SKILL.md',
+    '.claude/skills/design-toolkit/SKILL.md',
+    '.claude/skills/design-toolkit/references/a.md',
+    '.codex/agents/design-guardian.toml',
+  ]);
+  assert.equal(w.project.text('.claude/agents/design-guardian.md'), AGENT);
+  assert.equal(w.project.text('.codex/agents/design-guardian.toml'), [
+    "# The design-guardian agent of the Dezaign Toolkit, for Codex. Made by dezaign skills from the toolkit's own file:",
+    '# run dezaign skills again after an update of the package rather than editing it.',
+    'name = "design-guardian"',
+    'description = "Reviews the design."',
+    'sandbox_mode = "read-only"',
+    "developer_instructions = '''",
+    'You review the design.',
+    "'''",
+    '',
+  ].join('\n'));
+  assert.equal(w.output.lines.at(-2), NEXT_INSIDE);
+  assert.equal(w.output.lines.at(-1), COMMIT_LINE);
+  // the note of an earlier run is replaced, not added again; a file that has the note already is not rewritten
+  const again = world({ project: { 'AGENTS.md': `# Rules\n\n${NOTE.replace('`design/`', '`old/`')}\n`, 'CLAUDE.md': `${NOTE}\n` } });
+  await init(again, '--yes', '--no-install');
+  assert.equal(again.project.text('AGENTS.md'), `# Rules\n\n${NOTE}\n`);
+  assert.deepEqual(again.project.writes.filter((path) => path.endsWith('.md') && !path.includes('/')), ['AGENTS.md']);
+  assert.deepEqual(again.output.lines, [
+    '\nDone:',
+    [
+      '  created   design  (the design, with its example pages: delete them once you have yours)',
+      '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+      '  created   .gitignore',
+      '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+      '  skills    .claude/skills  (design-prototyping, design-toolkit)',
+      '  agent     .claude/agents/design-guardian.md',
+      '  agent     .codex/agents/design-guardian.toml',
+      '  changed   AGENTS.md  (the note "Design" for the agents)',
+    ].join('\n'),
+    NEXT_INSIDE,
+    COMMIT_LINE,
+  ]);
+});
+
+test('each agent tool marker alone makes the tool found, and a file of another tool does not', async () => {
+  const table = [['.claude/settings.json', ['claude']], ['CLAUDE.md', ['claude']], ['.codex/config.toml', ['codex']], ['AGENTS.md', ['codex']]];
+  assert.equal(table.length, Object.values(AGENT_TOOL_MARKERS).flat().length);
+  for (const [file, tools] of table) assert.deepEqual([file, (await skills(world({ project: { [file]: '' } }))).tools], [file, tools]);
+  assert.deepEqual((await skills(world({ project: { 'GEMINI.md': '' } }))).tools, []);
+  assert.deepEqual((await skills(world({ project: { 'CLAUDE.md': '', 'AGENTS.md': '' } }))).tools, ['claude', 'codex']);
+});
+
+test('init with --agents names the tools whatever the repository holds, and refuses an unknown one only after the design was written (0.1.x defect, kept)', async () => {
+  const named = world({ project: { 'AGENTS.md': '# Rules\n' } });
+  await init(named, '--yes', '--no-install', '--agents', ' Claude , ');
+  assert.equal(named.project.paths().includes('.claude/agents/design-guardian.md'), true);
+  assert.equal(named.project.paths().includes('.codex/agents/design-guardian.toml'), false);
+  const unknown = world();
+  await refusedLater(() => init(unknown, '--yes', '--no-install', '--agents', 'claude,vim'), 'setup-agent-tool', 'unknown agent tool: vim (claude, codex)', { unknown: ['vim'] });
+  // the design, its package.json and the .gitignore are there already; the skills and the agent are not
+  assert.equal(unknown.project.paths().includes('design/design.json'), true);
+  assert.equal(unknown.project.text('.gitignore'), IGNORE_INSIDE);
+  assert.equal(unknown.project.paths().some((path) => path.startsWith('.agents/')), false);
+});
+
+test('init refuses before it writes anything: a cloned toolkit, a design that is there, an unknown argument, --root with --inside', async () => {
+  const cloned = world({ project: { 'design/toolkit/lib/x.js': '', 'design/content/design.json': '{}' } });
+  await refusedLater(() => init(cloned, '--yes'), 'setup-cloned-toolkit', 'design/ holds a toolkit cloned from its repository: npx dezaign-toolkit adopt turns it into this install', { dir: 'design' });
+  const there = world({ project: { 'design/design.json': '{}' } });
+  await refusedLater(() => init(there, '--yes'), 'setup-design-exists', 'design/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)', { dir: 'design' });
+  const custom = world({ project: { 'ui/x': '' } });
+  await refusedLater(() => init(custom, '--yes', '--dir', 'ui/'), 'setup-design-exists', 'ui/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)', { dir: 'ui' });
+  const word = world();
+  await refusedLater(() => init(word, 'now'), 'setup-argument', 'unknown argument "now" (dezaign help)', { arg: 'now' });
+  await refusedLater(() => init(word, '--root', '--inside'), 'setup-root-inside', '--root or --inside, not both');
+  // only one of the two signs of a cloned toolkit: a design that is there, not a cloned toolkit
+  for (const files of [{ 'design/toolkit/x': '' }, { 'design/content/design.json': '{}' }]) {
+    const half = world({ project: files });
+    await refusedLater(() => init(half, '--yes'), 'setup-design-exists', 'design/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)', { dir: 'design' });
+    assert.deepEqual(half.project.writes, []);
+  }
+  for (const each of [cloned, there, custom, word]) assert.deepEqual(each.project.writes, []);
+  assert.deepEqual(word.runner.calls, []);
+});
+
+test('init --dir uses another folder, written as the user wrote it in every text; `./design` is the folder design', async () => {
+  const w = world();
+  await init(w, '--yes', '--no-install', '--dir', 'ui-design///');
+  assert.equal(w.project.paths().includes('ui-design/design.json'), true);
+  assert.equal(w.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\nui-design/*/screenshots/*\nui-design/node_modules/\n');
+  // the folder is reached by its normalised path (no `.` segment, `/` for a backslash); the texts keep the raw value
+  const dotted = world();
+  const result = await init(dotted, '--yes', '--no-install', '--dir', '.\\ui//./design/');
+  assert.equal(result.dir, '.\\ui//./design');
+  assert.equal(dotted.project.paths().includes('ui/design/design.json'), true);
+  assert.equal(dotted.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\n.\\ui//./design/*/screenshots/*\n.\\ui//./design/node_modules/\n');
+  const plain = world();
+  assert.equal((await init(plain, '--yes', '--no-install', '--dir', './design')).dir, './design');
+  assert.equal(plain.project.paths().includes('design/design.json'), true);
+});
+
+test('a --dir that leaves the repository is refused with setup-dir before anything is read or written, by init and by adopt', async () => {
+  for (const dir of ['../elsewhere', 'a/../../b', '/abs', '\\\\host\\share', 'C:/x', 'C:', 'd:rel', '..']) {
+    const shown = dir.replace(/[\\/]+$/, '');
+    const message = `--dir ${shown}: a folder inside the repository is needed (no absolute path, no drive letter, no ..)`;
+    for (const command of [init, adopt]) {
+      const w = world({ project: { 'package.json': '{}\n' } });
+      w.project.reads.length = 0;
+      await refusedLater(() => command(w, '--yes', '--no-install', '--dir', dir), 'setup-dir', message, { dir: shown });
+      assert.deepEqual([w.project.reads, w.project.writes, w.runner.calls, w.output.lines], [[], [], [], []], dir);
+    }
+  }
+});
+
+test('a --dir that is the repository itself: init keeps the refusal of 0.1.x (the folder exists), adopt refuses it with setup-dir', async () => {
+  for (const dir of ['.', './', '.\\']) {
+    const w = world({ project: { 'package.json': '{}\n' } });
+    const shown = dir.replace(/[\\/]+$/, '');
+    await refusedLater(() => init(w, '--yes', '--no-install', '--dir', dir), 'setup-design-exists', `${shown}/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)`, { dir: shown });
+    await refusedLater(() => adopt(w, '--yes', '--no-install', '--dir', dir), 'setup-dir', `--dir ${shown}: a folder inside the repository is needed (no absolute path, no drive letter, no ..)`, { dir: shown });
+    assert.deepEqual([w.project.writes, w.runner.calls, w.output.lines], [[], [], []], dir);
+  }
+});
+
+test('init keeps the 0.1.x handling of a `scripts` that is not an object, and of $ in the agent note', async () => {
+  // a text, a number or true stops with the TypeError of the assignment; package.json is left as it was
+  for (const [scripts, message] of [['"x"', "Cannot create property 'design' on string 'x'"], ['12', "Cannot create property 'design' on number '12'"], ['true', "Cannot create property 'design' on boolean 'true'"]]) {
+    const w = world({ project: { 'package.json': `{"name":"shop","scripts":${scripts}}\n` } });
+    await assert.rejects(() => init(w, '--yes', '--no-install'), { name: 'TypeError', message });
+    assert.equal(w.project.text('package.json'), `{"name":"shop","scripts":${scripts}}\n`);
+  }
+  // an array is written back as it was, with no script and no message
+  const array = world({ project: { 'package.json': '{"name":"shop","scripts":[1]}\n' } });
+  await init(array, '--yes', '--no-install');
+  assert.deepEqual(JSON.parse(array.project.text('package.json')), { name: 'shop', scripts: [1], devDependencies: { 'dezaign-toolkit': '^9.9.9' } });
+  // `scripts: null` is replaced by an object
+  const nothing = world({ project: { 'package.json': '{"name":"shop","scripts":null}\n' } });
+  await init(nothing, '--yes', '--no-install');
+  assert.equal(JSON.parse(nothing.project.text('package.json')).scripts.design, 'dezaign serve');
+  // the note goes through String.replace: `$&` in the folder name is the text it replaces
+  const dollar = world({ project: { 'AGENTS.md': '<!-- dezaign:start -->\nold\n<!-- dezaign:end -->\n' } });
+  await init(dollar, '--yes', '--no-install', '--dir', 'a$&b');
+  const shown = 'a<!-- dezaign:start -->\nold\n<!-- dezaign:end -->b/';
+  assert.equal(dollar.project.text('AGENTS.md'), NOTE.replaceAll('`design/`', `\`${shown}\``).replace('in design/:', `in ${shown}:`).concat('\n'));
+});
+
+test('init does not add the .gitignore lines it has, and adds the missing ones after the text with a blank line', async () => {
+  const has = world({ project: { '.gitignore': `node_modules\n${IGNORE_INSIDE}` } });
+  await init(has, '--yes', '--no-install');
+  assert.equal(has.project.text('.gitignore'), `node_modules\n${IGNORE_INSIDE}`);
+  assert.equal(has.output.lines[1], [
+    '  created   design  (the design, with its example pages: delete them once you have yours)',
+    '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+    '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+    '  agent     .agents/agents/design-guardian.md',
+  ].join('\n'));
+  const partly = world({ project: { '.gitignore': 'node_modules\ndesign/node_modules/' } });
+  await init(partly, '--yes', '--no-install');
+  assert.equal(partly.project.text('.gitignore'), `node_modules\ndesign/node_modules/\n\n${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\n`);
+  assert.equal(partly.output.lines[1], [
+    '  created   design  (the design, with its example pages: delete them once you have yours)',
+    '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+    '  changed   .gitignore',
+    '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+    '  agent     .agents/agents/design-guardian.md',
+  ].join('\n'));
+});
+
+test('skills replaces the skills of the package in the repository and touches nothing else', async () => {
+  const w = world({ project: { '.agents/skills/design-toolkit/old.md': 'old', '.agents/skills/mine/SKILL.md': 'mine', '.claude/agents/other.md': 'other' } });
+  const result = await skills(w, '--agents', 'claude');
+  assert.deepEqual(result, { tools: ['claude'] });
+  assert.deepEqual(w.output.lines, [[
+    '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+    '  skills    .claude/skills  (design-prototyping, design-toolkit)',
+    '  agent     .claude/agents/design-guardian.md',
+  ].join('\n')]);
+  assert.equal(w.project.paths().includes('.agents/skills/design-toolkit/old.md'), false);
+  assert.equal(w.project.text('.agents/skills/mine/SKILL.md'), 'mine');
+  assert.equal(w.project.text('.claude/agents/other.md'), 'other');
+  assert.equal(w.project.text('.claude/skills/design-toolkit/references/a.md'), 'reference\n');
+  assert.deepEqual(w.runner.calls, []);
+});
+
+test('skills with no agent tool puts the agent in .agents/agents/ and says how to name the tools; a file where a skill goes is replaced', async () => {
+  const w = world({ project: { '.agents/skills/design-toolkit': 'a file' } });
+  const result = await skills(w);
+  assert.deepEqual(result, { tools: [] });
+  assert.deepEqual(w.output.lines, [
+    '  skills    .agents/skills  (design-prototyping, design-toolkit)\n  agent     .agents/agents/design-guardian.md',
+    'No agent tool found: --agents claude,codex puts the review agent where yours reads it.',
+  ]);
+  assert.equal(w.project.text('.agents/skills/design-toolkit/SKILL.md'), 'toolkit skill\n');
+  await refusedLater(() => skills(w, '--agents', 'zed'), 'setup-agent-tool', 'unknown agent tool: zed (claude, codex)', { unknown: ['zed'] });
+  await refusedLater(() => skills(w, 'extra'), 'setup-argument', 'unknown argument "extra" (dezaign help)', { arg: 'extra' });
+});
+
+test('skills of a package with no skill and no agent copies nothing', async () => {
+  const empty = world({ package: { 'content/design.json': '{}' } });
+  await skills(empty, '--agents', 'codex');
+  assert.deepEqual(empty.output.lines, ['  skills    .agents/skills']);
+  assert.deepEqual(empty.project.writes, []);
+});
+
+// -- adopt
+
+const cloned = (extra = {}) => ({
+  'design/toolkit/lib/runtime.js': '// runtime',
+  'design/.agents/skills/x/SKILL.md': 'x',
+  'design/node_modules/p/index.js': '',
+  'design/README.md': '# Toolkit',
+  'design/LICENSE': 'MIT',
+  'design/package.json': '{"name":"toolkit"}',
+  'design/package-lock.json': '{}',
+  'design/.gitignore': 'x',
+  'design/content/design.json': '{"name":"Mine"}\n',
+  'design/content/ui/pages/home/page.md': '# Mine\n',
+  'design/content/comments.json': '{"comments":[]}\n',
+  ...extra,
+});
+const ADOPT_SUMMARY = 'design/content/ (comments.json, design.json, ui) moves to design/;\nremoved from design/: .agents, .gitignore, LICENSE, node_modules, package-lock.json, package.json, README.md, toolkit (the toolkit comes from the package from now on).';
+
+test('adopt moves the design up, removes the copy of the toolkit, installs like init, and says what it did', async () => {
+  const w = world({ project: { ...cloned(), '.gitignore': 'dist\ndesign/content/*/screenshots/*\n' } });
+  const result = await adopt(w, '--yes', '--no-install', '--inside');
+  assert.deepEqual(result, { adopted: true });
+  assert.deepEqual(w.output.lines, [
+    ADOPT_SUMMARY,
+    '\nDone:',
+    [
+      '  moved     design  (the design, from design/content/)',
+      '  removed   design/.agents',
+      '  removed   design/.gitignore',
+      '  removed   design/LICENSE',
+      '  removed   design/node_modules',
+      '  removed   design/package-lock.json',
+      '  removed   design/package.json',
+      '  removed   design/README.md',
+      '  removed   design/toolkit',
+      '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+      '  changed   .gitignore',
+      '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+      '  agent     .agents/agents/design-guardian.md',
+    ].join('\n'),
+    NEXT_INSIDE,
+    NO_AGENT_TOOL,
+    NO_NOTE_FILE,
+    COMMIT_LINE,
+  ]);
+  assert.deepEqual(w.project.paths().filter((path) => path.startsWith('design/')), ['design/comments.json', 'design/design.json', 'design/package.json', 'design/ui/pages/home/page.md']);
+  assert.equal(w.project.text('design/design.json'), '{"name":"Mine"}\n');
+  assert.equal(w.project.text('.gitignore'), `dist\n\n${IGNORE_INSIDE}`);
+});
+
+// a stop leaves the whole project as it was: the same files with the same text, no write, and no program run
+function assertUntouched(w, files) {
+  assert.deepEqual(w.project.paths(), Object.keys(files).sort());
+  for (const [path, text] of Object.entries(files)) assert.equal(w.project.text(path), text);
+  assert.deepEqual([w.project.writes, w.runner.calls], [[], []]);
+}
+
+test('adopt --dry-run says what it would do and changes nothing; an answer other than y stops it, --yes goes on', async () => {
+  const dry = world({ project: cloned() });
+  assert.deepEqual(await adopt(dry, '--dry-run'), { adopted: false });
+  assert.deepEqual(dry.output.lines, [ADOPT_SUMMARY, 'Dry run: nothing changed.']);
+  assertUntouched(dry, cloned());
+  // not interactive: no question, the answer is no
+  const quiet = world({ project: cloned() });
+  assert.deepEqual(await adopt(quiet), { adopted: false });
+  assert.deepEqual(quiet.output.lines, [ADOPT_SUMMARY, 'Stopped: nothing changed.']);
+  assert.deepEqual(quiet.prompt.questions, []);
+  assertUntouched(quiet, cloned());
+  // interactive: the question, and only an answer that starts with y goes on
+  const no = world({ project: cloned(), interactive: true, answers: ['no'] });
+  assert.deepEqual(await adopt(no), { adopted: false });
+  assert.deepEqual(no.prompt.questions, ['Go on? [y/N] ']);
+  assert.deepEqual(no.output.lines, [ADOPT_SUMMARY, 'Stopped: nothing changed.']);
+  assertUntouched(no, cloned());
+  const empty = world({ project: cloned(), interactive: true, answers: [''] });
+  assert.deepEqual(await adopt(empty), { adopted: false });
+  assert.deepEqual([empty.prompt.questions, empty.output.lines], [['Go on? [y/N] '], [ADOPT_SUMMARY, 'Stopped: nothing changed.']]);
+  assertUntouched(empty, cloned());
+  const yes = world({ project: cloned(), interactive: true, answers: ['Yes please', ''] });
+  assert.deepEqual(await adopt(yes, '--no-install'), { adopted: true });
+  assert.deepEqual(yes.prompt.questions, ['Go on? [y/N] ', PLACE_QUESTION('root/INSIDE')]);
+  assert.equal(yes.project.paths().includes('design/design.json'), true);
+  assert.equal(yes.project.paths().includes('design/package.json'), true);
+  assert.equal(yes.project.paths().includes('package.json'), false);
+  // --yes: no question at all
+  const auto = world({ project: cloned(), interactive: true });
+  assert.deepEqual(await adopt(auto, '--yes', '--no-install'), { adopted: true });
+  assert.deepEqual(auto.prompt.questions, []);
+});
+
+test('adopt refuses what is not a cloned toolkit, and a design that would clash with what design/ holds, before it writes anything', async () => {
+  const none = world({ project: { 'design/design.json': '{}' } });
+  await refusedLater(() => adopt(none, '--yes'), 'setup-nothing-to-adopt', 'no toolkit cloned in design/ (design/toolkit/ and design/content/design.json): nothing to adopt', { dir: 'design' });
+  const noToolkit = world({ project: { 'design/content/design.json': '{}' } });
+  await refusedLater(() => adopt(noToolkit, '--yes'), 'setup-nothing-to-adopt', 'no toolkit cloned in design/ (design/toolkit/ and design/content/design.json): nothing to adopt', { dir: 'design' });
+  const clash = world({ project: cloned({ 'design/content/toolkit/x': '', 'design/content/ui/a': '' }) });
+  await refusedLater(() => adopt(clash, '--yes'), 'setup-adopt-clash', 'design/ already has toolkit next to content/: move them first', { dir: 'design', clash: ['toolkit'] });
+  for (const each of [none, noToolkit, clash]) assert.deepEqual(each.project.writes, []);
+  // another name for the folder, and options that exclude each other
+  const other = world({ project: { 'mock/toolkit/a': '', 'mock/content/design.json': '{}' } });
+  assert.deepEqual(await adopt(other, '--yes', '--no-install', '--dir', 'mock'), { adopted: true });
+  assert.equal(other.project.paths().includes('mock/design.json'), true);
+  await refusedLater(() => adopt(other, '--root', '--inside'), 'setup-root-inside', '--root or --inside, not both');
+});
+
+test('adopt removes the rule of the cloned layout from the .gitignore, and warns when the file still names design/content/', async () => {
+  const kept = world({ project: { ...cloned(), '.gitignore': 'design/content/*/screenshots/*\ndesign/content/other\n' } });
+  await adopt(kept, '--yes', '--no-install', '--root');
+  assert.deepEqual(kept.output.lines.slice(0, 2), [ADOPT_SUMMARY, '.gitignore still names design/content/: look at those lines.']);
+  assert.equal(kept.project.text('.gitignore'), `design/content/other\n\n${IGNORE_ROOT}`);
+  // the file is left as it was when the rule is not in it
+  const plain = world({ project: { ...cloned(), '.gitignore': 'dist\r\n' } });
+  await adopt(plain, '--yes', '--no-install', '--root');
+  assert.deepEqual(plain.output.lines.slice(0, 2), [ADOPT_SUMMARY, '\nDone:']);
+  assert.equal(plain.project.text('.gitignore'), `dist\r\n\n${IGNORE_ROOT}`);
+  // no .gitignore at all
+  const none = world({ project: cloned() });
+  await adopt(none, '--yes', '--no-install', '--root');
+  assert.equal(none.project.text('.gitignore'), IGNORE_ROOT);
+});
+
+test('adopt does its steps in the order of 0.1.x: it asks, moves the design, removes the copies, cleans the .gitignore, then writes the scripts, the skills and the agent', async () => {
+  const w = world({ project: { ...cloned(), '.gitignore': 'design/content/*/screenshots/*\n' }, interactive: true, answers: ['y', 'i'] });
+  const events = [];
+  for (const method of ['move', 'removeFolder', 'removeFile', 'write']) {
+    const original = w.project[method].bind(w.project);
+    w.project[method] = async (...args) => {
+      events.push(`${method} ${(method === 'move' ? args : args.slice(0, 1)).join(' -> ')}`);
+      return original(...args);
+    };
+  }
+  const ask = w.prompt.ask.bind(w.prompt);
+  w.prompt.ask = async (question) => {
+    events.push(`ask ${question}`);
+    return ask(question);
+  };
+  await adopt(w, '--no-install');
+  assert.deepEqual(events, [
+    'ask Go on? [y/N] ',
+    `ask ${PLACE_QUESTION('root/INSIDE')}`,
+    'move design/content/comments.json -> design/comments.json',
+    'move design/content/design.json -> design/design.json',
+    'move design/content/ui -> design/ui',
+    'removeFolder design/content',
+    'removeFolder design/.agents',
+    'removeFile design/.gitignore',
+    'removeFile design/LICENSE',
+    'removeFolder design/node_modules',
+    'removeFile design/package-lock.json',
+    'removeFile design/package.json',
+    'removeFile design/README.md',
+    'removeFolder design/toolkit',
+    'write .gitignore',
+    'write design/package.json',
+    'write .gitignore',
+    'write .agents/agents/design-guardian.md',
+  ]);
+});
+
+test('a file of the package that vanishes while it is copied is a missing file', async () => {
+  const template = world();
+  const readBytes = template.toolkitPackage.readBytes.bind(template.toolkitPackage);
+  template.toolkitPackage.readBytes = async (path) => (path === 'content/ui/assets/logo.bin' ? null : readBytes(path));
+  await refusedLater(() => init(template, '--yes', '--no-install'), 'file-missing', 'No such file: content/ui/assets/logo.bin', { path: 'content/ui/assets/logo.bin' });
+  const agent = world();
+  const read = agent.toolkitPackage.read.bind(agent.toolkitPackage);
+  agent.toolkitPackage.read = async (path) => (path.endsWith('design-guardian.md') ? null : read(path));
+  await refusedLater(() => skills(agent), 'file-missing', 'No such file: .agents/agents/design-guardian.md', { path: '.agents/agents/design-guardian.md' });
+});
+
+test('an instructions file that is a folder is not read as text: the note cannot be written there (0.1.x failed on the read)', async () => {
+  const w = world({ project: { 'AGENTS.md/inside': 'x' } });
+  await assert.rejects(() => init(w, '--yes', '--no-install'), { message: "EISDIR: illegal operation on a directory, open 'AGENTS.md'" });
+});
+
+test('the report names the folder by its normalised path, as 0.1.x did, while the notes keep the folder as it was written', async () => {
+  const plain = world();
+  await init(plain, '--yes', '--no-install', '--dir', './design');
+  assert.deepEqual(plain.output.lines, [
+    '\nDone:',
+    [
+      '  created   design  (the design, with its example pages: delete them once you have yours)',
+      '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+      '  created   .gitignore',
+      '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+      '  agent     .agents/agents/design-guardian.md',
+    ].join('\n'),
+    '\nNext: cd ./design && npm run serve, then open http://localhost:4300/',
+    NO_AGENT_TOOL,
+    NO_NOTE_FILE,
+    COMMIT_LINE,
+  ]);
+  const files = { 'design/toolkit/a': '', 'design/content/design.json': '{}', 'design/content/ui/x': '', 'design/README.md': 'x', 'design/package.json': '{}', 'design/LICENSE': 'x', 'design/node_modules/p': 'x' };
+  const adopted = world({ project: files });
+  await adopt(adopted, '--yes', '--no-install', '--inside', '--dir', './design');
+  assert.deepEqual(adopted.output.lines, [
+    './design/content/ (design.json, ui) moves to ./design/;\nremoved from ./design/: LICENSE, node_modules, package.json, README.md, toolkit (the toolkit comes from the package from now on).',
+    '\nDone:',
+    [
+      '  moved     design  (the design, from ./design/content/)',
+      '  removed   design/LICENSE',
+      '  removed   design/node_modules',
+      '  removed   design/package.json',
+      '  removed   design/README.md',
+      '  removed   design/toolkit',
+      '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+      '  created   .gitignore',
+      '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+      '  agent     .agents/agents/design-guardian.md',
+    ].join('\n'),
+    '\nNext: cd ./design && npm run serve, then open http://localhost:4300/',
+    NO_AGENT_TOOL,
+    NO_NOTE_FILE,
+    COMMIT_LINE,
+  ]);
+  const dotted = world({ project: Object.fromEntries(Object.entries(files).map(([path, text]) => [`ui/${path}`, text])) });
+  await adopt(dotted, '--yes', '--no-install', '--root', '--dir', '.\\ui//./design/');
+  assert.deepEqual(dotted.output.lines, [
+    '.\\ui//./design/content/ (design.json, ui) moves to .\\ui//./design/;\nremoved from .\\ui//./design/: LICENSE, node_modules, package.json, README.md, toolkit (the toolkit comes from the package from now on).',
+    '\nDone:',
+    [
+      '  moved     ui/design  (the design, from .\\ui//./design/content/)',
+      '  removed   ui/design/LICENSE',
+      '  removed   ui/design/node_modules',
+      '  removed   ui/design/package.json',
+      '  removed   ui/design/README.md',
+      '  removed   ui/design/toolkit',
+      '  created   package.json  (scripts design, design:check… and the devDependency dezaign-toolkit)',
+      '  created   .gitignore',
+      '  skills    .agents/skills  (design-prototyping, design-toolkit)',
+      '  agent     .agents/agents/design-guardian.md',
+    ].join('\n'),
+    '\nNext: npm run design, then open http://localhost:4300/',
+    NO_AGENT_TOOL,
+    NO_NOTE_FILE,
+    COMMIT_LINE,
+  ]);
+});
+
+test('an empty answer to the question of the scripts takes the default: design/package.json for a project that is not JavaScript, never a package.json at the root', async () => {
+  const w = world({ interactive: true, answers: [''] });
+  await init(w, '--no-install');
+  assert.deepEqual(w.prompt.questions, [PLACE_QUESTION('root/INSIDE')]);
+  assert.equal(w.project.paths().includes('design/package.json'), true);
+  assert.equal(w.project.paths().includes('package.json'), false);
+});

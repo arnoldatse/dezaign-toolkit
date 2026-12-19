@@ -1,0 +1,141 @@
+// The use case of `npm run migrate` on the in-memory design (behavior of migrate.mjs of 0.1.x; also compared once with the real command
+// on a copy of tests/fixtures/designs/old-layout).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MigrateDesignUseCase } from '../../toolkit/tools/app/migrate/use-cases.mjs';
+import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
+
+const pathsOf = (files) => [...files.files.keys()].sort();
+const MOVED_LINE = 'Then: npm run check, and commit the move (git sees it as renames).';
+
+/** A design that records the moves and the folders made, in call order. */
+function recorded(contents) {
+  const files = new MemoryDesignFiles(contents);
+  const calls = [];
+  for (const name of ['makeFolder', 'move', 'removeFolder']) {
+    const real = files[name].bind(files);
+    files[name] = async (...args) => {
+      calls.push(`${name} ${args.join(' -> ')}`);
+      return real(...args);
+    };
+  }
+  return { files, calls };
+}
+
+test('the old layout moves into ui/, kind by kind, and the old screenshots folder goes once only its .gitkeep is left', async () => {
+  const { files, calls } = recorded({
+    'design.json': '{}',
+    'comments.json': '[]',
+    'pages/home/page.md': 'home',
+    'components/button/page.md': 'button',
+    'tokens/tokens.css': ':root{}',
+    'i18n/en.json': '{}',
+    'DECISIONS.md': 'decisions',
+    'screenshots/.gitkeep': '',
+    'screenshots/pages/home.png': 'png',
+    'screenshots/wireframes/w.png': 'png',
+    'screenshots/diagrams/d.png': 'png',
+  });
+  const result = await new MigrateDesignUseCase({ files }).execute();
+  assert.deepEqual(result, {
+    moved: ['pages', 'components', 'tokens', 'i18n', 'DECISIONS.md', 'screenshots/pages → ui/screenshots/pages', 'screenshots/wireframes → ui/screenshots/wireframes', 'screenshots/diagrams → architecture/screenshots/diagrams'],
+    skipped: [],
+    lines: [
+      'Moved: pages, components, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/wireframes → ui/screenshots/wireframes, screenshots/diagrams → architecture/screenshots/diagrams',
+      MOVED_LINE,
+    ],
+  });
+  assert.deepEqual(pathsOf(files), [
+    'architecture/screenshots/diagrams/d.png',
+    'comments.json',
+    'design.json',
+    'ui/DECISIONS.md',
+    'ui/components/button/page.md',
+    'ui/i18n/en.json',
+    'ui/pages/home/page.md',
+    'ui/screenshots/pages/home.png',
+    'ui/screenshots/wireframes/w.png',
+    'ui/tokens/tokens.css',
+  ]);
+  // the folder of each target is made first, the old folder goes last
+  assert.deepEqual(calls, [
+    'makeFolder ui', 'move pages -> ui/pages',
+    'makeFolder ui', 'move components -> ui/components',
+    'makeFolder ui', 'move tokens -> ui/tokens',
+    'makeFolder ui', 'move i18n -> ui/i18n',
+    'makeFolder ui', 'move DECISIONS.md -> ui/DECISIONS.md',
+    'makeFolder ui/screenshots', 'move screenshots/pages -> ui/screenshots/pages',
+    'makeFolder ui/screenshots', 'move screenshots/wireframes -> ui/screenshots/wireframes',
+    'makeFolder architecture/screenshots', 'move screenshots/diagrams -> architecture/screenshots/diagrams',
+    'removeFolder screenshots',
+  ]);
+});
+
+test('what is already in its new place stays where it was and is said; a second run moves nothing', async () => {
+  const { files, calls } = recorded({
+    'pages/old.md': 'old',
+    'ui/pages/new.md': 'new',
+    'screenshots/pages/a.png': 'a',
+    'ui/screenshots/pages/b.png': 'b',
+    'screenshots/spec/s.png': 's',
+  });
+  const result = await new MigrateDesignUseCase({ files }).execute();
+  assert.deepEqual(result, {
+    moved: ['screenshots/spec → ui/screenshots/spec'],
+    skipped: ['pages', 'screenshots/pages'],
+    lines: [
+      'Moved: screenshots/spec → ui/screenshots/spec',
+      'Left in place (already in their new place, merge them by hand): pages, screenshots/pages',
+      MOVED_LINE,
+    ],
+  });
+  assert.deepEqual(calls, ['makeFolder ui/screenshots', 'move screenshots/spec -> ui/screenshots/spec']);
+  assert.deepEqual(pathsOf(files), ['pages/old.md', 'screenshots/pages/a.png', 'ui/pages/new.md', 'ui/screenshots/pages/b.png', 'ui/screenshots/spec/s.png']);
+  // the second run: the moved one is not at the old place any more, the skipped ones still are
+  const again = await new MigrateDesignUseCase({ files }).execute();
+  assert.deepEqual(again, { moved: [], skipped: ['pages', 'screenshots/pages'], lines: ['Left in place (already in their new place, merge them by hand): pages, screenshots/pages'] });
+});
+
+test('a design already in the current layout has nothing to move and is left as it is', async () => {
+  const { files, calls } = recorded({ 'design.json': '{}', 'ui/pages/home/page.md': 'home', 'architecture/diagrams/d.json': '{}' });
+  const before = pathsOf(files);
+  assert.deepEqual(await new MigrateDesignUseCase({ files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(pathsOf(files), before);
+});
+
+test('the old screenshots folder stays while it holds anything but its .gitkeep, and goes alone when only its .gitkeep is left', async () => {
+  const kept = recorded({ 'screenshots/.gitkeep': '', 'screenshots/notes.txt': 'n' });
+  assert.deepEqual(await new MigrateDesignUseCase({ files: kept.files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(kept.calls, []);
+  assert.deepEqual(pathsOf(kept.files), ['screenshots/.gitkeep', 'screenshots/notes.txt']);
+
+  const alone = recorded({ 'screenshots/.gitkeep': '' });
+  assert.deepEqual(await new MigrateDesignUseCase({ files: alone.files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(alone.calls, ['removeFolder screenshots']);
+  assert.deepEqual(pathsOf(alone.files), []);
+
+  // an empty one too (nothing but its .gitkeep is true of it)
+  const empty = recorded({});
+  await empty.files.makeFolder('screenshots');
+  empty.calls.length = 0;
+  await new MigrateDesignUseCase({ files: empty.files }).execute();
+  assert.deepEqual(empty.calls, ['removeFolder screenshots']);
+});
+
+test('a file named like the old screenshots folder is left alone (0.1.x crashed reading it as a folder)', async () => {
+  const { files, calls } = recorded({ screenshots: 'a file' });
+  assert.deepEqual(await new MigrateDesignUseCase({ files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(pathsOf(files), ['screenshots']);
+});
+
+test('what the file system refuses stays refused: a move whose folder cannot be made rejects and nothing after it is done', async () => {
+  const { files, calls } = recorded({ 'pages/home.md': 'h', 'tokens/t.css': 't' });
+  files.makeFolder = async () => {
+    throw new Error('EEXIST: file already exists, mkdir ui');
+  };
+  await assert.rejects(new MigrateDesignUseCase({ files }).execute(), { message: 'EEXIST: file already exists, mkdir ui' });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(pathsOf(files), ['pages/home.md', 'tokens/t.css']);
+});

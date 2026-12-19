@@ -46,6 +46,8 @@ export class MemoryDesignFiles {
   async makeFolder(path) {
     confined(path);
     if (this.files.has(path)) throw new Error(`EEXIST: file already exists, mkdir '${path}'`);
+    const parts = path.split('/');
+    for (let i = 1; i < parts.length; i += 1) if (this.files.has(parts.slice(0, i).join('/'))) throw new Error(`ENOTDIR: not a directory, mkdir '${path}'`);
     this.#makeParents(`${path}/x`);
     this.folders.add(path);
   }

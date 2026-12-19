@@ -50,6 +50,19 @@
     "toolkit/tools/app/documents/errors.mjs",
     "toolkit/tools/app/wireframes/errors.mjs",
     "toolkit/tools/app/diagrams/errors.mjs",
-    "toolkit/tools/app/texts/errors.mjs"
+    "toolkit/tools/app/texts/errors.mjs",
+    "toolkit/tools/app/migrate/use-cases.mjs",
+    "toolkit/tools/app/shoot/use-cases.mjs",
+    "toolkit/tools/app/anchors/use-cases.mjs",
+    "toolkit/tools/app/shared/preview.mjs",
+    "toolkit/tools/app/check/use-cases.mjs",
+    "toolkit/tools/app/check/reads.mjs",
+    "toolkit/tools/app/status/use-cases.mjs",
+    "toolkit/tools/app/journal/use-cases.mjs",
+    "toolkit/tools/app/deliver/use-cases.mjs",
+    "toolkit/tools/app/deliver/errors.mjs",
+    "toolkit/tools/app/setup/use-cases.mjs",
+    "toolkit/tools/app/shared/names.mjs",
+    "toolkit/tools/app/shared/cleanup.mjs"
   ]
 }

@@ -49,3 +49,9 @@ test('a link follows a rename of its target, and only that target', () => {
   assert.equal(d.relink('![F](x "dezaign:diagram/old")', 'documents/b.md', rename), '![F](../architecture/diagrams/new.svg "dezaign:diagram/new")');
   assert.equal(d.relink('![F](x "dezaign:wireframe/old")', 'documents/b.md', rename), '![F](../ui/wireframes/old.svg "dezaign:wireframe/old")');
 });
+
+test('the day of a file is the UTC day of its time', () => {
+  assert.equal(d.dayOf(Date.UTC(2026, 11, 1, 23, 59, 59, 999)), '2026-12-01');
+  assert.equal(d.dayOf(Date.UTC(2026, 11, 2, 0, 0, 0, 0)), '2026-12-02');
+  assert.equal(d.dayOf(0), '1970-01-01');
+});

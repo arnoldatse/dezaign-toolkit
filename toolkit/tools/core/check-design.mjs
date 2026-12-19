@@ -8,7 +8,7 @@ import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, joinPath } from
 import { FOLDER } from './folders.mjs';
 import { PLATFORMS } from './spaces-config.mjs';
 
-const { pages: PAGES, components: COMPONENTS, spec: SPEC, themes: THEMES } = UI_LAYOUT;
+const { pages: PAGES, components: COMPONENTS, spec: SPEC, themes: THEMES, screensFile: SCREENS, indexPage: INDEX_PAGE, componentsIndex: COMPONENTS_INDEX, componentsStyles: COMPONENTS_STYLES } = UI_LAYOUT;
 
 /**
  * @typedef {{ errors: string[], warnings: string[] }} Problems
@@ -25,7 +25,7 @@ export const ownSpaces = (spaces) => spaces.slice(1);
 export const inSpaces = (spaces, folders) => spaces.map((space) => ({ space: space.id, folders: folders.map((folder) => joinPath(space.id, folder)) }));
 
 /** The files a page or a component folder must hold. */
-export const requiredFiles = (kind, id) => (kind === PAGES ? ['index.html', 'page.md', 'screens.json'] : [`${id}.js`, `${id}.css`, `${id}.md`, 'demo.html', 'screens.json']);
+export const requiredFiles = (kind, id) => (kind === PAGES ? [INDEX_PAGE, 'page.md', SCREENS] : [`${id}.js`, `${id}.css`, `${id}.md`, 'demo.html', SCREENS]);
 
 /** The paths (relative to ui/) of the required files of every declared page or component, for `folderErrors`. */
 export const folderProbes = (kind, entries) => entries.flatMap((entry) => requiredFiles(kind, entry.id).map((file) => joinPath(spaceOf(entry), kind, entry.id, file)));
@@ -122,15 +122,15 @@ export function registrationErrors({ config, spaces, registries }) {
     const dir = dirOf(space.id);
     const { scripts, styles } = registries.get(space.id) ?? { scripts: '', styles: '' };
     for (const { id } of own) {
-      if (!scripts.includes(`./${id}/${id}.js`)) errors.push(`${dir}components/index.js: ${id} not imported`);
-      if (!styles.includes(`/${dir}components/${id}/${id}.css`)) errors.push(`${dir}components/components.css: ${id} not imported`);
+      if (!scripts.includes(`./${id}/${id}.js`)) errors.push(`${dir}components/${COMPONENTS_INDEX}: ${id} not imported`);
+      if (!styles.includes(`/${dir}components/${id}/${id}.css`)) errors.push(`${dir}components/${COMPONENTS_STYLES}: ${id} not imported`);
     }
   }
   return errors;
 }
 
 /** The paths (relative to ui/) whose existence `specErrors` needs. */
-export const specProbes = (spaces) => [`${SPEC}/index.html`, `${SPEC}/screens.json`, ...ownSpaces(spaces).flatMap((space) => [`${space.id}/${SPEC}`, `${space.id}/${SPEC}/screens.json`])];
+export const specProbes = (spaces) => [`${SPEC}/${INDEX_PAGE}`, `${SPEC}/${SCREENS}`, ...ownSpaces(spaces).flatMap((space) => [`${space.id}/${SPEC}`, `${space.id}/${SPEC}/${SCREENS}`])];
 
 /**
  * The spec page (the shared one is required); a space's own spec is optional, but has its screens.json.
@@ -140,11 +140,11 @@ export const specProbes = (spaces) => [`${SPEC}/index.html`, `${SPEC}/screens.js
  */
 export function specErrors(spaces, existing) {
   const errors = [];
-  for (const file of ['index.html', 'screens.json']) {
+  for (const file of [INDEX_PAGE, SCREENS]) {
     if (!existing.has(`${SPEC}/${file}`)) errors.push(`${SPEC}/${file}: missing (the design specification page)`);
   }
   for (const space of ownSpaces(spaces)) {
-    if (existing.has(`${space.id}/${SPEC}`) && !existing.has(`${space.id}/${SPEC}/screens.json`)) errors.push(`${space.id}/${SPEC}/screens.json: missing`);
+    if (existing.has(`${space.id}/${SPEC}`) && !existing.has(`${space.id}/${SPEC}/${SCREENS}`)) errors.push(`${space.id}/${SPEC}/${SCREENS}: missing`);
   }
   return errors;
 }

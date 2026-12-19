@@ -61,6 +61,17 @@ export function chooseTargets(all, only, spaceIds) {
   return chosen;
 }
 
+/**
+ * What a target is: the picture of a canvas (`kind` wireframes or diagrams, `id` the id below it) or the scenarios of a page, a
+ * component or a spec (`kind` 'screens', `id` the target itself).
+ * @param {string} target
+ * @returns {{ kind: string, id: string }}
+ */
+export function shotTarget(target) {
+  const kind = IMAGE_KINDS.find((name) => target.startsWith(`${name}/`));
+  return kind ? { kind, id: target.slice(kind.length + 1) } : { kind: 'screens', id: target };
+}
+
 /** The values of a list, or the one asked when it is in the list. */
 export const pick = (values, only) => (only ? values.filter((value) => value === only) : values);
 

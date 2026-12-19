@@ -64,11 +64,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-08 — A store or a use case checks the input before it reads the file
 
-- **Rule**: a store or an app use case runs every check that needs only the request, in the order 0.1.x had them, before any file read; only the checks that need stored data come after the read, except where 0.1.x ran it after a read: in a behavior-unchanged refactor the 0.1.x order wins, and each exception is listed. The exceptions (DT-19a unit 2): `SetTextUseCase` (`checkKey` and `checkValue` after design.json is read and the language checked), `SetThemeTokenUseCase` for a space (`checkValue` after design.json is read), `CreateSpaceUseCase` (`checkPlatform` after design.json is read and the folder looked at), `MoveSpaceEntryUseCase` (`checkedSpaceId(to)` after design.json is read), `UpdateSpaceUseCase` (the platform check inside `changeSpace`, after design.json is read).
+- **Rule**: a store or an app use case runs every check that needs only the request, in the order 0.1.x had them, before any file read; only the checks that need stored data come after the read, except where 0.1.x ran it after a read: in a behavior-unchanged refactor the 0.1.x order wins, and each exception is listed. The exceptions (DT-19a unit 2): `SetTextUseCase` (`checkKey` and `checkValue` after design.json is read and the language checked), `SetThemeTokenUseCase` for a space (`checkValue` after design.json is read), `CreateSpaceUseCase` (`checkPlatform` after design.json is read and the folder looked at), `MoveSpaceEntryUseCase` (`checkedSpaceId(to)` after design.json is read), `UpdateSpaceUseCase` (the platform check inside `changeSpace`, after design.json is read), `DeliverDesignUseCase` and `PullDesignUseCase` (`checkRequest`, which needs the request and the `delivery` section of design.json, runs after design.json is read, as the command of 0.1.x did).
 - **Risk**: with a damaged file the user would see the read error instead of the input error, and an invalid request would cost a read.
 - **Scope**: `toolkit/tools/*-store.mjs` and the use cases of `toolkit/tools/app/`.
 - **Check**: review; a check that needs only the request and runs after a read is either in the list above or a finding.
-- **Source**: the guardians' round 1 on DT-19a unit 1; scope and exceptions by the decision proxy on DT-19a unit 2 (Q1).
+- **Source**: the guardians' round 1 on DT-19a unit 1; scope and exceptions by the decision proxy on DT-19a unit 2 (Q1); the delivery by the conformity guardian's round 1 on DT-19a unit 2b (app) (T5).
 
 ### CR-09 — An allow-list exported by a core is frozen
 
@@ -165,3 +165,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: every unit of DT-19 that moves a rule out of a command.
 - **Check**: the side-by-side run on malformed fixtures, then `tests/e2e` for each accepted difference.
 - **Source**: the decision proxy on DT-19a unit 2b (core), Q1.
+
+### CR-21 — A helper that two use-case files need is imported from `app/shared`, never written again
+
+- **Rule**: a helper that two files of `toolkit/tools/app/` need (the test that something exists, the read of a file that must be there, the walk of a folder, the order of names, the read of design.json) is written once in `app/shared/` and imported; a feature never redefines `exists`, `walk`, a sort of names, `readExisting*` or `readDesign` under its own roof. Two helpers never share a name with a different behavior (a JSON writer that keeps the CRLF of the file and one that writes LF are two names: `writeJson`, `writeJsonLf`).
+- **Risk**: the copies of a helper drift (a walk that sorts and one that does not, an `exists` that accepts less), and one name that means two things hides a behavior change.
+- **Scope**: `toolkit/tools/app/`.
+- **Check**: review; `grep -rn "const exists\|function exists\|function walk\|const walk\|function readExisting\|localeCompare" toolkit/tools/app` finds only `app/shared/` (and the documents list, whose 0.1.x sort is `localeCompare`).
+- **Source**: the guardians' round 1 on DT-19a unit 2b (app): clean architecture To fix 1, conformity C2.
+
+### CR-22 — A use case holds no wording, no parsing of an answer and no choice of program by data
+
+- **Rule**: a use case of `toolkit/tools/app/` orders what the core gives it: every line it says or asks is built by a function of the core (`core/delivery.mjs`, `core/setup.mjs`, `core/shots.mjs`, …) with its exact text, an answer typed by the user is read by a function of the core (`isYesAnswer`), and which program is run from what a file says is a rule of the core. The exception, decided on DT-19a unit 2b (app) Q1: `pullRequestCommand` (gh for GitHub, glab for GitLab) stays private in `app/deliver/use-cases.mjs`, tested through the use case with the fake ProcessRunner.
+- **Risk**: wording and choices written inside an orchestration are not tested as rules, are copied when a second command needs them, and change unnoticed.
+- **Scope**: `toolkit/tools/app/`.
+- **Check**: review; the core test of each function pins its text (CR-03).
+- **Source**: the guardians' round 1 on DT-19a unit 2b (app): clean architecture To fix 2, conformity C3; Q1 of the decision proxy.

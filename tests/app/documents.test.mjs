@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
+import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
 const HOME = (path) => `![Wireframe: Home](${path} "dezaign:wireframe/home")`;
@@ -16,13 +17,18 @@ const contents = (files) => Object.fromEntries(files.files);
 test('the list of a root: every .md at any depth, by path, with its title, its folder and the day it changed', async () => {
   // notes/a.md inserted before b.md (the fake lists in insertion order): the list is in the order of the sorted paths
   const files = design({ 'documents/notes/a.md': 'no heading', 'documents/b.md': '# Bee ##\ntext', 'documents/x.txt': 'x', 'architecture/docs/c.md': '# C' });
-  const dates = { modifiedOn: async (path) => ({ 'documents/b.md': '2026-12-01', 'documents/notes/a.md': '2026-11-30' })[path] };
-  assert.deepEqual(await new ListDocumentsUseCase({ files, dates }).execute({ root: 'documents' }), [
+  const times = new MemoryFileTimes({ 'documents/b.md': Date.UTC(2026, 11, 1, 23, 59, 59), 'documents/notes/a.md': Date.UTC(2026, 10, 30, 0, 0, 0) });
+  assert.deepEqual(await new ListDocumentsUseCase({ files, times }).execute({ root: 'documents' }), [
     { path: 'documents/b.md', title: 'Bee', folder: '', updated: '2026-12-01' },
     { path: 'documents/notes/a.md', title: 'a', folder: 'notes', updated: '2026-11-30' },
   ]);
-  assert.deepEqual(await new ListDocumentsUseCase({ files: design({}), dates }).execute({ root: 'architecture/docs' }), []);
-  await refusedLater(() => new ListDocumentsUseCase({ files, dates }).execute({ root: 'ui' }), 'document-root', 'Not a documents folder: ui', { root: 'ui' });
+  assert.deepEqual(await new ListDocumentsUseCase({ files: design({}), times }).execute({ root: 'architecture/docs' }), []);
+  await refusedLater(() => new ListDocumentsUseCase({ files, times }).execute({ root: 'ui' }), 'document-root', 'Not a documents folder: ui', { root: 'ui' });
+});
+
+test('a document that has no time (it went away during the list) is file-missing', async () => {
+  const files = design({ 'documents/b.md': '# Bee' });
+  await refusedLater(() => new ListDocumentsUseCase({ files, times: new MemoryFileTimes({}) }).execute({ root: 'documents' }), 'file-missing', 'No such file: documents/b.md', { path: 'documents/b.md' });
 });
 
 test('a document is read by its path (a \\ becomes a /); a bad path is refused, a missing file is file-missing', async () => {

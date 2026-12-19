@@ -61,8 +61,8 @@ export class DescribeSpacesUseCase {
         namesIn(files, `${base}/tokens/themes`, (name) => name.endsWith('.css')).then((names) => names.map((name) => name.slice(0, -4))),
         namesIn(files, `${base}/styles`, (name) => name.endsWith('.css')),
         namesIn(files, `${base}/i18n`, (name) => name.endsWith('.json')).then((names) => names.map((name) => name.slice(0, -5))),
-        exists(files, `${base}/components/index.js`),
-        exists(files, `${base}/spec/index.html`),
+        exists(files, `${base}/${UI_LAYOUT.components}/${UI_LAYOUT.componentsIndex}`),
+        exists(files, `${base}/${UI_LAYOUT.spec}/${UI_LAYOUT.indexPage}`),
       ]);
       return { ...space, files: { tokens, themes, styles, i18n, components, spec } };
     }));
@@ -180,11 +180,11 @@ export class CreateSpaceSpecUseCase {
     const design = await readDesign(files);
     const entry = core.specSpace(design, space);
     const folder = ui(space, UI_LAYOUT.spec);
-    if (await exists(files, `${folder}/index.html`)) throw core.specExistsError(space);
+    if (await exists(files, `${folder}/${UI_LAYOUT.indexPage}`)) throw core.specExistsError(space);
     await files.makeFolder(folder);
     await fillFolder(files, ui(space));
-    await files.write(`${folder}/index.html`, specPage(space, entry.title));
-    await files.write(`${folder}/screens.json`, SPEC_SCREENS);
+    await files.write(`${folder}/${UI_LAYOUT.indexPage}`, specPage(space, entry.title));
+    await files.write(`${folder}/${UI_LAYOUT.screensFile}`, SPEC_SCREENS);
     return { id: space };
   }
 }
@@ -192,20 +192,20 @@ export class CreateSpaceSpecUseCase {
 // -- moving a page or a component into another space
 async function unregister(files, space, id) {
   const folder = ui(space, UI_LAYOUT.components);
-  const [scripts, styles] = await Promise.all(['index.js', 'components.css'].map((file) => files.read(`${folder}/${file}`)));
+  const [scripts, styles] = await Promise.all([UI_LAYOUT.componentsIndex, UI_LAYOUT.componentsStyles].map((file) => files.read(`${folder}/${file}`)));
   const [nextScripts, nextStyles] = registry.withoutComponent(scripts ?? '', styles ?? '', space, id);
-  if (scripts !== null) await files.write(`${folder}/index.js`, nextScripts);
-  if (styles !== null) await files.write(`${folder}/components.css`, nextStyles);
+  if (scripts !== null) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
+  if (styles !== null) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
 }
 
 async function register(files, space, id) {
   const folder = ui(space, UI_LAYOUT.components);
   await files.makeFolder(folder);
-  const scripts = (await files.read(`${folder}/index.js`)) ?? registry.startScripts(space);
-  const styles = (await files.read(`${folder}/components.css`)) ?? registry.startStyles(space);
+  const scripts = (await files.read(`${folder}/${UI_LAYOUT.componentsIndex}`)) ?? registry.startScripts(space);
+  const styles = (await files.read(`${folder}/${UI_LAYOUT.componentsStyles}`)) ?? registry.startStyles(space);
   const [nextScripts, nextStyles] = registry.withComponent(scripts, styles, space, id);
-  if (nextScripts !== scripts) await files.write(`${folder}/index.js`, nextScripts);
-  if (nextStyles !== styles) await files.write(`${folder}/components.css`, nextStyles);
+  if (nextScripts !== scripts) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
+  if (nextStyles !== styles) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
 }
 
 const readTexts = async (files, path) => JSON.parse((await files.read(path)) ?? '{}');

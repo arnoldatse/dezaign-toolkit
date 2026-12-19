@@ -169,3 +169,58 @@ export function deliveryBody(asked, summaries, done) {
 
 /** The text of the baseline file of a part: what was there before, what was delivered, and where. */
 export const baselineText = ({ repository, base, branch, updated, before, delivered }) => `${JSON.stringify({ repository, base, branch, updated, before, delivered }, null, 2)}\n`;
+
+// -- what the command says and asks (the texts of 0.1.x, one function per line; the use case only orders them)
+
+/** Whether an answer to a question of the command is a yes: y, yes, o or oui, whatever the case and the spaces around. */
+export const isYesAnswer = (answer) => ['y', 'yes', 'o', 'oui'].includes(answer.trim().toLowerCase());
+/** The question as it is asked on the terminal (the answer is typed after the space). */
+export const confirmPrompt = (question) => `${question} [y/N] `;
+
+/**
+ * A text without the user name and the token a repository URL may carry (`https://user:token@host/x` shows `https://host/x`): every
+ * message that shows a repository goes through it, so a secret kept in design.json is never printed.
+ * @param {string} text
+ */
+export const withoutCredentials = (text) => text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1');
+
+/** The lines of the output of the check that are errors (they start with `error`). */
+export const errorLinesOf = (output) => output.split('\n').filter((line) => line.startsWith('error'));
+
+/** The ISO 8601 date of a time in milliseconds since 1970 (UTC). */
+export const isoOf = (milliseconds) => new Date(milliseconds).toISOString();
+
+/** The question about the open changes and comments. */
+export const stillOpenQuestion = (notes) => `Still open: ${notes.join('; ')}. Deliver anyway?`;
+/** The line before a repository is cloned. */
+export const readingLine = (repository, base, parts) => `Reading ${withoutCredentials(repository)} (${base}) for ${parts.join(', ')}…`;
+
+/** The line of a pull with nothing to change. */
+export const alreadySameLine = (part) => `${part}: already the same as the developers' version.`;
+/** The lines naming the files of a part that differ from the developers' version. */
+export const differLines = (part, changed) => `${part}: ${changed.length} file(s) differ from the developers' version:\n${changed.map((target) => `  ${target}`).join('\n')}`;
+/** The line of a dry run of a pull. */
+export const PULL_DRY_RUN_LINE = 'Dry run: nothing changed here.';
+/** The question before a pull replaces files here. */
+export const PULL_QUESTION = "Replace them here with the developers' version?";
+/** The line after a pull. */
+export const pulledLine = (part) => `${part}: pulled. Look at the change (git diff), run npm run check, and commit it here.`;
+
+/** The question before a delivery replaces a copy this repository never delivered nor pulled. */
+export const replaceQuestion = (part, count) => `${part}: the developers' repository already has ${count} file(s) there and this repository never delivered nor pulled it. Replace them?`;
+/** The line of a part delivered already and waiting for its merge (`branch` is null when the baseline names none). */
+export const alreadyDeliveredLine = (part, branch) => `${part}: already delivered${branch ? ` (branch ${branch})` : ''}, waiting for its merge.`;
+/** The note when the developers' toolkit is not the one of this package. */
+export const OTHER_TOOLKIT_LINE = "Note: the developers' toolkit is another version than yours. Deliver it apart when they agree: npm run deliver -- toolkit";
+/** The line when the developers already have this version. */
+export const NOTHING_TO_DELIVER_LINE = 'Nothing to deliver: the developers already have this version.';
+/** The line of a dry run of a delivery. */
+export const DELIVER_DRY_RUN_LINE = 'Dry run: nothing was sent.';
+/** The line before the branch is pushed. */
+export const sendingLine = (branch) => `Sending the branch ${branch}…`;
+/** The line of a branch sent with no pull request asked for. */
+export const sentNoPullRequestLine = (branch, repository) => `Branch ${branch} sent to ${withoutCredentials(repository)} (no pull request, as asked).`;
+/** The line of a pull request opened (its address as the tool printed it). */
+export const pullRequestOpenedLine = (output) => `Pull request opened: ${output.trim()}`;
+/** The line of a branch sent whose pull request the person opens (`program` is the tool that was tried, or null). */
+export const branchSentLine = (branch, base, program, repository) => `Branch ${branch} sent. Open its pull request into ${base}${program ? ` (${program} is not installed or not signed in)` : ''} on ${withoutCredentials(repository)}.`;

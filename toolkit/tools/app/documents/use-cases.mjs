@@ -9,6 +9,7 @@ import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { documentExistsError } from './errors.mjs';
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
+/** @typedef {import('../ports.mjs').FileTimes} FileTimes */
 /** @typedef {{ path: string, title: string, folder: string, updated: string }} DocumentRow */
 
 /** The paths of the documents of a root, in alphabetical order. */
@@ -31,10 +32,10 @@ async function relinkAll(files, rename) {
 }
 
 export class ListDocumentsUseCase {
-  /** @param {{ files: DesignFiles, dates: import('./ports.mjs').FileDates }} ports */
-  constructor({ files, dates }) {
+  /** @param {{ files: DesignFiles, times: FileTimes }} ports */
+  constructor({ files, times }) {
     this.files = files;
-    this.dates = dates;
+    this.times = times;
   }
 
   /** @param {{ root: string }} input documents or architecture/docs @returns {Promise<DocumentRow[]>} */
@@ -42,8 +43,9 @@ export class ListDocumentsUseCase {
     core.checkRoot(root);
     // documentPaths sorts once; Promise.all keeps that order
     return Promise.all((await documentPaths(this.files, root)).map(async (path) => {
-      const [text, updated] = await Promise.all([readExisting(this.files, path), this.dates.modifiedOn(path)]);
-      return { path, title: core.titleOf(text, path), folder: core.folderOf(path, root), updated };
+      const [text, time] = await Promise.all([readExisting(this.files, path), this.times.modifiedAt(path)]);
+      if (time === null) throw fileMissingError(path);
+      return { path, title: core.titleOf(text, path), folder: core.folderOf(path, root), updated: core.dayOf(time) };
     }));
   }
 }
