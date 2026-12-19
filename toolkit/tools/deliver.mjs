@@ -27,75 +27,57 @@ import { createInterface } from 'node:readline/promises';
 import { CONTENT, PACKAGE, PACKAGED, ROOT, TOOLKIT } from './paths.mjs';
 import { readChanges } from './journal.mjs';
 import { readComments } from './comments-store.mjs';
+import { DesignError } from './core/errors.mjs';
+import { LAYOUT } from './core/layout.mjs';
+import {
+  TOOLKIT_FOLDERS, baselineText, branchName, candidateParts, changedSinceBaseline, checkRequest, copyChanged, countLine, deliveryBody, deliveryTitle,
+  designFolder, differing, dryRunLines, groupParts, hashInput, isEmptySummary, isOwned, isToolkitRootFile, noLocalPart, openNotes, parseArguments,
+  same, skippedPart, stampOf, summaryOf, targetOf as coreTargetOf, waitingForMerge,
+} from './core/delivery.mjs';
 
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((arg) => arg.startsWith('--') && arg !== '--message'));
-const messageIndex = args.indexOf('--message');
-const customMessage = messageIndex >= 0 ? args[messageIndex + 1] : null;
-const words = args.filter((arg, index) => !arg.startsWith('--') && (messageIndex < 0 || index !== messageIndex + 1));
-const pulling = words[0] === 'pull';
-// the parts asked: one word each or separated by commas (ui documents, ui,documents), or all
-const asked = (pulling ? words.slice(1) : words).flatMap((word) => word.split(',')).map((word) => word.trim()).filter(Boolean);
-const DESIGN_PARTS = ['ui', 'architecture', 'documents'];
-const PARTS = [...DESIGN_PARTS, 'toolkit'];
+const { flags, customMessage, pulling, asked } = parseArguments(args);
 
 const fail = (message) => {
   console.error(`deliver: ${message}`);
   process.exit(1);
 };
 
-const config = JSON.parse(await readFile(join(CONTENT, 'design.json'), 'utf8'));
+const config = JSON.parse(await readFile(join(CONTENT, LAYOUT.designFile), 'utf8'));
 const delivery = config.delivery;
 const word = pulling ? 'pull' : 'deliver';
-if (!delivery?.repository && !Object.values(delivery?.parts ?? {}).some((part) => part?.repository)) fail('no "delivery" in design.json: set { "repository": "<git URL or local path>", "base": "main", "folder": "design" } (skill design-toolkit, "Delivering the design")');
-if (!asked.length) fail(`say what to ${word}: ${[...PARTS, 'all'].join(', ')} (several: ui documents)`);
-const unknown = asked.filter((part) => part !== 'all' && !PARTS.includes(part));
-if (unknown.length) fail(`unknown part: ${unknown.join(', ')} (${[...PARTS, 'all'].join(', ')})`);
-if (asked.includes('toolkit') && asked.length > 1) fail('the toolkit goes alone, in its own pull request: npm run deliver -- toolkit');
-if (asked.includes('toolkit') && PACKAGED) fail('the toolkit is installed as a package here: the developers update it with npm (npm update dezaign), it is not delivered');
+try {
+  checkRequest({ delivery, asked, pulling, packaged: PACKAGED });
+} catch (error) {
+  if (!(error instanceof DesignError)) throw error;
+  fail(error.message);
+}
 const all = asked.includes('all');
 // a part with nothing here is not sent (it would empty the developers' copy); asked by its name, it is an error
 const hasLocal = async (part) => part === 'toolkit' || (await stat(join(CONTENT, part)).then(() => true, () => false));
 const parts = [];
-for (const part of [...new Set(all ? [...DESIGN_PARTS.filter((name) => config.features?.[name] !== false), ...asked.filter((name) => name !== 'all')] : asked)]) {
+for (const part of candidateParts(asked, config.features)) {
   if (await hasLocal(part)) parts.push(part);
-  else if (!all || asked.includes(part)) fail(`there is no content/${part}/ here: nothing to ${pulling ? 'pull into' : 'deliver'}${pulling ? ' (create the folder first)' : ''}`);
-  else console.log(`${part}: no content/${part}/ here, not ${pulling ? 'pulled' : 'sent'}.`);
+  else if (!all || asked.includes(part)) fail(noLocalPart(part, pulling));
+  else console.log(skippedPart(part, pulling));
 }
 if (!parts.length) fail(`nothing to ${word}.`);
 
 // -- where each part goes: its repository, branch, folder and path (design.json "delivery", "parts" overriding the top level)
-const isLocal = (url) => /^(\.|\/|[A-Za-z]:[\\/])/.test(url);
 function targetOf(part) {
-  const own = delivery.parts?.[part] ?? {};
-  const repository = own.repository ?? delivery.repository;
-  if (!repository) fail(`${part}: no repository for it in design.json "delivery" (nor "parts.${part}.repository")`);
-  const folder = (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
-  return {
-    repository,
-    url: isLocal(repository) ? resolve(ROOT, repository) : repository,
-    base: own.base ?? delivery.base ?? 'main',
-    folder,
-    host: own.host ?? delivery.host ?? null,
-    // where the design sits in their repository: <folder>/content (a cloned toolkit), or <folder> itself when the
-    // toolkit is a package there ("layout": "package")
-    path: (own.path ?? delivery.paths?.[part] ?? `${designFolder(own)}/${part}`).replace(/\/$/, ''),
-  };
+  let target;
+  try {
+    target = coreTargetOf(delivery, part);
+  } catch (error) {
+    if (!(error instanceof DesignError)) throw error;
+    fail(error.message);
+  }
+  return { ...target, url: target.local ? resolve(ROOT, target.repository) : target.repository };
 }
-function designFolder(own = {}) {
-  const folder = (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
-  return (own.layout ?? delivery.layout) === 'package' ? folder : `${folder}/content`;
-}
-const designFolderOf = (part) => designFolder(delivery.parts?.[part] ?? {});
+const designFolderOf = (part) => designFolder(delivery, delivery.parts?.[part] ?? {});
 
 // the parts that go to the same repository and branch travel together: one clone, one branch, one pull request
-const groups = [];
-for (const part of parts) {
-  const target = targetOf(part);
-  const group = groups.find((item) => item.target.url === target.url && item.target.base === target.base);
-  if (group) group.parts.push(part);
-  else groups.push({ target, parts: [part] });
-}
+const groups = groupParts(parts, targetOf);
 
 // -- what a part is: its files here (source) and where each goes in the developers' repository (target), and the folders
 // it owns there (a file in them that is not sent anymore is removed)
@@ -118,11 +100,11 @@ async function partFiles(part) {
     for (const file of await walk(sourceDir)) files.set(`${targetDir}/${toPosix(relative(sourceDir, file))}`, file);
   };
   if (part === 'toolkit') {
-    for (const name of ['toolkit', '.agents']) await addTree(join(PACKAGE, name), `${folder}/${name}`);
-    for (const name of (await readdir(PACKAGE)).filter((file) => /^(README.*\.md|LICENSE|package(-lock)?\.json|\.gitignore|\.gitattributes)$/.test(file))) files.set(`${folder}/${name}`, join(PACKAGE, name));
+    for (const name of TOOLKIT_FOLDERS) await addTree(join(PACKAGE, name), `${folder}/${name}`);
+    for (const name of (await readdir(PACKAGE)).filter(isToolkitRootFile)) files.set(`${folder}/${name}`, join(PACKAGE, name));
   } else {
     await addTree(join(CONTENT, part), path);
-    if (part === 'ui') for (const name of ['design.json', 'comments.json']) if (await exists(join(CONTENT, name))) files.set(`${designFolderOf(part)}/${name}`, join(CONTENT, name));
+    if (part === 'ui') for (const name of [LAYOUT.designFile, LAYOUT.commentsFile]) if (await exists(join(CONTENT, name))) files.set(`${designFolderOf(part)}/${name}`, join(CONTENT, name));
   }
   return { files, owned };
 }
@@ -130,8 +112,7 @@ async function partFiles(part) {
 // A file's fingerprint; a text file's line endings do not count (git may write CRLF on one side, LF on the other)
 const hash = async (path) => {
   const bytes = await readFile(path);
-  const text = !bytes.subarray(0, 8000).includes(0);
-  return createHash('sha1').update(text ? bytes.toString('utf8').replace(/\r\n/g, '\n') : bytes).digest('hex');
+  return createHash('sha1').update(hashInput(bytes)).digest('hex');
 };
 async function hashes(map) {
   const out = {};
@@ -144,17 +125,16 @@ async function remoteState(part, clone) {
   const { files: ours, owned } = await partFiles(part);
   const state = {};
   for (const dir of owned) for (const file of await walk(join(clone, dir))) state[toPosix(relative(clone, file))] = await hash(file);
-  for (const target of ours.keys()) if (!owned.some((dir) => target.startsWith(`${dir}/`)) && (await exists(join(clone, target)))) state[target] = await hash(join(clone, target));
+  for (const target of ours.keys()) if (!isOwned(owned, target) && (await exists(join(clone, target)))) state[target] = await hash(join(clone, target));
   return state;
 }
 
-const same = (a, b) => a && b && Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value);
-const baselineFile = (part) => join(CONTENT, '.delivery', `${part}.json`);
+const baselineFile = (part) => join(CONTENT, LAYOUT.delivery, `${part}.json`);
 const readBaseline = async (part) => JSON.parse(await readFile(baselineFile(part), 'utf8').catch(() => 'null'));
 async function writeBaseline(part, before, delivered, branch = null) {
   const { repository, base } = targetOf(part);
   await mkdir(dirname(baselineFile(part)), { recursive: true });
-  await writeFile(baselineFile(part), `${JSON.stringify({ repository, base, branch, updated: new Date().toISOString(), before, delivered }, null, 2)}\n`, 'utf8');
+  await writeFile(baselineFile(part), baselineText({ repository, base, branch, updated: new Date().toISOString(), before, delivered }), 'utf8');
 }
 
 function git(cwd, ...command) {
@@ -166,6 +146,14 @@ function gitOk(cwd, ...command) {
   const result = git(cwd, ...command);
   if (result.status !== 0) fail(`git ${command.join(' ')} failed:\n${result.stderr || result.stdout}`);
   return result.stdout.trim();
+}
+
+// The command that opens the pull request: gh for GitHub, glab for GitLab, else null (the person opens it). A detail of the
+// command (it moves to the Git adapter in units 3a and 3b)
+function pullRequestCommand(origin, base, branch, title, body) {
+  if (/github\.com/.test(origin)) return ['gh', ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body]];
+  if (/gitlab/.test(origin)) return ['glab', ['mr', 'create', '--target-branch', base, '--source-branch', branch, '--title', title, '--description', body, '--yes']];
+  return null;
 }
 
 async function ask(question) {
@@ -187,12 +175,8 @@ if (!pulling && parts.some((part) => part !== 'toolkit')) {
 let changes = [];
 if (!pulling && parts.includes('ui')) {
   changes = await readChanges().catch(() => []);
-  const open = changes.filter((change) => change.status !== 'done');
   const comments = (await readComments().catch(() => [])).filter((comment) => comment.status === 'open');
-  const notes = [
-    open.length && `changes still in progress: ${open.map((change) => change.id ?? change.file).join(', ')}`,
-    comments.length && `open review comments: ${comments.length}`,
-  ].filter(Boolean);
+  const notes = openNotes(changes, comments);
   if (notes.length && !(await ask(`Still open: ${notes.join('; ')}. Deliver anyway?`))) fail('stopped: nothing was sent.');
 }
 
@@ -218,7 +202,7 @@ async function pull(part, clone) {
     await writeBaseline(part, remote, remote);
     return console.log(`${part}: already the same as the developers' version.`);
   }
-  const changed = [...new Set([...Object.keys(remote), ...Object.keys(local)])].filter((target) => remote[target] !== local[target]);
+  const changed = differing(remote, local);
   console.log(`${part}: ${changed.length} file(s) differ from the developers' version:\n${changed.map((target) => `  ${target}`).join('\n')}`);
   if (flags.has('--dry-run')) return console.log('Dry run: nothing changed here.');
   if (!(await ask(`Replace them here with the developers' version?`))) fail('stopped: nothing changed here.');
@@ -234,7 +218,7 @@ async function pull(part, clone) {
     if (remote[target]) {
       await mkdir(dirname(here), { recursive: true });
       await cp(join(clone, target), here);
-    } else if (owned.some((dir) => target.startsWith(`${dir}/`))) await rm(here, { force: true });
+    } else if (isOwned(owned, target)) await rm(here, { force: true });
   }
   await writeBaseline(part, remote, remote);
   console.log(`${part}: pulled. Look at the change (git diff), run npm run check, and commit it here.`);
@@ -248,9 +232,8 @@ async function deliver({ target, parts }, clone) {
     const remote = await remoteState(part, clone);
     const baseline = await readBaseline(part);
     // the developers' copy must be the one this repository last saw (before its last delivery was merged, or after)
-    if (baseline && !same(remote, baseline.before) && !same(remote, baseline.delivered)) {
-      const known = baseline.delivered ?? {};
-      const touched = [...new Set([...Object.keys(remote), ...Object.keys(known)])].filter((target) => remote[target] !== known[target] && remote[target] !== baseline.before?.[target]);
+    if (copyChanged(baseline, remote)) {
+      const touched = changedSinceBaseline(remote, baseline);
       fail(`${part}: the developers' copy changed since the last delivery or pull (${touched.length} file(s)):\n${touched.slice(0, 30).map((target) => `  ${target}`).join('\n')}\nBring it here first: npm run deliver -- pull ${part}`);
     }
     if (!baseline && Object.keys(remote).length && !flags.has('--dry-run')) {
@@ -258,7 +241,7 @@ async function deliver({ target, parts }, clone) {
     }
     const local = await hashes(files);
     // delivered already and not merged yet: no second branch for the same content
-    if (baseline && same(local, baseline.delivered) && same(remote, baseline.before) && !same(baseline.before, baseline.delivered)) {
+    if (waitingForMerge(baseline, local, remote)) {
       console.log(`${part}: already delivered${baseline.branch ? ` (branch ${baseline.branch})` : ''}, waiting for its merge.`);
       continue;
     }
@@ -272,26 +255,20 @@ async function deliver({ target, parts }, clone) {
   }
 
   if (!plan.length) return;
-  const summary = plan.map(({ part, local, remote }) => {
-    const added = Object.keys(local).filter((target) => !(target in remote));
-    const changed = Object.keys(local).filter((target) => target in remote && remote[target] !== local[target]);
-    const removed = Object.keys(remote).filter((target) => !(target in local));
-    return { part, added, changed, removed };
-  });
-  for (const { part, added, changed, removed } of summary) console.log(`${part}: ${added.length} added, ${changed.length} changed, ${removed.length} removed`);
-  if (summary.every(({ added, changed, removed }) => !added.length && !changed.length && !removed.length)) return console.log('Nothing to deliver: the developers already have this version.');
+  const summary = plan.map(({ part, local, remote }) => ({ part, ...summaryOf(local, remote) }));
+  for (const item of summary) console.log(countLine(item.part, item));
+  if (summary.every(isEmptySummary)) return console.log('Nothing to deliver: the developers already have this version.');
   if (flags.has('--dry-run')) {
-    for (const { part, added, changed, removed } of summary) [...added.map((t) => `+ ${t}`), ...changed.map((t) => `~ ${t}`), ...removed.map((t) => `- ${t}`)].forEach((line) => console.log(`  ${part} ${line}`));
+    for (const item of summary) dryRunLines(item.part, item).forEach((line) => console.log(line));
     return console.log('Dry run: nothing was sent.');
   }
 
   // -- 4. the branch: the part's files replace the developers' copy
   const done = changes.filter((change) => change.status === 'done');
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const branch = `design/${parts.length === DESIGN_PARTS.length ? 'all' : parts.join('-')}-${stamp}${done.length === 1 && done[0].id ? `-${done[0].id.toLowerCase()}` : ''}`;
+  const branch = branchName(parts, stampOf(new Date().toISOString()), done);
   gitOk(clone, 'checkout', '--quiet', '-b', branch);
   for (const { files, owned, remote, local } of plan) {
-    for (const target of Object.keys(remote)) if (!(target in local) && owned.some((dir) => target.startsWith(`${dir}/`))) await rm(join(clone, target), { force: true });
+    for (const target of Object.keys(remote)) if (!(target in local) && isOwned(owned, target)) await rm(join(clone, target), { force: true });
     for (const [target, source] of files) {
       await mkdir(dirname(join(clone, target)), { recursive: true });
       await cp(source, join(clone, target));
@@ -299,13 +276,8 @@ async function deliver({ target, parts }, clone) {
   }
   gitOk(clone, 'add', '--all'); // the clone holds nothing else than what was just written
 
-  const title = customMessage ?? `design: deliver ${parts.join(', ')}${done.length ? ` (${done.map((change) => change.id).filter(Boolean).join(', ')})` : ''}`;
-  const body = [
-    `Delivered from the design repository with npm run deliver -- ${asked.join(' ')}.`,
-    '',
-    ...summary.map(({ part, added, changed, removed }) => `- ${part}: ${added.length} added, ${changed.length} changed, ${removed.length} removed`),
-    ...(done.length ? ['', 'Design changes (content/ui/changes/):', ...done.map((change) => `- ${change.id ?? change.file}: ${change.title ?? ''} (design: ${change.design ?? '?'})`)] : []),
-  ].join('\n');
+  const title = deliveryTitle(customMessage, parts, done);
+  const body = deliveryBody(asked, summary, done);
   gitOk(clone, 'commit', '--quiet', '-m', title, '-m', body);
   console.log(`Sending the branch ${branch}…`);
   gitOk(clone, 'push', '--quiet', '-u', 'origin', branch);
@@ -314,7 +286,7 @@ async function deliver({ target, parts }, clone) {
   // -- 5. the pull request: gh (GitHub) or glab (GitLab) when installed, else the way to open it
   if (flags.has('--no-pr')) return console.log(`Branch ${branch} sent to ${target.repository} (no pull request, as asked).`);
   const origin = gitOk(clone, 'remote', 'get-url', 'origin');
-  const tool = /github\.com/.test(origin) ? ['gh', ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body]] : /gitlab/.test(origin) ? ['glab', ['mr', 'create', '--target-branch', base, '--source-branch', branch, '--title', title, '--description', body, '--yes']] : null;
+  const tool = pullRequestCommand(origin, base, branch, title, body);
   const created = tool && spawnSync(tool[0], tool[1], { cwd: clone, encoding: 'utf8' });
   if (created && created.status === 0) return console.log(`Pull request opened: ${created.stdout.trim()}`);
   console.log(`Branch ${branch} sent. Open its pull request into ${base}${tool ? ` (${tool[0]} is not installed or not signed in)` : ''} on ${target.repository}.`);

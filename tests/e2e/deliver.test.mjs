@@ -1,0 +1,174 @@
+// Characterization of `dezaign deliver` of 0.1.x (toolkit/tools/deliver.mjs) against a local bare git repository standing
+// for the developers' repository: dry run, a real delivery without pull request, the merge, the pull. Skipped when git is
+// not installed. The repository, its clone and the design copy are in a throw-away folder.
+import test, { describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
+
+const designFiles = (dir) => readdirSync(join(dir, 'ui'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+  .map((entry) => `design/content/ui/${join(entry.parentPath, entry.name).slice(join(dir, 'ui').length + 1).split('\\').join('/')}`)
+  .concat(['design/content/design.json', 'design/content/comments.json']).sort();
+
+describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
+  const state = {};
+  const deliver = (...args) => runCli(['deliver', ...args], { content: state.design.dir, env: state.env });
+
+  before(() => {
+    state.work = makeTempFolder();
+    state.design = makeDesignCopy();
+    // the temporary folder of the child processes is inside the work folder: what `deliver` leaves behind goes with it
+    state.tmp = join(state.work.dir, 'tmp');
+    mkdirSync(state.tmp);
+    state.env = {
+      TMP: state.tmp, TEMP: state.tmp, TMPDIR: state.tmp,
+      GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+      GIT_CONFIG_GLOBAL: join(state.work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+    };
+    state.git = makeGit(state.env);
+    state.bare = join(state.work.dir, 'remote.git');
+    mkdirSync(state.bare);
+    state.git(state.bare, 'init', '--bare', '--quiet', '-b', 'main');
+    state.seed = join(state.work.dir, 'seed');
+    mkdirSync(state.seed);
+    state.git(state.seed, 'init', '--quiet', '-b', 'main');
+    writeFileSync(join(state.seed, 'README.md'), 'the developers\' repository\n');
+    state.git(state.seed, 'add', '-A');
+    state.git(state.seed, 'commit', '--quiet', '-m', 'initial commit');
+    state.git(state.seed, 'remote', 'add', 'origin', state.bare);
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
+    const config = JSON.parse(readFileSync(join(state.design.dir, 'design.json'), 'utf8'));
+    config.delivery = { repository: state.bare, base: 'main', folder: 'design' };
+    writeFileSync(join(state.design.dir, 'design.json'), `${JSON.stringify(config, null, 2)}\n`);
+    state.files = designFiles(state.design.dir);
+    state.reading = `Reading ${state.bare} (main) for ui…\n`;
+  });
+  after(() => {
+    state.design.cleanup();
+    state.work.cleanup();
+  });
+
+  test('says what to deliver when nothing is named, and refuses an unknown part or the toolkit with others', () => {
+    assert.deepEqual(deliver(), { status: 1, stdout: '', stderr: 'deliver: say what to deliver: ui, architecture, documents, toolkit, all (several: ui documents)\n' });
+    assert.deepEqual(deliver('zap'), { status: 1, stdout: '', stderr: 'deliver: unknown part: zap (ui, architecture, documents, toolkit, all)\n' });
+    assert.deepEqual(deliver('toolkit', 'ui'), { status: 1, stdout: '', stderr: 'deliver: the toolkit goes alone, in its own pull request: npm run deliver -- toolkit\n' });
+  });
+
+  test('a design with no delivery settings is told how to set them', () => {
+    const copy = makeDesignCopy();
+    try {
+      assert.deepEqual(runCli(['deliver', 'ui'], { content: copy.dir }), {
+        status: 1,
+        stdout: '',
+        stderr: 'deliver: no "delivery" in design.json: set { "repository": "<git URL or local path>", "base": "main", "folder": "design" } (skill design-toolkit, "Delivering the design")\n',
+      });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('a design that does not pass the check is not delivered', () => {
+    const copy = makeDesignCopy(join(FIXTURES, 'broken'));
+    try {
+      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: state.bare };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      const result = runCli(['deliver', 'ui'], { content: copy.dir, env: state.env });
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.deepEqual(result.stderr.split('\n').slice(0, 2), ['deliver: npm run check fails: fix the design first.', 'error: pages/home/page.md: missing']);
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('--dry-run lists every file that would be added and sends nothing', () => {
+    const result = deliver('ui', '--dry-run');
+    const lines = result.stdout.split('\n');
+    assert.deepEqual({ status: result.status, stderr: result.stderr, head: lines.slice(0, 2), tail: lines.slice(-2) }, {
+      status: 0,
+      stderr: '',
+      head: [state.reading.trimEnd(), `ui: ${state.files.length} added, 0 changed, 0 removed`],
+      tail: ['Dry run: nothing was sent.', ''],
+    });
+    assert.deepEqual(lines.slice(2, -2).sort(), state.files.map((file) => `  ui + ${file}`).sort());
+    assert.equal(state.git(state.bare, 'branch', '--list', 'design/*'), '');
+  });
+
+  test('a real delivery without pull request sends a branch with one commit', () => {
+    const result = deliver('ui', '--no-pr', '--yes', '--message', 'design: test');
+    const branch = /^design\/ui-\d{12}$/m.exec(state.git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/gm, ''))[0];
+    state.branch = branch;
+    assert.deepEqual(result, {
+      status: 0,
+      stdout: `${state.reading}ui: ${state.files.length} added, 0 changed, 0 removed\nSending the branch ${branch}…\nBranch ${branch} sent to ${state.bare} (no pull request, as asked).\n`,
+      stderr: '',
+    });
+    assert.equal(state.git(state.bare, 'log', '--format=%s', '-1', branch), 'design: test');
+    assert.deepEqual(state.git(state.bare, 'ls-tree', '-r', '--name-only', branch).split('\n').sort(), ['README.md', ...state.files].sort());
+    assert.equal(state.git(state.bare, 'ls-tree', '-r', '--name-only', 'main'), 'README.md');
+  });
+
+  test('the delivery is recorded in content/.delivery/ui.json', () => {
+    const record = JSON.parse(readFileSync(join(state.design.dir, '.delivery', 'ui.json'), 'utf8'));
+    assert.deepEqual({ repository: record.repository, base: record.base, branch: record.branch, before: record.before, delivered: Object.keys(record.delivered).sort() }, {
+      repository: state.bare,
+      base: 'main',
+      branch: state.branch,
+      before: {},
+      delivered: state.files,
+    });
+  });
+
+  test('the same content is not delivered twice while its branch waits for its merge', () => {
+    assert.deepEqual(deliver('ui', '--no-pr', '--yes'), { status: 0, stdout: `${state.reading}ui: already delivered (branch ${state.branch}), waiting for its merge.\n`, stderr: '' });
+  });
+
+  test('once merged, there is nothing left to deliver', () => {
+    state.git(state.seed, 'fetch', '--quiet', 'origin', state.branch);
+    state.git(state.seed, 'merge', '--quiet', '--ff-only', 'FETCH_HEAD');
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
+    assert.deepEqual(deliver('ui', '--dry-run'), { status: 0, stdout: `${state.reading}ui: 0 added, 0 changed, 0 removed\nNothing to deliver: the developers already have this version.\n`, stderr: '' });
+  });
+
+  test('a change made here after the merge is a changed file', () => {
+    appendFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), '\nlocal edit\n');
+    assert.deepEqual(deliver('ui', '--dry-run'), {
+      status: 0,
+      stdout: `${state.reading}ui: 0 added, 1 changed, 0 removed\n  ui ~ design/content/ui/DECISIONS.md\nDry run: nothing was sent.\n`,
+      stderr: '',
+    });
+  });
+
+  test('when the developers changed their copy, nothing is sent until it is pulled here', () => {
+    appendFileSync(join(state.seed, 'design', 'content', 'ui', 'DECISIONS.md'), '\nremote edit\n');
+    state.git(state.seed, 'add', '-A');
+    state.git(state.seed, 'commit', '--quiet', '-m', 'the developers edit a decision');
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
+    assert.deepEqual(deliver('ui', '--no-pr', '--yes'), {
+      status: 1,
+      stdout: state.reading,
+      stderr: "deliver: ui: the developers' copy changed since the last delivery or pull (1 file(s)):\n  design/content/ui/DECISIONS.md\nBring it here first: npm run deliver -- pull ui\n",
+    });
+    // known limit: the refusal ends the process inside the try/finally that removes the temporary clone, which stays
+    assert.deepEqual(readdirSync(state.tmp).map((name) => name.slice(0, 16)), ['dezaign-deliver-']);
+  });
+
+  test('pull --dry-run lists the files that differ, pull --yes brings them, and a second pull finds the same', () => {
+    const differ = `ui: 1 file(s) differ from the developers' version:\n  design/content/ui/DECISIONS.md\n`;
+    assert.deepEqual(deliver('pull', 'ui', '--dry-run'), { status: 0, stdout: `${state.reading}${differ}Dry run: nothing changed here.\n`, stderr: '' });
+    assert.equal(readFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), 'utf8').slice(-11), 'local edit\n');
+    assert.deepEqual(deliver('pull', 'ui', '--yes'), { status: 0, stdout: `${state.reading}${differ}ui: pulled. Look at the change (git diff), run npm run check, and commit it here.\n`, stderr: '' });
+    assert.equal(readFileSync(join(state.design.dir, 'ui', 'DECISIONS.md'), 'utf8').slice(-13), '\nremote edit\n');
+    assert.deepEqual(deliver('pull', 'ui', '--yes'), { status: 0, stdout: `${state.reading}ui: already the same as the developers' version.\n`, stderr: '' });
+  });
+
+  test('another part goes to the same repository as its own group', () => {
+    assert.deepEqual(deliver('documents', '--dry-run'), {
+      status: 0,
+      stdout: `Reading ${state.bare} (main) for documents…\ndocuments: 1 added, 0 changed, 0 removed\n  documents + design/content/documents/features/home.md\nDry run: nothing was sent.\n`,
+      stderr: '',
+    });
+  });
+});

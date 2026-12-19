@@ -20,31 +20,17 @@
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { CONTENT } from './paths.mjs';
 import { dirname, join } from 'node:path';
+import { AREAS, FOLDER, areaOf as areaRule, checkFolder as folderRule, inside, withParents, holderOf as holderRule, entriesOf, pruneEmptyFolders, designText, targetId } from './core/folders.mjs';
+import { moved as movedPath } from './core/tree.mjs';
+import { legacy } from './legacy-error.mjs';
+
+export { AREAS };
 
 const DESIGN = join(CONTENT, 'design.json');
-export const AREAS = {
-  wireframes: { dir: 'ui/wireframes', extension: '.json' },
-  diagrams: { dir: 'architecture/diagrams', extension: '.json' },
-  documents: { dir: 'documents', extension: '.md' },
-  'architecture-docs': { dir: 'architecture/docs', extension: '.md' },
-  pages: { design: 'pages' },
-  components: { design: 'components' },
-};
-const FOLDER = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/;
-
-function areaOf(name) {
-  const area = AREAS[name];
-  if (!area) throw new Error(`Not a part with folders: ${name} (${Object.keys(AREAS).join(', ')})`);
-  return area;
-}
-function checkFolder(path, { root = false } = {}) {
-  const clean = String(path ?? '').trim().replace(/^\/+|\/+$/g, '');
-  if (root && clean === '') return '';
-  if (!FOLDER.test(clean)) throw new Error(`A folder is kebab-case names, separated by / (client-front-end, mobile/onboarding): ${path}`);
-  return clean;
-}
+const areaOf = (name) => legacy(() => areaRule(name));
+const checkFolder = (path, options) => legacy(() => folderRule(path, options));
+const holderOf = (design, space) => legacy(() => holderRule(design, space));
 const exists = async (path) => Boolean(await stat(path).catch(() => null));
-const inside = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 
 // every folder under a directory, as paths relative to it
 async function walkFolders(base, prefix = '') {
@@ -63,23 +49,9 @@ async function filesUnder(dir, extension) {
 
 const readDesign = async () => JSON.parse(await readFile(DESIGN, 'utf8'));
 const writeDesign = (design) => {
-  // "folders" keeps only what holds an empty folder
-  for (const holder of [design, ...(design.spaces ?? [])]) {
-    for (const [name, list] of Object.entries(holder.folders ?? {})) if (!list.length) delete holder.folders[name];
-    if (holder.folders && !Object.keys(holder.folders).length) delete holder.folders;
-  }
-  return writeFile(DESIGN, `${JSON.stringify(design, null, 2)}\n`, 'utf8');
+  pruneEmptyFolders(design);
+  return writeFile(DESIGN, designText(design), 'utf8');
 };
-const withParents = (paths) => [...new Set(paths.filter(Boolean).flatMap((path) => path.split('/').map((x, index, parts) => parts.slice(0, index + 1).join('/'))))].sort();
-
-// the object of design.json that keeps a space's folders, and the pages or components of that space
-function holderOf(design, space) {
-  if (!space) return design;
-  const holder = (design.spaces ?? []).find((item) => item.id === space);
-  if (!holder) throw new Error(`No space ${space}`);
-  return holder;
-}
-const entriesOf = (design, kind, space) => (design[kind] ?? []).filter((item) => (item.space ?? '') === space);
 
 export async function listFolders(name, space = '') {
   const area = areaOf(name);
@@ -114,7 +86,7 @@ export async function renameFolder(name, from, to, space = '') {
   const folders = await listFolders(name, space);
   if (!folders.includes(source)) throw new Error(`No folder ${source}`);
   if (folders.includes(target)) throw new Error(`The folder ${target} already exists`);
-  const moved = (path) => (inside(path, source) ? target + path.slice(source.length) : path);
+  const moved = (path) => movedPath(path, source, target);
   if (area.design) {
     const design = await readDesign();
     const holder = holderOf(design, space);
@@ -187,14 +159,14 @@ export async function moveItem(name, id, to, space = '') {
     return { id };
   }
   if (name === 'wireframes' || name === 'diagrams') {
-    const target = `${folder ? `${folder}/` : ''}${id.split('/').pop()}`;
+    const target = targetId(id, folder);
     if (target === id) return { id };
     const store = name === 'wireframes' ? await import('./wireframes-store.mjs') : await import('./diagrams-store.mjs');
     await (name === 'wireframes' ? store.moveWireframe : store.moveDiagram)(id, target);
     return { id: target };
   }
   const { moveDocument } = await import('./documents-store.mjs');
-  const target = `${area.dir}/${folder ? `${folder}/` : ''}${id.split('/').pop()}`;
+  const target = `${area.dir}/${targetId(id, folder)}`;
   if (target === id) return { id };
   await moveDocument(id, target);
   return { id: target };

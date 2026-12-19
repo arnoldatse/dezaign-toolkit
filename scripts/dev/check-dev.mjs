@@ -2,7 +2,8 @@
 //   1. syntax of every .js / .mjs file (node --check) and of every .json file
 //   2. format of code, JSON, CSS, HTML and Markdown under bin/, toolkit/, scripts/, tests/ (rules in lib/rules.mjs)
 //   3. package content: `npm pack --dry-run` lists only what the package ships
-//   4. the design check of the example, every test (the eight languages' keys included) and the traceability
+//   4. the layers: the files of toolkit/tools and toolkit/lib that are in a layer import only what it may (check-layers.mjs)
+//   5. the design check of the example, every test (the eight languages' keys included) and the traceability
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
@@ -37,6 +38,7 @@ else {
     if (forbidden.length) problems.push(`package: files that must not be published: ${forbidden.join(', ')}`);
   } catch (error) { problems.push(`package: ${error.message}`); }
 }
+run('layers', process.execPath, ['scripts/dev/check-layers.mjs']);
 run('design check', process.execPath, ['toolkit/tools/check.mjs']);
 run('tests', process.execPath, ['scripts/dev/test.mjs', 'all']);
 run('traceability', process.execPath, ['scripts/dev/check-traceability.mjs']);

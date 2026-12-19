@@ -1,0 +1,242 @@
+// Rules of the setup commands (toolkit/tools/core/setup.mjs): exact literals observed from 0.1.x.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as s from '../../toolkit/tools/core/setup.mjs';
+import { refused } from './helpers/refused.mjs';
+
+test('options: flags and the two options with a value', () => {
+  const { flags, values } = s.options(['--root', '--agents', 'claude,codex', '--dir', 'design', '--yes']);
+  assert.deepEqual([...flags], ['root', 'yes']);
+  assert.deepEqual(values, { agents: 'claude,codex', dir: 'design' });
+  assert.deepEqual(s.options(['--agents']).values, { agents: undefined });
+  assert.deepEqual([...s.options([]).flags], []);
+  refused(() => s.options(['oops']), 'setup-argument', 'unknown argument "oops" (dezaign help)', { arg: 'oops' });
+  refused(() => s.options(['--root', '--inside']), 'setup-root-inside', '--root or --inside, not both');
+  assert.deepEqual([...s.options(['--root']).flags], ['root']);
+});
+
+test('agent tools: named ones are checked, found ones come from the repository', () => {
+  assert.deepEqual([...s.AGENT_TOOLS], ['claude', 'codex']);
+  assert.equal(Object.isFrozen(s.AGENT_TOOLS), true);
+  assert.deepEqual(s.namedAgentTools(' Claude, codex ,'), ['claude', 'codex']);
+  refused(() => s.namedAgentTools('claude,gpt'), 'setup-agent-tool', 'unknown agent tool: gpt (claude, codex)', { unknown: ['gpt'] });
+  const found = (...present) => s.foundAgentTools((name) => present.includes(name));
+  assert.deepEqual([found('.claude'), found('CLAUDE.md'), found('.codex'), found('AGENTS.md'), found('.claude', 'AGENTS.md'), found()], [['claude'], ['claude'], ['codex'], ['codex'], ['claude', 'codex'], []]);
+});
+
+test('an agent file is split into front matter fields and body', () => {
+  assert.deepEqual(s.parseAgent('---\nname: guard\ndescription: Reviews: design\ndisallowedTools: Edit, Write\n---\n\nBody text\n'),
+    { fields: { name: 'guard', description: 'Reviews: design', disallowedTools: 'Edit, Write' }, body: 'Body text' });
+  assert.deepEqual(s.parseAgent('---\r\nname: guard\r\n---\r\nBody\r\n'), { fields: { name: 'guard' }, body: 'Body' });
+  assert.deepEqual(s.parseAgent('  just text '), { fields: {}, body: 'just text' });
+});
+
+const header = ['# The guard agent of the Dezaign Toolkit, for Codex. Made by dezaign skills from the toolkit\'s own file:', '# run dezaign skills again after an update of the package rather than editing it.'];
+
+test('the Codex agent: read-only when the reviewer may not Edit or Write, a plain literal when the body allows it', () => {
+  assert.equal(s.codexAgent({ fields: { name: 'guard', description: 'D', disallowedTools: 'Write' }, body: 'B' }), [...header, 'name = "guard"', 'description = "D"', 'sandbox_mode = "read-only"', "developer_instructions = '''\nB\n'''", ''].join('\n'));
+  assert.equal(s.codexAgent({ fields: { name: 'guard', disallowedTools: 'Edit, Bash' }, body: 'B' }), [...header, 'name = "guard"', 'description = ""', 'sandbox_mode = "read-only"', "developer_instructions = '''\nB\n'''", ''].join('\n'));
+  assert.equal(s.codexAgent({ fields: { name: 'guard', disallowedTools: 'Editor' }, body: 'B' }), [...header, 'name = "guard"', 'description = ""', "developer_instructions = '''\nB\n'''", ''].join('\n'));
+  assert.equal(s.codexAgent({ fields: { name: 'guard' }, body: 'B' }), [...header, 'name = "guard"', 'description = ""', "developer_instructions = '''\nB\n'''", ''].join('\n'));
+});
+
+test('the Codex agent: a body with three quotes is written in a basic string, escaped', () => {
+  assert.equal(s.codexAgent({ fields: { name: 'guard' }, body: "it's '''x\\y\"\"\"" }), [...header, 'name = "guard"', 'description = ""', 'developer_instructions = """\nit\'s \'\'\'x\\\\y\\"\\"\\"\n"""', ''].join('\n'));
+});
+
+test('parseAgent: a line of the body shaped like a field is not a field, an empty body stays empty', () => {
+  assert.deepEqual(s.parseAgent('---\nname: a\n---\nnote: text'), { fields: { name: 'a' }, body: 'note: text' });
+  assert.deepEqual(s.parseAgent('---\nname: a\n---\n'), { fields: { name: 'a' }, body: '' });
+  assert.deepEqual(s.parseAgent('---\nname: a\n---'), { fields: { name: 'a' }, body: '' });
+});
+
+test('the scripts: the commands of the toolkit, the wanted ones inside design/ or in the repository package.json', () => {
+  assert.deepEqual([...s.TOOL_SCRIPTS], ['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills']);
+  assert.equal(Object.isFrozen(s.TOOL_SCRIPTS), true);
+  assert.deepEqual(s.wantedScripts(true), {
+    serve: 'dezaign serve', check: 'dezaign check', shoot: 'dezaign shoot', status: 'dezaign status', comments: 'dezaign comments', wireframes: 'dezaign wireframes',
+    diagrams: 'dezaign diagrams', documents: 'dezaign documents', deliver: 'dezaign deliver', migrate: 'dezaign migrate', skills: 'dezaign skills',
+  });
+  assert.deepEqual(s.wantedScripts(false), {
+    design: 'dezaign serve', 'design:check': 'dezaign check', 'design:shoot': 'dezaign shoot', 'design:status': 'dezaign status', 'design:comments': 'dezaign comments',
+    'design:wireframes': 'dezaign wireframes', 'design:diagrams': 'dezaign diagrams', 'design:documents': 'dezaign documents', 'design:deliver': 'dezaign deliver',
+    'design:migrate': 'dezaign migrate', 'design:skills': 'dezaign skills',
+  });
+});
+
+test('script changes: the same command or a missing one is set, another command of the project is kept and named', () => {
+  const existing = { test: 'node t', design: 'dezaign serve', 'design:check': 'my check', 'design:shoot': '' };
+  const changes = s.scriptChanges(existing, { design: 'dezaign serve', 'design:check': 'dezaign check', 'design:shoot': 'dezaign shoot', 'design:new': 'dezaign new' });
+  assert.deepEqual(changes, { set: [['design', 'dezaign serve'], ['design:shoot', 'dezaign shoot'], ['design:new', 'dezaign new']], kept: ['design:check'] });
+  assert.deepEqual(existing, { test: 'node t', design: 'dezaign serve', 'design:check': 'my check', 'design:shoot': '' }, 'the scripts read are not changed');
+  assert.deepEqual(s.scriptChanges({}, { a: 'x' }), { set: [['a', 'x']], kept: [] });
+  // 0.1.x read `scripts` as it came: a text, a number or an array has no script of that name, so everything is to set (the command's assignment then stops on a text)
+  assert.deepEqual(s.scriptChanges('text', { a: 'x' }), { set: [['a', 'x']], kept: [] });
+  assert.deepEqual(s.scriptChanges([], { a: 'x' }), { set: [['a', 'x']], kept: [] });
+  assert.equal(s.keptScriptsLine(['a', 'b']), "Kept the project's own scripts a, b (dezaign <command> does the same).");
+});
+
+test('the package.json: new one, the toolkit as devDependency, the note and the command to start', () => {
+  assert.deepEqual([s.newPackageJson(true, 'shop'), s.newPackageJson(false, 'shop')], [{ name: 'shop-design', private: true }, { name: 'shop', private: true }]);
+  assert.deepEqual(s.withToolkit({ vitest: '^1' }, '^0.2.0'), { vitest: '^1', 'dezaign-toolkit': '^0.2.0' });
+  assert.deepEqual(s.withToolkit(undefined, 'file:../x'), { 'dezaign-toolkit': 'file:../x' });
+  assert.deepEqual(s.withToolkit({ 'dezaign-toolkit': '^0.1.0' }, '^0.2.0'), { 'dezaign-toolkit': '^0.2.0' });
+  assert.deepEqual([s.scriptsNote(true), s.scriptsNote(false)], ['scripts serve, check… and the devDependency dezaign-toolkit', 'scripts design, design:check… and the devDependency dezaign-toolkit']);
+  assert.deepEqual([s.runCommand(true, 'dz'), s.runCommand(false, 'dz')], ['cd dz && npm run serve', 'npm run design']);
+});
+
+test('design.json: the name of the project or of its folder, the owner when git has one; an empty design has no page nor component', () => {
+  assert.deepEqual(s.describedDesign({ name: 'old', pages: [1] }, 'shop', 'repo', 'Ana'), { name: 'shop', pages: [1], owner: 'Ana' });
+  assert.deepEqual(s.describedDesign({ owner: 'Bob' }, undefined, 'repo', ''), { owner: 'Bob', name: 'repo' });
+  assert.deepEqual(s.describedDesign({}, null, 'repo', undefined), { name: 'repo' });
+  assert.deepEqual(s.emptiedDesign({ name: 'x', pages: [1], components: [2], languages: ['en'] }), { name: 'x', pages: [], components: [], languages: ['en'] });
+});
+
+test('the example design is copied without its screenshots and delivery records', () => {
+  assert.deepEqual(['ui/pages/home/index.html', 'ui/screenshotsx/a', 'screenshotsy', 'ui/.deliveryx'].map(s.isTemplateFile), [true, true, true, true]);
+  assert.deepEqual(['ui/screenshots', 'ui/screenshots/pages/a.png', 'screenshots', '.delivery/ui.json', 'architecture/.delivery'].map(s.isTemplateFile), [false, false, false, false, false]);
+  assert.deepEqual([...s.SCREENSHOT_FOLDERS], ['ui/screenshots', 'architecture/screenshots']);
+  assert.deepEqual([...s.EXAMPLE_FOLDERS], ['ui/pages', 'ui/components', 'ui/wireframes', 'architecture/diagrams', 'architecture/docs', 'documents']);
+  assert.deepEqual([Object.isFrozen(s.SCREENSHOT_FOLDERS), Object.isFrozen(s.EXAMPLE_FOLDERS), Object.isFrozen(s.NOTE_FILES)], [true, true, true]);
+  assert.equal(s.EMPTY_COMPONENTS_INDEX, '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n');
+  assert.equal(s.EMPTY_COMPONENTS_CSS, '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n');
+});
+
+test('a line of the report: the verb padded to 9, the path, the note', () => {
+  assert.equal(s.reportLine('created', 'design'), '  created   design');
+  assert.equal(s.reportLine('created', 'design', 'the design, empty'), '  created   design  (the design, empty)');
+  assert.equal(s.reportLine('skills', '.agents/skills', 'a, b'), '  skills    .agents/skills  (a, b)');
+  assert.equal(s.reportLine('longer-verb', 'x'), '  longer-verb x');
+});
+
+test('the .gitignore: the lines it lacks, the block appended after a blank line, the rule of the cloned layout removed', () => {
+  assert.deepEqual(s.missingIgnoreLines('', 'design', false), ['design/*/screenshots/*']);
+  assert.deepEqual(s.missingIgnoreLines('a\r\ndesign/*/screenshots/*\r\n', 'design', true), ['design/node_modules/']);
+  assert.deepEqual(s.missingIgnoreLines('design/*/screenshots/*\ndesign/node_modules/', 'design', true), []);
+  assert.deepEqual(s.missingIgnoreLines('x design/node_modules/', 'design', true), ['design/*/screenshots/*', 'design/node_modules/']);
+  assert.equal(s.withIgnoreBlock('', ['d/*/screenshots/*'], false), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed\nd/*/screenshots/*\n');
+  assert.equal(s.withIgnoreBlock('node_modules\n', ['d/*/screenshots/*', 'd/node_modules/'], true), 'node_modules\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\nd/*/screenshots/*\nd/node_modules/\n');
+  assert.equal(s.withIgnoreBlock('dist', ['x'], false), 'dist\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed\nx\n');
+  assert.deepEqual(s.withoutClonedRule('a\ndesign/content/*/screenshots/*\n b', 'design'), { text: 'a\n b', changed: true });
+  assert.deepEqual(s.withoutClonedRule('a\r\n  design/content/*/screenshots/*  \r\nb', 'design'), { text: 'a\nb', changed: true });
+  assert.deepEqual(s.withoutClonedRule('a\r\nb', 'design'), { text: 'a\nb', changed: false });
+  assert.deepEqual(s.withoutClonedRule('a\nb', 'other'), { text: 'a\nb', changed: false });
+  assert.equal(s.staleIgnoreLine('design'), '.gitignore still names design/content/: look at those lines.');
+});
+
+test('the skills go to .agents/skills and, for Claude Code, .claude/skills; the agent files are the .md ones', () => {
+  assert.deepEqual([s.skillTargets([]), s.skillTargets(['codex']), s.skillTargets(['claude']), s.skillTargets(['claude', 'codex'])], [['.agents/skills'], ['.agents/skills'], ['.agents/skills', '.claude/skills'], ['.agents/skills', '.claude/skills']]);
+  assert.deepEqual(s.agentFiles(['design-guardian.md', 'notes.txt', 'x.md.bak', 'y.md']), ['design-guardian.md', 'y.md']);
+});
+
+test('where an agent file goes: Claude Code keeps the file, Codex gets a TOML named after the agent, else .agents/agents', () => {
+  const agent = { fields: { name: 'guard', description: 'D' }, body: 'B' };
+  const toml = s.codexAgent(agent);
+  assert.deepEqual(s.agentTargets(['claude'], 'g.md', 'TEXT', agent), [['.claude/agents/g.md', 'TEXT']]);
+  assert.deepEqual(s.agentTargets(['codex'], 'g.md', 'TEXT', agent), [['.codex/agents/guard.toml', toml]]);
+  assert.deepEqual(s.agentTargets(['claude', 'codex'], 'g.md', 'TEXT', agent), [['.claude/agents/g.md', 'TEXT'], ['.codex/agents/guard.toml', toml]]);
+  assert.deepEqual(s.agentTargets([], 'g.md', 'TEXT', agent), [['.agents/agents/g.md', 'TEXT']]);
+  const nameless = { fields: {}, body: 'B' };
+  assert.deepEqual(s.agentTargets(['codex'], 'file-name.md', 'T', nameless), [['.codex/agents/file-name.toml', s.codexAgent(nameless)]]);
+});
+
+const note = [
+  '<!-- dezaign:start -->',
+  '## Design',
+  'The design is in `design/` (Dezaign Toolkit, the npm package dezaign-toolkit: the toolkit itself is in node_modules, never copied here). Read the skills `design-toolkit` and `design-prototyping` before any design work and before implementing a screen. Commands: in design/: npm run serve, npm run check, npm run shoot (or npx dezaign help).',
+  '<!-- dezaign:end -->',
+].join('\n');
+
+test('the note for the agents: its text, and the file it goes into (replaced between its markers, else added)', () => {
+  assert.equal(s.agentNote('design', true), note);
+  assert.equal(s.agentNote('dz', false), note.replace('`design/`', '`dz/`').replace('in design/: npm run serve, npm run check, npm run shoot', 'npm run design, npm run design:check, npm run design:shoot'));
+  assert.deepEqual([...s.NOTE_FILES], ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
+  assert.equal(s.withAgentNote('# Rules\n', 'NOTE'), '# Rules\n\nNOTE\n');
+  assert.equal(s.withAgentNote('# Rules', 'NOTE'), '# Rules\n\nNOTE\n');
+  assert.equal(s.withAgentNote('', 'NOTE'), '\n\nNOTE\n');
+  assert.equal(s.withAgentNote('a\n<!-- dezaign:start -->\nold\n<!-- dezaign:end -->\nb\n', 'NOTE'), 'a\nNOTE\nb\n');
+  // kept from 0.1.x: the note replaces with String.replace, so `$&` in it (a folder name) stands for the text it replaces
+  assert.equal(s.withAgentNote('a $& b <!-- dezaign:start -->x<!-- dezaign:end -->', 'N$&N'), 'a $& b N<!-- dezaign:start -->x<!-- dezaign:end -->N');
+});
+
+test('where the scripts go: the question and its default, the answer starting with i is inside', () => {
+  assert.equal(s.placeQuestion('design', true), "Scripts and dependency: in the repository's package.json (a JavaScript project) or in design/package.json (any other)? [ROOT/inside]");
+  assert.equal(s.placeQuestion('dz', false), "Scripts and dependency: in the repository's package.json (a JavaScript project) or in dz/package.json (any other)? [root/INSIDE]");
+  assert.deepEqual([s.defaultPlace(true), s.defaultPlace(false)], ['root', 'inside']);
+  assert.deepEqual(['i', 'Inside', 'I', 'root', '', 'ni'].map(s.isInsideAnswer), [true, true, true, false, false, false]);
+});
+
+test('what init says at the end: the next command, what is missing, the last line', () => {
+  assert.deepEqual(s.finishLines('npm run design', ['claude'], 2), ['\nNext: npm run design, then open http://localhost:4300/', 'Nothing was committed: look at the change (git status), then commit it.']);
+  assert.deepEqual(s.finishLines('cd dz && npm run serve', [], 0), [
+    '\nNext: cd dz && npm run serve, then open http://localhost:4300/',
+    'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
+    'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.',
+    'Nothing was committed: look at the change (git status), then commit it.',
+  ]);
+  assert.deepEqual(s.finishLines('x', ['codex'], 0), [
+    '\nNext: x, then open http://localhost:4300/',
+    'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.',
+    'Nothing was committed: look at the change (git status), then commit it.',
+  ]);
+  assert.deepEqual(s.finishLines('x', [], 1), [
+    '\nNext: x, then open http://localhost:4300/',
+    'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
+    'Nothing was committed: look at the change (git status), then commit it.',
+  ]);
+  assert.equal(s.noToolLine(), 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.');
+});
+
+test('the folder of the design: design by default, closing slashes dropped', () => {
+  assert.deepEqual([undefined, 'dz', 'dz/', 'dz\\\\', 'a/b//', '', 'a/b'].map(s.designDirOption), ['design', 'dz', 'dz', 'dz', 'a/b', '', 'a/b']);
+});
+
+test('the errors of init and adopt: the texts of 0.1.x', () => {
+  refused(() => { throw s.clonedToolkitError('design'); }, 'setup-cloned-toolkit', 'design/ holds a toolkit cloned from its repository: npx dezaign-toolkit adopt turns it into this install', { dir: 'design' });
+  refused(() => { throw s.designExistsError('dz'); }, 'setup-design-exists', 'dz/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)', { dir: 'dz' });
+  refused(() => { throw s.nothingToAdoptError('design'); }, 'setup-nothing-to-adopt', 'no toolkit cloned in design/ (design/toolkit/ and design/content/design.json): nothing to adopt', { dir: 'design' });
+  refused(() => { throw s.adoptClashError('design', ['ui', 'comments.json']); }, 'setup-adopt-clash', 'design/ already has ui, comments.json next to content/: move them first', { dir: 'design', clash: ['ui', 'comments.json'] });
+});
+
+test('adopt: what goes (the copy of the toolkit and its repository files, never content), what clashes, what is said, whether the answer stops it', () => {
+  const names = ['content', 'toolkit', '.agents', 'node_modules', 'README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', '.gitignore', '.gitattributes', 'ui', 'notes.md', 'toolkit2', 'LICENSE.txt'];
+  assert.deepEqual(s.adoptedCopies(names), ['toolkit', '.agents', 'node_modules', 'README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', '.gitignore', '.gitattributes']);
+  assert.deepEqual(s.adoptClash(['design.json', 'ui', 'content', 'documents'], (name) => ['ui', 'content', 'documents'].includes(name)), ['ui', 'documents']);
+  assert.deepEqual(s.adoptClash(['ui'], () => false), []);
+  assert.equal(s.adoptSummary('design', ['design.json', 'ui'], ['toolkit', 'package.json']), 'design/content/ (design.json, ui) moves to design/;\nremoved from design/: toolkit, package.json (the toolkit comes from the package from now on).');
+  assert.deepEqual([s.adoptStops('y', false), s.adoptStops('Yes', false), s.adoptStops('n', false), s.adoptStops('', false), s.adoptStops('n', true), s.adoptStops('', true), s.adoptStops('y', true)], [false, false, true, true, false, false, false]);
+});
+
+test('what each agent tool leaves in a repository, frozen, and the tools found from it', () => {
+  assert.deepEqual({ ...s.AGENT_TOOL_MARKERS }, { claude: ['.claude', 'CLAUDE.md'], codex: ['.codex', 'AGENTS.md'] });
+  assert.deepEqual([Object.isFrozen(s.AGENT_TOOL_MARKERS), ...Object.values(s.AGENT_TOOL_MARKERS).map(Object.isFrozen)], [true, true, true]);
+  assert.deepEqual(Object.keys(s.AGENT_TOOL_MARKERS), [...s.AGENT_TOOLS]);
+});
+
+test('the folder of --dir as a path of the file ports: `/` for a backslash, no empty segment, no `.`', () => {
+  const cases = [['design', 'design'], ['ui/design', 'ui/design'], ['.\\ui//./design', 'ui/design'], ['./design', 'design'], ['a\\b', 'a/b'], ['.', ''], ['', ''], ['././', '']];
+  for (const [dir, path] of cases) assert.equal(s.designDirPath(dir), path, dir);
+});
+
+test('a --dir that leaves the repository is the setup-dir refusal, any other gives its path', () => {
+  const message = (dir) => `--dir ${dir}: a folder inside the repository is needed (no absolute path, no drive letter, no ..)`;
+  for (const dir of ['/abs', '\\abs', '\\\\host\\share', '//host/share', 'C:', 'x:y/z', 'c:/x', 'D:rel', '..', '../x', 'a/../b', 'a\\..\\b', 'a/..']) refused(() => s.checkedDesignDir(dir), 'setup-dir', message(dir), { dir });
+  for (const [dir, path] of [['design', 'design'], ['.', ''], ['./a/./b', 'a/b'], ['a..b', 'a..b'], ['..x', '..x'], ['.hidden', '.hidden']]) assert.equal(s.checkedDesignDir(dir), path, dir);
+  refused(() => { throw s.setupDirError('../x'); }, 'setup-dir', message('../x'), { dir: '../x' });
+});
+
+test('what the setup commands say and ask, word for word', () => {
+  assert.deepEqual({ ...s.REPORT_VERBS }, { created: 'created', changed: 'changed', skills: 'skills', agent: 'agent', moved: 'moved', removed: 'removed' });
+  assert.equal(Object.isFrozen(s.REPORT_VERBS), true);
+  assert.equal(s.designNote(true), 'the design, empty');
+  assert.equal(s.designNote(false), 'the design, with its example pages: delete them once you have yours');
+  assert.equal(s.AGENT_NOTE_REPORT, 'the note "Design" for the agents');
+  assert.equal(s.adoptedNote('dz'), 'the design, from dz/content/');
+  assert.equal(s.askPrompt('Go on? [y/N]'), 'Go on? [y/N] ');
+  assert.equal(s.ADOPT_QUESTION, 'Go on? [y/N]');
+  assert.equal(s.ADOPT_DRY_RUN_LINE, 'Dry run: nothing changed.');
+  assert.equal(s.ADOPT_STOPPED_LINE, 'Stopped: nothing changed.');
+  assert.equal(s.npmInstallLine('R:/repo'), 'npm install in R:/repo…');
+  assert.equal(s.NPM_INSTALL_FAILED_LINE, 'npm install did not finish: run it again there.');
+  assert.equal(s.DONE_LINE, '\nDone:');
+});

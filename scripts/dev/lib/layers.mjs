@@ -1,0 +1,267 @@
+// Pure rules of the layer check (development tool, not shipped; plan DT-19, decision D3, docs/adr/0001): which layer a file is
+// in, what it imports, and what a layer may import. No I/O: scripts/dev/check-layers.mjs reads the files, tests/tooling/
+// layers.test.mjs tests the rules.
+//
+// A layer is a folder `core`, `app` or `details` directly under toolkit/tools/ (the Node side) or toolkit/lib/ (the browser
+// side and the core shared with Node). Every other file is in no layer: the rules only judge the files that are in one.
+//   tools/core     imports tools/core, lib/core
+//   tools/app      imports tools/app, tools/core, lib/core
+//   tools/details  imports tools/details, tools/app, tools/core, lib/core, and files in no layer of toolkit/
+//   lib/core       imports lib/core, by relative paths only; uses no document, window, globalThis, self nor fetch(
+//   lib/app        imports lib/app, lib/core
+//   lib/details    imports lib/details, lib/app, lib/core, and files in no layer of toolkit/
+// And in every core and app: no `node:` module, no package, no import whose specifier is computed, and no read of the clock or
+// of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
+// And in tools/app, a feature (a folder toolkit/tools/app/<feature>/) imports no other feature: only its own folder, app/shared/
+// and the files at the top of app/ (ports.mjs); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
+
+/** The layers of a side, lowest first. */
+export const LAYERS = ['core', 'app', 'details'];
+
+const ALLOWED = {
+  'tools/core': ['tools/core', 'lib/core'],
+  'tools/app': ['tools/app', 'tools/core', 'lib/core'],
+  'tools/details': ['tools/details', 'tools/app', 'tools/core', 'lib/core'],
+  'lib/core': ['lib/core'],
+  'lib/app': ['lib/app', 'lib/core'],
+  'lib/details': ['lib/details', 'lib/app', 'lib/core'],
+};
+/** The layers that may also import the files of toolkit/ that are in no layer. */
+const MAY_IMPORT_UNLAYERED = new Set(['tools/details', 'lib/details']);
+/** The clock and randomness, which a core or an app never reads (ADR-0001 D6: the clock is a port; the date comes in as a parameter). */
+const CLOCK = /(?<![.\w$])(new\s+Date\s*\(\s*\)|Date\s*\.\s*now\s*\(|Math\s*\.\s*random\s*\()/g;
+const CLOCK_NAMES = { n: 'new Date()', D: 'Date.now(', M: 'Math.random(' };
+/** The browser globals that lib/core never touches (it also runs in Node). */
+const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
+
+/**
+ * The layer of a file, from its path relative to the repository root (with `/`).
+ * @param {string} path for example toolkit/tools/core/layout.mjs
+ * @returns {string | null} `tools/core`, `lib/app`... or null when the file is in no layer
+ */
+export function layerOf(path) {
+  const match = /^toolkit\/(tools|lib)\/(core|app|details)\//.exec(path);
+  return match ? `${match[1]}/${match[2]}` : null;
+}
+
+/**
+ * The code of a source file in two forms of the same length: without its comments, and further with the content of its
+ * strings, template texts and regular expressions blanked (so that a word in a string is not taken for code).
+ * Known limit of this small scanner: a slash after `)` is read as a division, so a regular expression right after a
+ * condition (`if (a) /re/.test(b)`) is misread; after `}` and after an operator or a keyword it starts a regular expression.
+ * @param {string} source
+ * @returns {{ code: string, blank: string }}
+ */
+export function scan(source) {
+  const state = { source, index: 0, mode: 'code', last: '', depth: 0, templates: [], code: '', blank: '' };
+  while (state.index < source.length) {
+    MODES[state.mode](state, source[state.index], source[state.index + 1] ?? '');
+    state.index += 1;
+  }
+  return { code: state.code, blank: state.blank };
+}
+
+// the scanner's modes: each one reads the character at state.index (and moves state.index on when it takes more than one)
+const MODES = { code: inCode, line: inLine, block: inBlock, "'": inString, '"': inString, '`': inString };
+
+function emit(state, kept, shown = kept) {
+  state.code += kept;
+  state.blank += shown;
+}
+
+function inLine(state, char) {
+  if (char !== '\n') return;
+  state.mode = 'code';
+  emit(state, char);
+}
+
+function inBlock(state, char, next) {
+  if (char === '*' && next === '/') {
+    state.mode = 'code';
+    state.index += 1;
+    emit(state, '  ');
+  } else emit(state, char === '\n' ? '\n' : ' ');
+}
+
+// a string or a template text (the mode is its quote)
+function inString(state, char, next) {
+  if (char === '\\') {
+    emit(state, char + next, '  ');
+    state.index += 1;
+  } else if (char === state.mode) {
+    state.mode = 'code';
+    state.last = char;
+    emit(state, char);
+  } else if (state.mode === '`' && char === '$' && next === '{') {
+    state.templates.push(state.depth);
+    state.depth = 0;
+    state.mode = 'code';
+    emit(state, '${', '  ');
+    state.index += 1;
+  } else emit(state, char, char === '\n' ? '\n' : ' ');
+}
+
+// whether a slash here starts a regular expression: at the start, after an operator, a bracket or a keyword (not after `)`)
+function startsRegex(state) {
+  return state.last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(state.last) || /\b(return|typeof|case|in|of)$/.test(state.blank.trimEnd());
+}
+
+function inRegex(state) {
+  const end = regexEnd(state.source, state.index);
+  emit(state, state.source.slice(state.index, end), ' '.repeat(end - state.index));
+  state.index = end - 1;
+  state.last = '/';
+}
+
+function inCode(state, char, next) {
+  if (char === '/' && next === '/') {
+    state.mode = 'line';
+    state.index += 1;
+    emit(state, '  ');
+  } else if (char === '/' && next === '*') {
+    state.mode = 'block';
+    state.index += 1;
+    emit(state, '  ');
+  } else if (char === '"' || char === "'" || char === '`') {
+    state.mode = char;
+    emit(state, char);
+  } else if (char === '/' && startsRegex(state)) inRegex(state);
+  else if (char === '}' && state.depth === 0 && state.templates.length) {
+    state.depth = state.templates.pop();
+    state.mode = '`';
+    emit(state, '}', ' ');
+  } else {
+    if (char === '{') state.depth += 1;
+    if (char === '}') state.depth -= 1;
+    if (!/\s/.test(char)) state.last = char;
+    emit(state, char);
+  }
+}
+
+// the index after the regular expression literal that starts at `start` (a class [...] may hold a slash)
+function regexEnd(source, start) {
+  let inClass = false;
+  for (let index = start + 1; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '\n') return start + 1;
+    if (char === '\\') index += 1;
+    else if (char === '[') inClass = true;
+    else if (char === ']') inClass = false;
+    else if (char === '/' && !inClass) {
+      let end = index + 1;
+      while (/[a-z]/.test(source[end] ?? '')) end += 1;
+      return end;
+    }
+  }
+  return start + 1;
+}
+
+/**
+ * Every module specifier a source file imports: the static imports and re-exports in order, then the dynamic ones. An
+ * `import()` counts only when its argument is one string literal (alone, or followed by import attributes); any other
+ * argument, or none, makes `computed` true.
+ * @param {string} source
+ * @returns {{ specifiers: string[], computed: boolean }}
+ */
+export function importsOf(source) {
+  const { code, blank } = scan(source);
+  const specifiers = [];
+  const fixed = /\b(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])( *)\1|\bimport\s*(['"])( *)\3/g;
+  for (const match of blank.matchAll(fixed)) specifiers.push(literalAt(code, match.index + match[0].length - 1, (match[2] ?? match[4]).length));
+  let computed = false;
+  for (const call of blank.matchAll(/\bimport\s*\(/g)) {
+    const start = call.index + call[0].length;
+    const argument = /^\s*(['"])( *)\1\s*[,)]/.exec(blank.slice(start));
+    if (argument) specifiers.push(literalAt(code, start + argument[0].search(/['"]/) + argument[2].length + 1, argument[2].length));
+    else computed = true;
+  }
+  return { specifiers, computed };
+}
+
+// the text of a string whose closing quote is at `closing` and that is `length` characters long
+const literalAt = (code, closing, length) => code.slice(closing - length, closing);
+
+/**
+ * The path a relative specifier points at.
+ * @param {string} from the importing file, relative to the root (with `/`)
+ * @param {string} specifier starts with ./ or ../
+ * @returns {string | null} the target path, or null when it leaves the repository
+ */
+export function resolveRelative(from, specifier) {
+  const parts = from.split('/').slice(0, -1);
+  for (const segment of specifier.split(/[?#]/)[0].split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else parts.push(segment);
+  }
+  return parts.join('/');
+}
+
+/**
+ * The problems of one file against the rules of its layer. A file in no layer has none.
+ * @param {string} path relative to the root (with `/`)
+ * @param {string} source
+ * @returns {string[]} one message per problem, each starting with the path
+ */
+export function layerProblems(path, source) {
+  const layer = layerOf(path);
+  if (!layer) return [];
+  const problems = [];
+  const report = (message) => problems.push(`${path}: ${message}`);
+  const isCore = layer.endsWith('/core');
+  const pure = isCore || layer.endsWith('/app');
+  const { specifiers, computed } = importsOf(source);
+  if (computed) report('an import() with a computed specifier cannot be checked: give it a literal one');
+  for (const specifier of specifiers) {
+    if (specifier.startsWith('./') || specifier.startsWith('../')) {
+      const target = resolveRelative(path, specifier);
+      const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target, path);
+      if (problem) report(`imports ${specifier}: ${problem}`);
+    } else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
+    else if (specifier.startsWith('node:')) {
+      if (pure) report(`imports ${specifier}: no node: module in core or app (${layer})`);
+    } else if (pure) report(`imports "${specifier}": no package in core or app (${layer})`);
+  }
+  if (pure) {
+    const { blank } = scan(source);
+    for (const match of blank.matchAll(CLOCK)) report(`uses ${CLOCK_NAMES[match[1][0]]}: core and app never read the clock or randomness (${layer}): it comes in as a parameter`);
+  }
+  if (layer === 'lib/core') {
+    const { blank } = scan(source);
+    for (const match of blank.matchAll(BROWSER_ONLY)) report(`uses ${match[1] ?? 'fetch('}: lib/core runs in Node and in the browser, so it uses no document, window, globalThis, self nor fetch(`);
+  }
+  return problems;
+}
+
+/** The feature folder of a file of tools/app (`comments`, `shared`), or null for a file at the top of app/ or outside it. */
+const appFeatureOf = (path) => /^toolkit\/tools\/app\/([^/]+)\//.exec(path)?.[1] ?? null;
+
+// why a relative import of `target` from the file `path` in `layer` is not allowed (null when it is)
+function relativeProblem(layer, target, path) {
+  const targetLayer = layerOf(target);
+  if (targetLayer === 'tools/app' && layer === 'tools/app') return featureProblem(appFeatureOf(path), appFeatureOf(target));
+  if (targetLayer) return ALLOWED[layer].includes(targetLayer) ? null : `${layer} imports only ${ALLOWED[layer].join(', ')} (this is ${targetLayer})`;
+  if (!target.startsWith('toolkit/')) return `${layer} imports files of toolkit/ only`;
+  return MAY_IMPORT_UNLAYERED.has(layer) ? null : `${layer} imports layers only (this is in no layer)`;
+}
+
+// why a file of the app feature `from` may not import the app feature `to` (null when it may; null stands for the top of app/,
+// whose files are judged by the layer rules only)
+function featureProblem(from, to) {
+  if (from === null || to === null || to === from || to === 'shared') return null;
+  return `an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature ${to}): inject the use case`;
+}
+
+/**
+ * The problems of a set of files.
+ * @param {{ path: string, source: string }[]} files
+ * @returns {{ problems: string[], checked: number }} checked: how many files are in a layer
+ */
+export function checkLayers(files) {
+  return {
+    problems: files.flatMap((file) => layerProblems(file.path, file.source)),
+    checked: files.filter((file) => layerOf(file.path) !== null).length,
+  };
+}

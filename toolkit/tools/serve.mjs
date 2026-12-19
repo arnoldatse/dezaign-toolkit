@@ -2,6 +2,7 @@
 //   npm run serve [-- --port 4400]      (default 4300) then open http://localhost:4300/
 //   The port: --port 4400, --port=4400, -p 4400 or a bare 4400; else the PORT environment variable; else 4300.
 import { createServer } from 'node:http';
+import { portAsked } from './core/server-args.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,6 @@ export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
 // The pictures made by npm run shoot sit at the root of the part they show, always in a screenshots/ folder, so that one
 // rule ignores them all in git (content/*/screenshots/*): content/ui/screenshots/ (pages, components, spec, wireframes),
 // content/architecture/screenshots/ (diagrams). /screenshots/pages/home/… serves content/ui/screenshots/pages/home/….
-export const SHOTS = { pages: join(UI, 'screenshots'), components: join(UI, 'screenshots'), spec: join(UI, 'screenshots'), wireframes: join(UI, 'screenshots'), diagrams: join(CONTENT, 'architecture', 'screenshots') };
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -42,6 +42,7 @@ const TYPES = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 };
+const contentType = (extension) => TYPES[extension] ?? 'application/octet-stream';
 
 export function startServer(port = 4300) {
   const server = createServer((request, response) => {
@@ -68,7 +69,7 @@ async function answer(request, response) {
   // The toolkit's icon, for the browsers that ask /favicon.ico whatever the page says (unless the design has its own)
   const path = (await resolvePath(pathname)) ?? (pathname === '/favicon.ico' ? await resolvePath('/lib/favicon.svg') : null);
   if (!path) return send(response, 404, 'Not found');
-  response.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  response.writeHead(200, { 'content-type': contentType(extname(path)), 'cache-control': 'no-store' });
   response.end(await readFile(path));
 }
 
@@ -334,17 +335,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   });
   console.log(`Design served on http://localhost:${port}/ (the board; the comments are /comments/, the preferences /preferences/)`);
-}
-
-// The port asked on the command line (--port 4400, --port=4400, -p 4400, or a bare 4400), else in PORT, else 4300; null when invalid
-function portAsked(args, environment) {
-  let value;
-  args.forEach((arg, index) => {
-    if (arg === '--port' || arg === '-p') value = args[index + 1];
-    else if (arg.startsWith('--port=')) value = arg.slice('--port='.length);
-    else if (/^\d+$/.test(arg) && args[index - 1] !== '--port' && args[index - 1] !== '-p') value = arg;
-  });
-  value ??= environment || '4300';
-  const port = Number(value);
-  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
 }

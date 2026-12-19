@@ -10,36 +10,26 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import { UI } from './paths.mjs';
 import { fillFolder, keepFolder } from './folders-store.mjs';
 import { dirname, join, relative, sep } from 'node:path';
-import { normalize, numbered, renderSvg } from '../lib/wireframe.js';
+import { normalize, renderSvg } from '../lib/core/wireframe.js';
+import { checkWireframeId, idOfFile, wireframeRow } from './core/canvases.mjs';
+import { legacy } from './legacy-error.mjs';
 
 export const FOLDER = join(UI, 'wireframes');
-const ID = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // folders allowed
-const pathOf = (id, extension) => {
-  if (!ID.test(id ?? '')) throw new Error(`Not a wireframe id: ${id}`);
-  return join(FOLDER, `${id}.${extension}`);
-};
+const today = () => new Date().toISOString().slice(0, 10); // the clock; a Clock port in unit 3a
+const pathOf = (id, extension) => join(FOLDER, `${legacy(() => checkWireframeId(id))}.${extension}`);
 
 export async function listWireframes() {
   const files = (await walk(FOLDER)).filter((file) => file.endsWith('.json')).map((file) => relative(FOLDER, file).split(sep).join('/')).sort();
-  const all = await Promise.all(files.map((file) => readWireframe(file.slice(0, -5)).catch(() => null)));
-  return all.filter(Boolean).map((wireframe) => ({
-    id: wireframe.id,
-    title: wireframe.title,
-    page: wireframe.page,
-    width: wireframe.width,
-    height: wireframe.height,
-    elements: wireframe.elements.length,
-    notes: numbered(wireframe).length + (wireframe.note ? 1 : 0),
-    updated: wireframe.updated,
-  }));
+  const all = await Promise.all(files.map((file) => readWireframe(idOfFile(file)).catch(() => null)));
+  return all.filter(Boolean).map(wireframeRow);
 }
 
 export async function readWireframe(id) {
-  return normalize(JSON.parse(await readFile(pathOf(id, 'json'), 'utf8')));
+  return normalize(JSON.parse(await readFile(pathOf(id, 'json'), 'utf8')), today());
 }
 
 export async function saveWireframe(input) {
-  const wireframe = normalize({ ...input, updated: new Date().toISOString().slice(0, 10) });
+  const wireframe = normalize({ ...input, updated: today() }, today());
   await mkdir(dirname(pathOf(wireframe.id, 'json')), { recursive: true });
   await fillFolder(dirname(pathOf(wireframe.id, 'json')));
   await writeFile(pathOf(wireframe.id, 'json'), `${JSON.stringify(wireframe, null, 2)}\n`, 'utf8');

@@ -5,7 +5,7 @@
 //   npm run diagrams -- svg            makes every <id>.svg again from its JSON (after a hand edit, or a new or changed shape)
 import { DESIGN_DIR } from './paths.mjs';
 import { listDiagrams, listShapes, readDiagram, writeSvg } from './diagrams-store.mjs';
-import { describe } from '../lib/diagram.js';
+import { describe } from '../lib/core/diagram.js';
 
 const [command] = process.argv.slice(2);
 

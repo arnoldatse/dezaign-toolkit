@@ -1,0 +1,551 @@
+// Characterization of the dezaign command line of 0.1.x (bin/dezaign.mjs and the tools it starts), as real processes on
+// copies of the example design and of the fixture designs in tests/fixtures/designs/. Every expected value is a literal
+// observed from the code before the clean-architecture refactor.
+import test, { describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
+
+const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const today = () => new Date().toISOString().slice(0, 10);
+const SEP = '[\\\\/]';
+const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';
+const HELP = `Dezaign Toolkit ${version} (npm package dezaign-toolkit; command dezaign once installed)
+
+Set up (npx dezaign-toolkit <command> before the package is installed)
+  dezaign init        creates design/ (the design), adds the scripts, installs the skills and the review agent
+                        --root | --inside   package.json at the repository's root (JS project) or in design/ (any other)
+                        --yes               no question (the default answers)   --empty   no example pages
+                        --no-install        does not run npm install            --dir <name>   another folder than design
+                        --agents <list>     claude, codex (default: the tools found in the repository)
+  dezaign adopt       turns a design/ cloned from the toolkit into this install (keeps the design, removes the copy)
+  dezaign skills      updates the skills and the review agent after an update of the package
+
+Work
+  dezaign serve       the toolkit in the browser (http://localhost:4300/)
+  dezaign check       checks the design            dezaign shoot      screenshots
+  dezaign status      where the design stands      dezaign comments   the review comments
+  dezaign wireframes  dezaign diagrams  dezaign documents             read them as text
+  dezaign deliver     sends or brings back parts of the design (ui, architecture, documents, all)
+  dezaign migrate     brings a design made with an older version up to date
+
+  --content <folder>  works on that design folder (default: design/ found from the current folder)
+`;
+
+// each test works on its own copy of a design
+function design(source) {
+  const state = {};
+  before(() => { Object.assign(state, makeDesignCopy(source)); });
+  after(() => state.cleanup());
+  return state;
+}
+
+describe('the command line itself', () => {
+  test('help, with no argument or with help, --help or -h, is the same text on stdout', () => {
+    for (const args of [[], ['help'], ['--help'], ['-h']]) {
+      assert.deepEqual(runCli(args), { status: 0, stdout: HELP, stderr: '' });
+    }
+  });
+
+  test('the version, with --version, -v or version', () => {
+    for (const args of [['--version'], ['-v'], ['version']]) {
+      assert.deepEqual(runCli(args), { status: 0, stdout: `${version}\n`, stderr: '' });
+    }
+  });
+
+  test('an unknown command is an error', () => {
+    assert.deepEqual(runCli(['zap']), { status: 1, stdout: '', stderr: 'dezaign: unknown command "zap" (dezaign help)\n' });
+  });
+
+  test('--content needs a folder', () => {
+    assert.deepEqual(runCli(['--content']), { status: 1, stdout: '', stderr: 'dezaign: --content needs a folder\n' });
+  });
+
+  test('--content works on that design folder, wherever the command is run', () => {
+    const copy = makeDesignCopy();
+    try {
+      const result = runCli(['--content', copy.dir, 'check'], { cwd: copy.dir });
+      assert.deepEqual(result, { status: 0, stdout: `${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('the options of a tool are passed through, and its exit code too', () => {
+    const copy = makeDesignCopy();
+    try {
+      const result = runCli(['serve', '--port', 'abc'], { content: copy.dir });
+      assert.deepEqual(result, { status: 1, stdout: '', stderr: 'The port must be a whole number from 1 to 65535: npm run serve -- --port 4400\n' });
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
+describe('check', () => {
+  test('the example design is OK: exit 0, one warning', () => {
+    const copy = makeDesignCopy();
+    try {
+      assert.deepEqual(runCli(['check'], { content: copy.dir }), { status: 0, stdout: `${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('a broken design: every error is listed, exit 1', () => {
+    const copy = makeDesignCopy(join(FIXTURES, 'broken'));
+    try {
+      const result = runCli(['check'], { content: copy.dir });
+      assert.deepEqual(result, {
+        status: 1,
+        stdout: [
+          NO_SHOTS.trimEnd(),
+          'warning: design.json: no "target" (how the application\'s front end is built; see references/structure.md)',
+          'error: pages/home/page.md: missing',
+          'error: pages/home/screens.json: missing',
+          'error: pages/home: validated without validatedOn',
+          'error: spec/index.html: missing (the design specification page)',
+          'error: i18n/fr.json: missing home.title',
+          `error: ui${sep}styles${sep}base.css:1: raw color, use a token`,
+          `error: ui${sep}styles${sep}base.css:1: raw size, use a token`,
+          `error: ui${sep}pages${sep}home${sep}index.html: inline style, use a class`,
+          '',
+          '8 error(s)',
+          '',
+        ].join('\n'),
+        stderr: '',
+      });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('a design in the old layout is told to migrate, exit 1', () => {
+    const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
+    try {
+      assert.deepEqual(runCli(['check'], { content: copy.dir }), {
+        status: 1,
+        stdout: 'error: the design is in the old layout (content/pages/…): run npm run migrate (it moves the UI design into content/ui/)\n',
+        stderr: '',
+      });
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
+describe('check on a design that lacks a file it reads (known limit: a stack trace, not an error list)', () => {
+  test('without ui/tokens/tokens.css', () => {
+    const copy = makeDesignCopy();
+    try {
+      rmSync(join(copy.dir, 'ui', 'tokens', 'tokens.css'));
+      const result = runCli(['check'], { content: copy.dir });
+      assert.deepEqual({ status: result.status, stdout: result.stdout }, { status: 1, stdout: '' });
+      assert.match(result.stderr, new RegExp(`\\nError: ENOENT: no such file or directory, open '.*ui${SEP}tokens${SEP}tokens\\.css'\\r?\\n`));
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('without ui/DECISIONS.md', () => {
+    const copy = makeDesignCopy();
+    try {
+      rmSync(join(copy.dir, 'ui', 'DECISIONS.md'));
+      const result = runCli(['check'], { content: copy.dir });
+      assert.deepEqual({ status: result.status, stdout: result.stdout }, { status: 1, stdout: '' });
+      assert.match(result.stderr, new RegExp(`\\nError: ENOENT: no such file or directory, open '.*ui${SEP}DECISIONS\\.md'\\r?\\n`));
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
+describe('check and status on malformed data (what 0.1.x did, and what changed on purpose)', () => {
+  const NOT_SHOWN = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
+  const withConfig = (change, work) => {
+    const copy = makeDesignCopy();
+    try {
+      const file = join(copy.dir, 'design.json');
+      const config = JSON.parse(readFileSync(file, 'utf8'));
+      change(config);
+      writeFileSync(file, JSON.stringify(config, null, 2));
+      return work(copy.dir);
+    } finally {
+      copy.cleanup();
+    }
+  };
+
+  test('a page with no id: 0.1.x stopped on a stack trace (TypeError, exit 1), now an error list (exit 1)', () => {
+    withConfig((config) => config.pages.push({ status: 'draft' }), (dir) => {
+      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${NOT_SHOWN}\nerror: pages/undefined: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
+    });
+  });
+
+  test('a page with a number as its id: the same, the id is written as it is', () => {
+    withConfig((config) => config.pages.push({ id: 5, status: 'draft' }), (dir) => {
+      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${NOT_SHOWN}\nerror: pages/5: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
+    });
+  });
+
+  test('a component with no id: the folder error and the two registration errors, exit 1', () => {
+    withConfig((config) => config.components.push({ status: 'draft' }), (dir) => {
+      assert.deepEqual(runCli(['check'], { content: dir }), {
+        status: 1,
+        stdout: `${NOT_SHOWN}\nerror: components/undefined: declared in design.json, folder missing\nerror: components/index.js: undefined not imported\nerror: components/components.css: undefined not imported\n\n3 error(s)\n`,
+        stderr: '',
+      });
+    });
+  });
+
+  test('an id written ./zz: its document is named as written (0.1.x joined the path and showed pages/zz/page.md)', () => {
+    withConfig((config) => config.pages.push({ id: './zz', status: 'draft' }), (dir) => {
+      mkdirSync(join(dir, 'ui', 'pages', 'zz'), { recursive: true });
+      writeFileSync(join(dir, 'ui', 'pages', 'zz', 'page.md'), '# zz\n');
+      assert.deepEqual(runCli(['check'], { content: dir }), {
+        status: 1,
+        stdout: `${NOT_SHOWN}\nwarning: pages/./zz/page.md: sections missing (How the design builds it, Implementing it)\nerror: pages/./zz: declared in design.json, folder missing\nerror: pages/zz: folder not declared in design.json\n\n2 error(s)\n`,
+        stderr: '',
+      });
+    });
+  });
+
+  test('status with a comment that has no body stops on a stack trace (exit 1), as 0.1.x did; only the lines printed before it differ', () => {
+    const copy = makeDesignCopy();
+    try {
+      writeFileSync(join(copy.dir, 'comments.json'), JSON.stringify({ comments: [{ id: 'C-001', status: 'open', page: '/pages/home/', state: 'default', lang: 'en', anchor: {}, createdOn: '2000-01-01', history: [] }] }));
+      const result = runCli(['status'], { content: copy.dir });
+      assert.equal(result.status, 1);
+      // 0.1.x had printed its "Review comments still open: 1" title too before the error (the lines are now made, then printed)
+      assert.equal(result.stdout, ['', 'Design changes in progress (not finished): 0', '', 'Design changes done, NOT yet in the backlog (create or update their ticket): 0', '', 'Design changes in the backlog: 0', ''].join('\n'));
+      assert.match(result.stderr, /\nTypeError: Cannot read properties of undefined \(reading 'slice'\)\r?\n/);
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
+describe('migrate', () => {
+  test('moves the old layout into content/ui/ and the screenshots to their part, then has nothing left to move', () => {
+    const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
+    try {
+      mkdirSync(join(copy.dir, 'screenshots', 'pages', 'home'), { recursive: true });
+      writeFileSync(join(copy.dir, 'screenshots', 'pages', 'home', 'a.png'), 'x');
+      mkdirSync(join(copy.dir, 'screenshots', 'diagrams'), { recursive: true });
+      writeFileSync(join(copy.dir, 'screenshots', 'diagrams', 'd.png'), 'x');
+      writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
+      assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
+        status: 0,
+        stdout: 'Moved: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams\nThen: npm run check, and commit the move (git sees it as renames).\n',
+        stderr: '',
+      });
+      assert.deepEqual(readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).filter((path) => !/^(ui|architecture|screenshots)$/.test(path)).sort(), [
+        'architecture/screenshots',
+        'architecture/screenshots/diagrams',
+        'architecture/screenshots/diagrams/d.png',
+        'comments.json',
+        'design.json',
+        'ui/DECISIONS.md',
+        'ui/i18n',
+        'ui/i18n/en.json',
+        'ui/pages',
+        'ui/pages/home',
+        'ui/pages/home/index.html',
+        'ui/pages/home/page.md',
+        'ui/screenshots',
+        'ui/screenshots/pages',
+        'ui/screenshots/pages/home',
+        'ui/screenshots/pages/home/a.png',
+        'ui/tokens',
+        'ui/tokens/tokens.css',
+      ]);
+      assert.deepEqual(runCli(['migrate'], { content: copy.dir }), { status: 0, stdout: 'Nothing to move: the design is already in the current layout.\n', stderr: '' });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('the migrated design is checked in the new layout', () => {
+    const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
+    try {
+      runCli(['migrate'], { content: copy.dir });
+      assert.deepEqual(runCli(['check'], { content: copy.dir }), {
+        status: 1,
+        stdout: [
+          'warning: i18n: home.title is not used',
+          NO_SHOTS.trimEnd(),
+          'warning: design.json: no "target" (how the application\'s front end is built; see references/structure.md)',
+          'warning: pages/home/page.md: sections missing (How the design builds it, Implementing it)',
+          'error: pages/home/screens.json: missing',
+          'error: spec/index.html: missing (the design specification page)',
+          'error: spec/screens.json: missing (the design specification page)',
+          '',
+          '3 error(s)',
+          '',
+        ].join('\n'),
+        stderr: '',
+      });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('a design that is already in the current layout has nothing to move', () => {
+    const copy = makeDesignCopy();
+    try {
+      assert.deepEqual(runCli(['migrate'], { content: copy.dir }), { status: 0, stdout: 'Nothing to move: the design is already in the current layout.\n', stderr: '' });
+    } finally {
+      copy.cleanup();
+    }
+  });
+});
+
+describe('status and comments', () => {
+  const copy = design();
+  const anchor = { selector: 'h1', marker: '', component: '', i18n: '', text: 'Home', tag: '' };
+  const comment = (id, status, page, body, on) => ({
+    id, status, page, state: 'default', lang: 'en', anchor, body, createdOn: '2000-01-01',
+    history: [{ on: '2000-01-01', by: 'Your name', status: 'open', note: '' }, ...(status === 'open' ? [] : [{ on, by: status === 'done' ? 'Your name' : 'agent', status, note: 'fixed' }])],
+  });
+  const ADVICE = "1 comment(s) done, 1 done more than 30 days ago: ask the design owner whether to delete the old done ones (npm run comments -- clean shows them; -- clean --yes deletes them, only after the owner's OK).";
+  const LINES = {
+    'C-001': 'C-001 [open] /pages/home/?state=default&lang=en\n  element: h1\n  text: "Home"\n  comment: First',
+    'C-002': 'C-002 [resolved] /pages/home/?state=default&lang=en\n  element: h1\n  text: "Home"\n  comment: Second',
+    'C-003': 'C-003 [done] /pages/settings/?state=default&lang=en\n  element: h1\n  text: "Home"\n  comment: Third',
+  };
+
+  before(() => {
+    const comments = [comment('C-001', 'open', '/pages/home/', 'First'), comment('C-002', 'resolved', '/pages/home/', 'Second', '2000-01-02'), comment('C-003', 'done', '/pages/settings/', 'Third', '2000-01-03')];
+    writeFileSync(join(copy.dir, 'comments.json'), `${JSON.stringify({ comments }, null, 2)}\n`);
+    mkdirSync(join(copy.dir, 'ui', 'changes'), { recursive: true });
+    writeFileSync(join(copy.dir, 'ui', 'changes', 'DC-001-first.md'), '---\nid: DC-001\ntitle: First change\ndate: 2026-12-01\nstatus: in-progress\ndesign: draft\nbacklog: not-synced\nticket: none\nsyncedOn: none\n---\n\nBody\n');
+    writeFileSync(join(copy.dir, 'ui', 'changes', 'DC-002-second.md'), '---\nid: DC-002\ntitle: Second change\ndate: 2026-12-02\nstatus: done\ndesign: validated\nbacklog: synced\nticket: T-9\nsyncedOn: 2026-12-03\n---\n\nBody\n');
+    writeFileSync(join(copy.dir, 'ui', 'DECISIONS.md'), '# Design decisions\n\n## D-001 · First decision\n- Date: 2026-12-01\n- Decision: a\n- Why: b\n- Memory: not synced\n\n## D-002 · Second\n- Decision: a\n- Why: b\n- Memory: synced 2026-12-02\n');
+  });
+
+  test('status says what is left to carry to the backlog and the memory', () => {
+    assert.deepEqual(runCli(['status'], { content: copy.dir }), {
+      status: 0,
+      stdout: [
+        '',
+        'Design changes in progress (not finished): 1',
+        '  - DC-001 · First change (changes/DC-001-first.md, design draft)',
+        '',
+        'Design changes done, NOT yet in the backlog (create or update their ticket): 0',
+        '',
+        'Design changes in the backlog: 1',
+        '  - DC-002 · Second change (changes/DC-002-second.md, design validated) → T-9, 2026-12-03',
+        '',
+        'Review comments still open (npm run comments): 1',
+        '  - C-001 · /pages/home/?state=default · First',
+        '',
+        "Review comments resolved, waiting for the owner's check: 1",
+        '  - C-002 · /pages/home/?state=default · Second',
+        '',
+        'Decisions NOT yet in the shared memory (the project design page): 1',
+        '  - D-001 · First decision',
+        '',
+        `Review comments piling up: ${ADVICE}`,
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('comments lists the open ones, and the cleaning advice', () => {
+    assert.deepEqual(runCli(['comments'], { content: copy.dir }), { status: 0, stdout: `1 open comment(s)\n\n${LINES['C-001']}\n\n${ADVICE}\n`, stderr: '' });
+  });
+
+  test('comments all and comments resolved', () => {
+    assert.deepEqual(runCli(['comments', 'all'], { content: copy.dir }), { status: 0, stdout: `3 comment(s)\n\n${LINES['C-001']}\n\n${LINES['C-002']}\n\n${LINES['C-003']}\n\n${ADVICE}\n`, stderr: '' });
+    assert.deepEqual(runCli(['comments', 'resolved'], { content: copy.dir }), { status: 0, stdout: `1 resolved comment(s)\n\n${LINES['C-002']}\n\n${ADVICE}\n`, stderr: '' });
+  });
+
+  test('resolve and reopen change the status and record the note', () => {
+    assert.deepEqual(runCli(['comments', 'resolve', 'C-001', 'done it'], { content: copy.dir }), { status: 0, stdout: 'C-001 is now resolved\n', stderr: '' });
+    assert.deepEqual(runCli(['comments', 'reopen', 'C-001', 'no'], { content: copy.dir }), { status: 0, stdout: 'C-001 is now open\n', stderr: '' });
+    const history = JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')).comments[0].history;
+    assert.deepEqual(history.slice(1), [
+      { on: today(), by: 'agent', status: 'resolved', note: 'done it' },
+      { on: today(), by: 'Your name', status: 'open', note: 'no' },
+    ]);
+  });
+
+  test('an agent cannot mark a comment done, nor resolve one that is not there', () => {
+    const done = runCli(['comments', 'done', 'C-001'], { content: copy.dir });
+    assert.equal(done.status, 1);
+    assert.match(done.stderr, /\nError: Only the design owner marks a comment done \(in the browser\)\. An agent marks it resolved: npm run comments -- resolve C-001 "note"\r?\n/);
+    const usage = runCli(['comments', 'resolve'], { content: copy.dir });
+    assert.equal(usage.status, 1);
+    assert.match(usage.stderr, /\nError: Usage: npm run comments -- resolve C-001 "note"\r?\n/);
+    const missing = runCli(['comments', 'resolve', 'C-099'], { content: copy.dir });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /\nError: No comment C-099\r?\n/);
+  });
+
+  test('clean shows the old done comments, and deletes them only with --yes', () => {
+    assert.deepEqual(runCli(['comments', 'clean'], { content: copy.dir }), {
+      status: 0,
+      stdout: '1 comment(s) done more than 30 days ago (add --yes to delete them, only after the design owner said yes)\n  C-003 · done 2000-01-03 · /pages/settings/ · Third\n',
+      stderr: '',
+    });
+    assert.deepEqual(runCli(['comments', 'clean', '--yes'], { content: copy.dir }), { status: 0, stdout: '1 comment(s) done more than 30 days ago deleted: C-003\n', stderr: '' });
+    assert.deepEqual(JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')).comments.map((item) => item.id), ['C-001', 'C-002']);
+    assert.deepEqual(runCli(['comments', 'clean'], { content: copy.dir }), { status: 0, stdout: '0 comment(s) done more than 30 days ago\n', stderr: '' });
+  });
+
+  test('check names the journal problems as warnings and still passes', () => {
+    assert.deepEqual(runCli(['check'], { content: copy.dir }), {
+      status: 0,
+      stdout: `${NO_SHOTS}warning: changes/DC-002-second.md: sections missing (Why, What changed, Visual impact, Functional impact, Decisions, For the development session, Ticket)\nwarning: DECISIONS.md: 1 decision(s) not in the shared memory yet (npm run status)\n\nDesign check: OK\n`,
+      stderr: '',
+    });
+  });
+});
+
+describe('wireframes, diagrams and documents', () => {
+  const copy = design();
+
+  test('wireframes lists them, and one is told in reading order', () => {
+    assert.deepEqual(runCli(['wireframes'], { content: copy.dir }), {
+      status: 0,
+      stdout: 'home  "Home (example)"  page: home  375 × 812  6 element(s), 4 note(s)  (2026-12-12)\n\nDetails: npm run wireframes -- <id>\n',
+      stderr: '',
+    });
+    assert.deepEqual(runCli(['wireframes', 'home'], { content: copy.dir }), {
+      status: 0,
+      stdout: [
+        'Wireframe home: "Home (example)"  for the page home  375 × 812  (2026-12-12)',
+        'The owner says about the screen: Example wireframe of the starter kit: the home page on a phone. Replace it with yours.',
+        '',
+        'Elements, top to bottom (x, y, width × height):',
+        '  [1] box "Navigation"  at 0, 0  375 × 96  NOTE: The app-shell component: brand, then Home and Settings.',
+        '  heading "Home"  at 16, 120  200 × 40',
+        '  [2] button "Add"  at 263, 120  96 × 40  NOTE: Adds an item at the end of the list.',
+        '  text "3 items"  at 16, 184  200 × 20',
+        '  list "Alpha | Beta | Gamma | Delta"  at 16, 216  343 × 160',
+        '  [3] note  at 16, 408  343 × 72 NOTE: When the list is empty, show a card that invites to set up the preferences.',
+        '',
+        'Files: content/ui/wireframes/home.json (exact), content/ui/wireframes/home.svg (the image, notes numbered under it), content/ui/screenshots/wireframes/home.png (after npm run shoot -- wireframes)',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('wireframes svg makes the images again from the JSON', () => {
+    const before = readFileSync(join(copy.dir, 'ui', 'wireframes', 'home.svg'), 'utf8');
+    writeFileSync(join(copy.dir, 'ui', 'wireframes', 'home.svg'), 'stale');
+    assert.deepEqual(runCli(['wireframes', 'svg'], { content: copy.dir }), { status: 0, stdout: '1 image(s) made again in content/ui/wireframes/\n', stderr: '' });
+    assert.equal(readFileSync(join(copy.dir, 'ui', 'wireframes', 'home.svg'), 'utf8'), before);
+  });
+
+  test('a wireframe that is not there stops the command with the file error', () => {
+    const result = runCli(['wireframes', 'nope'], { content: copy.dir });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /\nError: ENOENT: no such file or directory, open '.*nope\.json'\r?\n/);
+  });
+
+  test('diagrams lists them, and one is told in words', () => {
+    assert.deepEqual(runCli(['diagrams'], { content: copy.dir }), {
+      status: 0,
+      stdout: 'overview  "System overview (example)"  9 element(s), 8 link(s), 3 note(s)  (2026-12-12)\n\nDetails: npm run diagrams -- <id>\n',
+      stderr: '',
+    });
+    assert.deepEqual(runCli(['diagrams', 'overview'], { content: copy.dir }), {
+      status: 0,
+      stdout: [
+        'Diagram overview: "System overview (example)"  9 element(s), 8 link(s)  (2026-12-12)',
+        'The architect says: Example diagram of the starter kit: how the application is deployed. Replace it with yours.',
+        '',
+        'Elements, top to bottom:',
+        '  n4 "Cloud (one region)" (Zone)',
+        '  n6 "Orders DB" (Database)  in Cloud (one region)',
+        '  n2 "Web app" (Web app)',
+        '  n1 "Customer" (User)',
+        '  [1] n5 "API" (Service)  in Cloud (one region)  NOTE: REST, JSON; the only entry point.',
+        '  n9 "Payment provider" (Cloud)',
+        '  n3 "Mobile app" (Mobile app)',
+        '  n7 "Events" (Queue)  in Cloud (one region)',
+        '  n8 "Worker" (Server)  in Cloud (one region)',
+        '',
+        'Links:',
+        '  "Customer" (User) → "Web app" (Web app): uses',
+        '  "Customer" (User) → "Mobile app" (Mobile app): uses',
+        '  "Web app" (Web app) → "API" (Service): HTTPS',
+        '  "Mobile app" (Mobile app) → "API" (Service): HTTPS',
+        '  "API" (Service) → "Orders DB" (Database): SQL',
+        '  "API" (Service) → "Events" (Queue): publishes (dashed)',
+        '  "Events" (Queue) → "Worker" (Server): consumes (dashed)',
+        '  [2] "API" (Service) → "Payment provider" (Cloud): charges  NOTE: Card data never reaches our servers.',
+        '',
+        'Files: content/architecture/diagrams/overview.json (exact), content/architecture/diagrams/overview.svg (the image, notes numbered under it), content/architecture/screenshots/diagrams/overview.png (after npm run shoot -- diagrams)',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('diagrams shapes lists the shapes a diagram can use', () => {
+    assert.deepEqual(runCli(['diagrams', 'shapes'], { content: copy.dir }), {
+      status: 0,
+      stdout: [
+        'browser      Web app (browser)  (label inside; toolkit/shapes/browser.svg)',
+        'circle       Circle  (label inside; toolkit/shapes/circle.svg)',
+        'cloud        Cloud  (label inside; toolkit/shapes/cloud.svg)',
+        'database     Database (disk, storage)  (label inside; toolkit/shapes/database.svg)',
+        'diamond      Decision  (label inside; toolkit/shapes/diamond.svg)',
+        'document     Document (file)  (label below; toolkit/shapes/document.svg)',
+        'mobile       Mobile app (phone)  (label below; toolkit/shapes/mobile.svg)',
+        'note         Note  (label inside; toolkit/shapes/note.svg)',
+        'queue        Queue (messages, events)  (label inside; toolkit/shapes/queue.svg)',
+        'rect         Box  (label inside; toolkit/shapes/rect.svg)',
+        'rounded      Service (rounded box)  (label inside; toolkit/shapes/rounded.svg)',
+        'server       Server  (label below; toolkit/shapes/server.svg)',
+        'text         Text (a label alone)  (label inside; toolkit/shapes/text.svg)',
+        'user         User (actor)  (label below; toolkit/shapes/user.svg)',
+        'zone         Zone (a network, a cluster, a bounded context)  (label top, holds others; toolkit/shapes/zone.svg)',
+        '',
+        'A new shape: an SVG in content/architecture/shapes/<id>.svg (format: skill design-toolkit, "Diagrams").',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('diagrams svg makes the images again from the JSON', () => {
+    const file = join(copy.dir, 'architecture', 'diagrams', 'overview.svg');
+    const committed = readFileSync(file, 'utf8');
+    writeFileSync(file, 'stale');
+    assert.deepEqual(runCli(['diagrams', 'svg'], { content: copy.dir }), { status: 0, stdout: '1 image(s) made again in content/architecture/diagrams/\n', stderr: '' });
+    assert.equal(readFileSync(file, 'utf8'), committed);
+  });
+
+  test('documents lists both roots with what each one shows', () => {
+    assert.deepEqual(runCli(['documents'], { content: copy.dir }), {
+      status: 0,
+      stdout: [
+        'content/documents/',
+        '  features/home.md                         "Home (example feature)"  shows: wireframe home, page home?state=empty  (2026-12-12)',
+        'content/architecture/docs/',
+        '  overview.md                              "Architecture overview (example)"  shows: diagram overview  (2026-12-12)',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('with no document, documents says where they go', () => {
+    const empty = makeDesignCopy(join(FIXTURES, 'broken'));
+    try {
+      assert.deepEqual(runCli(['documents'], { content: empty.dir }), {
+        status: 0,
+        stdout: 'No document yet: content/documents/ (features, plans…) and content/architecture/docs/ hold the Markdown documents.\n',
+        stderr: '',
+      });
+      assert.deepEqual(runCli(['wireframes'], { content: empty.dir }), { status: 0, stdout: 'No wireframe yet (the owner draws them at /wireframes/ with npm run serve).\n', stderr: '' });
+    } finally {
+      empty.cleanup();
+    }
+  });
+});

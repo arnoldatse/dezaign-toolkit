@@ -1,0 +1,162 @@
+// Rules of the review comments (toolkit/tools/core/comments.mjs): exact literals observed from 0.1.x.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as c from '../../toolkit/tools/core/comments.mjs';
+import { refused } from './helpers/refused.mjs';
+
+const context = { today: '2026-12-18', owner: 'Ana' };
+const made = (extra = {}) => c.newComment([], { body: ' Fix this ', page: '/pages/home/', anchor: { selector: '.a', text: 'Hi' }, lang: 'en', ...extra }, context);
+
+test('a new comment gets the next id (after the highest, ignoring bad ids), trimmed text, default state and a first history line', () => {
+  assert.deepEqual(c.newComment([{ id: 'C-007' }, { id: 'C-003' }, { id: 'x' }], { body: ' Fix this ', page: '/p/' }, context), {
+    id: 'C-008', status: 'open', page: '/p/', state: 'default', lang: '',
+    anchor: { selector: '', marker: '', component: '', i18n: '', text: '', tag: '' },
+    body: 'Fix this', createdOn: '2026-12-18', history: [{ on: '2026-12-18', by: 'Ana', status: 'open', note: '' }],
+  });
+  assert.equal(c.newComment([], { body: 'x', page: '/p/' }, context).id, 'C-001');
+  assert.equal(made({ state: 'error' }).state, 'error');
+});
+
+test('a comment needs a text and a page path', () => {
+  refused(() => c.newComment([], { body: '  ', page: '/p/' }, context), 'comment-text', 'A comment needs a text');
+  refused(() => c.newComment([], { page: '/p/' }, context), 'comment-text', 'A comment needs a text');
+  refused(() => c.newComment([], { body: 'x', page: 'p' }, context), 'comment-page', 'A comment needs the page path');
+  refused(() => c.newComment([], { body: 'x' }, context), 'comment-page', 'A comment needs the page path');
+  assert.equal(c.checkCommentText(' a '), 'a');
+  c.checkCommentPage('/');
+  c.checkStatus('done');
+  refused(() => c.checkStatus('closed'), 'comment-status', 'Status must be open or resolved or done');
+});
+
+test('long fields are clipped at their limits', () => {
+  assert.equal(made({ body: 'a'.repeat(5000) }).body.length, 4000);
+  assert.equal(made({ page: `/${'p'.repeat(600)}` }).page.length, 500);
+  assert.equal(made({ lang: 'l'.repeat(20) }).lang.length, 10);
+  assert.equal(made({ state: 's'.repeat(600) }).state.length, 500);
+  assert.equal(made({ anchor: { selector: 's'.repeat(900) } }).anchor.selector.length, 500);
+});
+
+test('a status change records who, when and why, clipping both', () => {
+  const list = [made()];
+  const comment = c.applyStatus(list, 'C-001', 'resolved', { by: 'agent', note: 'done it' }, '2026-12-19');
+  assert.equal(comment.status, 'resolved');
+  assert.deepEqual(comment.history[1], { on: '2026-12-19', by: 'agent', status: 'resolved', note: 'done it' });
+  const long = c.applyStatus(list, 'C-001', 'done', { by: 'b'.repeat(80), note: 'n'.repeat(1500) }, '2026-12-20');
+  assert.deepEqual([long.history[2].by.length, long.history[2].note.length], [50, 1000]);
+  assert.equal(c.applyStatus(list, 'C-001', 'open', { by: 'x' }, 'd').history[3].note, '');
+  refused(() => c.applyStatus(list, 'C-001', 'bad', { by: 'x' }, 'd'), 'comment-status', 'Status must be open or resolved or done');
+  refused(() => c.applyStatus(list, 'C-099', 'done', { by: 'x' }, 'd'), 'comment-missing', 'No comment C-099', { id: 'C-099' });
+});
+
+test('moving the anchor keeps the very first one as origin, however often it moves', () => {
+  const list = [made()];
+  const first = c.applyAnchor(list, 'C-001', { selector: '.b', text: 'Yo' }, 'renamed', '2026-12-19');
+  assert.deepEqual(first.origin, { selector: '.a', marker: '', component: '', i18n: '', text: 'Hi', tag: '', on: '2026-12-18' });
+  assert.deepEqual(first.history[1], { on: '2026-12-19', by: 'agent', status: 'open', note: 'anchor moved: .a ("Hi") -> .b ("Yo"); renamed' });
+  const second = c.applyAnchor(list, 'C-001', { selector: '.c' }, '', '2026-12-20');
+  assert.deepEqual(second.origin.selector, '.a');
+  assert.deepEqual(second.anchor, { selector: '.c', marker: '', component: '', i18n: '', text: '', tag: '' });
+  assert.equal(second.history[2].note, 'anchor moved: .b ("Yo") -> .c');
+  refused(() => c.applyAnchor(list, 'C-001', {}, '', 'd'), 'comment-anchor', 'An anchor needs a selector');
+  refused(() => c.applyAnchor(list, 'C-099', { selector: 'x' }, '', 'd'), 'comment-missing', 'No comment C-099', { id: 'C-099' });
+});
+
+test('only an open comment is edited, and its history says so', () => {
+  const list = [made()];
+  const edited = c.applyEdit(list, 'C-001', ' new ', { today: '2026-12-19', owner: 'Ana' });
+  assert.equal(edited.body, 'new');
+  assert.deepEqual(edited.history[1], { on: '2026-12-19', by: 'Ana', status: 'open', note: 'text changed' });
+  list[0].status = 'done';
+  refused(() => c.applyEdit(list, 'C-001', 'x', context), 'comment-not-open', 'Only an open comment can be changed: reopen it first');
+  refused(() => c.applyEdit(list, 'C-001', '', context), 'comment-text', 'A comment needs a text');
+  refused(() => c.applyEdit(list, 'C-099', 'x', context), 'comment-missing', 'No comment C-099', { id: 'C-099' });
+});
+
+test('removing returns the comment and shortens the list', () => {
+  const list = [made()];
+  assert.equal(c.removeComment(list, 'C-001').id, 'C-001');
+  assert.equal(list.length, 0);
+  refused(() => c.removeComment(list, 'C-001'), 'comment-missing', 'No comment C-001', { id: 'C-001' });
+});
+
+test('old done comments: only done ones, strictly more than the days, from the last done entry (else the creation date)', () => {
+  const now = Date.UTC(2026, 11, 18);
+  const done = (on, id = 'C-001') => ({ id, status: 'done', createdOn: '2026-01-01', history: [{ on: '2026-01-01', status: 'open' }, { on, status: 'done' }] });
+  assert.equal(c.doneOn(done('2026-11-01')), '2026-11-01');
+  assert.equal(c.doneOn({ createdOn: '2026-01-01', history: [{ on: '2026-02-02', status: 'open' }] }), '2026-01-01');
+  assert.equal(c.doneOn({ createdOn: 'x', history: [{ on: '2026-02-01', status: 'done' }, { on: '2026-03-01', status: 'done' }, { on: '2026-04-01', status: 'open' }] }), '2026-03-01');
+  const exactly30 = done('2026-11-18');
+  const day31 = done('2026-11-17');
+  assert.deepEqual(c.oldDone([exactly30, day31, { ...day31, status: 'open' }], 30, now), [day31]);
+  assert.deepEqual(c.oldDone([exactly30], 29, now), [exactly30]);
+});
+
+test('the cleaning advice: nothing under 20 done comments unless one is old; the exact text otherwise', () => {
+  const now = Date.UTC(2026, 11, 18);
+  const done = (on) => ({ id: 'C-001', status: 'done', createdOn: '2026-01-01', history: [{ on, status: 'done' }] });
+  const text = (done, old) => `${done} comment(s) done, ${old} done more than 30 days ago: ask the design owner whether to delete the old done ones (npm run comments -- clean shows them; -- clean --yes deletes them, only after the owner's OK).`;
+  assert.equal(c.cleaningAdvice([done('2026-12-10')], now), '');
+  assert.equal(c.cleaningAdvice([done('2026-11-01')], now), text(1, 1));
+  assert.equal(c.cleaningAdvice(Array.from({ length: 19 }, () => done('2026-12-10')), now), '');
+  assert.equal(c.cleaningAdvice(Array.from({ length: 20 }, () => done('2026-12-10')), now), text(20, 0));
+  assert.equal(c.cleaningAdvice([{ ...done('2026-11-01'), status: 'open' }], now), '');
+});
+
+test('applyAnchor: an old anchor without text, texts kept to 40 characters, a note kept to 1000', () => {
+  const list = [made({ anchor: { selector: '.a' } })];
+  c.applyAnchor(list, 'C-001', { selector: '.b', text: 'x'.repeat(50) }, '', '2026-12-19');
+  assert.equal(list[0].history[1].note, `anchor moved: .a -> .b ("${'x'.repeat(40)}")`);
+  c.applyAnchor(list, 'C-001', { selector: '.c', text: 'y'.repeat(50) }, 'z'.repeat(1500), '2026-12-20');
+  const head = `anchor moved: .b ("${'x'.repeat(40)}") -> .c ("${'y'.repeat(40)}"); `;
+  assert.equal(list[0].history[2].note, head + 'z'.repeat(1000 - head.length));
+});
+
+test('describe: where the comment is, its element, text and origin, as one block', () => {
+  const plain = { ...made({ anchor: { selector: '.a', marker: 'M1', text: 'Hi' } }), state: 'default' };
+  assert.equal(c.describe(plain), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  section M1\n  text: "Hi"\n  comment: Fix this');
+  const full = { ...made({ anchor: { selector: '.b', marker: 'M2', component: 'card', i18n: 'home.title', text: 'Yo' } }), origin: { selector: '.a', text: 'Old'.repeat(30) } };
+  assert.equal(c.describe(full), `C-001 [open] /pages/home/?state=default&lang=en\n  element: .b\n  section M2, component card, text key home.title\n  text: "Yo"\n  first pinned on: .a ("${'Old'.repeat(30).slice(0, 60)}")\n  comment: Fix this`);
+  const same = { ...made({ anchor: { selector: '.a', text: 'Hi' } }), origin: { selector: '.a', text: 'Hi' } };
+  assert.equal(c.describe(same), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  text: "Hi"\n  comment: Fix this');
+  const otherText = { ...made({ anchor: { selector: '.a', text: 'Hi' } }), origin: { selector: '.a', text: 'Old' } };
+  assert.equal(c.describe(otherText), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  text: "Hi"\n  first pinned on: .a ("Old")\n  comment: Fix this');
+  const noText = { ...made({ anchor: { selector: '.a' } }), origin: { selector: '.z' } };
+  assert.equal(c.describe(noText), 'C-001 [open] /pages/home/?state=default&lang=en\n  element: .a\n  first pinned on: .z\n  comment: Fix this');
+});
+
+test('comment pages are rewritten, and the change is reported', () => {
+  const comments = { comments: [{ page: '/a/' }, { page: '/b/' }] };
+  assert.equal(c.rewriteCommentPages(comments, (path) => (path === '/a/' ? '/x/' : path)), true);
+  assert.deepEqual(comments.comments.map((item) => item.page), ['/x/', '/b/']);
+  assert.equal(c.rewriteCommentPages({}, (path) => path), false);
+  assert.equal(c.rewriteCommentPages({ comments: [{ page: '/a/' }] }, (path) => path), false);
+});
+
+test('the statuses cannot be changed by an importer', () => {
+  assert.equal(Object.isFrozen(c.STATUSES), true);
+});
+
+test('the next id goes past C-099, and a list of bad ids starts at C-001', () => {
+  const context = { today: '2026-12-18', owner: 'Ana' };
+  assert.equal(c.newComment([{ id: 'C-100' }], { body: 'x', page: '/p/' }, context).id, 'C-101');
+  assert.equal(c.newComment([{ id: 'x' }, { id: 'C-ab' }], { body: 'x', page: '/p/' }, context).id, 'C-001');
+});
+
+test('removeComment takes the comment out of the list and returns it', () => {
+  const list = [{ id: 'C-001' }, { id: 'C-002' }];
+  assert.deepEqual(c.removeComment(list, 'C-001'), { id: 'C-001' });
+  assert.deepEqual(list, [{ id: 'C-002' }]);
+});
+
+test('ownerOf: design.json "owner" trimmed and cut at 80 characters, else "owner"', () => {
+  assert.equal(c.ownerOf('{"owner":" Ana "}'), 'Ana');
+  assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(80)}"}`), 'x'.repeat(80));
+  assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(81)}"}`), 'x'.repeat(80));
+  assert.equal(c.ownerOf('{"owner":42}'), '42');
+  for (const text of [null, '{}', '{"owner":null}', '{"owner":"  "}', '{"owner":""}']) assert.equal(c.ownerOf(text), 'owner');
+});
+
+test('ownerOf: a design.json that is not JSON is a SyntaxError and one that is `null` a TypeError, as in 0.1.x (only a missing file gives "owner")', () => {
+  assert.throws(() => c.ownerOf('null'), TypeError);
+  assert.throws(() => c.ownerOf('not json'), SyntaxError);
+});
