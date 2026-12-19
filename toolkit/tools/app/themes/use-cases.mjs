@@ -11,21 +11,12 @@
 import * as core from '../../core/themes.mjs';
 import { chainOf, dirOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
-import { readExisting } from '../shared/files.mjs';
+import { parentOf, readDesign, readExisting, writeJson } from '../shared/files.mjs';
 
 const UI = 'ui'; // the UI design's own files
 const CONFIG = 'design.json';
 
 const fileOf = (theme, space = '') => (theme === 'base' ? `${UI}${dirOf(space)}tokens/tokens.css` : `${UI}${dirOf(space)}tokens/themes/${theme}.css`);
-const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
-const readConfig = async (files) => JSON.parse(await readExisting(files, CONFIG));
-
-/** Writes design.json, keeping its line endings. */
-async function writeConfig(files, config) {
-  const text = await readExisting(files, CONFIG);
-  const newline = text.includes('\r\n') ? '\r\n' : '\n';
-  await files.write(CONFIG, `${JSON.stringify(config, null, 2).replace(/\n/g, newline)}${newline}`);
-}
 
 /** Sets a token of a theme; in a space, an empty value removes the space's own value (the inherited one shows again). */
 export class SetThemeTokenUseCase {
@@ -42,7 +33,7 @@ export class SetThemeTokenUseCase {
     core.checkName(name);
     if (space) return this.#setSpaceToken({ theme, name, value, space: checkedSpaceId(space) });
     const clean = core.checkValue(value);
-    const config = await readConfig(this.files);
+    const config = await readDesign(this.files);
     core.knownTheme(config, theme);
     const file = fileOf(theme);
     const text = await readExisting(this.files, file);
@@ -51,7 +42,7 @@ export class SetThemeTokenUseCase {
   }
 
   async #setSpaceToken({ theme, name, value, space }) {
-    const config = await readConfig(this.files);
+    const config = await readDesign(this.files);
     core.knownTheme(config, theme);
     core.checkListedSpace(config, space);
     const clean = core.checkValue(value, true);
@@ -60,7 +51,7 @@ export class SetThemeTokenUseCase {
     core.checkTokenInChain(chain, name, space);
     const file = fileOf(theme, space);
     const text = (await this.files.read(file)) ?? core.newSpaceSheet(space, theme);
-    await this.files.makeFolder(folderOf(file));
+    await this.files.makeFolder(parentOf(file));
     await this.files.write(file, core.setSpaceToken(text, name, clean));
     return { theme, name, value: clean, space };
   }
@@ -76,16 +67,16 @@ export class CreateThemeUseCase {
   /** @param {{ id: string, title?: string, from?: string }} input @returns {Promise<{ id: string, title: string }>} */
   async execute({ id, title, from = 'base' }) {
     core.checkThemeId(id);
-    const config = await readConfig(this.files);
+    const config = await readDesign(this.files);
     core.checkNewTheme(config, id);
     core.knownTheme(config, from);
     const baseText = await readExisting(this.files, fileOf('base'));
     const sourceText = from === 'base' ? '' : await readExisting(this.files, fileOf(from));
     await this.files.makeFolder(`${UI}tokens/themes`);
     await this.files.write(fileOf(id), core.newThemeSheet(id, title, from, baseText, sourceText));
-    config.themes = [...(config.themes ?? []), { id, title: String(title || id).slice(0, 60) }];
-    await writeConfig(this.files, config);
-    return { id, title: title || id };
+    const theme = core.addTheme(config, id, title);
+    await writeJson(this.files, CONFIG, config);
+    return theme;
   }
 }
 
@@ -98,10 +89,10 @@ export class SetApplicationThemeUseCase {
 
   /** @param {{ id: string }} input @returns {Promise<{ theme: string }>} */
   async execute({ id }) {
-    const config = await readConfig(this.files);
+    const config = await readDesign(this.files);
     core.knownTheme(config, id);
     config.theme = id;
-    await writeConfig(this.files, config);
+    await writeJson(this.files, CONFIG, config);
     return { theme: id };
   }
 }

@@ -76,3 +76,14 @@ test('a new theme copies the base values, overridden by its source, and names it
   assert.equal(t.newThemeSheet('y', 'a */ b', 'base', ':root {\n  --a: 1;\n}', ''), "/* Theme \"a  b\", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme='y'] {\n  --a: 1;\n}\n");
   assert.equal(t.newThemeSheet('z', 'Z', 'base', ':root {\n  --a: 1;\n}', ':root {\n  --a: 9;\n}'), "/* Theme \"Z\", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme='z'] {\n  --a: 1;\n}\n");
 });
+
+test('addTheme lists the theme with its title cut at 60 characters (the id when none) and returns the title as given', () => {
+  const config = { themes: [{ id: 'dark', title: 'Dark' }] };
+  assert.deepEqual(t.addTheme(config, 'sea', 'x'.repeat(61)), { id: 'sea', title: 'x'.repeat(61) });
+  assert.deepEqual(t.addTheme(config, 'sky', 'y'.repeat(60)), { id: 'sky', title: 'y'.repeat(60) });
+  assert.deepEqual(t.addTheme(config, 'sun', ''), { id: 'sun', title: 'sun' });
+  assert.deepEqual(config.themes, [{ id: 'dark', title: 'Dark' }, { id: 'sea', title: 'x'.repeat(60) }, { id: 'sky', title: 'y'.repeat(60) }, { id: 'sun', title: 'sun' }]);
+  const empty = {};
+  assert.deepEqual(t.addTheme(empty, 'dark', undefined), { id: 'dark', title: 'dark' });
+  assert.deepEqual(empty, { themes: [{ id: 'dark', title: 'dark' }] });
+});

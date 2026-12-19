@@ -1,6 +1,7 @@
 // The use cases of the spaces of the UI design, on the in-memory design (behavior of the spaces store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { RelinkPagesUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
 import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../../toolkit/tools/app/spaces/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -42,10 +43,13 @@ const fixture = (extra = {}) => new MemoryDesignFiles({
   ...extra,
 });
 
-/** The documents feature's relink use case: records what each ref of the documents becomes. */
-const relinker = () => {
+/**
+ * A fake of the documents feature's relink use case (RelinkPagesUseCase, same input `{ rename }`): records what each ref of the
+ * documents becomes. The real one is wired by the last test.
+ */
+const relinker = (refs = ['home', 'client/web/login', 'client/webs/login', 'client']) => {
   const calls = [];
-  return { calls, execute: async (rename) => calls.push(['home', 'client/web/login', 'client/webs/login', 'client'].map(rename)) };
+  return { calls, execute: async ({ rename }) => calls.push(refs.map(rename)) };
 };
 const design = (files) => JSON.parse(files.files.get('design.json'));
 const pagesOf = (files) => JSON.parse(files.files.get('comments.json')).comments.map((comment) => comment.page);
@@ -88,12 +92,14 @@ test('a new space whose folder holds files gets no .gitkeep; a design with no sp
 });
 
 test('a bad id is refused before design.json is read, a bad platform after the design is read and the id checked (the order of 0.1.x)', async () => {
+  // no design.json: a bad id gives its own error, a bad platform the file-missing one (it is checked after the read)
   const create = new CreateSpaceUseCase({ files: new MemoryDesignFiles() });
   await refusedLater(() => create.execute({ id: 'Bad Id' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): Bad Id', { space: 'Bad Id' });
   await refusedLater(() => create.execute({}), 'space-id', 'A space is kebab-case names separated by / (client, client/web): undefined', { space: undefined });
   await refusedLater(() => create.execute({ id: 'pages/Bad' }), 'space-id', 'A space is kebab-case names separated by / (client, client/web): pages/Bad', { space: 'pages/Bad' });
   await refusedLater(() => create.execute({ id: 'client/pages' }), 'space-name-reserved', '"pages" is a folder of the design, not a space name', { space: 'client/pages', reserved: 'pages' });
   await refusedLater(() => new CreateSpaceUseCase({ files: fixture() }).execute({ id: 'admin', platform: 'tv' }), 'space-platform', 'A platform is web, mobile, desktop', { platform: 'tv' });
+  await refusedLater(() => create.execute({ id: 'admin', platform: 'tv' }), ...MISSING_DESIGN);
   await refusedLater(() => create.execute({ id: 'admin', platform: 'web' }), ...MISSING_DESIGN);
 });
 
@@ -134,6 +140,13 @@ test('renaming a space moves its folder and screenshots, renames it in design.js
   assert.deepEqual(pagesOf(files), ['/pages/home/', '/shop/web/pages/login/', '/components/button/demo.html']);
   assert.equal(files.files.get('comments.json'), json({ comments: [{ id: 'C-001', page: '/pages/home/' }, { id: 'C-002', page: '/shop/web/pages/login/' }, { id: 'C-003', page: '/components/button/demo.html' }] }));
   assert.deepEqual(relinkPages.calls, [['home', 'shop/web/login', 'client/webs/login', 'client']]);
+});
+
+test('renaming a space leaves the comments of a space whose name only starts the same (client/webs for client/web)', async () => {
+  const comments = { comments: [{ id: 'C-001', page: '/client/web/pages/login/' }, { id: 'C-002', page: '/client/webs/pages/x/' }, { id: 'C-003', page: '/client/web' }] };
+  const files = fixture({ 'comments.json': JSON.stringify(comments) });
+  await new RenameSpaceUseCase({ files, relinkPages: relinker() }).execute({ id: 'client/web', to: 'shop/web' });
+  assert.equal(files.files.get('comments.json'), json({ comments: [{ id: 'C-001', page: '/shop/web/pages/login/' }, { id: 'C-002', page: '/client/webs/pages/x/' }, { id: 'C-003', page: '/client/web' }] }));
 });
 
 test('a space with no screenshots nor comments to change is renamed; comments.json is left as it was or absent', async () => {
@@ -226,6 +239,13 @@ test('a page moved into the shared space takes its folder, its free texts and it
   assert.deepEqual(relinkPages.calls, [['home', 'login', 'client/webs/login', 'client']]);
 });
 
+test('the texts moved with a page keep the line ends of each file: CRLF where the file had CRLF, LF where it had LF', async () => {
+  const files = fixture({ 'ui/client/web/i18n/en.json': '{\r\n  "login.title": "Login",\r\n  "login.help": "Help"\r\n}\r\n' });
+  await new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'pages', id: 'login', from: 'client/web' });
+  assert.equal(files.files.get('ui/client/web/i18n/en.json'), '{\r\n  "login.title": "Login"\r\n}\r\n');
+  assert.equal(files.files.get('ui/i18n/en.json'), '{\n  "home.title": "Home",\n  "login.help": "Help"\n}\n');
+});
+
 test('texts of a page moved into a new space folder are written there, its i18n folder made', async () => {
   const back = fixture({ 'design.json': json({ ...DESIGN, spaces: [...DESIGN.spaces, { id: 'shop', title: 'Shop' }] }) });
   const moved = await new MoveSpaceEntryUseCase({ files: back, relinkPages: relinker() }).execute({ kind: 'pages', id: 'login', from: 'client/web', to: 'shop' });
@@ -251,6 +271,14 @@ test('a component moved into a space below is unregistered from the old space an
   assert.deepEqual(relinkPages.calls, [['home', 'client/web/login', 'client/webs/login', 'client']]);
 });
 
+test('a moved component never renames a page reference of the same id; a page of its id in the target space does not stop it', async () => {
+  const files = fixture({ 'design.json': json({ ...DESIGN, pages: [...DESIGN.pages, { id: 'button', space: 'client' }] }) });
+  const relinkPages = relinker(['button', 'client/button', 'home']);
+  assert.deepEqual(await new MoveSpaceEntryUseCase({ files, relinkPages }).execute({ kind: 'components', id: 'button', to: 'client' }), { id: 'button', space: 'client', texts: 0, kept: [] });
+  assert.deepEqual(relinkPages.calls, [['button', 'client/button', 'home']]);
+  assert.deepEqual(design(files).components, [{ id: 'button', space: 'client' }, { id: 'card', space: 'client' }]);
+});
+
 test('a component whose old space has no registry files writes none there; a line already registered is not written again', async () => {
   const files = fixture();
   await new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'components', id: 'card', from: 'client' });
@@ -262,6 +290,7 @@ test('a component whose old space has no registry files writes none there; a lin
 });
 
 test('a move to the same space does nothing; a bad kind is refused before design.json is read, a bad target after (the order of 0.1.x)', async () => {
+  // with no design.json, a bad kind gives its own error and a bad target the file-missing one (it is checked after the read)
   const files = fixture();
   const move = new MoveSpaceEntryUseCase({ files, relinkPages: relinker() });
   assert.deepEqual(await move.execute({ kind: 'pages', id: 'home' }), { id: 'home', space: '' });
@@ -269,6 +298,7 @@ test('a move to the same space does nothing; a bad kind is refused before design
   const empty = new MoveSpaceEntryUseCase({ files: new MemoryDesignFiles(), relinkPages: relinker() });
   await refusedLater(() => empty.execute({ kind: 'wireframes', id: 'x' }), 'move-kind', 'Only a page or a component moves into another space', { kind: 'wireframes' });
   await refusedLater(() => move.execute({ kind: 'pages', id: 'x', to: 'spec' }), 'space-name-reserved', '"spec" is a folder of the design, not a space name', { space: 'spec', reserved: 'spec' });
+  await refusedLater(() => empty.execute({ kind: 'pages', id: 'x', to: 'spec' }), ...MISSING_DESIGN);
   await refusedLater(() => empty.execute({ kind: 'pages', id: 'x' }), ...MISSING_DESIGN);
 });
 
@@ -284,4 +314,14 @@ test('a move to an unknown space, of a missing entry, onto a page of the same id
   await refusedLater(() => move.execute({ kind: 'pages', id: 'home', to: 'client' }), 'move-exists', 'The space client already has a page home', { id: 'home', space: 'client' });
   await refusedLater(() => move.execute({ kind: 'pages', id: 'about', to: 'client/web' }), 'move-taken', 'content/ui/client/web/pages/about already exists', { target: 'client/web', kind: 'pages', id: 'about' });
   assert.equal(files.files.get('ui/pages/home/index.html'), '<p>home</p>');
+});
+
+test('the real relink use case of the documents follows a renamed space and a moved page (the contract of `execute({ rename })`)', async () => {
+  const guide = (page) => `[Login](x "dezaign:page/${page}") and [Home](y "dezaign:page/home")`;
+  const renamed = fixture({ 'documents/guide.md': guide('client/web/login') });
+  await new RenameSpaceUseCase({ files: renamed, relinkPages: new RelinkPagesUseCase({ files: renamed }) }).execute({ id: 'client/web', to: 'shop/web' });
+  assert.equal(renamed.files.get('documents/guide.md'), '[Login](../ui/shop/web/pages/login/index.html "dezaign:page/shop/web/login") and [Home](../ui/pages/home/index.html "dezaign:page/home")');
+  const moved = fixture({ 'documents/guide.md': guide('client/web/login') });
+  await new MoveSpaceEntryUseCase({ files: moved, relinkPages: new RelinkPagesUseCase({ files: moved }) }).execute({ kind: 'pages', id: 'login', from: 'client/web', to: 'client' });
+  assert.equal(moved.files.get('documents/guide.md'), '[Login](../ui/client/pages/login/index.html "dezaign:page/client/login") and [Home](../ui/pages/home/index.html "dezaign:page/home")');
 });

@@ -147,3 +147,15 @@ test('removeComment takes the comment out of the list and returns it', () => {
   assert.deepEqual(c.removeComment(list, 'C-001'), { id: 'C-001' });
   assert.deepEqual(list, [{ id: 'C-002' }]);
 });
+
+test('ownerOf: design.json "owner" trimmed and cut at 80 characters, else "owner"', () => {
+  assert.equal(c.ownerOf('{"owner":" Ana "}'), 'Ana');
+  assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(80)}"}`), 'x'.repeat(80));
+  assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(81)}"}`), 'x'.repeat(80));
+  assert.equal(c.ownerOf('{"owner":42}'), '42');
+  for (const text of [null, '{}', '{"owner":null}', '{"owner":"  "}', '{"owner":""}', 'not json']) assert.equal(c.ownerOf(text), 'owner');
+});
+
+test('ownerOf: a design.json that is JSON but not an object is a TypeError, as in 0.1.x (only the SyntaxError is ignored)', () => {
+  assert.throws(() => c.ownerOf('null'), TypeError);
+});

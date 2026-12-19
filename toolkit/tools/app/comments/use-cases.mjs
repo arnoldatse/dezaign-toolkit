@@ -1,19 +1,10 @@
 // The use cases of the review comments (comments.json, committed with the design): list, add, change the status, move the anchor,
 // edit, delete, delete the old done ones. The rules are in core/comments.mjs; the file is reached through the DesignFiles port.
-// The owner's name in the history is design.json "owner" (else "owner").
+// The owner's name in the history is given by the constructor: 0.1.x read design.json "owner" once at start, so the composition
+// root reads it once (core/comments.mjs ownerOf) and gives it to the use cases that write it.
 import * as core from '../../core/comments.mjs';
 
 const FILE = 'comments.json';
-const CONFIG = 'design.json';
-
-/** The owner of the design: design.json "owner", at most 80 characters, else "owner". */
-async function ownerOf(files) {
-  try {
-    return String(JSON.parse(await files.read(CONFIG)).owner ?? '').trim().slice(0, 80) || 'owner';
-  } catch {
-    return 'owner';
-  }
-}
 
 /** The comments of the design, [] when there is no comments.json. */
 async function readComments(files) {
@@ -37,10 +28,11 @@ export class ListCommentsUseCase {
 }
 
 export class AddCommentUseCase {
-  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
-  constructor({ files, clock }) {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock, owner: string }} ports */
+  constructor({ files, clock, owner }) {
     this.files = files;
     this.clock = clock;
+    this.owner = owner;
   }
 
   /** @param {object} input the body, the page, the state, the language and the anchor of the new comment @returns {Promise<Comment>} */
@@ -48,7 +40,7 @@ export class AddCommentUseCase {
     core.checkCommentText(input.body);
     core.checkCommentPage(input.page);
     const comments = await readComments(this.files);
-    const comment = core.newComment(comments, input, { today: this.clock.today(), owner: await ownerOf(this.files) });
+    const comment = core.newComment(comments, input, { today: this.clock.today(), owner: this.owner });
     comments.push(comment);
     await save(this.files, comments);
     return comment;
@@ -56,17 +48,18 @@ export class AddCommentUseCase {
 }
 
 export class SetCommentStatusUseCase {
-  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
-  constructor({ files, clock }) {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock, owner: string }} ports */
+  constructor({ files, clock, owner }) {
     this.files = files;
     this.clock = clock;
+    this.owner = owner;
   }
 
-  /** @param {{ id: string, status: string, by?: string, note?: string }} input @returns {Promise<Comment>} */
+  /** @param {{ id: string, status: string, by?: string, note?: string }} input by: the owner when not given (undefined only, as 0.1.x) @returns {Promise<Comment>} */
   async execute({ id, status, by, note = '' }) {
     core.checkStatus(status);
     const comments = await readComments(this.files);
-    const comment = core.applyStatus(comments, id, status, { by: by ?? (await ownerOf(this.files)), note }, this.clock.today());
+    const comment = core.applyStatus(comments, id, status, { by: by === undefined ? this.owner : by, note }, this.clock.today());
     await save(this.files, comments);
     return comment;
   }
@@ -91,17 +84,18 @@ export class MoveCommentAnchorUseCase {
 
 /** The owner changes the text of a comment while it is open. */
 export class EditCommentUseCase {
-  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
-  constructor({ files, clock }) {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock, owner: string }} ports */
+  constructor({ files, clock, owner }) {
     this.files = files;
     this.clock = clock;
+    this.owner = owner;
   }
 
   /** @param {{ id: string, body: string }} input @returns {Promise<Comment>} */
   async execute({ id, body }) {
     core.checkCommentText(body);
     const comments = await readComments(this.files);
-    const comment = core.applyEdit(comments, id, body, { today: this.clock.today(), owner: await ownerOf(this.files) });
+    const comment = core.applyEdit(comments, id, body, { today: this.clock.today(), owner: this.owner });
     await save(this.files, comments);
     return comment;
   }

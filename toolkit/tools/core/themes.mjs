@@ -4,6 +4,7 @@
 import { DesignError } from './errors.mjs';
 import { CSS_VALUE } from './css.mjs';
 import { unknownSpaceError } from './spaces-config.mjs';
+import { newlineOf } from './tree.mjs';
 
 const ID = /^[a-z][a-z0-9-]{0,40}$/;
 const NAME = /^--[\w-]+$/;
@@ -50,7 +51,7 @@ export function checkListedSpace(config, space) {
  * @param {unknown} value the value as asked: 0.1.x trimmed it where it wrote it, so a non-string is a TypeError exactly there
  */
 export function setSharedToken(text, theme, name, value) {
-  const newline = text.includes('\r\n') ? '\r\n' : '\n';
+  const newline = newlineOf(text);
   const line = new RegExp(`^(\\s*${name}\\s*:\\s*)[^;]+;`, 'm');
   if (line.test(text)) return text.replace(line, `$1${value.trim()};`);
   if (theme === 'base') throw new DesignError('token-missing', `No token ${name} in tokens.css: add it there first`, { name });
@@ -77,6 +78,16 @@ export function setSpaceToken(text, name, value) {
   if (!value) return text.replace(line, '');
   if (line.test(text)) return text.replace(new RegExp(`^(\\s*${name}\\s*:\\s*)[^;]+;`, 'm'), `$1${value};`);
   return text.replace(/\}\s*$/, `  ${name}: ${value};${newline}}${newline}`);
+}
+
+/**
+ * Lists a new theme in the config (its title cut to 60 characters) and returns it as the request gave it: the returned title
+ * is not cut (0.1.x answered `title || id` as asked).
+ * @returns {{ id: string, title: string }}
+ */
+export function addTheme(config, id, title) {
+  config.themes = [...(config.themes ?? []), { id, title: String(title || id).slice(0, 60) }];
+  return { id, title: title || id };
 }
 
 /** The stylesheet of a new theme: a copy of every token value of the base, with the values of `from` when it is another theme. */

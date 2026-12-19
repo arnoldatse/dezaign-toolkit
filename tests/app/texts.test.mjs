@@ -39,6 +39,17 @@ test('a key is read in every language, with the level that has it and the pages 
   assert.deepEqual(await setup().read.execute({ key: 'home.title', space: 'client' }), expected);
 });
 
+test('a key of a lower space wins: read and written at the client level from the client space, the shared one from the shared space', async () => {
+  const CLIENT_EN = '{"client.cta":"Buy","home.title":"Client home"}';
+  const { design, read, set } = setup({ ...FIXTURE, 'ui/client/i18n/en.json': CLIENT_EN });
+  const reading = (en, level) => ({ key: 'home.title', forms: ['home.title'], languages: ['en', 'fr'], defaultLanguage: 'en', values: { 'home.title': { en, fr: 'Accueil' } }, level, uses: ['client/pages/shop/index.html', 'pages/home/index.html'] });
+  assert.deepEqual(await read.execute({ key: 'home.title', space: 'client' }), reading('Client home', 'client'));
+  assert.deepEqual(await read.execute({ key: 'home.title' }), reading('Home', ''));
+  assert.deepEqual(await set.execute({ lang: 'en', key: 'home.title', value: 'Shop home', space: 'client' }), { lang: 'en', key: 'home.title', value: 'Shop home', before: 'Client home', level: 'client' });
+  assert.equal(design.files.get('ui/client/i18n/en.json'), '{\n  "client.cta": "Buy",\n  "home.title": "Shop home"\n}\n');
+  assert.equal(design.files.get('ui/i18n/en.json'), EN);
+});
+
 test('a count is read as its plural forms', async () => {
   assert.deepEqual(await setup().read.execute({ key: 'home.list.count' }), {
     key: 'home.list.count',
@@ -92,6 +103,10 @@ test('a key the default language does not have is written when the language has 
   const { design, set } = setup();
   assert.deepEqual(await set.execute({ lang: 'fr', key: 'home.only', value: 'Rien que ça' }), { lang: 'fr', key: 'home.only', value: 'Rien que ça', before: 'Seulement', level: '' });
   assert.equal(JSON.parse(design.files.get('ui/i18n/fr.json'))['home.only'], 'Rien que ça');
+  // the model of the placeholders is then the language's own text: a key with a placeholder in fr only keeps it
+  const placeholder = setup({ ...FIXTURE, 'ui/i18n/fr.json': '{"home.hi":"Salut {nom}"}' });
+  await refusedLater(() => placeholder.set.execute({ lang: 'fr', key: 'home.hi', value: 'Salut' }), 'text-placeholders', 'The placeholders must stay {nom}', { expected: ['nom'], unknown: [] });
+  assert.equal(placeholder.design.files.get('ui/i18n/fr.json'), '{"home.hi":"Salut {nom}"}');
 });
 
 test('a default language outside the languages finds no level: the text goes to the shared space', async () => {
@@ -100,6 +115,16 @@ test('a default language outside the languages finds no level: the text goes to 
     'ui/i18n/de.json': '{"home.title":"Start"}',
   });
   assert.deepEqual(await set.execute({ lang: 'en', key: 'home.title', value: 'Home' }), { lang: 'en', key: 'home.title', value: 'Home', before: null, level: '' });
+  assert.equal(design.files.get('ui/i18n/en.json'), '{\n  "home.title": "Home"\n}\n');
+});
+
+test('a text whose level has no i18n folder yet gets its folder made (the default language is only in a space)', async () => {
+  const { design, set } = setup({
+    'design.json': '{"languages":["en"],"defaultLanguage":"de","spaces":[{"id":"client","title":"Client"}]}',
+    'ui/client/i18n/de.json': '{"home.title":"Start"}',
+  });
+  assert.equal(await design.kind('ui/i18n'), null);
+  assert.deepEqual(await set.execute({ lang: 'en', key: 'home.title', value: 'Home', space: 'client' }), { lang: 'en', key: 'home.title', value: 'Home', before: null, level: '' });
   assert.equal(design.files.get('ui/i18n/en.json'), '{\n  "home.title": "Home"\n}\n');
 });
 

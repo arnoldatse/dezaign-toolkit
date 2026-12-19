@@ -5,20 +5,21 @@
 //   pages, components   design.json: "folder" of each page or component, "folders" keeps the empty ones (per space)
 // Moving a wireframe, a diagram or a document goes through its own use case, given by the constructor: their JSON holds their
 // id, their image is made again, the documents that show them follow.
-import { DesignError } from '../../core/errors.mjs';
 import { FOLDER, areaOf, checkFolder, designText, entriesOf, holderOf, inside, pruneEmptyFolders, targetId, withParents } from '../../core/folders.mjs';
 import { moved as movedPath } from '../../core/tree.mjs';
-import { filesUnder, foldersUnder, keepFolder, parentOf, pathIn, readExisting } from './folder-support.mjs';
+import { countFiles, foldersUnder, filesUnder, parentOf, pathIn, readDesign } from '../shared/files.mjs';
+import { keepFolder } from '../shared/folders.mjs';
+import { folderExistsError, folderInUseError, folderIntoItselfError, folderItemMissingError, folderMissingError, folderNotAFolderError, folderNotEmptyError } from './errors.mjs';
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
-/** @typedef {{ execute: (input: { from: string, to: string }) => Promise<unknown> }} MoveUseCase */
+// The use cases injected here are typed by their real classes (type-only imports: no feature imports another at runtime).
+/** @typedef {import('../wireframes/use-cases.mjs').MoveWireframeUseCase} MoveWireframeUseCase */
+/** @typedef {import('../diagrams/use-cases.mjs').MoveDiagramUseCase} MoveDiagramUseCase */
+/** @typedef {import('../documents/use-cases.mjs').MoveDocumentUseCase} MoveDocumentUseCase */
+/** @typedef {import('../documents/use-cases.mjs').FixEmbedPathsUseCase} FixEmbedPathsUseCase */
 
 const DESIGN = 'design.json';
 
-const folderExistsError = (folder) => new DesignError('folder-exists', `The folder ${folder} already exists`, { folder });
-const folderMissingError = (folder) => new DesignError('folder-missing', `No folder ${folder}`, { folder });
-
-const readDesign = async (files) => JSON.parse(await readExisting(files, DESIGN));
 function writeDesign(files, design) {
   pruneEmptyFolders(design);
   return files.write(DESIGN, designText(design));
@@ -73,8 +74,7 @@ export class CreateFolderUseCase {
 /** Renames a folder and moves everything inside (refuses to overwrite). */
 export class RenameFolderUseCase {
   /**
-   * @param {{ files: DesignFiles, moveWireframe: MoveUseCase, moveDiagram: MoveUseCase,
-   *   fixEmbedPaths: import('../documents/use-cases.mjs').FixEmbedPathsUseCase }} ports
+   * @param {{ files: DesignFiles, moveWireframe: MoveWireframeUseCase, moveDiagram: MoveDiagramUseCase, fixEmbedPaths: FixEmbedPathsUseCase }} ports
    */
   constructor({ files, moveWireframe, moveDiagram, fixEmbedPaths }) {
     this.files = files;
@@ -88,7 +88,7 @@ export class RenameFolderUseCase {
     const area = areaOf(name);
     const [source, target] = [checkFolder(path), checkFolder(to)];
     if (source === target) return { folder: target };
-    if (inside(target, source)) throw new DesignError('folder-into-itself', `A folder cannot go into itself: ${source} → ${target}`, { from: source, to: target });
+    if (inside(target, source)) throw folderIntoItselfError(source, target);
     const folders = await listFolders(this.files, name, space);
     if (!folders.includes(source)) throw folderMissingError(source);
     if (folders.includes(target)) throw folderExistsError(target);
@@ -119,7 +119,7 @@ export class RenameFolderUseCase {
       await this.files.makeFolder(`${base}/${moved(folder)}`);
       await keepFolder(this.files, `${base}/${moved(folder)}`);
     }
-    await this.files.remove(`${base}/${source}`);
+    await this.files.removeFolder(`${base}/${source}`);
   }
 
   // the documents of the folder may be deeper or higher now: their links to their canvases follow
@@ -147,7 +147,7 @@ export class DeleteFolderUseCase {
       const design = await readDesign(this.files);
       const holder = holderOf(design, space);
       const used = entriesOf(design, area.design, space).filter((item) => item.folder && inside(item.folder, folder)).map((item) => item.id);
-      if (used.length) throw new DesignError('folder-in-use', `The folder ${folder} is not empty: ${used.join(', ')}`, { folder, items: used });
+      if (used.length) throw folderInUseError(folder, used);
       holder.folders = { ...holder.folders, [area.design]: (holder.folders?.[area.design] ?? []).filter((item) => !inside(item, folder)) };
       await writeDesign(this.files, design);
       return { folder };
@@ -155,10 +155,10 @@ export class DeleteFolderUseCase {
     const dir = `${area.dir}/${folder}`;
     const kind = await this.files.kind(dir);
     if (!kind) throw folderMissingError(folder);
-    if (kind === 'file') throw new DesignError('folder-not-a-folder', `Not a folder: ${dir}`, { path: dir });
-    const count = (await filesUnder(this.files, dir)).filter((file) => file.split('/').pop() !== '.gitkeep').length;
-    if (count) throw new DesignError('folder-not-empty', `The folder ${folder} is not empty (${count} file(s)): move or delete what it holds first`, { folder, count });
-    await this.files.remove(dir);
+    if (kind === 'file') throw folderNotAFolderError(dir);
+    const count = await countFiles(this.files, dir);
+    if (count) throw folderNotEmptyError(folder, count);
+    await this.files.removeFolder(dir);
     await keepFolder(this.files, parentOf(dir), area.dir);
     return { folder };
   }
@@ -167,7 +167,7 @@ export class DeleteFolderUseCase {
 /** Moves a page, a component, a wireframe, a diagram or a document into a folder ('' is the root). */
 export class MoveItemUseCase {
   /**
-   * @param {{ files: DesignFiles, moveWireframe: MoveUseCase, moveDiagram: MoveUseCase, moveDocument: MoveUseCase }} ports
+   * @param {{ files: DesignFiles, moveWireframe: MoveWireframeUseCase, moveDiagram: MoveDiagramUseCase, moveDocument: MoveDocumentUseCase }} ports
    */
   constructor({ files, moveWireframe, moveDiagram, moveDocument }) {
     this.files = files;
@@ -197,7 +197,7 @@ export class MoveItemUseCase {
     const design = await readDesign(this.files);
     const holder = holderOf(design, space);
     const item = entriesOf(design, kind, space).find((entry) => entry.id === id);
-    if (!item) throw new DesignError('folder-item-missing', `No ${kind.slice(0, -1)} ${id} in design.json`, { kind: kind.slice(0, -1), id });
+    if (!item) throw folderItemMissingError(kind.slice(0, -1), id);
     if (folder) item.folder = folder;
     else delete item.folder;
     if (folder && !(holder.folders?.[kind] ?? []).includes(folder)) holder.folders = { ...holder.folders, [kind]: [...(holder.folders?.[kind] ?? []), folder].sort() };

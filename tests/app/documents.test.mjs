@@ -8,22 +8,14 @@ import { refusedLater } from './helpers/refused.mjs';
 const HOME = (path) => `![Wireframe: Home](${path} "dezaign:wireframe/home")`;
 const BAD_PATH = (path) => `Not a document path: ${path} (documents/<folders>/<name>.md or architecture/docs/<folders>/<name>.md)`;
 
-/** A design whose writes are counted, to see that a text left as it is is not written again. */
-function design(files) {
-  const memory = new MemoryDesignFiles(files);
-  memory.writes = [];
-  const write = memory.write.bind(memory);
-  memory.write = async (path, text) => {
-    memory.writes.push(path);
-    await write(path, text);
-  };
-  return memory;
-}
+/** A design whose writes are recorded (`writes`, by the fake), to see that a text left as it is is not written again. */
+const design = (files) => new MemoryDesignFiles(files);
 
 const contents = (files) => Object.fromEntries(files.files);
 
 test('the list of a root: every .md at any depth, by path, with its title, its folder and the day it changed', async () => {
-  const files = design({ 'documents/b.md': '# Bee ##\ntext', 'documents/notes/a.md': 'no heading', 'documents/x.txt': 'x', 'architecture/docs/c.md': '# C' });
+  // notes/a.md inserted before b.md (the fake lists in insertion order): the list is in the order of the sorted paths
+  const files = design({ 'documents/notes/a.md': 'no heading', 'documents/b.md': '# Bee ##\ntext', 'documents/x.txt': 'x', 'architecture/docs/c.md': '# C' });
   const dates = { modifiedOn: async (path) => ({ 'documents/b.md': '2026-12-01', 'documents/notes/a.md': '2026-11-30' })[path] };
   assert.deepEqual(await new ListDocumentsUseCase({ files, dates }).execute({ root: 'documents' }), [
     { path: 'documents/b.md', title: 'Bee', folder: '', updated: '2026-12-01' },
@@ -74,16 +66,25 @@ test('a document moved out of the root folder leaves no .gitkeep in the root', a
   const move = new MoveDocumentUseCase({ files, fixEmbedPaths: new FixEmbedPathsUseCase({ files }) });
   assert.deepEqual(await move.execute({ from: 'architecture/docs/a.md', to: 'architecture/docs/sub/a.md' }), { path: 'architecture/docs/sub/a.md' });
   assert.deepEqual(contents(files), { 'architecture/docs/sub/a.md': 'a\n' });
+  assert.equal(await files.kind('architecture/docs'), 'folder');
 });
 
-test('a move refuses a bad path, a taken target and a missing source (its target folder is made before, as in 0.1.x)', async () => {
+test('the only document of a root moved into the other root leaves its root empty: no .gitkeep there', async () => {
+  const files = design({ 'architecture/docs/a.md': 'a\n' });
+  const move = new MoveDocumentUseCase({ files, fixEmbedPaths: new FixEmbedPathsUseCase({ files }) });
+  assert.deepEqual(await move.execute({ from: 'architecture/docs/a.md', to: 'documents/a.md' }), { path: 'documents/a.md' });
+  assert.deepEqual(contents(files), { 'documents/a.md': 'a\n' });
+  assert.equal(await files.kind('architecture/docs'), 'folder');
+});
+
+test('a move refuses a bad path, a taken target and a missing source (checked before the target folder is made: nothing is left behind)', async () => {
   const files = design({ 'documents/a.md': 'a\n', 'documents/b.md': 'b\n' });
   const move = new MoveDocumentUseCase({ files, fixEmbedPaths: new FixEmbedPathsUseCase({ files }) });
   await refusedLater(() => move.execute({ from: 'x.md', to: 'documents/c.md' }), 'document-path', BAD_PATH('x.md'), { path: 'x.md' });
   await refusedLater(() => move.execute({ from: 'documents/a.md', to: 'x.md' }), 'document-path', BAD_PATH('x.md'), { path: 'x.md' });
   await refusedLater(() => move.execute({ from: 'documents/a.md', to: 'documents/b.md' }), 'document-exists', 'documents/b.md already exists', { path: 'documents/b.md' });
   await refusedLater(() => move.execute({ from: 'documents/nope.md', to: 'documents/new/c.md' }), 'file-missing', 'No such file: documents/nope.md', { path: 'documents/nope.md' });
-  assert.equal(await files.kind('documents/new'), 'folder');
+  assert.equal(await files.kind('documents/new'), null);
   assert.deepEqual(files.writes, []);
 });
 
@@ -94,6 +95,20 @@ test('deleting a document gives back the path as it was given; its folder keeps 
   assert.deepEqual(await del.execute({ path: 'documents/b.md' }), { path: 'documents/b.md' });
   assert.deepEqual(contents(files), { 'documents/old/.gitkeep': '' });
   await refusedLater(() => del.execute({ path: 'documents/a.txt' }), 'document-path', BAD_PATH('documents/a.txt'), { path: 'documents/a.txt' });
+});
+
+test('deleting the only document of a root leaves the root empty: no .gitkeep there', async () => {
+  const files = design({ 'documents/b.md': 'b\n' });
+  assert.deepEqual(await new DeleteDocumentUseCase({ files }).execute({ path: 'documents/b.md' }), { path: 'documents/b.md' });
+  assert.deepEqual(contents(files), {});
+  assert.equal(await files.kind('documents'), 'folder');
+});
+
+test('deleting a document inside a folder that does not exist does nothing and writes nothing', async () => {
+  const files = design({ 'documents/b.md': 'b\n' });
+  assert.deepEqual(await new DeleteDocumentUseCase({ files }).execute({ path: 'documents/none/x.md' }), { path: 'documents/none/x.md' });
+  assert.deepEqual(contents(files), { 'documents/b.md': 'b\n' });
+  assert.deepEqual(files.writes, []);
 });
 
 test('the links of a document are made again from its folder; a text left as it is is not written; a missing file is file-missing', async () => {

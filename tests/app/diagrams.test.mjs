@@ -15,28 +15,44 @@ const RECT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 80" data-
 const NOTE = '<svg viewBox="0 0 10 10" data-note="true" data-zone="true" data-text="top" data-fit="contain"><circle/></svg>';
 const toolkit = () => new MemoryToolkitFiles({ 'shapes/rect.svg': RECT, 'shapes/note.svg': NOTE });
 /** The diagram "b/p" as saved on the day of the clock. */
-const SAVED = { id: 'b/p', title: 'P', note: '', width: 320, height: 240, nodes: [], links: [], updated: '2026-12-18' };
-/** The lines of the image of an empty diagram titled `title`, but the third (its style sheet, pinned by tests/core). */
-const svgLines = (title) => [
+const SAVED = { id: 'b/p', title: 'P', note: '', width: 320, height: 240, nodes: [], links: [], updated: '2031-03-04' };
+/** The lines of the image of a diagram titled `title` (empty, or with the nodes drawn by `others` and counted by `count`), but the third (its style sheet, pinned by tests/core). */
+const svgLines = (title, { others = '', count = 0 } = {}) => [
   '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="318" viewBox="0 0 480 318">',
   `<title>Diagram: ${title}</title>`,
   '<rect width="480" height="318" fill="#f6f7f9"/>',
   '<rect width="320" height="240" fill="#ffffff" stroke="#d5d8de"/>',
   '',
   '',
-  '',
+  others,
   '',
   '<line x1="0" y1="248" x2="480" y2="248" stroke="#d5d8de"/>',
-  `<text x="24" y="279.0" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="15" font-weight="700" fill="#2b2f36" text-anchor="start"><tspan x="24" dy="0">${title} · 0 elements, 0 links</tspan></text>`,
+  `<text x="24" y="279.0" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="15" font-weight="700" fill="#2b2f36" text-anchor="start"><tspan x="24" dy="0">${title} · ${count} elements, 0 links</tspan></text>`,
   '</svg>',
   '',
 ];
 const linesOf = (svg) => svg.split('\n').filter((line, index) => index !== 2);
+// A project shape that replaces the base "rect" (RECT: viewBox 0 0 160 80, stretched, <rect/>): its viewBox, its fit and its
+// inner drawing are the ones the image must show, so a use case that gives renderSvg the base shapes only is caught.
+const MY_RECT = '<svg viewBox="0 0 9 9" data-fit="contain"><ellipse/></svg>';
+const NODE = { id: 'n1', shape: 'rect', x: 10, y: 20, w: 100, h: 50 };
+/** The node NODE drawn with MY_RECT: x, y, w, h of NODE, viewBox 0 0 9 9, contain = xMidYMid meet, the ink of COLORS.default, <ellipse/>. */
+const MY_RECT_NODE = '<g data-id="n1"><svg x="10" y="20" width="100" height="50" viewBox="0 0 9 9" preserveAspectRatio="xMidYMid meet" overflow="visible" color="#2b2f36" class="dz-shape" style="color:#2b2f36"><g class="dz-default"><ellipse/></g></svg></g>';
+const WITH_NODE = (title) => svgLines(title, { others: MY_RECT_NODE, count: 1 });
+/** A design whose read of one file throws a defect (a TypeError), not an error of the data. */
+const withDefect = (files, path) => {
+  const read = files.read.bind(files);
+  files.read = async (asked) => {
+    if (asked === path) throw new TypeError('defect');
+    return read(asked);
+  };
+  return files;
+};
 
-test('the shapes: the toolkit ones, then the project ones (which replace a base one of the same id); bad ones are reported', async () => {
-  const files = new MemoryDesignFiles({ 'architecture/shapes/rect.svg': RECT.replace('"Box"', '"Mine"'), 'architecture/shapes/Big.svg': RECT, 'architecture/shapes/dir.svg/x': '' });
-  const errors = [];
-  const shapes = await new ListShapesUseCase({ files, toolkit: new MemoryToolkitFiles({ 'shapes/rect.svg': RECT, 'shapes/note.svg': NOTE, 'shapes/broken.svg': '<svg>', 'shapes/read.md': '' }) }).execute({ errors });
+test('the shapes: the toolkit ones, then the project ones (which replace a base one of the same id); bad ones are reported (a folder read: the text of the DesignFiles fake)', async () => {
+  // inserted out of order (the fake lists in insertion order): the errors come in the order of the sorted names
+  const files = new MemoryDesignFiles({ 'architecture/shapes/dir.svg/x': '', 'architecture/shapes/rect.svg': RECT.replace('"Box"', '"Mine"'), 'architecture/shapes/Big.svg': RECT });
+  const { shapes, errors } = await new ListShapesUseCase({ files, toolkit: new MemoryToolkitFiles({ 'shapes/rect.svg': RECT, 'shapes/note.svg': NOTE, 'shapes/broken.svg': '<svg>', 'shapes/read.md': '' }) }).execute();
   assert.deepEqual([...shapes], [
     ['note', { id: 'note', label: 'note', title: 'note', viewBox: '0 0 10 10', text: 'top', fit: 'contain', zone: true, note: true, inner: '<circle/>', source: 'toolkit' }],
     ['rect', { id: 'rect', label: 'Mine', title: 'Box', viewBox: '0 0 160 80', text: 'inside', fit: 'stretch', zone: false, note: false, inner: '<rect/>', source: 'project' }],
@@ -44,9 +60,11 @@ test('the shapes: the toolkit ones, then the project ones (which replace a base 
   assert.deepEqual(errors, [
     'toolkit/shapes/broken.svg: a viewBox is needed ("0 0 160 80")',
     'architecture/shapes/Big.svg: the name must be kebab-case',
+    // a folder read as a file: the fake gives null, so the text is the file-missing one; the contract suite of unit 3a pins the adapter's
     'architecture/shapes/No such file: architecture/shapes/dir.svg',
   ]);
-  assert.deepEqual([...(await new ListShapesUseCase({ files: new MemoryDesignFiles(), toolkit: new MemoryToolkitFiles() }).execute())], []);
+  const none = await new ListShapesUseCase({ files: new MemoryDesignFiles(), toolkit: new MemoryToolkitFiles() }).execute();
+  assert.deepEqual({ shapes: [...none.shapes], errors: none.errors }, { shapes: [], errors: [] });
 });
 
 test('the list: every diagram that can be read, by id, its notes counted with the shapes', async () => {
@@ -59,9 +77,14 @@ test('the list: every diagram that can be read, by id, its notes counted with th
     'architecture/diagrams/Bad.json': '{"id":"overview"}',
   });
   assert.deepEqual(await new ListDiagramsUseCase({ files, toolkit: toolkit(), clock }).execute(), [
-    { id: 'b/p', title: 'b/p', nodes: 0, links: 0, notes: 0, updated: '2026-12-18' },
+    { id: 'b/p', title: 'b/p', nodes: 0, links: 0, notes: 0, updated: '2031-03-04' },
     { id: 'overview', title: 'Overview', nodes: 2, links: 1, notes: 3, updated: '2026-11-02' },
   ]);
+});
+
+test('the list leaves out a diagram it cannot read, but a defect (a TypeError) is thrown, not swallowed', async () => {
+  const files = withDefect(new MemoryDesignFiles({ 'architecture/diagrams/a.json': '{"id":"a"}', 'architecture/diagrams/b.json': '{"id":"b"}' }), 'architecture/diagrams/b.json');
+  await assert.rejects(() => new ListDiagramsUseCase({ files, toolkit: toolkit(), clock }).execute(), { name: 'TypeError', message: 'defect' });
 });
 
 test('a diagram is read normalized, any shape allowed; a bad id is refused, a missing one is file-missing', async () => {
@@ -79,6 +102,12 @@ test('saving writes the JSON (dated by the clock) and the image, makes the folde
   assert.deepEqual(linesOf(files.files.get('architecture/diagrams/b/p.svg')), svgLines('P'));
 });
 
+test('saving draws each node with the shape of the project when it replaces a base one', async () => {
+  const files = new MemoryDesignFiles({ 'architecture/shapes/rect.svg': MY_RECT });
+  await new SaveDiagramUseCase({ files, toolkit: toolkit(), clock }).execute({ id: 'b/p', title: 'P', nodes: [NODE] });
+  assert.deepEqual(linesOf(files.files.get('architecture/diagrams/b/p.svg')), WITH_NODE('P'));
+});
+
 test('a diagram with a shape that does not exist is refused with the plain error of lib/core (unchanged)', async () => {
   const files = new MemoryDesignFiles();
   await assert.rejects(() => new SaveDiagramUseCase({ files, toolkit: toolkit(), clock }).execute({ id: 'b/p', nodes: [{ shape: 'star' }] }), { name: 'Error', message: 'Unknown shape: star (one of note, rect)' });
@@ -94,11 +123,28 @@ test('deleting removes the JSON and the image; the folder left empty keeps a .gi
   await refusedLater(() => del.execute({ id: 'b/' }), 'diagram-id', 'Not a diagram id: b/', { id: 'b/' });
 });
 
+test('deleting the only diagram of the diagrams folder leaves it empty: no .gitkeep there', async () => {
+  const files = new MemoryDesignFiles({ 'architecture/diagrams/o.json': '{}', 'architecture/diagrams/o.svg': '' });
+  assert.deepEqual(await new DeleteDiagramUseCase({ files }).execute({ id: 'o' }), { id: 'o' });
+  assert.deepEqual(contents(files), {});
+  assert.equal(await files.kind('architecture/diagrams'), 'folder');
+});
+
+test('deleting a diagram inside a folder that does not exist does nothing and writes nothing', async () => {
+  const files = new MemoryDesignFiles({ 'architecture/diagrams/o.json': '{}' });
+  assert.deepEqual(await new DeleteDiagramUseCase({ files }).execute({ id: 'nope/gone' }), { id: 'nope/gone' });
+  assert.deepEqual(contents(files), { 'architecture/diagrams/o.json': '{}' });
+  assert.deepEqual(files.writes, []);
+});
+
 test('the image is made again from the JSON as it is on disk; the JSON is not written', async () => {
   const files = new MemoryDesignFiles({ 'architecture/diagrams/b/p.json': '{"id":"b/p","title":"Hand"}' });
   assert.deepEqual(await new WriteDiagramSvgUseCase({ files, toolkit: toolkit(), clock }).execute({ id: 'b/p' }), { ...SAVED, title: 'Hand' });
   assert.equal(files.files.get('architecture/diagrams/b/p.json'), '{"id":"b/p","title":"Hand"}');
   assert.deepEqual(linesOf(files.files.get('architecture/diagrams/b/p.svg')), svgLines('Hand'));
+  const mine = new MemoryDesignFiles({ 'architecture/shapes/rect.svg': MY_RECT, 'architecture/diagrams/b/p.json': JSON.stringify({ id: 'b/p', title: 'Hand', nodes: [NODE] }) });
+  await new WriteDiagramSvgUseCase({ files: mine, toolkit: toolkit(), clock }).execute({ id: 'b/p' });
+  assert.deepEqual(linesOf(mine.files.get('architecture/diagrams/b/p.svg')), WITH_NODE('Hand'));
 });
 
 test('a move takes the JSON and the image to the new id, keeps the folder it leaves and relinks the documents', async () => {
@@ -112,6 +158,13 @@ test('a move takes the JSON and the image to the new id, keeps the folder it lea
   assert.deepEqual(pathsOf(files), ['architecture/diagrams/b/p.json', 'architecture/diagrams/b/p.svg', 'architecture/diagrams/old/.gitkeep', 'architecture/docs/d.md']);
   assert.equal(files.files.get('architecture/diagrams/b/p.json'), json(SAVED));
   assert.equal(files.files.get('architecture/docs/d.md'), '![Diagram: P](../diagrams/b/p.svg "dezaign:diagram/b/p")\n');
+});
+
+test('a moved diagram is drawn again with the shape of the project; a move out of the root folder leaves no .gitkeep there', async () => {
+  const files = new MemoryDesignFiles({ 'architecture/shapes/rect.svg': MY_RECT, 'architecture/diagrams/p.json': json({ ...SAVED, id: 'p', nodes: [NODE] }), 'architecture/diagrams/p.svg': 'old' });
+  await new MoveDiagramUseCase({ files, toolkit: toolkit(), clock, relinkEmbeds: new RelinkEmbedsUseCase({ files }) }).execute({ from: 'p', to: 'b/p' });
+  assert.deepEqual(pathsOf(files), ['architecture/diagrams/b/p.json', 'architecture/diagrams/b/p.svg', 'architecture/shapes/rect.svg']);
+  assert.deepEqual(linesOf(files.files.get('architecture/diagrams/b/p.svg')), WITH_NODE('P'));
 });
 
 test('a move checks the new id first, then refuses a taken one, then needs the old one; the documents follow only a done move', async () => {

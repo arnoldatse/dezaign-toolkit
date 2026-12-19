@@ -2,19 +2,18 @@
 // written by the Edit mode (lib/editor.js, through serve.mjs). A text is a key: changing it changes every page and component that
 // sees the key, in that language only. A page sees the texts of its chain (lib/core/spaces.js): a key of a lower space wins.
 // The rules are in core/texts.mjs; the files are reached through the DesignFiles port.
-import { DesignError } from '../../core/errors.mjs';
 import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, serializeDictionary, usePattern } from '../../core/texts.mjs';
 import { chainOf, dirOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
-import { readExisting } from '../shared/files.mjs';
+import { newlineOf } from '../../core/tree.mjs';
+import { filesUnder, parentOf, readDesign, readExisting } from '../shared/files.mjs';
+import { textLanguageError, textNewKeyError } from './errors.mjs';
 
 const UI = 'ui'; // the UI design's own files
-const CONFIG = 'design.json';
 
 /** The space cleaned ('' for the shared one): never a path out of ui/. */
 const cleanSpace = (space) => (space ? checkedSpaceId(space) : '');
 
-const readConfig = async (files) => JSON.parse(await readExisting(files, CONFIG));
 const fileOf = (lang, level = '') => `${UI}/${dirOf(level)}i18n/${lang}.json`;
 const readLevel = async (files, lang, level = '') => JSON.parse((await files.read(fileOf(lang, level))) ?? '{}');
 // the texts a page of the space sees in that language: every level of its chain merged
@@ -28,18 +27,11 @@ async function levelOf(files, key, space, languages) {
   return null;
 }
 
-/** Every file under the folder (paths relative to the design folder), folder by folder in the order of the listing. */
-async function walk(files, folder) {
-  const entries = await files.list(folder);
-  const nested = await Promise.all(entries.map((entry) => (entry.folder ? walk(files, `${folder}/${entry.name}`) : [`${folder}/${entry.name}`])));
-  return nested.flat();
-}
-
 /** The design files that use the key: its exact name in a page or a component of any space (markup, script, contract). */
 async function usesOf(files, key) {
   const pattern = usePattern(key);
   const uses = [];
-  for (const file of await walk(files, UI)) {
+  for (const file of await filesUnder(files, UI)) {
     const path = file.slice(UI.length + 1);
     if (!mayUseTexts(path)) continue;
     if (pattern.test(await readExisting(files, file))) uses.push(path);
@@ -68,7 +60,7 @@ export class ReadTextUseCase {
   async execute({ key, space: asked = '' }) {
     checkKey(key);
     const space = cleanSpace(asked);
-    const config = await readConfig(this.files);
+    const config = await readDesign(this.files);
     const languages = config.languages;
     const dictionaries = Object.fromEntries(await Promise.all(languages.map(async (lang) => [lang, await readLanguage(this.files, lang, space)])));
     const known = new Set(languages.flatMap((lang) => Object.keys(dictionaries[lang])));
@@ -94,22 +86,21 @@ export class SetTextUseCase {
    */
   async execute({ lang, key, value, space: asked = '' }) {
     const space = cleanSpace(asked);
-    const config = await readConfig(this.files);
-    if (!config.languages.includes(lang)) throw new DesignError('text-language', `Not a language of the design: ${lang}`, { lang });
+    const config = await readDesign(this.files);
+    if (!config.languages.includes(lang)) throw textLanguageError(lang);
     checkKey(key);
     const text = checkValue(value);
     const reference = (await readLanguage(this.files, config.defaultLanguage, space))[key];
     const seen = await readLanguage(this.files, lang, space);
-    if (reference === undefined && seen[key] === undefined) throw new DesignError('text-new-key', `Unknown text key: ${key} (an agent adds new keys)`, { key });
+    if (reference === undefined && seen[key] === undefined) throw textNewKeyError(key);
     const level = (await levelOf(this.files, key, space, config.languages)) ?? '';
     const own = await readLevel(this.files, lang, level);
     checkPlaceholders(key, text, reference ?? seen[key]);
     const path = fileOf(lang, level);
-    await this.files.makeFolder(path.slice(0, path.lastIndexOf('/')));
+    await this.files.makeFolder(parentOf(path));
     const raw = (await this.files.read(path)) ?? '{}\n';
-    const newline = raw.includes('\r\n') ? '\r\n' : '\n';
     const before = own[key] ?? null;
-    await this.files.write(path, serializeDictionary(own, key, text, newline));
+    await this.files.write(path, serializeDictionary(own, key, text, newlineOf(raw)));
     return { lang, key, value: text, before, level };
   }
 }

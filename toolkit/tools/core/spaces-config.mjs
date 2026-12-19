@@ -4,23 +4,30 @@
 // No I/O (spaces-store.mjs reads and writes the files).
 //
 import { DesignError } from './errors.mjs';
-import { chainOf, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';
+import { chainOf, cleanSpaceId, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';
 import { inside, moved } from './tree.mjs';
 
 /** @typedef {{ id: string, title: string, platform?: 'web' | 'mobile' | 'desktop', folders?: Record<string, string[]> }} Space */
 /** @typedef {{ languages: string[], spaces?: Space[], pages: object[], components: object[] }} Design  (the parts of design.json used here) */
 
 export const PLATFORMS = Object.freeze(['web', 'mobile', 'desktop']);
+/** What moves into another space: a page or a component (the parts of design.json). */
+export const MOVE_KINDS = Object.freeze(['pages', 'components']);
 
 /** The space id cleaned, or the DesignError of what is wrong with it (the text of lib/core/spaces.js checkSpaceId). */
 export function checkedSpaceId(id) {
   const problem = spaceIdProblem(id);
   if (problem) throw new DesignError(problem.code, problem.message, problem.reserved === undefined ? { space: id } : { space: id, reserved: problem.reserved });
-  return String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
+  return cleanSpaceId(id);
 }
 
 /** The error of a move that is not a page nor a component. */
 export const moveKindError = (kind) => new DesignError('move-kind', 'Only a page or a component moves into another space', { kind });
+
+/** An error unless the kind of a move is a page or a component (needs only the request: checked before the design is read). */
+export function checkMoveKind(kind) {
+  if (!MOVE_KINDS.includes(kind)) throw moveKindError(kind);
+}
 
 /** The error of a space that is not listed in the design. */
 export const unknownSpaceError = (space) => new DesignError('space-unknown', `No space ${space}`, { space });
@@ -122,9 +129,15 @@ export function planTextMove(id, sources, targets, languages) {
   return { free, kept: mine.filter((key) => !free.includes(key)) };
 }
 
+/**
+ * Whether the texts of a moved page or component go with it: not when the old space is above the new one (or is the new one),
+ * whose texts the new space already sees.
+ */
+export const textsFollowEntry = (from, to) => !chainOf(to).includes(from);
+
 /** The checks before a move and the entry that moves; the target is '' for the shared space. */
 export function checkMove(design, { kind, id, from, target }) {
-  if (!['pages', 'components'].includes(kind)) throw moveKindError(kind);
+  checkMoveKind(kind);
   if (!knownSpace(design, target)) throw unknownSpaceError(target);
   const entry = design[kind].find((item) => item.id === id && spaceOf(item) === from);
   if (!entry) throw new DesignError('move-missing', `No ${kind.slice(0, -1)} ${id} in ${from || 'the shared space'}`, { kind, id, from });

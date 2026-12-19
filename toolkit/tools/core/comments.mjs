@@ -121,6 +121,23 @@ export function cleaningAdvice(comments, now) {
   return `${done} comment(s) done, ${old} done more than ${CLEAN_AFTER_DAYS} days ago: ask the design owner whether to delete the old done ones (npm run comments -- clean shows them; -- clean --yes deletes them, only after the owner's OK).`;
 }
 
+/**
+ * The owner of the design from the text of design.json: its "owner" trimmed, at most 80 characters, else "owner"; "owner" too
+ * when there is no design.json (null) or its text is not JSON. Any other error (design.json is `null`) is thrown, as 0.1.x did.
+ * @param {string | null} configText
+ */
+export function ownerOf(configText) {
+  if (configText === null) return 'owner';
+  let config;
+  try {
+    config = JSON.parse(configText);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return 'owner';
+  }
+  return String(config.owner ?? '').trim().slice(0, 80) || 'owner';
+}
+
 /** One line an agent can act on: where the comment is and what it says. */
 export function describe(comment) {
   const where = [comment.anchor.marker && `section ${comment.anchor.marker}`, comment.anchor.component && `component ${comment.anchor.component}`, comment.anchor.i18n && `text key ${comment.anchor.i18n}`]

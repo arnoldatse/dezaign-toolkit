@@ -2,15 +2,14 @@
 // behavior of documents-store.mjs of 0.1.x): list, read, write, move, delete, and the links of the documents to their canvases
 // and pages made again when a document, a canvas or a page moves. The rules are in core/documents.mjs; a path is relative to
 // the design folder (documents/mobile/onboarding.md).
-import { DesignError } from '../../core/errors.mjs';
 import * as core from '../../core/documents.mjs';
 import { fileMissingError } from '../../core/errors.mjs';
-import { fillFolder, filesUnder, keepFolder, parentOf, readExisting } from '../folders/folder-support.mjs';
+import { filesUnder, parentOf, readExisting } from '../shared/files.mjs';
+import { fillFolder, keepFolder } from '../shared/folders.mjs';
+import { documentExistsError } from './errors.mjs';
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
 /** @typedef {{ path: string, title: string, folder: string, updated: string }} DocumentRow */
-
-const documentExistsError = (path) => new DesignError('document-exists', `${path} already exists`, { path });
 
 /** The paths of the documents of a root, in alphabetical order. */
 async function documentPaths(files, root) {
@@ -41,11 +40,11 @@ export class ListDocumentsUseCase {
   /** @param {{ root: string }} input documents or architecture/docs @returns {Promise<DocumentRow[]>} */
   async execute({ root }) {
     core.checkRoot(root);
-    const rows = await Promise.all((await documentPaths(this.files, root)).map(async (path) => {
+    // documentPaths sorts once; Promise.all keeps that order
+    return Promise.all((await documentPaths(this.files, root)).map(async (path) => {
       const [text, updated] = await Promise.all([readExisting(this.files, path), this.dates.modifiedOn(path)]);
       return { path, title: core.titleOf(text, path), folder: core.folderOf(path, root), updated };
     }));
-    return rows.sort((a, b) => a.path.localeCompare(b.path));
   }
 }
 
@@ -104,9 +103,10 @@ export class MoveDocumentUseCase {
   async execute({ from, to }) {
     const [source, target] = [core.checkPath(from), core.checkPath(to)];
     if (await this.files.kind(target)) throw documentExistsError(target);
+    // a missing document leaves nothing behind (0.1.x made the target folder first, then failed on the rename)
+    if (!(await this.files.kind(source))) throw fileMissingError(source);
     await this.files.makeFolder(parentOf(target));
     await fillFolder(this.files, parentOf(target));
-    if (!(await this.files.kind(source))) throw fileMissingError(source);
     await this.files.move(source, target);
     await this.fixEmbedPaths.execute({ path: target });
     await keepFolder(this.files, parentOf(source), core.rootOf(source));
@@ -123,7 +123,7 @@ export class DeleteDocumentUseCase {
   /** @param {{ path: string }} input @returns {Promise<{ path: string }>} the path as it was given (0.1.x) */
   async execute({ path }) {
     const clean = core.checkPath(path);
-    await this.files.remove(clean);
+    await this.files.removeFile(clean);
     await keepFolder(this.files, parentOf(clean), core.rootOf(clean));
     return { path };
   }

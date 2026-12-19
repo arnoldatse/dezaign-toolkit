@@ -14,13 +14,15 @@
 //   spaceOfPath(pathname)          the space of a URL ('' when shared; null when not a page, a component or a spec)
 //   entryOfPath(config, pathname)  the page or component a URL shows, { kind, entry } or null
 //   checkSpaceId(id)               the id cleaned, or an error
+//   cleanSpaceId(id)               the id trimmed, without the slashes at its ends (not checked)
 
 // the folders of the UI design, and the screens of the toolkit (a URL is looked up in toolkit/ first): never a space's name
 export const RESERVED = new Set(['pages', 'components', 'spec', 'tokens', 'styles', 'i18n', 'wireframes', 'changes', 'screenshots', 'shared',
   'lib', 'list', 'tools', 'shapes', 'architecture', 'comments', 'documents', 'frame', 'preferences', 'themes']);
 const SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const cleanSpaceId = (id) => String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
+// the id as written, without spaces around it nor slashes at its ends (not checked: spaceIdProblem says what is wrong)
+export const cleanSpaceId = (id) => String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
 
 // What is wrong with a space id, or null: { code: 'space-id' | 'space-name-reserved', message, reserved? }
 export function spaceIdProblem(id) {

@@ -12,6 +12,8 @@
 //   lib/details    imports lib/details, lib/app, lib/core, and files in no layer of toolkit/
 // And in every core and app: no `node:` module, no package, no import whose specifier is computed, and no read of the clock or
 // of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
+// And in tools/app, a feature (a folder toolkit/tools/app/<feature>/) imports no other feature: only its own folder, app/shared/
+// and the files at the top of app/ (ports.mjs); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
 
 /** The layers of a side, lowest first. */
 export const LAYERS = ['core', 'app', 'details'];
@@ -215,7 +217,7 @@ export function layerProblems(path, source) {
   for (const specifier of specifiers) {
     if (specifier.startsWith('./') || specifier.startsWith('../')) {
       const target = resolveRelative(path, specifier);
-      const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target);
+      const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target, path);
       if (problem) report(`imports ${specifier}: ${problem}`);
     } else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
     else if (specifier.startsWith('node:')) {
@@ -233,12 +235,23 @@ export function layerProblems(path, source) {
   return problems;
 }
 
-// why a relative import of `target` is not allowed from a file in `layer` (null when it is)
-function relativeProblem(layer, target) {
+/** The feature folder of a file of tools/app (`comments`, `shared`), or null for a file at the top of app/ or outside it. */
+const appFeatureOf = (path) => /^toolkit\/tools\/app\/([^/]+)\//.exec(path)?.[1] ?? null;
+
+// why a relative import of `target` from the file `path` in `layer` is not allowed (null when it is)
+function relativeProblem(layer, target, path) {
   const targetLayer = layerOf(target);
+  if (targetLayer === 'tools/app' && layer === 'tools/app') return featureProblem(appFeatureOf(path), appFeatureOf(target));
   if (targetLayer) return ALLOWED[layer].includes(targetLayer) ? null : `${layer} imports only ${ALLOWED[layer].join(', ')} (this is ${targetLayer})`;
   if (!target.startsWith('toolkit/')) return `${layer} imports files of toolkit/ only`;
   return MAY_IMPORT_UNLAYERED.has(layer) ? null : `${layer} imports layers only (this is in no layer)`;
+}
+
+// why a file of the app feature `from` may not import the app feature `to` (null when it may; null stands for the top of app/,
+// whose files are judged by the layer rules only)
+function featureProblem(from, to) {
+  if (from === null || to === null || to === from || to === 'shared') return null;
+  return `an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature ${to}): inject the use case`;
 }
 
 /**

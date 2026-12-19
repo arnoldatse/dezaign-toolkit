@@ -112,3 +112,18 @@ test('checkedSpaceId cleans an id or refuses it with the code, the text and the 
   refused(() => s.checkedSpaceId('client/pages'), 'space-name-reserved', '"pages" is a folder of the design, not a space name', { space: 'client/pages', reserved: 'pages' });
   designError(s.moveKindError('menus'), 'move-kind', 'Only a page or a component moves into another space', { kind: 'menus' });
 });
+
+test('the kinds that move into another space are frozen, and checkMoveKind refuses any other', () => {
+  assert.deepEqual([...s.MOVE_KINDS], ['pages', 'components']);
+  assert.equal(Object.isFrozen(s.MOVE_KINDS), true);
+  s.checkMoveKind('pages');
+  s.checkMoveKind('components');
+  refused(() => s.checkMoveKind('page'), 'move-kind', 'Only a page or a component moves into another space', { kind: 'page' });
+});
+
+test('textsFollowEntry: the texts follow unless the old space is the new one or above it', () => {
+  assert.deepEqual(
+    [s.textsFollowEntry('', 'client'), s.textsFollowEntry('client', 'client/web'), s.textsFollowEntry('client/web', 'client/web'), s.textsFollowEntry('client/web', 'client'), s.textsFollowEntry('client', ''), s.textsFollowEntry('admin', 'client/web'), s.textsFollowEntry('client/w', 'client/web')],
+    [false, false, false, true, true, true, true],
+  );
+});

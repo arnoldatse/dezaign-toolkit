@@ -55,8 +55,9 @@ test('the folders of pages and components: those kept in design.json and those o
 });
 
 test('the folders of a part on disk: every kebab-case folder at any depth, in alphabetical order; none when the part has no folder', async () => {
-  const { list } = setup(new MemoryDesignFiles({ 'ui/wireframes/mobile/onboarding/a.json': '{}', 'ui/wireframes/Bad/x.json': '{}', 'ui/wireframes/b-c/.gitkeep': '', 'ui/wireframes/top.json': '{}' }));
-  assert.deepEqual(await list.execute({ area: 'wireframes' }), ['b-c', 'mobile', 'mobile/onboarding']);
+  // inserted out of order at both depths (the fake lists in insertion order): the list is sorted at each depth
+  const { list } = setup(new MemoryDesignFiles({ 'ui/wireframes/mobile/zed/.gitkeep': '', 'ui/wireframes/mobile/onboarding/a.json': '{}', 'ui/wireframes/Bad/x.json': '{}', 'ui/wireframes/b-c/.gitkeep': '', 'ui/wireframes/top.json': '{}' }));
+  assert.deepEqual(await list.execute({ area: 'wireframes' }), ['b-c', 'mobile', 'mobile/onboarding', 'mobile/zed']);
   assert.deepEqual(await list.execute({ area: 'documents' }), []);
 });
 
@@ -103,7 +104,7 @@ test('renaming a folder of pages moves the pages inside it and the kept folders,
 });
 
 test('renaming a folder of wireframes moves each one through its use case; its empty folders follow with their .gitkeep', async () => {
-  const wireframe = (id) => json({ id, title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2026-12-18' });
+  const wireframe = (id) => json({ id, title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2031-03-04' });
   const { files, rename } = setup(new MemoryDesignFiles({
     'ui/wireframes/mobile/a.json': wireframe('mobile/a'),
     'ui/wireframes/mobile/a.svg': '',
@@ -119,7 +120,7 @@ test('renaming a folder of wireframes moves each one through its use case; its e
 });
 
 test('renaming a nested folder of diagrams leaves a .gitkeep in the folder it empties', async () => {
-  const diagram = json({ id: 'back/pay/p', title: 'P', note: '', width: 320, height: 240, nodes: [], links: [], updated: '2026-12-18' });
+  const diagram = json({ id: 'back/pay/p', title: 'P', note: '', width: 320, height: 240, nodes: [], links: [], updated: '2031-03-04' });
   const { files, rename } = setup(new MemoryDesignFiles({ 'architecture/diagrams/back/pay/p.json': diagram }));
   assert.deepEqual(await rename.execute({ area: 'diagrams', path: 'back/pay', to: 'pay' }), { folder: 'pay' });
   assert.deepEqual(pathsOf(files), ['architecture/diagrams/back/.gitkeep', 'architecture/diagrams/pay/p.json', 'architecture/diagrams/pay/p.svg']);
@@ -162,6 +163,13 @@ test('deleting a folder of a part on disk: only an empty one (a .gitkeep does no
   assert.deepEqual(contents(files), { 'documents/a/.gitkeep': '', 'documents/full/x.md': '', 'documents/full/y/z.md': '', 'documents/file': '' });
 });
 
+test('deleting the only folder of a part on disk leaves the part\'s folder empty: no .gitkeep there', async () => {
+  const { files, del } = setup(new MemoryDesignFiles({ 'architecture/diagrams/only/.gitkeep': '' }));
+  assert.deepEqual(await del.execute({ area: 'diagrams', path: 'only' }), { folder: 'only' });
+  assert.deepEqual(contents(files), {});
+  assert.equal(await files.kind('architecture/diagrams'), 'folder');
+});
+
 test('moving a page or a component into a folder: its "folder" changes and the folder is kept; the root removes it', async () => {
   const { files, move } = withDesign();
   assert.deepEqual(await move.execute({ area: 'pages', id: 'about', to: 'misc' }), { id: 'about' });
@@ -177,8 +185,8 @@ test('moving a page or a component into a folder: its "folder" changes and the f
 });
 
 test('moving a wireframe or a diagram into a folder gives its new id; the same place does nothing', async () => {
-  const wireframe = json({ id: 'home', title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2026-12-18' });
-  const diagram = json({ id: 'b/p', title: 'P', note: '', width: 320, height: 240, nodes: [], links: [], updated: '2026-12-18' });
+  const wireframe = json({ id: 'home', title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2031-03-04' });
+  const diagram = json({ id: 'b/p', title: 'P', note: '', width: 320, height: 240, nodes: [], links: [], updated: '2031-03-04' });
   const { files, move } = setup(new MemoryDesignFiles({ 'ui/wireframes/home.json': wireframe, 'architecture/diagrams/b/p.json': diagram }));
   assert.deepEqual(await move.execute({ area: 'wireframes', id: 'home', to: '' }), { id: 'home' });
   assert.deepEqual(await move.execute({ area: 'wireframes', id: 'home', to: 'mobile' }), { id: 'mobile/home' });

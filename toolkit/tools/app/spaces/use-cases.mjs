@@ -3,43 +3,26 @@
 // core/space-spec.mjs and core/component-registry.mjs; the files are reached through the DesignFiles port (the UI design is in ui/).
 // A page that moves or whose space is renamed is followed in comments.json here, and in the documents by the injected
 // `relinkPages` use case of the documents feature (an app feature never imports another one).
-import { fileMissingError } from '../../core/errors.mjs';
-import { chainOf, dirOf } from '../../../lib/core/spaces.js';
+import { dirOf } from '../../../lib/core/spaces.js';
 import * as core from '../../core/spaces-config.mjs';
 import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
 import { moved, sortedKeys } from '../../core/tree.mjs';
+import { countFiles, exists, parentOf, readDesign, writeJson } from '../shared/files.mjs';
 
 const DESIGN = 'design.json';
 const COMMENTS = 'comments.json';
-const MOVE_KINDS = Object.freeze(['pages', 'components']);
 
 /** @typedef {import('../ports.mjs').DesignFiles} DesignFiles */
 /** @typedef {import('../../core/spaces-config.mjs').Space} Space */
 /**
- * The documents feature's use case that gives every embedded page its new reference.
- * @typedef {{ execute: (rename: (ref: string) => string) => Promise<void> }} RelinkPages
+ * The documents feature's use case that gives every embedded page its new reference (its own `execute({ rename })`).
+ * @typedef {Pick<import('../documents/use-cases.mjs').RelinkPagesUseCase, 'execute'>} RelinkPages
  */
 
 /** A path of the UI design: ui/ and the parts given, the empty ones (the shared space) left out. */
 const ui = (...parts) => ['ui', ...parts].filter((part) => part !== '').join('/');
-const parentOf = (path) => path.split('/').slice(0, -1).join('/');
-const exists = async (files, path) => (await files.kind(path)) !== null;
-
-
-async function readDesign(files) {
-  const text = await files.read(DESIGN);
-  if (text === null) throw fileMissingError(DESIGN);
-  return JSON.parse(text);
-}
-
-/** Writes JSON with 2 spaces and a final newline, keeping the CRLF line ends of the file it replaces. */
-async function writeJson(files, path, value) {
-  const text = (await files.read(path)) ?? '';
-  const newline = text.includes('\r\n') ? '\r\n' : '\n';
-  await files.write(path, `${JSON.stringify(value, null, 2).replace(/\n/g, newline)}${newline}`);
-}
 
 function writeDesign(files, design) {
   if (design.spaces && !design.spaces.length) delete design.spaces;
@@ -51,21 +34,11 @@ async function namesIn(files, path, test) {
   return (await files.list(path)).map((item) => item.name).filter(test).sort();
 }
 
-/** The files under a folder, at every depth, but .gitkeep. */
-async function countFiles(files, path) {
-  let count = 0;
-  for (const item of await files.list(path)) {
-    if (item.folder) count += await countFiles(files, `${path}/${item.name}`);
-    else if (item.name !== '.gitkeep') count += 1;
-  }
-  return count;
-}
-
 /** A page's URL and its reference in documents carry its space: they follow a renamed space or a moved page. */
 async function followPaths(files, relinkPages, rewritePath, rewriteRef) {
   const comments = JSON.parse((await files.read(COMMENTS)) ?? '{"comments":[]}');
   if (rewriteCommentPages(comments, rewritePath)) await writeJson(files, COMMENTS, comments);
-  await relinkPages.execute(rewriteRef);
+  await relinkPages.execute({ rename: rewriteRef });
 }
 
 /** Every space, the shared one first, with the files it has (the runtime loads them). */
@@ -184,7 +157,7 @@ export class DeleteSpaceUseCase {
     core.checkDelete(design, space);
     const count = await countFiles(files, ui(space));
     if (count) throw core.spaceHoldsFilesError(space, count);
-    await files.remove(ui(space));
+    await files.removeFolder(ui(space));
     design.spaces = design.spaces.filter((item) => item.id !== space);
     await writeDesign(files, design);
     return { id: space };
@@ -207,7 +180,7 @@ export class CreateSpaceSpecUseCase {
     const folder = ui(space, 'spec');
     if (await exists(files, `${folder}/index.html`)) throw core.specExistsError(space);
     await files.makeFolder(folder);
-    await files.remove(ui(space, '.gitkeep'));
+    await files.removeFile(ui(space, '.gitkeep'));
     await files.write(`${folder}/index.html`, specPage(space, entry.title));
     await files.write(`${folder}/screens.json`, SPEC_SCREENS);
     return { id: space };
@@ -238,7 +211,7 @@ const readTexts = async (files, path) => JSON.parse((await files.read(path)) ?? 
 // The texts of a page or a component are the keys that start with its id: they go with it when the old space's texts would not
 // be seen from the new one. A key the new space already has keeps its value there: the old one stays where it was, never lost.
 async function moveTexts(files, id, from, to, languages) {
-  if (chainOf(to).includes(from)) return { moved: 0, kept: [] };
+  if (!core.textsFollowEntry(from, to)) return { moved: 0, kept: [] };
   let count = 0;
   const targets = {};
   const sources = {};
@@ -282,7 +255,7 @@ export class MoveSpaceEntryUseCase {
    */
   async execute({ kind, id, from = '', to = '' }) {
     const { files } = this;
-    if (!MOVE_KINDS.includes(kind)) throw core.moveKindError(kind);
+    core.checkMoveKind(kind);
     const design = await readDesign(files);
     const target = to === '' ? '' : core.checkedSpaceId(to);
     const entry = core.checkMove(design, { kind, id, from, target });
@@ -292,14 +265,14 @@ export class MoveSpaceEntryUseCase {
     if (await exists(files, destination)) throw core.moveTakenError(target, kind, id);
     await files.makeFolder(parentOf(destination));
     await files.move(ui(from, kind, id), destination);
-    await files.remove(ui(target, '.gitkeep'));
+    await files.removeFile(ui(target, '.gitkeep'));
     if (kind === 'components') {
       await unregister(files, from, id);
       await register(files, target, id);
     }
     const { moved: texts, kept } = await moveTexts(files, id, from, target, design.languages);
     const shots = ui('screenshots', from, kind, id);
-    if (await exists(files, shots)) await files.remove(shots);
+    if (await exists(files, shots)) await files.removeFolder(shots);
     core.placeEntry(entry, target);
     await writeDesign(files, design);
     const oldPath = `/${dirOf(from)}${kind}/${id}/`;

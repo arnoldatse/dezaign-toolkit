@@ -62,13 +62,13 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Check**: review; `grep -c "DesignError('<code>'"` gives 1 per shared code.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
-### CR-08 — A store checks the input before it reads the file
+### CR-08 — A store or a use case checks the input before it reads the file
 
-- **Rule**: a store runs every check that needs only the request, in the order 0.1.x had them, before any file read; only the checks that need stored data come after the read.
+- **Rule**: a store or an app use case runs every check that needs only the request, in the order 0.1.x had them, before any file read; only the checks that need stored data come after the read, except where 0.1.x ran it after a read: in a behavior-unchanged refactor the 0.1.x order wins, and each exception is listed. The exceptions (DT-19a unit 2): `SetTextUseCase` (`checkKey` and `checkValue` after design.json is read and the language checked), `SetThemeTokenUseCase` for a space (`checkValue` after design.json is read), `CreateSpaceUseCase` (`checkPlatform` after design.json is read and the folder looked at), `MoveSpaceEntryUseCase` (`checkedSpaceId(to)` after design.json is read), `UpdateSpaceUseCase` (the platform check inside `changeSpace`, after design.json is read).
 - **Risk**: with a damaged file the user would see the read error instead of the input error, and an invalid request would cost a read.
-- **Scope**: `toolkit/tools/*-store.mjs`, later the `app` use cases.
-- **Check**: review.
-- **Source**: the guardians' round 1 on DT-19a unit 1.
+- **Scope**: `toolkit/tools/*-store.mjs` and the use cases of `toolkit/tools/app/`.
+- **Check**: review; a check that needs only the request and runs after a read is either in the list above or a finding.
+- **Source**: the guardians' round 1 on DT-19a unit 1; scope and exceptions by the decision proxy on DT-19a unit 2 (Q1).
 
 ### CR-09 — An allow-list exported by a core is frozen
 
@@ -101,3 +101,43 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/core`, `tests/app`, `tests/legacy`.
 - **Check**: review by the `test-guardian`, by reading; mutation testing only in the audit phase (skill `test-guardian` section 1).
 - **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.js`; `markdown.js`; `styles.mjs`).
+
+### CR-13 — An app helper used by several features lives in `app/shared/`
+
+- **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mjs`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
+- **Risk**: features that import each other become one block (a change in one breaks the other), and the copies of a helper drift (one keeps the CRLF of a file, another loses it).
+- **Scope**: `toolkit/tools/app/`.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`: an app feature that imports another feature is reported; pinned in `tests/tooling/layers.test.mjs`); review for the copies.
+- **Source**: the guardians' round 1 on DT-19a unit 2 (clean architecture To fix 1, conformity T3).
+
+### CR-14 — An injected use case is typed by its real class, and one test wires the real one
+
+- **Rule**: a use case given to another by its constructor is typed in JSDoc by a type-only import of its real class (`import('../documents/use-cases.mjs').RelinkEmbedsUseCase`), never by a structural type written again; and at least one test of the receiving use case wires the real class, not only a fake.
+- **Risk**: a structural copy of the type and a fake that answers anything both keep passing when the real use case changes its input, so the two features drift apart unseen.
+- **Scope**: `toolkit/tools/app/`, `tests/app/`.
+- **Check**: review.
+- **Source**: the guardians' round 1 on DT-19a unit 2.
+
+### CR-15 — A single-file removal uses `removeFile`
+
+- **Rule**: code that removes one file (a `.gitkeep`, a JSON, an image) calls `DesignFiles.removeFile`, which refuses a folder; `removeFolder`, which removes everything below it, is called only where a folder and its content must go.
+- **Risk**: a recursive removal where one file was meant deletes a whole folder of the design the day the path is wrong.
+- **Scope**: `toolkit/tools/app/`, the adapters of `toolkit/tools/details/`.
+- **Check**: review; `grep -n "removeFolder(" toolkit/tools/app` lists the few places, each removing a folder on purpose.
+- **Source**: the guardians' round 1 on DT-19a unit 2.
+
+### CR-16 — An in-memory fake never gives more than its port promises
+
+- **Rule**: a fake of a port (`tests/app/helpers/`) does exactly what the port's contract says and refuses the rest: no order where the port gives none, no folder made by a write, no move of a missing source, no path outside the grammar of the port (leading slash, empty segment, `.`, `..`, backslash: `Error('Path not allowed: <path>')`).
+- **Risk**: a use case that relies on a kindness of the fake (a sorted list, a folder made for it) passes its tests and fails on the real adapter.
+- **Scope**: `tests/app/helpers/`, later the contract suite of the adapters.
+- **Check**: review by the test guardian; the contract suite runs the same cases against the fake and the real adapter (unit 3a).
+- **Source**: the guardians' round 1 on DT-19a unit 2.
+
+### CR-17 — A test that promises an order of checks proves it
+
+- **Rule**: a test whose name promises that one check runs before another (the input before the file, the source before the target folder) uses a fixture where the later step would fail differently, so that the error seen proves the order (for example a damaged design.json with an invalid request: the input error must come, not the SyntaxError; a missing source with a missing target folder: nothing is made).
+- **Risk**: with a fixture where both orders give the same answer, the order can be swapped with every test green.
+- **Scope**: `tests/core`, `tests/app`.
+- **Check**: review by the test guardian.
+- **Source**: the guardians' round 1 on DT-19a unit 2.

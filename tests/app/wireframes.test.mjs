@@ -10,7 +10,7 @@ const clock = new FixedClock();
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const contents = (files) => Object.fromEntries(files.files);
 /** The wireframe "m/a" as saved on the day of the clock, and its image. */
-const SAVED = { id: 'm/a', title: 'A', page: null, width: 240, height: 240, note: '', elements: [], updated: '2026-12-18' };
+const SAVED = { id: 'm/a', title: 'A', page: null, width: 240, height: 240, note: '', elements: [], updated: '2031-03-04' };
 const svgOf = (title) => `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="318" viewBox="0 0 360 318">
 <title>Wireframe: ${title}</title>
 <rect width="360" height="318" fill="#f6f7f9"/>
@@ -24,18 +24,29 @@ const svgOf = (title) => `<svg xmlns="http://www.w3.org/2000/svg" width="360" he
 
 test('the list: every wireframe that can be read, by id, with what the list shows of it', async () => {
   const home = { id: 'home', title: 'Home', page: 'home', width: 375, height: 812, note: 'the screen', elements: [{ id: 'e1', type: 'box', x: 0, y: 0, w: 40, h: 40, note: 'nav' }, { id: 'e2', type: 'text', x: 0, y: 60, w: 40, h: 40 }], updated: '2026-11-02' };
+  // m/a inserted before home (the fake lists in insertion order): the list is in the order of the sorted ids
   const files = new MemoryDesignFiles({
+    'ui/wireframes/m/a.json': JSON.stringify({ id: 'm/a' }),
     'ui/wireframes/home.json': JSON.stringify(home),
     'ui/wireframes/home.svg': '<svg/>',
-    'ui/wireframes/m/a.json': JSON.stringify({ id: 'm/a' }),
     'ui/wireframes/broken.json': 'not json',
     'ui/wireframes/Bad.json': JSON.stringify({ id: 'home' }),
   });
   assert.deepEqual(await new ListWireframesUseCase({ files, clock }).execute(), [
     { id: 'home', title: 'Home', page: 'home', width: 375, height: 812, elements: 2, notes: 2, updated: '2026-11-02' },
-    { id: 'm/a', title: 'm/a', page: null, width: 240, height: 240, elements: 0, notes: 0, updated: '2026-12-18' },
+    { id: 'm/a', title: 'm/a', page: null, width: 240, height: 240, elements: 0, notes: 0, updated: '2031-03-04' },
   ]);
   assert.deepEqual(await new ListWireframesUseCase({ files: new MemoryDesignFiles(), clock }).execute(), []);
+});
+
+test('the list leaves out a wireframe it cannot read, but a defect (a TypeError) is thrown, not swallowed', async () => {
+  const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': '{"id":"a"}', 'ui/wireframes/b.json': '{"id":"b"}' });
+  const read = files.read.bind(files);
+  files.read = async (path) => {
+    if (path === 'ui/wireframes/b.json') throw new TypeError('defect');
+    return read(path);
+  };
+  await assert.rejects(() => new ListWireframesUseCase({ files, clock }).execute(), { name: 'TypeError', message: 'defect' });
 });
 
 test('a wireframe is read normalized (no date: the day of the clock); a bad id is refused, a missing one is file-missing', async () => {
@@ -71,6 +82,20 @@ test('deleting removes the JSON and the image; the folder left empty keeps a .gi
   await refusedLater(() => del.execute({ id: '../x' }), 'wireframe-id', 'Not a wireframe id: ../x', { id: '../x' });
 });
 
+test('deleting the only wireframe of the wireframes folder leaves it empty: no .gitkeep there', async () => {
+  const files = new MemoryDesignFiles({ 'ui/wireframes/b.json': '{}', 'ui/wireframes/b.svg': '' });
+  assert.deepEqual(await new DeleteWireframeUseCase({ files }).execute({ id: 'b' }), { id: 'b' });
+  assert.deepEqual(contents(files), {});
+  assert.equal(await files.kind('ui/wireframes'), 'folder');
+});
+
+test('deleting a wireframe inside a folder that does not exist does nothing and writes nothing', async () => {
+  const files = new MemoryDesignFiles({ 'ui/wireframes/b.json': '{}' });
+  assert.deepEqual(await new DeleteWireframeUseCase({ files }).execute({ id: 'nope/gone' }), { id: 'nope/gone' });
+  assert.deepEqual(contents(files), { 'ui/wireframes/b.json': '{}' });
+  assert.deepEqual(files.writes, []);
+});
+
 test('the image is made again from the JSON as it is on disk; the JSON is not written', async () => {
   const files = new MemoryDesignFiles({ 'ui/wireframes/m/a.json': '{"id":"m/a","title":"Hand"}' });
   const wireframe = await new WriteWireframeSvgUseCase({ files, clock }).execute({ id: 'm/a' });
@@ -94,6 +119,12 @@ test('a move takes the JSON and the image to the new id, keeps the folder it lea
     'ui/wireframes/old/.gitkeep': '',
     'documents/d.md': '![Wireframe: A](../ui/wireframes/m/a.svg "dezaign:wireframe/m/a")\n',
   });
+});
+
+test('a move out of the wireframes folder itself leaves no .gitkeep there', async () => {
+  const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': json({ ...SAVED, id: 'a', title: 'A' }), 'ui/wireframes/a.svg': 'old' });
+  await new MoveWireframeUseCase({ files, clock, relinkEmbeds: new RelinkEmbedsUseCase({ files }) }).execute({ from: 'a', to: 'm/a' });
+  assert.deepEqual(contents(files), { 'ui/wireframes/m/a.json': json(SAVED), 'ui/wireframes/m/a.svg': svgOf('A') });
 });
 
 test('a move checks the new id first, then refuses a taken one, then needs the old one; the documents follow only a done move', async () => {

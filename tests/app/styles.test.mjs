@@ -14,17 +14,19 @@ const setup = (files = { 'uicomponents/button/button.css': BUTTON }) => {
 const GOOD = { file: 'components/button/button.css', selector: '.ds-button', property: 'color', value: 'red' };
 
 test('a request that is not valid is refused with the text of the problem, before anything is read or written', async () => {
-  const { design, style } = setup({});
+  const { design, style } = setup({ 'uicomponents/button/button.css': BUTTON });
   await refusedLater(() => style.execute({ ...GOOD, file: '../x.css' }), 'style-file', 'Not an editable stylesheet: ../x.css', { file: '../x.css' });
   await refusedLater(() => style.execute({ ...GOOD, file: undefined }), 'style-file', 'Not an editable stylesheet: undefined', { file: undefined });
   await refusedLater(() => style.execute({ ...GOOD, selector: 'div' }), 'style-selector', 'Only a single class selector can be edited: div', { selector: 'div' });
   await refusedLater(() => style.execute({ ...GOOD, property: 'Color' }), 'style-property', 'Not a CSS property: Color', { property: 'Color' });
   await refusedLater(() => style.execute({ ...GOOD, value: 'a;b' }), 'style-value', 'Not an acceptable value: a;b', { value: 'a;b' });
-  assert.deepEqual([...design.files.keys()], []);
+  assert.deepEqual({ reads: design.reads, writes: design.writes }, { reads: [], writes: [] });
+  assert.deepEqual([...design.files], [['uicomponents/button/button.css', BUTTON]]);
 });
 
-test('KNOWN BUG: a valid change on the real stylesheet (ui/components/…) fails on the path without separator (uicomponents/…)', async () => {
+test('KNOWN BUG: a valid change on the real stylesheet (ui/components/…) fails on the path without separator (uicomponents/…); the error text is the DesignFiles fake\'s', async () => {
   const { design, style } = setup({ 'ui/components/button/button.css': BUTTON });
+  // the text of the rejection is the in-memory fake's (it mirrors node's ENOENT); the contract suite of unit 3a pins the adapter's
   await assert.rejects(() => style.execute(GOOD), { message: "ENOENT: no such file or directory, open 'uicomponents/button/button.css'" });
   assert.deepEqual([...design.files], [['ui/components/button/button.css', BUTTON]]);
 });

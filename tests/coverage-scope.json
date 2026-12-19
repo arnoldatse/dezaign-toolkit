@@ -32,7 +32,12 @@
     "toolkit/tools/app/texts/use-cases.mjs",
     "toolkit/tools/app/themes/use-cases.mjs",
     "toolkit/tools/app/wireframes/use-cases.mjs",
-    "toolkit/tools/app/folders/folder-support.mjs",
-    "toolkit/tools/app/shared/files.mjs"
+    "toolkit/tools/app/shared/files.mjs",
+    "toolkit/tools/app/shared/folders.mjs",
+    "toolkit/tools/app/folders/errors.mjs",
+    "toolkit/tools/app/documents/errors.mjs",
+    "toolkit/tools/app/wireframes/errors.mjs",
+    "toolkit/tools/app/diagrams/errors.mjs",
+    "toolkit/tools/app/texts/errors.mjs"
   ]
 }

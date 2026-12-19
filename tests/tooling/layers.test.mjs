@@ -127,6 +127,19 @@ test('tools/app imports tools/app, tools/core and lib/core, and nothing of the d
   assert.deepEqual(layerProblems(path, "import { D } from '../../../lib/app/x.js';\n"), [`${path}: imports ../../../lib/app/x.js: tools/app imports only tools/app, tools/core, lib/core (this is lib/app)`]);
 });
 
+test('an app feature imports its own folder, app/shared/ and the top of app/, never another feature (CR-13)', () => {
+  const path = 'toolkit/tools/app/documents/use-cases.mjs';
+  const message = (to) => `an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature ${to}): inject the use case`;
+  assert.deepEqual(layerProblems(path, "import { A } from './errors.mjs';\nimport { B } from '../shared/files.mjs';\nimport { C } from '../ports.mjs';\n"), []);
+  assert.deepEqual(layerProblems(path, "import { D } from '../folders/use-cases.mjs';\n"), [`${path}: imports ../folders/use-cases.mjs: ${message('folders')}`]);
+  assert.deepEqual(layerProblems(path, "/** @typedef {import('../folders/use-cases.mjs').X} X */\nexport {};\n"), []);
+  const shared = 'toolkit/tools/app/shared/files.mjs';
+  assert.deepEqual(layerProblems(shared, "import { A } from './folders.mjs';\nimport { B } from '../ports.mjs';\n"), []);
+  assert.deepEqual(layerProblems(shared, "import { A } from '../comments/use-cases.mjs';\n"), [`${shared}: imports ../comments/use-cases.mjs: ${message('comments')}`]);
+  const top = 'toolkit/tools/app/ports.mjs';
+  assert.deepEqual(layerProblems(top, "import { A } from './shared/files.mjs';\nimport { B } from './comments/use-cases.mjs';\n"), []);
+});
+
 test('tools/details imports every lower layer and the files in no layer of toolkit/, but not the browser layers', () => {
   const path = 'toolkit/tools/details/http/server.mjs';
   assert.deepEqual(layerProblems(path, "import { createServer } from 'node:http';\nimport { chromium } from 'playwright-core';\nimport { A } from '../../app/comments/use-cases.mjs';\nimport { B } from '../../core/layout.mjs';\nimport { C } from '../fs/adapter.mjs';\nimport { D } from '../../paths.mjs';\nimport { E } from '../../../lib/core/spaces.js';\n"), []);
