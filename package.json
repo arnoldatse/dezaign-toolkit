@@ -23,7 +23,9 @@
     "content/",
     "!content/**/screenshots/**",
     "!content/.delivery/",
-    ".agents/"
+    ".agents/skills/design-toolkit/",
+    ".agents/skills/design-prototyping/",
+    ".agents/agents/design-guardian.md"
   ],
   "engines": {
     "node": ">=20.12"
