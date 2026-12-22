@@ -18,9 +18,6 @@ import { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI } from './paths.mjs
 // content/ui/client/web/pages/home/.
 // Copying content/ into another toolkit moves the whole design; replacing toolkit/ updates the toolkit without touching it.
 export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
-// The pictures made by npm run shoot sit at the root of the part they show, always in a screenshots/ folder, so that one
-// rule ignores them all in git (content/*/screenshots/*): content/ui/screenshots/ (pages, components, spec, wireframes),
-// content/architecture/screenshots/ (diagrams). /screenshots/pages/home/… serves content/ui/screenshots/pages/home/….
 
 // wired when this module loads, as 0.1.x read design.json then: a design.json that is not JSON stops the program
 const { answer } = await composeServer({ content: CONTENT, toolkit: TOOLKIT });

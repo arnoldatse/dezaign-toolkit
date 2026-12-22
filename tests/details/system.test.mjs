@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Writable } from 'node:stream';
 import { MemoryFileTimes } from '../app/helpers/memory-file-times.mjs';
 import { MemoryTempFolders } from '../app/helpers/memory-project-files.mjs';
 import { RecordingOutput, ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
@@ -46,6 +46,14 @@ describe('the output', () => {
     output.write('one');
     output.write('two\nlines %s');
     assert.equal(out.text(), 'one\ntwo\nlines %s\n');
+  });
+
+  test('a reader that closed early does not raise, as with console.log', async () => {
+    const closed = new Writable({ write: (chunk, encoding, done) => done(Object.assign(new Error('broken pipe'), { code: 'EPIPE' })) });
+    const output = new ConsoleOutput(closed);
+    output.write('one');
+    output.write('two');
+    await new Promise((resolve) => setImmediate(resolve));
   });
 });
 

@@ -293,3 +293,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/**`.
 - **Check**: review; `tests/e2e/deliver.test.mjs` pins the helper.
 - **Source**: the reliability guardian's round 2 on DT-19a unit 0 (2026-12-22).
+
+### CR-37 — A command prints through the `Output` port, whose adapter ignores a closed reader
+
+- **Rule**: what a command prints goes through the `Output` port; its adapter writes through a `Console`, which ignores the errors of the stream as `console.log` does.
+- **Risk**: a raw `stream.write` turns `| head` into a crash.
+- **Scope**: `toolkit/tools/details`.
+- **Check**: `grep -rn "stdout.write\|stream.write" toolkit/tools/details` finds nothing; `tests/details/system.test.mjs` pins a closed stream.
+- **Source**: the conformity guardian's end-of-side review of DT-19a (2026-12-22).
