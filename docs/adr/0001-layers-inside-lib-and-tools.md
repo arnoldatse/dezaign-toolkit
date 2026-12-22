@@ -43,6 +43,8 @@ _Amended on DT-19a unit 2 (2026-12-18): the shared ports file, `app/shared/` and
 
 **Amendment of D2, D5 and D6 (2026-12-22, DT-42b).** The sources of `tools/core`, `tools/app`, `tools/details`, the entry points and `bin/` are TypeScript: a file of theirs named `.mjs` in this document is written as `.mts` and compiled to that name (ADR-0002). The ports are interfaces and types instead of JSDoc, and a use case of another feature is typed with `import type`.
 
+_Amended on DT-39 (2026-12-22): the confinement of the file adapters is no longer lexical only. They follow symbolic links and refuse what leads outside their folder, except for the repository `init`, `adopt` and `skills` set up (docs/ARCHITECTURE.md, Known limits)._
+
 **D7. Errors keep today's text and status codes.** The core and the app throw `DesignError` (a code, its parameters and a message equal to today's exact text). The HTTP routes answer `text/plain` with that message: 400 for a write that fails, 404 for a read of an id that fails, 500 `Server error` for anything unexpected. Answers built on error keys, translated by the screens, are a 0.2.0 Debt ticket (the contract is frozen by `tests/e2e/http-api.test.mjs` until then).
 
 _Amended on DT-19a unit 3a (2026-12-22): one exception to "with that message": for `file-missing` the HTTP routes give back the system text of 0.1.x, with the absolute path, and the rename text for a move (the error's `params.to`), in `toolkit/tools/details/http/error-text.mjs`; and the two route shapes answer every failure of their action with its text, a defect included, while the API is frozen (CR-06)._

@@ -104,6 +104,7 @@ const writeJsonLf = (files: ProjectFiles, path: string, data: unknown) => files.
 const readJson = async <T,>(files: ProjectFiles, path: string, fallback: T): Promise<T> => JSON.parse((await files.read(path)) ?? JSON.stringify(fallback));
 
 /** Copies a folder of one tree into another, bytes untouched, empty folders included; `accept` judges each path below the copied folder. */
+// CR-59: every listed file of the toolkit is copied on purpose, so an unreadable one stops the setup
 async function copyTree(from: ProjectFiles, fromPath: string, to: ProjectFiles, toPath: string, accept: (path: string) => boolean = () => true, below = '') {
   await to.makeFolder(toPath);
   for (const entry of (await from.list(fromPath)).sort(byName)) {

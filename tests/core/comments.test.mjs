@@ -191,3 +191,8 @@ test('the lines of `npm run comments`', () => {
   assert.deepEqual([...c.oldDoneLines([old], 30)], ['1 comment(s) done more than 30 days ago (add --yes to delete them, only after the design owner said yes)', `  C-003 · done 2000-01-01 · /p/ · ${'b'.repeat(80)}`]);
   assert.deepEqual([...c.oldDoneLines([], 30)], ['0 comment(s) done more than 30 days ago']);
 });
+
+test('a comment cannot be on a page that leads to another site (DT-39)', () => {
+  for (const page of ['//h/x', '/\\h/x', '/\t/h/x', '//', '///h', '//page.invalid/x']) refused(() => c.checkCommentPage(page), 'comment-page', 'A comment needs the page path');
+  c.checkCommentPage('/a//b');
+});

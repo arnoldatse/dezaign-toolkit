@@ -5,6 +5,7 @@
 // A comment: { id: "C-001", status: "open" | "resolved" | "done", page: "/pages/dashboard/", state: "default", lang: "en",
 //   anchor: { selector, marker, component, i18n, text, tag }, body, createdOn, history: [{ on, by, status, note }] }
 import { DesignError } from './errors.mjs';
+import { staysOnSite } from './page-url.mjs';
 
 export const STATUSES = Object.freeze(['open', 'resolved', 'done'] as const);
 export type Status = (typeof STATUSES)[number];
@@ -78,9 +79,9 @@ export function checkCommentText(body: unknown) {
   return text;
 }
 
-/** An error unless the page is a path (checked before the comments are read). */
+/** An error unless the page is a path of the design (checked before the comments are read). */
 export function checkCommentPage(page: unknown): asserts page is string {
-  if (typeof page !== 'string' || !page.startsWith('/')) throw new DesignError('comment-page', 'A comment needs the page path');
+  if (typeof page !== 'string' || !page.startsWith('/') || !staysOnSite(page)) throw new DesignError('comment-page', 'A comment needs the page path');
 }
 
 /** An error unless the status is one of the statuses (checked before the comments are read). */

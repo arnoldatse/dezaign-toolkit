@@ -7,7 +7,7 @@ import { chainOf, dirOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
 import { LAYOUT, UI_LAYOUT } from '../../core/layout.mjs';
 import { newlineOf } from '../../core/tree.mjs';
-import { filesUnder, parentOf, readDesign, readExisting } from '../shared/files.mjs';
+import { filesAmong, filesUnder, parentOf, readDesign, readExisting } from '../shared/files.mjs';
 import { textLanguageError, textNewKeyError } from './errors.mjs';
 import type { Dictionary } from '../../core/tree.mjs';
 import type { DesignFiles, FilesPorts } from '../ports.mjs';
@@ -34,10 +34,9 @@ async function levelOf(files: DesignFiles, key: string, space: string, languages
 async function usesOf(files: DesignFiles, key: string) {
   const pattern = usePattern(key);
   const uses: string[] = [];
-  for (const file of await filesUnder(files, UI)) {
-    const path = file.slice(UI.length + 1);
-    if (!mayUseTexts(path)) continue;
-    if (pattern.test(await readExisting(files, file))) uses.push(path);
+  const sources = (await filesUnder(files, UI)).filter((file) => mayUseTexts(file.slice(UI.length + 1)));
+  for (const file of await filesAmong(files, sources)) {
+    if (pattern.test(await readExisting(files, file))) uses.push(file.slice(UI.length + 1));
   }
   return uses;
 }

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
+import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
@@ -38,4 +39,14 @@ test('the decisions are the "## <id> · <title>" blocks of DECISIONS.md, the cod
     { id: 'D-002', title: '', decision: 'c', why: null, memory: null },
   ]);
   await refusedLater(() => new ReadDecisionsUseCase({ files: new MemoryDesignFiles() }).execute(), 'file-missing', 'No such file: ui/DECISIONS.md', { path: 'ui/DECISIONS.md' });
+});
+
+test('a link that cannot be reached or leads to a folder is not one of the changes', async () => {
+  const files = new LinkedDesignFiles({ 'ui/changes/DC-001-a.md': '---\nid: DC-001\n---\n' }, ['ui/changes/DC-002-out.md'], ['ui/changes/DC-003-folder.md']);
+  assert.deepEqual((await new ReadChangesUseCase({ files }).execute()).map((change) => change.file), ['changes/DC-001-a.md']);
+});
+
+test('a file of another name is not asked about, even with a backslash; a change with one is left out', async () => {
+  const files = new MemoryDesignFiles({ 'ui/changes/DC-001-a.md': '---\nid: DC-001\n---\n', 'ui/changes/no\\te.txt': '', 'ui/changes/DC-002\\x.md': '' });
+  assert.deepEqual((await new ReadChangesUseCase({ files }).execute()).map((change) => change.file), ['changes/DC-001-a.md']);
 });

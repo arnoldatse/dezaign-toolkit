@@ -7,10 +7,10 @@
 // id, their image is made again, the documents that show them follow.
 import { FOLDER, areaOf, checkFolder, designText, entriesOf, holderOf, inside, pruneEmptyFolders, targetId, withParents } from '../../core/folders.mjs';
 import { moved as movedPath } from '../../core/tree.mjs';
-import { countFiles, foldersUnder, filesUnder, parentOf, pathIn, readDesign } from '../shared/files.mjs';
+import { countFiles, filesAmong, foldersUnder, filesUnder, parentOf, pathIn, readDesign } from '../shared/files.mjs';
 import { keepFolder } from '../shared/folders.mjs';
-import { LAYOUT } from '../../core/layout.mjs';
-import { folderExistsError, folderInUseError, folderIntoItselfError, folderItemMissingError, folderMissingError, folderNotAFolderError, folderNotEmptyError } from './errors.mjs';
+import { LAYOUT, isReadablePath } from '../../core/layout.mjs';
+import { folderExistsError, folderInUseError, folderIntoItselfError, folderItemMissingError, folderMissingError, folderNotAFolderError, folderNotEmptyError, folderUnreadableNameError } from './errors.mjs';
 
 import type { FolderPart } from '../../core/layout.mjs';
 import type { DesignConfig } from '../../../lib/core/design-config.js';
@@ -155,15 +155,20 @@ export class RenameFolderUseCase {
   // The files below a folder with the extension. A listing gives a link as a file: one that is broken or leads to a folder is
   // left out, as 0.1.x left it; one that leads to a file is handled.
   async #filesOfKind(folder: string, extension: string) {
-    const out: string[] = [];
-    for (const path of await filesUnder(this.files, folder)) {
-      if (path.endsWith(extension) && (await this.files.kind(path)) === 'file') out.push(path);
-    }
-    return out;
+    const paths = (await filesUnder(this.files, folder)).filter((path) => path.endsWith(extension));
+    return filesAmong(this.files, paths);
+  }
+
+  // CR-61: the source folder is removed once its canvases are moved, so a file that would be left out stops the rename before
+  // the first move
+  async #refuseUnreadableNames(folder: string) {
+    const path = (await filesUnder(this.files, folder)).find((file) => !isReadablePath(file));
+    if (path !== undefined) throw folderUnreadableNameError(path);
   }
 
   // their JSON holds their id, and their image is made again: each one moves through its use case
   async #moveCanvases(name: ImageKind, base: string, folders: string[], source: string, moved: (item: string) => string) {
+    await this.#refuseUnreadableNames(`${base}/${source}`);
     const moveOne = name === 'wireframes' ? this.moveWireframe : this.moveDiagram;
     for (const file of await this.#filesOfKind(`${base}/${source}`, '.json')) {
       const id = file.slice(base.length + 1, -5);

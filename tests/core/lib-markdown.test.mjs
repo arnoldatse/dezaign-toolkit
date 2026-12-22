@@ -1,7 +1,7 @@
-// Characterization of toolkit/lib/core/markdown.ts (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
+// Characterization of toolkit/lib/core/markdown.ts (behavior of 0.1.x, kept by the refactor, except refused addresses: DT-39): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED, EMBED_FILES } from '../../dist/toolkit/lib/core/markdown.js';
+import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED, EMBED_FILES, URL_SCHEMES, withoutClosingHashes } from '../../dist/toolkit/lib/core/markdown.js';
 
 const DOCUMENT = "# Title\n\nSome **bold**, __bold2__, *it*, _it2_, ~~gone~~ and `code <b>` here.  \nnext line of the paragraph\n\n## Title\n\n### Été à Paris! ###\n\n- one\n- two with `code`\n  continued\n- [ ] open task\n- [x] done task\n\n1. first\n2) second\n   - nested\n\n> quoted **text**\n> second line\n\n```js\nconst a = \"<tag>\";\n```\n\n~~~\nplain\n~~~\n\n---\n\n| Name | Qty | Total |\n| :--- | :---: | ---: |\n| a | 1 | 2 |\n| b | 3 |\n\n[site](https://example.com \"A title\") and [local](../a.html) and [bad](javascript:alert(1)) and ![img](pic.png \"t\") and ![alt](data:text/html,x)\n\n![Diagram: Overview](../d.svg \"dezaign:diagram/overview\")\n\n[Page: Home](../p.html \"dezaign:page/client/web/home?state=empty\")\n\n<script>alert(1)</script>\n\ntext right before a list\n- item right after";
 
@@ -11,9 +11,9 @@ test('slugOf makes ids from titles (accents dropped, punctuation dropped, "secti
   assert.equal(slugOf('!!!'), 'section');
 });
 
-test('a whole document renders as in 0.1.x: headings (repeated ones numbered), lists, tasks, quote, code, rule, table, links, images, embeds, raw HTML as text', () => {
+test('a whole document renders as in 0.1.x, except refused addresses (DT-39): headings (repeated ones numbered), lists, tasks, quote, code, rule, table, links, images, embeds, raw HTML as text', () => {
   const { html, headings, embeds } = renderMarkdown(DOCUMENT);
-  assert.equal(html, "<h1 id=\"title\">Title</h1>\n<p>Some <strong>bold</strong>, <strong>bold2</strong>, <em>it</em>, <em>it2</em>, <del>gone</del> and <code>code &lt;b&gt;</code> here.<br> next line of the paragraph</p>\n<h2 id=\"title-1\">Title</h2>\n<h3 id=\"ete-a-paris\">Été à Paris!</h3>\n<ul class=\"tk-md-tasks\"><li>one</li><li>two with <code>code</code><p>continued</p></li><li><input type=\"checkbox\" disabled> open task</li><li><input type=\"checkbox\" disabled checked> done task</li></ul>\n<ol><li>first</li><li>second<ul><li>nested</li></ul></li></ol>\n<blockquote><p>quoted <strong>text</strong> second line</p></blockquote>\n<pre><code class=\"language-js\">const a = &quot;&lt;tag&gt;&quot;;</code></pre>\n<pre><code>plain</code></pre>\n<hr>\n<div class=\"tk-md-table\"><table><thead><tr><th>Name</th><th style=\"text-align:center\">Qty</th><th style=\"text-align:right\">Total</th></tr></thead><tbody><tr><td>a</td><td style=\"text-align:center\">1</td><td style=\"text-align:right\">2</td></tr><tr><td>b</td><td style=\"text-align:center\">3</td><td style=\"text-align:right\"></td></tr></tbody></table></div>\n<p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener\" title=\"A title\">site</a> and <a href=\"../a.html\">local</a> and <a href=\"#\">bad</a>) and <img src=\"pic.png\" alt=\"img\" title=\"t\"> and <img src=\"#\" alt=\"alt\"></p>\n<span class=\"tk-md-embed\" data-embed=\"diagram/overview\" data-alt=\"Diagram: Overview\" data-src=\"../d.svg\"></span>\n<span class=\"tk-md-embed\" data-embed=\"page/client/web/home?state=empty\" data-alt=\"Page: Home\" data-src=\"../p.html\"></span>\n<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n<p>text right before a list</p>\n<ul><li>item right after</li></ul>");
+  assert.equal(html, "<h1 id=\"title\">Title</h1>\n<p>Some <strong>bold</strong>, <strong>bold2</strong>, <em>it</em>, <em>it2</em>, <del>gone</del> and <code>code &lt;b&gt;</code> here.<br> next line of the paragraph</p>\n<h2 id=\"title-1\">Title</h2>\n<h3 id=\"ete-a-paris\">Été à Paris!</h3>\n<ul class=\"tk-md-tasks\"><li>one</li><li>two with <code>code</code><p>continued</p></li><li><input type=\"checkbox\" disabled> open task</li><li><input type=\"checkbox\" disabled checked> done task</li></ul>\n<ol><li>first</li><li>second<ul><li>nested</li></ul></li></ol>\n<blockquote><p>quoted <strong>text</strong> second line</p></blockquote>\n<pre><code class=\"language-js\">const a = &quot;&lt;tag&gt;&quot;;</code></pre>\n<pre><code>plain</code></pre>\n<hr>\n<div class=\"tk-md-table\"><table><thead><tr><th>Name</th><th style=\"text-align:center\">Qty</th><th style=\"text-align:right\">Total</th></tr></thead><tbody><tr><td>a</td><td style=\"text-align:center\">1</td><td style=\"text-align:right\">2</td></tr><tr><td>b</td><td style=\"text-align:center\">3</td><td style=\"text-align:right\"></td></tr></tbody></table></div>\n<p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener\" title=\"A title\">site</a> and <a href=\"../a.html\">local</a> and [bad](javascript:alert(1)) and <img src=\"pic.png\" alt=\"img\" title=\"t\"> and ![alt](data:text/html,x)</p>\n<span class=\"tk-md-embed\" data-embed=\"diagram/overview\" data-alt=\"Diagram: Overview\" data-src=\"../d.svg\"></span>\n<span class=\"tk-md-embed\" data-embed=\"page/client/web/home?state=empty\" data-alt=\"Page: Home\" data-src=\"../p.html\"></span>\n<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n<p>text right before a list</p>\n<ul><li>item right after</li></ul>");
   assert.deepEqual(headings, [{"level":1,"text":"Title","id":"title"},{"level":2,"text":"Title","id":"title-1"},{"level":3,"text":"Été à Paris!","id":"ete-a-paris"}]);
   assert.deepEqual(embeds, [{"kind":"diagram","id":"overview","query":"","alt":"Diagram: Overview"},{"kind":"page","id":"client/web/home","query":"?state=empty","alt":"Page: Home"}]);
 });
@@ -54,4 +54,123 @@ test('embedSyntax writes the Markdown line that embeds a canvas, a link for a pa
 
 test('the embed files table cannot be changed by an importer', () => {
   assert.equal(Object.isFrozen(EMBED_FILES), true);
+});
+
+// DT-39: a document may come from someone else
+const html = (text) => renderMarkdown(text).html;
+
+test('only web, mail, phone and relative addresses become links or images; any other stays as its Markdown text', () => {
+  assert.deepEqual([URL_SCHEMES.length, Object.isFrozen(URL_SCHEMES)], [4, true]);
+  for (const url of ['javascript:x', 'JavaScript:x', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', 'vscode://x', 'ftp://x', 'web+x:y', 'ms-x:y', 'a.b:y', 'h2:y']) {
+    assert.equal(html(`[a](${url})`), `<p>[a](${url})</p>`, url);
+    assert.equal(html(`![a](${url})`), `<p>![a](${url})</p>`, url);
+  }
+  for (const scheme of URL_SCHEMES) {
+    const external = scheme.startsWith('http') ? ' target="_blank" rel="noopener"' : '';
+    assert.equal(html(`[a](${scheme}:x)`), `<p><a href="${scheme}:x"${external}>a</a></p>`);
+    assert.equal(html(`![a](${scheme}:x)`), `<p><img src="${scheme}:x" alt="a"></p>`);
+  }
+  assert.equal(html('[a](HTTPS://h/x)'), '<p><a href="HTTPS://h/x" target="_blank" rel="noopener">a</a></p>');
+  for (const url of ['../a.html', 'a/b:c', '#x', '?x', '//h/x']) {
+    assert.equal(html(`[a](${url})`), `<p><a href="${url}">a</a></p>`);
+    assert.equal(html(`![a](${url})`), `<p><img src="${url}" alt="a"></p>`);
+  }
+});
+
+test('a control character in front of a scheme does not hide it', () => {
+  const codes = [...Array(32).keys()].filter((code) => ![9, 10, 13].includes(code));
+  assert.equal(codes.length, 29);
+  for (const code of codes) {
+    const url = `${String.fromCharCode(code)}javascript:x`;
+    assert.equal(html(`[a](${url})`), '<p>[a](javascript:x)</p>', String(code));
+    assert.equal(html(`![a](${url})`), '<p>![a](javascript:x)</p>', String(code));
+  }
+});
+
+test('a refused address is written back as it was: no formatting inside it, its code spans and title kept', () => {
+  assert.equal(html('[a](javascript:__a__) **b**'), '<p>[a](javascript:__a__) <strong>b</strong></p>');
+  assert.equal(html('[a](javascript:`c` "t *u*")'), '<p>[a](javascript:<code>c</code> &quot;t *u*&quot;)</p>');
+  assert.equal(html('[![i](p.png)](javascript:x)'), '<p>[<img src="p.png" alt="i">](javascript:x)</p>');
+  assert.equal(html('[![i](data:x)](p.html)'), '<p><a href="p.html">![i](data:x)</a></p>');
+});
+
+// no quote of a tag made earlier may end an attribute: what follows would become attributes (onerror, onmouseover…)
+const attributesOf = (rendered) => [...rendered.matchAll(/<[a-z0-9]+((?:\s+[a-z-]+(?:="[^"]*")?)*)\s*>/g)].flatMap((tag) => [...tag[1].matchAll(/\s+([a-z-]+)(?:="[^"]*")?/g)].map((found) => found[1]));
+
+test('a link or an image built over another one never adds an attribute', () => {
+  const nested = [
+    '![x[](y.png)](onerror=location=name//)',
+    '[a](p "![x](onmouseover=location=name//)")',
+    '[a](![x](onmouseover=location=name//))',
+    '[![a](onmouseover=location=name//)](p "dezaign:page/home")',
+    '![![a](onmouseover=location=name//)](p "dezaign:diagram/a")',
+    '![a](p "dezaign:page/home?![x](onmouseover=location=name//)")',
+    '[a](p "dezaign:page/home?![x](onmouseover=location=name//)")',
+    '[a](![x](onmouseover=location=name//) "dezaign:page/home")',
+    '[a](p "dezaign:page/home?a=`"><img src=x onerror=alert(1)>`")',
+    '![a](![x](onmouseover=location=name//) "t")',
+  ];
+  for (const text of nested) {
+    const rendered = html(text);
+    assert.deepEqual(attributesOf(rendered).filter((name) => name.startsWith('on')), [], `${text} -> ${rendered}`);
+    // every `<` starts a tag that reads to its end
+    assert.equal(rendered.replace(/<\/?[a-z0-9]+(?:\s+[a-z-]+(?:="[^"]*")?)*\s*>/g, '').includes('<'), false, `${text} -> ${rendered}`);
+  }
+});
+
+test('a code span stays text in an attribute: the source is what an attribute holds and what is checked', () => {
+  assert.equal(html('![a `b`](`p`.png "t `u`")'), '<p><img src="`p`.png" alt="a `b`" title="t `u`"></p>');
+  assert.equal(html('[a `b`](`p`.html "t `u`")'), '<p><a href="`p`.html" title="t `u`">a <code>b</code></a></p>');
+  const embedded = renderMarkdown('[a `<b>`](x "dezaign:page/home")');
+  assert.equal(embedded.html, '<span class="tk-md-embed" data-embed="page/home" data-alt="a `&lt;b&gt;`" data-src="x"></span>');
+  assert.deepEqual(embedded.embeds, [{ kind: 'page', id: 'home', query: '', alt: 'a `&lt;b&gt;`' }]);
+});
+
+test('a query with code, a tag or a placeholder is no embed: an ordinary link or image, nothing kept of it', () => {
+  for (const query of ['?`a`', '?a=`">`', '?![x](y)', '?a<b', '?a>b']) {
+    for (const text of [`[a](p "dezaign:page/home${query}")`, `![a](p "dezaign:page/home${query}")`]) {
+      const { html: rendered, embeds } = renderMarkdown(text);
+      assert.deepEqual(embeds, [], text);
+      assert.equal(rendered.includes('data-embed'), false, text);
+      assert.equal(rendered.includes('\u0000'), false, text);
+    }
+  }
+  const kept = "?state=a-b_c.d~e%20+,:;@/?#!$'()*é1";
+  assert.deepEqual(renderMarkdown(`[a](p "dezaign:page/home${kept}")`).embeds, [{ kind: 'page', id: 'home', query: kept, alt: 'a' }]);
+});
+
+test('an address is not changed by the formatting of the line; the label of its link is formatted', () => {
+  assert.equal(html('**see** [__a__](x__y__.html "_t_") and ![b](p__q__.png)'), '<p><strong>see</strong> <a href="x__y__.html" title="_t_"><strong>a</strong></a> and <img src="p__q__.png" alt="b"></p>');
+});
+
+test('two spaces at the end of a line break it, one does not', () => {
+  assert.equal(html('a  \nb \nc'), '<p>a<br> b  c</p>');
+});
+
+test('a heading line: its closing # and the spaces around them go', () => {
+  for (const [line, text] of [['# Title ##', 'Title'], ['# C#', 'C'], ['# #', ''], ['#\tTitle', 'Title'], ['# ##  #', '##'], ['#  a # b  ', 'a # b']]) assert.equal(renderMarkdown(line).headings[0].text, text, line);
+  assert.deepEqual(renderMarkdown('# a\u2028b').headings, []);
+  assert.deepEqual([withoutClosingHashes('a ## '), withoutClosingHashes('##'), withoutClosingHashes('')], ['a', '', '']);
+});
+
+test('a long run of spaces is read in one pass, in a heading and in a paragraph', () => {
+  const spaces = ' '.repeat(50000);
+  const started = performance.now();
+  assert.equal(renderMarkdown(`# a${spaces}b`).headings[0].text, `a${spaces}b`);
+  // longer: the old pattern of the line break is only quadratic
+  const many = ' '.repeat(200000);
+  assert.equal(html(`a${many}b`), `<p>a${many}b</p>`);
+  assert.equal(performance.now() - started < 1000, true);
+});
+
+test('a quote written in a code span never ends an attribute, in any attribute of a link, an image or an embed', () => {
+  assert.equal(html('![a `"`](`"`.png "t `"`")'), '<p><img src="`&quot;`.png" alt="a `&quot;`" title="t `&quot;`"></p>');
+  assert.equal(html('[a](`"`.html "t `"`")'), '<p><a href="`&quot;`.html" title="t `&quot;`">a</a></p>');
+  assert.equal(html('[a `"`](`"` "dezaign:page/home")'), '<span class="tk-md-embed" data-embed="page/home" data-alt="a `&quot;`" data-src="`&quot;`"></span>');
+});
+
+test('an image in the label of an embed stays its Markdown in the text of the embed', () => {
+  const { html: rendered, embeds } = renderMarkdown('[![i](p.png)](q "dezaign:page/home")');
+  assert.equal(rendered, '<span class="tk-md-embed" data-embed="page/home" data-alt="![i](p.png)" data-src="q"></span>');
+  assert.deepEqual(embeds, [{ kind: 'page', id: 'home', query: '', alt: '![i](p.png)' }]);
 });

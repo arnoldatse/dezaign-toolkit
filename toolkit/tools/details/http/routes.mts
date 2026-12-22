@@ -12,15 +12,16 @@ import type { UseCases } from '../composition.mjs';
 import type { Route } from './route.mjs';
 import type { Answer } from './server.mjs';
 
-/** The absolute design folder, and the folders a URL is looked up in. */
+/** The absolute design folder, the folders a URL is looked up in, and those a served file must stay in (static.mts). */
 export interface RouteFolders {
   content: string;
   bases: string[];
+  roots: string[];
 }
 
-export function makeRoutes(useCases: UseCases, { content, bases }: RouteFolders): Answer {
+export function makeRoutes(useCases: UseCases, { content, bases, roots }: RouteFolders): Answer {
   const kinds = routeKinds(content);
-  const files = staticFiles(bases);
+  const files = staticFiles(bases, roots);
   const comments = commentRoute(useCases, kinds);
   const routes = new Map(Object.entries<Route>({
     ...editRoutes(useCases, kinds),

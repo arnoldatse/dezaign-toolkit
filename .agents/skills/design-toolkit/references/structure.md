@@ -25,6 +25,8 @@ Every file described here is part of the UI design and lives under `design/conte
 - `target`: how the application's front end is built, read from the repository at setup: `frontend` (language, UI framework or toolkit, styling, component library, i18n system; `"not chosen yet"` when there is none) and `rules` (where the project's own front-end rules are, or `"none"`). The "Implementing it" sections of `page.md` and of the component `.md` files are written for it. `npm run check` warns when it is missing.
 - The check refuses a folder not declared here, and a declared entry without its files.
 
+Files and folders of the design are real ones, or links that stay inside it: copy what is shared from outside.
+
 ## A page: pages/<id>/
 
 ### index.html
@@ -320,11 +322,18 @@ One plain SVG per kind of element. To add one, write it in `content/architecture
 - `viewBox`: required; the shape is drawn in it, then fitted to the element's box.
 - The outline in `stroke="currentColor"` (it takes the element's color); the body in `class="fill"`, a second tone in `class="soft"` (both follow the color); `fill="none"` or a fixed color otherwise.
 - `data-label`: its name in the palette; `<title>`: what it stands for. `data-text`: `inside` (the label in the middle), `below` (under it: icons such as user, server) or `top` (zones). `data-fit`: `stretch` (to the box) or `contain` (in proportion). `data-zone="true"`: drawn under the others, holds them. `data-note="true"`: a sticky note (its label is the note).
-- No script, no event attribute (`npm run check` refuses them).
+- Inside the `<svg>` element a shape may only draw (the attributes of `<svg>` itself are the ones above). A shape that holds anything else is left out, and `npm run check` says why:
+  - elements: `g path rect circle ellipse line polyline polygon text tspan title desc defs linearGradient radialGradient stop clipPath mask pattern symbol use` (no `<style>`, `<image>`, `<a>`, `<script>`, animation);
+  - attributes: `id class style transform role xml:space`, the geometry, paint (`fill*`, `stroke*`, `opacity`, `clip-path`, `mask`…), text (`font*`, `text-anchor`…) and gradient/pattern units attributes, `href` / `xlink:href` starting with `#`; of the `data-*` only `data-name`, and `aria-*`; no event attribute;
+  - quoted values with no `<`; outside `data-name` and `aria-*`, also no `&`, `\`, `javascript:`, `src(`, `image(`, `image-set(`, `cross-fade(`, and no `url(` other than `url(#…)`;
+  - tags properly nested and closed; inside `<desc>` and `<title>`, text only;
+  - no `<use>` in an element with an id; no `mask` or `clip-path` inside a `<mask>` or `<clipPath>` (nor `url(` in a `style` there); no `url(` inside a `<pattern>`.
 
 ## Documents: content/documents/, content/architecture/docs/
 
 Plain Markdown, in folders. The first `#` heading is the title shown in the lists. A canvas is shown with an image or a link whose title starts with `dezaign:` (SKILL.md, "Documents"): `dezaign:diagram/<id>`, `dezaign:wireframe/<id>` (the image path points at the `.svg`), `dezaign:page/<id>?state=<state>` (a link to the page's `index.html`). Paths are relative to the document.
+
+A link or an image is made only for an `http`, `https`, `mailto`, `tel` or relative address; any other (`javascript:`, `data:`, `file:`, `vscode:`, `figma:`…) stays as its Markdown text. The query of a `dezaign:` embed (`?state=…`) is made of letters, digits and `_ . ~ % = + , : ; @ / ? # ! $ ' ( ) * -`; with another character it is no embed.
 
 ## changes/
 

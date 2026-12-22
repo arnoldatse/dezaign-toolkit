@@ -55,3 +55,20 @@ test('the day of a file is the UTC day of its time', () => {
   assert.equal(d.dayOf(Date.UTC(2026, 11, 2, 0, 0, 0, 0)), '2026-12-02');
   assert.equal(d.dayOf(0), '1970-01-01');
 });
+
+test('the title is read as in 0.1.x: closing # dropped, a # alone takes the next line that says something', () => {
+  for (const [text, title] of [['# C#', 'C'], ['# #', '#'], ['#\tTitle', 'Title'], ['#\n\n  Next ##\n', 'Next'], ['# \r\n## Sub', '## Sub'], ['#\n###', '#'], ['#', 'a'], ['# \n', 'a'], ['#x\n# y', 'y']]) assert.equal(d.titleOf(text, 'documents/a.md'), title, JSON.stringify(text));
+});
+
+test('a long run of spaces in a title is read in one pass', () => {
+  const spaces = ' '.repeat(50000);
+  const started = performance.now();
+  assert.equal(d.titleOf(`# a${spaces}b`, 'documents/a.md'), `a${spaces}b`);
+  assert.equal(performance.now() - started < 1000, true);
+});
+
+test('a link to a page is made again with a query the screens read, or with &; any other query leaves it (DT-39)', () => {
+  const link = (query) => `[H](y "dezaign:page/home${query}")`;
+  assert.equal(d.relink(link('?a=1&b=é'), 'b.md'), '[H](../ui/pages/home/index.html "dezaign:page/home?a=1&b=é")');
+  for (const query of ['?a<b', '?a>b', '?`a`', '?a\u0000b']) assert.equal(d.relink(link(query), 'b.md'), link(query), query);
+});

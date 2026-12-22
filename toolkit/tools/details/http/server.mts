@@ -1,7 +1,7 @@
-// The local server: on the loopback only; an uncaught error of a route is 500 "Server error", or a closed connection when the
-// answer had already started.
+// The local server: on the loopback only, and only under a local name (403 before anything else, whatever is asked); an uncaught
+// error of a route is 500 "Server error", or a closed connection when the answer had already started.
 import { createServer } from 'node:http';
-import { send } from './wire.mjs';
+import { isLocalHost, otherHostText, send } from './wire.mjs';
 import type { Server } from 'node:http';
 import type { Route } from './route.mjs';
 
@@ -14,6 +14,7 @@ export type Answer = Route;
  */
 export function listen(answer: Answer, port: number): Promise<Server> {
   const server = createServer((request, response) => {
+    if (!isLocalHost(request)) return send(response, 403, otherHostText(request.socket.localPort));
     answer(request, response).catch(() => (response.headersSent ? response.destroy() : send(response, 500, 'Server error')));
   });
   return new Promise((done, fail) => {

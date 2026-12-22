@@ -281,8 +281,25 @@ describe('the same-origin guard and the body of a write', () => {
     assert.deepEqual(plain(await toolkit.send('POST', '/__comments', { body: {}, origin: 'nonsense' })), reply(500, 'Server error'));
   });
 
-  test('the guard compares the Origin with the Host header only (known limit: both can say the same name)', async () => {
-    const response = await toolkit.send('POST', '/__comments', { body: { body: 'x', page: '/a' }, origin: 'http://evil.test', headers: { host: 'evil.test' } });
+  test('a request under another name than this machine is 403, whatever it asks, with where the design is', async () => {
+    const elsewhere = reply(403, `Forbidden: open http://localhost:${toolkit.port}/`);
+    for (const host of ['evil.test', `evil.test:${toolkit.port}`, 'localhost:1', 'localhost', `127.0.0.1.evil.test:${toolkit.port}`]) {
+      for (const [method, path] of [['GET', '/pages/home/'], ['GET', '/__comments'], ['GET', '/design.json'], ['POST', '/__comments']]) {
+        const response = await toolkit.send(method, path, { body: method === 'POST' ? { body: 'x', page: '/a' } : undefined, origin: `http://${host}`, headers: { host } });
+        assert.deepEqual([host, method, path, plain(response)], [host, method, path, elsewhere]);
+      }
+    }
+  });
+
+  test('the three names of this machine with the port of the server are accepted, in any case', async () => {
+    for (const host of [`localhost:${toolkit.port}`, `LocalHost:${toolkit.port}`, `127.0.0.1:${toolkit.port}`, `[::1]:${toolkit.port}`]) {
+      const response = await toolkit.send('GET', '/__comments', { headers: { host } });
+      assert.deepEqual([host, response.status], [host, 200]);
+    }
+  });
+
+  test('the guard of the writes compares the Origin with the Host header', async () => {
+    const response = await toolkit.send('POST', '/__comments', { body: { body: 'x', page: '/a' } });
     assert.equal(response.status, 201);
     const charset = await toolkit.send('DELETE', '/__comments/C-001', { body: {}, headers: { 'content-type': 'application/json; charset=utf-8' } });
     assert.equal(charset.status, 200);

@@ -1,6 +1,8 @@
 // The files a URL serves: looked up in toolkit/, then in the design's ui/, then in the design (a folder serves its index.html).
+// A file a link leads to outside the toolkit and the design is not there.
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
+import { leadsOutside } from '../fs/links.mjs';
 import { send } from './wire.mjs';
 import type { ServerResponse } from 'node:http';
 
@@ -30,12 +32,16 @@ async function resolveIn(base: string, urlPath: string) {
 
 /**
  * @param bases the folders to look in, in order
+ * @param roots the folders a file must stay in once its links are followed: apart from the bases, so that a base that is itself
+ *   a link (the design's ui/) does not make what it leads to part of the design
  */
-export function staticFiles(bases: string[]) {
+export function staticFiles(bases: string[], roots: string[]) {
+  // against every root: a link from ui/ to elsewhere in the design stays served
+  const isInARoot = async (path: string) => (await Promise.all(roots.map((root) => leadsOutside(root, path)))).includes(false);
   const resolvePath = async (urlPath: string) => {
     for (const base of bases) {
       const path = await resolveIn(base, urlPath);
-      if (path) return path;
+      if (path && (await isInARoot(path))) return path;
     }
     return null;
   };

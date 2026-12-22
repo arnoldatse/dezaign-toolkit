@@ -75,6 +75,9 @@ export const SHOT_FOLDERS = Object.freeze({
 /** The parts of the design the delivery sends (`design.json` "delivery.paths"). */
 export const DELIVERY_PARTS = Object.freeze([UI, ARCHITECTURE, LAYOUT.documents] as const);
 
+/** What the design is made of at the root of its folder (the rest of the folder is not the design's: a toolkit, packages). */
+export const DESIGN_ENTRIES = Object.freeze([LAYOUT.designFile, LAYOUT.commentsFile, ...DELIVERY_PARTS] as const);
+
 /** The parts a project may turn off (`design.json` "features"). */
 export const FEATURE_PARTS = Object.freeze([UI, UI_LAYOUT.wireframes, ARCHITECTURE, LAYOUT.documents] as const);
 
@@ -86,8 +89,35 @@ export type FolderPart = (typeof FOLDER_PARTS)[number];
 /** A path written with `/` without its empty and `.` segments (`./client//web/` is `client/web`); `..` is kept, to be refused. */
 export const cleanSegments = (path: string) => path.split('/').filter((segment) => segment !== '' && segment !== '.').join('/');
 
-/** Whether a path is of the form the file ports accept: `/` as separator, no leading slash, no empty segment, no `.`, no `..`, no backslash ('' is the root). */
-export const isPortPath = (path: string) => path === '' || (!path.includes('\\') && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'));
+/** The most characters of a path of the file ports: a longer one would be resolved segment after segment for seconds. */
+export const MAX_PORT_PATH = 4096;
+
+/**
+ * Whether a path is of the form the file ports accept: `/` as separator, no leading slash, no empty segment, no `.`, no `..`,
+ * no backslash, at most MAX_PORT_PATH characters ('' is the root).
+ */
+export const isPortPath = (path: string) => path === '' || (path.length <= MAX_PORT_PATH && !path.includes('\\') && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'));
+
+// the start of a file's name kept in its temporary one, which stays under the longest name of a file system
+const NAME_KEPT = 50;
+
+/** The name of the temporary file a write makes beside a file before it takes its name. */
+export const temporaryName = (name: string, uuid: string) => `.${name.slice(0, NAME_KEPT)}.${uuid}.tmp`;
+
+/** Whether a name is one of `temporaryName`: a file a killed write left. */
+export const isTemporaryName = (name: string) => /^\..*\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/s.test(name);
+
+// the characters the file system of macOS (HFS+) leaves out of a name
+const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/** Whether the file system can be asked about a path: of the ports' form, without the NUL character (Node refuses it). */
+export const isReadablePath = (path: string) => isPortPath(path) && !path.includes('\0');
+
+/**
+ * Whether a segment names git's own folder, in any case: also its short name on Windows, and with the endings Windows drops
+ * (dots, spaces, an NTFS stream).
+ */
+export const isGitFolder = (segment: string) => /^(\.git|git~1)[. ]*(:.*)?$/i.test(segment.replace(IGNORED_BY_HFS, ''));
 
 /** A path made of the parts that are not empty, joined with `/` (an empty part is the root, a shared space). */
 export const joinPath = (...parts: string[]) => parts.filter((part) => part !== '').join('/');

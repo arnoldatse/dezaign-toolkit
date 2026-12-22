@@ -2,7 +2,7 @@
 // "delivery", where each part goes, which parts travel together, whether two file maps are the same. No I/O (app/deliver does
 // the files, git and the questions).
 import { DesignError } from './errors.mjs';
-import { DELIVERY_PARTS, UI_LAYOUT, cleanSegments, joinPath, uiPath } from './layout.mjs';
+import { DELIVERY_PARTS, UI_LAYOUT, cleanSegments, isGitFolder, joinPath, uiPath, isTemporaryName } from './layout.mjs';
 import type { Change } from './journal.mjs';
 import type { Delivery, DeliveryPart, DeliveryTarget, DesignConfig } from '../../lib/core/design-config.js';
 
@@ -71,6 +71,12 @@ const folderOf = (delivery: DeliveryTarget, own: DeliveryTarget) => cleanSegment
 /** The error of a part whose path is the root of the developers' repository: it would own every file there. */
 export const deliveryPathRootError = (part: string) => new DesignError('delivery-path-root', `${part}: its path in design.json "delivery" is the root of the developers' repository: give it a folder of its own, for example "paths": { "${part}": "design-${part}" }`, { part });
 
+/** The error of a path of design.json "delivery" that leaves the developers' repository or enters git's own folder. */
+export const deliveryPathUnsafeError = (part: string, path: string) => new DesignError('delivery-path-unsafe', `${part}: "${path}" in design.json "delivery" is not a safe path (".." and ".git" are refused)`, { part, path });
+
+// `\` separates folders too on Windows
+const isUnsafePath = (path: string) => path.split(/[\\/]/).some((segment) => segment === '..' || isGitFolder(segment));
+
 /** The folder of the developers' repository that holds the design: <folder>/content, or <folder> when the toolkit is a package there. */
 export function designFolder(delivery: DeliveryTarget, own: DeliveryTarget = {}) {
   const folder = folderOf(delivery, own);
@@ -85,11 +91,14 @@ export function targetOf(delivery: Delivery, part: string) {
   const path = cleanSegments(own.path ?? delivery.paths?.[part] ?? joinPath(designFolder(delivery, own), part));
   // the toolkit part goes by `folder`, not by a path of its own
   if (!path && part !== 'toolkit') throw deliveryPathRootError(part);
+  const folder = folderOf(delivery, own);
+  // the design folder is made from `folder`: checking it covers both
+  for (const written of [folder, path]) if (isUnsafePath(written)) throw deliveryPathUnsafeError(part, written);
   return {
     repository,
     local: isLocal(repository),
     base: own.base ?? delivery.base ?? 'main',
-    folder: folderOf(delivery, own),
+    folder,
     host: own.host ?? delivery.host ?? null,
     path,
   };
@@ -245,3 +254,16 @@ export const sentNoPullRequestLine = (branch: string, repository: string) => `Br
 export const pullRequestOpenedLine = (output: string) => `Pull request opened: ${output.trim()}`;
 /** The line of a branch sent whose pull request the person opens (`program` is the tool that was tried, or null). */
 export const branchSentLine = (branch: string, base: string, program: string | null, repository: string) => `Branch ${branch} sent. Open its pull request into ${base}${program ? ` (${program} is not installed or not signed in)` : ''} on ${withoutCredentials(repository)}.`;
+
+/**
+ * Whether a file of a tree is one of the design: git's own folder (of a repository nested in it) and the temporary file a
+ * killed write left are not sent, nor read in the developers' copy.
+ */
+export function isDeliverable(path: string) {
+  const segments = path.split('/');
+  // `!`: a split gives at least one segment
+  return !segments.some(isGitFolder) && !isTemporaryName(segments.at(-1)!);
+}
+
+/** Whether two names may be one for a file system that takes no account of letter case nor of how an accent is written (Windows, macOS). */
+export const mayBeSameName = (first: string, second: string) => first.normalize('NFC').toLowerCase() === second.normalize('NFC').toLowerCase();

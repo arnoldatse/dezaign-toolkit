@@ -28,7 +28,7 @@ async function served(prepare = () => {}) {
   const copy = makeDesignCopy();
   const content = copy.dir;
   prepare(content);
-  const answer = makeRoutes(await composeDesign({ content, toolkit: TOOLKIT }), { content, bases: [TOOLKIT, join(content, 'ui'), content] });
+  const answer = makeRoutes(await composeDesign({ content, toolkit: TOOLKIT }), { content, bases: [TOOLKIT, join(content, 'ui'), content], roots: [TOOLKIT, content] });
   const server = await listen(answer, 0);
   const port = server.address().port;
   return {
@@ -116,8 +116,8 @@ describe('the text of a file that is not there', () => {
   });
 
   test('a missing file outside the design folder says its own absolute path (params.file)', async () => {
-    const file = join(toolkit.content, '..', 'elsewhere', 'x.md');
-    assert.equal(await errorText(toolkit.content, fileMissingError('repository-0/x.md', { file })), `ENOENT: no such file or directory, open '${file}'`);
+    const file = join(toolkit.content, '..', 'elsewhere', 'design', 'content', 'ui', 'x.md');
+    assert.equal(await errorText(toolkit.content, fileMissingError('design/content/ui/x.md', { file })), `ENOENT: no such file or directory, open '${file}'`);
   });
 
   test('only a missing file of a move says the rename: a missing file alone says the read', async () => {
@@ -217,7 +217,7 @@ async function rawPost(port, length, pieces) {
   const closed = new Promise((done) => socket.once('close', () => done(answer)));
   socket.on('error', () => {});
   await new Promise((done) => socket.once('connect', done));
-  socket.write(`POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: ${length}\r\n\r\n`);
+  socket.write(`POST / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\nContent-Length: ${length}\r\n\r\n`);
   for (const piece of pieces) {
     await new Promise((done) => setTimeout(done, 30));
     socket.write(piece);
@@ -293,7 +293,7 @@ describe('the reads that fail with 500', () => {
     assert.deepEqual(await answered(toolkit.send('GET', '/__comments')), { status: 500, text: 'Server error' });
     writeFileSync(join(toolkit.content, 'design.json'), 'oops');
     assert.deepEqual(await answered(toolkit.send('GET', '/__spaces')), { status: 500, text: 'Server error' });
-    const shapes = makeRoutes({ listShapes: { execute: async () => { throw new Error('boom'); } } }, { content: toolkit.content, bases: [] });
+    const shapes = makeRoutes({ listShapes: { execute: async () => { throw new Error('boom'); } } }, { content: toolkit.content, bases: [], roots: [] });
     const server = await listen(shapes, 0);
     try {
       assert.deepEqual(await answered(send(server.address().port, 'GET', '/__shapes')), { status: 500, text: 'Server error' });

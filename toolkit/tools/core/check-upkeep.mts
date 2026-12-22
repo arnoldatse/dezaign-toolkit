@@ -1,7 +1,9 @@
 // Pure rules of `npm run check`, what has to be kept up to date, and the report: the sections of a finished change, the journal
 // carried to the backlog and the memory, the screenshots against the files they show, the text the command prints. No I/O.
 import { dirOf, spaceOf } from '../../lib/core/spaces.js';
-import { LAYOUT, SHOT_FOLDERS, UI_LAYOUT } from './layout.mjs';
+import { LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, isPortPath, uiPath } from './layout.mjs';
+import { printable } from './check-design.mjs';
+import { fileMissingError } from './errors.mjs';
 import type { FolderPart } from './layout.mjs';
 import { OLD_LAYOUT } from './migration.mjs';
 import { changesToBacklog, decisionsToMemory } from './journal.mjs';
@@ -67,9 +69,31 @@ export function screenshotWarnings({ designDir, hasScreenshots, entries }: Scree
   return warnings;
 }
 
+// why a listed entry cannot be read, and what to do
+function unreadableReason(path: string) {
+  if (isPortPath(path)) return '(a broken link, or a link that leads outside the design): copy it into the design';
+  if (path.includes('\\')) return '(a backslash in its name): rename it';
+  return `(a path of more than ${MAX_PORT_PATH} characters): shorten it`;
+}
+
+/** The entries of the design that are listed and cannot be reached, and what to do about each. Returns warnings. */
+export const unreachableWarnings = (paths: string[]) => paths.map((path) => `${path}: cannot be read ${unreadableReason(path)}`);
+
+/** The files without which the design cannot be checked. */
+const REQUIRED_FILES = Object.freeze([LAYOUT.designFile, uiPath(UI_LAYOUT.tokensFile), uiPath(UI_LAYOUT.decisionsFile)]);
+
+/**
+ * The required files that cannot be reached: listed as unreachable themselves, or below a folder that is. A required file that is
+ * simply not there is not one of them. Returns errors.
+ */
+export const blockedFileErrors = (unreachable: string[]) => REQUIRED_FILES
+  .filter((file) => unreachable.some((path) => `${file}/`.startsWith(`${path}/`)))
+  .map((file) => fileMissingError(file).message);
+
 /** What the command prints: the warnings, the errors, then the verdict; and its exit code. */
 export function checkReport(warnings: string[], errors: string[]): { lines: string[]; code: 0 | 1 } {
-  const lines = [...warnings.map((message) => `warning: ${message}`), ...errors.map((message) => `error: ${message}`)];
+  // a name of the design may hold a line break or an escape sequence: no message makes more than its own line
+  const lines = [...warnings.map((message) => `warning: ${printable(message)}`), ...errors.map((message) => `error: ${printable(message)}`)];
   lines.push(errors.length ? `\n${errors.length} error(s)` : '\nDesign check: OK');
   return { lines, code: errors.length ? 1 : 0 };
 }

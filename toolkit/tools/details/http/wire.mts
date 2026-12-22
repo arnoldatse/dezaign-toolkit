@@ -1,5 +1,5 @@
 // How the server reads a request and writes an answer (the frozen HTTP API, docs/ARCHITECTURE.md): the URL asked, JSON and plain
-// text answers, the same-origin guard of the writes and the body of a write.
+// text answers, the guard of the Host of every request, the same-origin guard of the writes and the body of a write.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { RawWireframe } from '../../../lib/core/wireframe.js';
@@ -45,6 +45,21 @@ export interface RequestBody {
 export const MAX_BODY = 20000;
 
 export const NOT_ALLOWED = 'Method not allowed';
+
+const LOCAL_HOSTS: readonly string[] = Object.freeze(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Whether the Host of a request names this machine and the port the server is on, so that another site cannot read the design
+ * by giving its own name the address of this machine. No port stands for 80.
+ */
+export function isLocalHost(request: IncomingMessage): boolean {
+  const host = request.headers.host?.toLowerCase();
+  const { localPort } = request.socket;
+  return LOCAL_HOSTS.some((name) => host === `${name}:${localPort}` || (localPort === 80 && host === name));
+}
+
+/** The answer to a request made under another name: it says where the design is. */
+export const otherHostText = (port: number | undefined) => `Forbidden: open http://localhost:${port}/`;
 
 /** The URL of a request (its path and its query; the host is not read). */
 // `!`: a request a server receives has a URL

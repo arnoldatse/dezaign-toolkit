@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, ListEveryDocumentUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
+import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -173,4 +174,10 @@ test('every document with what it shows, root by root; a root with no document i
   }
   assert.equal((await items.next()).done, true);
   assert.deepEqual(all, [['documents', undefined, undefined], ['documents', 'documents/a.md', ['wireframe home']], ['documents', 'documents/b.md', []]]);
+});
+
+test('a link that cannot be reached or leads to a folder is not listed as a document', async () => {
+  const files = new LinkedDesignFiles({ 'documents/a.md': '# A\n' }, ['documents/out.md'], ['documents/folder.md']);
+  const list = new ListDocumentsUseCase({ files, times: new MemoryFileTimes({ 'documents/a.md': 0 }) });
+  assert.deepEqual((await list.execute({ root: 'documents' })).map((row) => row.path), ['documents/a.md']);
 });

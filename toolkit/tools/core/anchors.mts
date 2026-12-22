@@ -2,6 +2,7 @@
 // page of a comment, what a lost or changed element is, the error of a selector that matches nothing. No I/O, no browser
 // (app/anchors drives it).
 import { DesignError } from './errors.mjs';
+import { pageUrl } from './page-url.mjs';
 import type { AnchorProblem, Comment } from './comments.mjs';
 
 /** The text of an element as the comparison sees it: trimmed, its runs of spaces made one. */
@@ -12,7 +13,7 @@ export const commentsToCheck = (comments: Comment[]) => comments.filter((item) =
 
 /** The address of the page of a comment, in its state and its language, without the toolbar (`origin` is the server's). */
 export function anchorPageUrl(origin: string, comment: Pick<Comment, 'page' | 'state' | 'lang'>) {
-  const url = new URL(comment.page, origin);
+  const url = pageUrl(origin, comment.page);
   url.searchParams.set('state', comment.state || 'default');
   url.searchParams.set('lang', comment.lang || '');
   url.searchParams.set('shot', '1');

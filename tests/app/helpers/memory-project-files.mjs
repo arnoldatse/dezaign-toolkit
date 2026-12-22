@@ -5,7 +5,7 @@
 // that was removed (MemoryTempFolders) refuses every later call. Files are kept as bytes: the text methods decode and encode UTF-8 and
 // keep a byte order mark. Records the paths given to `read`/`readBytes` (`reads`) and to `write`/`writeBytes` (`writes`), in call order,
 // so that a test can prove what a use case read or wrote, and in which order (CR-17).
-import { confined } from './confined.mjs';
+import { confined, inGit, pathNotAllowed } from './confined.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -13,8 +13,10 @@ const toBytes = (content) => (typeof content === 'string' ? encoder.encode(conte
 
 /** The fake folder tree: `files` is { 'a/b.txt': 'text' | Uint8Array }, the folders above the files exist; `root` is what `locate('')` gives. */
 export class MemoryProjectFiles {
-  constructor(files = {}, root = 'R:/root') {
+  /** `followLinks`: the user's own repository (init, adopt, skills), where git's folder is reached like any other */
+  constructor(files = {}, root = 'R:/root', { followLinks = false } = {}) {
     this.root = root;
+    this.followLinks = followLinks;
     /** @type {Map<string, Uint8Array>} */
     this.files = new Map();
     this.folders = new Set(['']);
@@ -35,6 +37,13 @@ export class MemoryProjectFiles {
 
   // the folder was removed (a temporary folder): nothing can be done in it any more
   gone = false;
+
+  // git's own folder: nothing there to read, refused to write (a removal or a rename: its folder only)
+  #hidden = (path) => !this.followLinks && inGit(path);
+
+  #refuse(path, checked = path) {
+    if (this.#hidden(checked)) throw pathNotAllowed(path);
+  }
 
   #use(path) {
     confined(path);
@@ -57,13 +66,14 @@ export class MemoryProjectFiles {
   async read(path) {
     this.#use(path);
     this.reads.push(path);
+    if (this.#hidden(path)) return null;
     return this.text(path) ?? null;
   }
 
   async readBytes(path) {
     this.#use(path);
     this.reads.push(path);
-    const bytes = this.files.get(path);
+    const bytes = this.#hidden(path) ? undefined : this.files.get(path);
     return bytes ? bytes.slice() : null;
   }
 
@@ -78,6 +88,7 @@ export class MemoryProjectFiles {
   #put(path, bytes) {
     this.#use(path);
     this.writes.push(path);
+    this.#refuse(path);
     if (!this.folders.has(this.#parent(path))) throw new Error(`ENOENT: no such file or directory, open '${path}'`);
     if (this.folders.has(path)) throw new Error(`EISDIR: illegal operation on a directory, open '${path}'`);
     this.files.set(path, bytes);
@@ -85,6 +96,7 @@ export class MemoryProjectFiles {
 
   async makeFolder(path) {
     this.#use(path);
+    this.#refuse(path);
     if (this.files.has(path)) throw new Error(`EEXIST: file already exists, mkdir '${path}'`);
     const parts = path.split('/');
     for (let i = 1; i < parts.length; i += 1) if (this.files.has(parts.slice(0, i).join('/'))) throw new Error(`ENOTDIR: not a directory, mkdir '${path}'`);
@@ -94,7 +106,7 @@ export class MemoryProjectFiles {
 
   async list(path) {
     this.#use(path);
-    if (this.files.has(path)) return [];
+    if (this.files.has(path) || this.#hidden(path)) return [];
     const prefix = path ? `${path}/` : '';
     const names = new Map();
     for (const file of this.files.keys()) if (file.startsWith(prefix) && file.length > prefix.length) names.set(file.slice(prefix.length).split('/')[0], file.slice(prefix.length).includes('/'));
@@ -104,18 +116,21 @@ export class MemoryProjectFiles {
 
   async kind(path) {
     this.#use(path);
+    if (this.#hidden(path)) return null;
     if (this.files.has(path)) return 'file';
     return this.folders.has(path) ? 'folder' : null;
   }
 
   async removeFile(path) {
     this.#use(path);
+    this.#refuse(path, this.#parent(path));
     if (this.folders.has(path)) throw new Error(`EISDIR: illegal operation on a directory, rm '${path}'`);
     this.files.delete(path);
   }
 
   async removeFolder(path) {
     this.#use(path);
+    this.#refuse(path, this.#parent(path));
     if (this.files.has(path)) throw new Error(`ENOTDIR: not a directory, rm '${path}'`);
     for (const file of [...this.files.keys()]) if (file.startsWith(`${path}/`)) this.files.delete(file);
     for (const folder of [...this.folders]) if (folder === path || folder.startsWith(`${path}/`)) this.folders.delete(folder);
@@ -124,6 +139,8 @@ export class MemoryProjectFiles {
   async move(from, to) {
     this.#use(from);
     this.#use(to);
+    this.#refuse(from, this.#parent(from));
+    this.#refuse(to, this.#parent(to));
     if (!this.files.has(from) && !this.folders.has(from)) throw new Error(`ENOENT: no such file or directory, rename '${from}' -> '${to}'`);
     if (!this.folders.has(this.#parent(to))) throw new Error(`ENOENT: no such file or directory, rename '${from}' -> '${to}'`);
     if (this.files.has(to) || this.folders.has(to)) throw new Error(`EEXIST: file already exists, rename '${from}' -> '${to}'`);

@@ -1,7 +1,7 @@
 // Pure rules of the Markdown documents of the design: which paths are documents, how a title is found, how the links of a
 // document to its canvases are written again when something moves. No I/O (app/documents reads and writes the files).
 import { DesignError } from './errors.mjs';
-import { EMBED_FILES, relativePath } from '../../lib/core/markdown.js';
+import { EMBED_FILES, relativePath, EMBED_QUERY_CHARACTERS, withoutClosingHashes } from '../../lib/core/markdown.js';
 import type { EmbedKind } from '../../lib/core/markdown.js';
 import { LAYOUT } from './layout.mjs';
 
@@ -35,8 +35,20 @@ export const dayOf = (milliseconds: number) => new Date(milliseconds).toISOStrin
 export const rootOf = (path: string) => (path.startsWith(`${LAYOUT.documents}/`) ? LAYOUT.documents : LAYOUT.architectureDocs);
 
 /** The title of a document: its first heading, else its file name. */
-// `!`: split always gives at least one part
-export const titleOf = (text: string, path: string) => text.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1] ?? path.split('/').pop()!.replace(/\.md$/, '');
+export function titleOf(text: string, path: string) {
+  const lines = text.split(/[\n\r\u2028\u2029]/);
+  for (let index = 0; index < lines.length; index += 1) {
+    // `!`: the index is below the length
+    if (!/^#(\s|$)/.test(lines[index]!)) continue;
+    let written = lines[index]!.slice(1).trim();
+    // a `#` alone takes the next line that says something, as in 0.1.x
+    for (let next = index + 1; !written && next < lines.length; next += 1) written = lines[next]!.trim();
+    // only `#` written: the first one is the title, as in 0.1.x
+    if (written) return withoutClosingHashes(written) || '#';
+  }
+  // `!`: split always gives at least one part
+  return path.split('/').pop()!.replace(/\.md$/, '');
+}
 
 /** The folder of a document inside its root ('' at the root). */
 export const folderOf = (path: string, root: string) => path.slice(root.length + 1).split('/').slice(0, -1).join('/');
@@ -49,7 +61,8 @@ export function bodyOf(text: unknown) {
 }
 
 // ![alt](path "dezaign:kind/id?query") or [alt](path "dezaign:page/id?query"): the path is made again from the id
-const EMBED_LINK = /(!?)\[([^\]]*)\]\(([^)\s]+)\s+"dezaign:(diagram|wireframe|page)\/([a-z0-9/-]+)(\?[^"\s]*)?"\)/g;
+// the query as the screens read it (and `&`, which relink only writes back)
+const EMBED_LINK = new RegExp(`(!?)\\[([^\\]]*)\\]\\(([^)\\s]+)\\s+"dezaign:(diagram|wireframe|page)/([a-z0-9/-]+)(\\?[&${EMBED_QUERY_CHARACTERS}]*)?"\\)`, 'gu');
 
 /**
  * The text with every link to a canvas or a page made again from the document's folder.

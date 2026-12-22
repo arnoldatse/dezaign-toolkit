@@ -253,3 +253,26 @@ test('a design part whose path is the root of the developers\' repository is ref
   }
   assert.equal(d.targetOf({ repository: 'r', folder: '.', paths: { toolkit: '.' } }, 'toolkit').folder, '');
 });
+
+test('a delivery path never leaves the repository nor enters the folder of git (DT-39)', () => {
+  const message = (part, path) => `${part}: "${path}" in design.json "delivery" is not a safe path (".." and ".git" are refused)`;
+  for (const bad of ['..', '../out', 'a/../../b', 'a\\..\\b', '.git', '.GIT/hooks', 'git~1', '.git.', '.git /x', 'a/.git::$INDEX_ALLOCATION']) {
+    refused(() => d.targetOf({ repository: 'r', parts: { toolkit: { folder: bad } } }, 'toolkit'), 'delivery-path-unsafe', message('toolkit', bad), { part: 'toolkit', path: bad });
+    refused(() => d.targetOf({ repository: 'r', folder: bad }, 'toolkit'), 'delivery-path-unsafe', message('toolkit', bad), { part: 'toolkit', path: bad });
+    refused(() => d.targetOf({ repository: 'r', folder: bad }, 'ui'), 'delivery-path-unsafe', message('ui', bad), { part: 'ui', path: bad });
+    refused(() => d.targetOf({ repository: 'r', paths: { ui: bad } }, 'ui'), 'delivery-path-unsafe', message('ui', bad), { part: 'ui', path: bad });
+    refused(() => d.targetOf({ repository: 'r', parts: { ui: { path: bad } } }, 'ui'), 'delivery-path-unsafe', message('ui', bad), { part: 'ui', path: bad });
+  }
+  for (const good of ['.github', 'a/.gitignore', '..a', 'a..', 'git~2']) assert.equal(d.targetOf({ repository: 'r', paths: { ui: good } }, 'ui').path, good);
+});
+
+test('git\'s own folder and the temporary file of a write are not files of the design, at any depth (DT-39)', () => {
+  const temporary = '.a.json.0f8fad5b-d9cb-469f-a165-70867728950e.tmp';
+  for (const path of [temporary, `ui/pages/${temporary}`, '.git', 'ui/vendor/.git/config', 'ui/vendor/.GIT']) assert.equal(d.isDeliverable(path), false, path);
+  for (const path of ['ui/a.json', 'ui/.gitkeep', 'ui/a.tmp', `ui/${temporary}/a.json`, '.github/x']) assert.equal(d.isDeliverable(path), true, path);
+});
+
+test('names that a system without letter case takes for one: case and accent forms only (DT-39)', () => {
+  for (const [first, second] of [['docs', 'Docs'], ['docs', 'DOCS'], ['\u00e9t\u00e9', 'E\u0301TE\u0301'], ['a', 'a']]) assert.equal(d.mayBeSameName(first, second), true, `${first} ${second}`);
+  for (const [first, second] of [['docs', 'doc'], ['docs', 'docs '], ['ete', '\u00e9t\u00e9'], ['a.md', 'a-md']]) assert.equal(d.mayBeSameName(first, second), false, `${first} ${second}`);
+});

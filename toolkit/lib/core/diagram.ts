@@ -13,6 +13,8 @@
 // (where the label goes), data-fit="stretch | contain" (stretched to the element's box, or kept in proportion), data-zone
 // (drawn under the others, holds them), data-note (a sticky note). Strokes keep their width however the shape is stretched.
 
+import { checkShapeContent, withoutComments } from './shape-content.js';
+
 export interface Diagram {
   id: string;
   title: string;
@@ -127,20 +129,36 @@ const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0
 const xml = (value: unknown) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 
+// The first <title> of a text, found by two searches: one pattern over both ends is quadratic on `<title>` repeated.
+const TITLE_START = /<title>/gi;
+const TITLE_END = /<\/title>/gi;
+function titleIn(text: string) {
+  TITLE_START.lastIndex = 0;
+  const start = TITLE_START.exec(text);
+  if (!start) return null;
+  TITLE_END.lastIndex = TITLE_START.lastIndex;
+  const end = TITLE_END.exec(text);
+  return end && { start: start.index, end: TITLE_END.lastIndex, said: text.slice(start.index + start[0].length, end.index) };
+}
+
 export function parseShape(id: string, svgText: string): Shape {
-  const open = svgText.match(/<svg\b([^>]*)>/i);
-  if (!open) throw new Error(`${id}.svg: no <svg> element`);
-  // `!`: the group of the pattern above is always there
-  const attribute = (name: string) => open[1]!.match(new RegExp(`\\s${name}="([^"]*)"`, 'i'))?.[1];
+  // the start of the tag, then its end: one pattern for both is quadratic on `<svg` repeated
+  const open = /<svg\b/i.exec(svgText);
+  const openEnd = open ? svgText.indexOf('>', open.index) : -1;
+  if (!open || openEnd < 0) throw new Error(`${id}.svg: no <svg> element`);
+  const written = svgText.slice(open.index + open[0].length, openEnd);
+  const attribute = (name: string) => written.match(new RegExp(`\\s${name}="([^"]*)"`, 'i'))?.[1];
   const viewBox = attribute('viewBox');
   if (!viewBox || viewBox.trim().split(/[\s,]+/).length !== 4) throw new Error(`${id}.svg: a viewBox is needed ("0 0 160 80")`);
-  // `!`: a match without the g flag has its index
-  const inner = svgText.slice(open.index! + open[0].length, svgText.lastIndexOf('</svg>')).replace(/<title>[\s\S]*?<\/title>/i, '').trim();
-  if (/<script|\son\w+=/i.test(inner)) throw new Error(`${id}.svg: no script in a shape`);
+  const drawn = svgText.slice(openEnd + 1, svgText.lastIndexOf('</svg>'));
+  const own = titleIn(drawn);
+  // what is checked is what is kept
+  const inner = withoutComments(own ? drawn.slice(0, own.start) + drawn.slice(own.end) : drawn).trim();
+  checkShapeContent(id, inner);
   return {
     id,
     label: attribute('data-label') ?? id,
-    title: svgText.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim() ?? id,
+    title: titleIn(svgText)?.said.trim() ?? id,
     viewBox,
     // the assertions change nothing: any other text, or none, is not in the list and gives 'inside'
     text: ['inside', 'below', 'top'].includes(attribute('data-text') as Shape['text']) ? attribute('data-text') as Shape['text'] : 'inside',
@@ -246,7 +264,9 @@ export function renderNode(node: DiagramNode, shape: Shape | undefined): string 
   const below = shape.text === 'below';
   const labelSpace = below && node.label ? Math.min(node.h * 0.4, 34) : 0;
   const box = { x: node.x, y: node.y, w: node.w, h: node.h - labelSpace };
-  const art = `<svg x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" viewBox="${shape.viewBox}" preserveAspectRatio="${shape.fit === 'contain' ? 'xMidYMid meet' : 'none'}" overflow="visible" color="${ink}" class="dz-shape" style="color:${ink}"><g class="dz-${node.color}">${shape.inner}</g></svg>`;
+  // a saved .svg needs the xlink prefix declared; the other XML rules a shape can break are ticketed
+  const xlink = shape.inner.includes('xlink:') ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : '';
+  const art = `<svg${xlink} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" viewBox="${shape.viewBox}" preserveAspectRatio="${shape.fit === 'contain' ? 'xMidYMid meet' : 'none'}" overflow="visible" color="${ink}" class="dz-shape" style="color:${ink}"><g class="dz-${node.color}">${shape.inner}</g></svg>`;
   const color = shape.note ? '#5c4a00' : ink;
   let label = '';
   if (node.label) {

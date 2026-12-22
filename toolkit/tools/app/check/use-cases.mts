@@ -4,19 +4,19 @@
 // shapes, the documents and the journal are read through the use cases of their features, given by the constructor.
 import { chainOf, spaceOf } from '../../../lib/core/spaces.js';
 import { renderMarkdown } from '../../../lib/core/markdown.js';
-import { LAYOUT, UI_LAYOUT, joinPath, uiPath } from '../../core/layout.mjs';
+import { LAYOUT, UI_LAYOUT, isReadablePath, joinPath, uiPath } from '../../core/layout.mjs';
 import { ROOTS as DOCUMENT_ROOTS } from '../../core/documents.mjs';
 import { OLD_LAYOUT } from '../../core/migration.mjs';
 import { journalErrors } from '../../core/journal.mjs';
-import { checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes, inSpaces, ownSpaces, registrationErrors, specErrors, specProbes, spaceFolderProbes, spaceProblems, themeIdOf, themeProblems } from '../../core/check-design.mjs';
+import { checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes, inSpaces, ownSpaces, registrationErrors, specErrors, specProbes, spaceFolderProbes, spaceProblems, themeIdOf, themeProblems, unsafeNameErrors } from '../../core/check-design.mjs';
 import { textProblems, usedKeys } from '../../core/check-texts.mjs';
 import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../core/check-styles.mjs';
 import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../core/check-canvases.mjs';
-import { changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings } from '../../core/check-upkeep.mjs';
+import { blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, unreachableWarnings } from '../../core/check-upkeep.mjs';
 import { fileMissingError } from '../../core/errors.mjs';
-import { exists, readDesign, readExisting, walk } from '../shared/files.mjs';
+import { exists, reachable, readDesign, readExisting, walk } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
-import { filesWith, lenient } from './reads.mjs';
+import { filesWith, lenient, unreachablePaths } from './reads.mjs';
 import type { Reads } from './reads.mjs';
 import type { Problems, SpaceRef, ThemeFile } from '../../core/check-design.mjs';
 import type { Read, Times } from '../../core/check-canvases.mjs';
@@ -92,7 +92,8 @@ export class CheckDesignUseCase {
 
   /**
    * Gives the problems, the lines the command prints (warnings, errors, the verdict; only the message of the old layout when the
-   * design is in it) and its exit code. A design.json that is missing or is not JSON, a missing ui/tokens/tokens.css or
+   * design is in it) and its exit code. When a link that cannot be reached hides design.json, ui/tokens/tokens.css or
+   * ui/DECISIONS.md, only those links and the missing files are reported. A design.json that is missing or is not JSON, a missing ui/tokens/tokens.css or
    * ui/DECISIONS.md, and a design.json with no `pages` or `components` stop the check with an error, as in 0.1.x.
    */
   async execute({ designDir }: CheckInput): Promise<CheckResult> {
@@ -101,16 +102,20 @@ export class CheckDesignUseCase {
     if ((await files.kind(LAYOUT.ui)) === null && (await files.kind(OLD_LAYOUT.pages)) !== null) {
       return { errors: [], warnings: [], lines: [oldLayoutMessage(designDir)], exitCode: 1 };
     }
+    const unreachable = await unreachablePaths(files);
+    const found = collector();
+    found.warnings.push(...unreachableWarnings(unreachable));
+    // a required file behind a link that cannot be reached: said with its cause, and nothing else is checked
+    const blocked = blockedFileErrors(unreachable);
+    if (blocked.length) return resultOf({ errors: blocked, warnings: found.warnings });
     const config = await readDesign(this.files);
     // the shared space first, then every space; a folder of the design in a space is under content/ui/<space>/
     const run = { files, config, spaces: checkedSpaces(config) };
-    const found = collector();
     await this.#structureChecks(run, found);
     const changes = await this.#contentChecks(run, found, designDir);
     await this.#configurationChecks(run, found);
     await this.#journalChecks(found, changes);
-    const report = checkReport(found.warnings, found.errors);
-    return { errors: found.errors, warnings: found.warnings, lines: report.lines, exitCode: report.code };
+    return resultOf(found);
   }
 
   // spaces, folders, registration, spec: what design.json promises about the files
@@ -141,6 +146,7 @@ export class CheckDesignUseCase {
   async #configurationChecks(run: Run, found: Collector) {
     found.add(featureProblems(run.config));
     found.errors.push(...folderNameErrors(run.config));
+    found.errors.push(...unsafeNameErrors(run.config));
     found.add(deliveryProblems(run.config));
     found.add(await themeChecks(run));
   }
@@ -187,7 +193,7 @@ export class CheckDesignUseCase {
       const text = await files.read(path);
       // a folder named x.json is read as nothing (0.1.x gave the file system's own message: the settled file-missing text stands for it)
       reads.set(name, text === null ? { error: fileMissingError(path).message } : { text });
-      const [json, svg] = await Promise.all([this.times.modifiedAt(path), this.times.modifiedAt(joinPath(folder, `${name.slice(0, -5)}.svg`))]);
+      const [json, svg] = await Promise.all([this.#timeOf(path), this.#timeOf(joinPath(folder, `${name.slice(0, -5)}.svg`))]);
       times.set(name, { json: json ?? undefined, svg });
     }
     const input = { files: names, reads, times, today: this.clock.today() };
@@ -202,8 +208,12 @@ export class CheckDesignUseCase {
       for (const { path } of await this.listDocuments.execute({ root })) documents.push({ path, embeds: renderMarkdown((await this.readDocument.execute({ path })).text).embeds });
     }
     const targets = [...new Set(documents.flatMap(({ embeds }) => embeds.map(embedTarget)))];
-    const found = await Promise.all(targets.map(async (target) => ((await exists(files, target)) ? target : null)));
-    return embedWarnings(documents, new Set(found.filter((target) => target !== null)));
+    return embedWarnings(documents, new Set(await reachable(files, targets)));
+  }
+
+  // a name the ports refuse (a backslash) has no time: the canvas keeps the error of its read
+  async #timeOf(path: string) {
+    return isReadablePath(path) ? this.times.modifiedAt(path) : null;
   }
 
   async #modifiedAt(paths: string[]) {
@@ -228,10 +238,15 @@ function collector() {
   return found;
 }
 
+/** What the check gives: the problems, the lines that report them and the exit code. */
+function resultOf({ errors, warnings }: Problems): CheckResult {
+  const report = checkReport(warnings, errors);
+  return { errors, warnings, lines: report.lines, exitCode: report.code };
+}
+
 /** The paths (relative to ui/) that exist among those given. */
 async function existingOf(files: Reads, paths: string[]) {
-  const found = await Promise.all(paths.map(async (path) => ((await exists(files, uiPath(path))) ? path : null)));
-  return new Set(found.filter((path) => path !== null));
+  return new Set(await reachable({ kind: (path) => files.kind(uiPath(path)) }, paths));
 }
 
 async function subfolders(files: Reads, path: string) {
