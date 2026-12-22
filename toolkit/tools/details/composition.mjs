@@ -1,0 +1,145 @@
+// The composition root: the one place where the adapters are made and given to the use cases. `composeDesign` reads what 0.1.x
+// read when its modules were loaded: the owner of the comments, from design.json (a failed read is "owner"; a design.json that is
+// not JSON stops the program); `composeCanvases` reads nothing, as the commands of the wireframes, diagrams and documents did not.
+// The composition of the commands that drive other programs is composition-commands.mjs, the one of the
+// commands that drive a browser is composition-browser.mjs (the only one that imports playwright).
+import { join } from 'node:path';
+import { ownerOf } from '../core/comments.mjs';
+import { LAYOUT } from '../core/layout.mjs';
+import { CheckDesignUseCase } from '../app/check/use-cases.mjs';
+import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReviewCommentsUseCase, SetCommentStatusUseCase } from '../app/comments/use-cases.mjs';
+import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase, WriteDiagramSvgUseCase } from '../app/diagrams/use-cases.mjs';
+import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, ListEveryDocumentUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../app/documents/use-cases.mjs';
+import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../app/folders/use-cases.mjs';
+import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../app/spaces/use-cases.mjs';
+import { ReadChangesUseCase, ReadDecisionsUseCase } from '../app/journal/use-cases.mjs';
+import { MigrateDesignUseCase } from '../app/migrate/use-cases.mjs';
+import { ReportStatusUseCase } from '../app/status/use-cases.mjs';
+import { SetStyleDeclarationUseCase } from '../app/styles/use-cases.mjs';
+import { ReadTextUseCase, SetTextUseCase } from '../app/texts/use-cases.mjs';
+import { CreateThemeUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from '../app/themes/use-cases.mjs';
+import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../app/wireframes/use-cases.mjs';
+import { FsDesignFiles, readOnlyFiles } from './fs/design-files.mjs';
+import { FsFileTimes } from './fs/file-times.mjs';
+import { makeRoutes } from './http/routes.mjs';
+import { SystemClock } from './system/clock.mjs';
+import { ConsoleOutput } from './system/output.mjs';
+
+/** The owner of the comments: design.json "owner", read once. */
+export async function readOwner(content) {
+  return ownerOf(await new FsDesignFiles(content).read(LAYOUT.designFile).catch(() => null));
+}
+
+// the ports of the files of a design; none of them reads anything when made
+const designPorts = ({ content, toolkit }) => ({ files: new FsDesignFiles(content), clock: new SystemClock(), toolkit: readOnlyFiles(toolkit), times: new FsFileTimes(content) });
+
+/**
+ * The use cases of the wireframes, the diagrams, the shapes and the documents: none of them needs design.json, which is not read
+ * here, so a design.json being repaired does not stop the commands that only use them.
+ * @param {{ content: string, toolkit: string, output?: import('../app/ports.mjs').Output }} folders the absolute design folder
+ *   and toolkit folder; `output` is given back for the command that writes
+ */
+export function composeCanvases({ content, toolkit, output = new ConsoleOutput() }) {
+  const ports = designPorts({ content, toolkit });
+  const { files } = ports;
+  const relinkEmbeds = new RelinkEmbedsUseCase(ports);
+  const fixEmbedPaths = new FixEmbedPathsUseCase(ports);
+  const listWireframes = new ListWireframesUseCase(ports);
+  const writeWireframeSvg = new WriteWireframeSvgUseCase(ports);
+  const listDiagrams = new ListDiagramsUseCase(ports);
+  const writeDiagramSvg = new WriteDiagramSvgUseCase(ports);
+  const listDocuments = new ListDocumentsUseCase(ports);
+  const readDocument = new ReadDocumentUseCase(ports);
+
+  return {
+    output,
+    fixEmbedPaths,
+    listWireframes,
+    readWireframe: new ReadWireframeUseCase(ports),
+    saveWireframe: new SaveWireframeUseCase(ports),
+    writeWireframeSvg,
+    redrawWireframes: new RedrawWireframesUseCase({ listWireframes, writeWireframeSvg }),
+    moveWireframe: new MoveWireframeUseCase({ ...ports, relinkEmbeds }),
+    deleteWireframe: new DeleteWireframeUseCase(ports),
+    listShapes: new ListShapesUseCase(ports),
+    listDiagrams,
+    readDiagram: new ReadDiagramUseCase(ports),
+    saveDiagram: new SaveDiagramUseCase(ports),
+    writeDiagramSvg,
+    redrawDiagrams: new RedrawDiagramsUseCase({ listDiagrams, writeDiagramSvg }),
+    moveDiagram: new MoveDiagramUseCase({ ...ports, relinkEmbeds }),
+    deleteDiagram: new DeleteDiagramUseCase(ports),
+    listDocuments,
+    readDocument,
+    listEveryDocument: new ListEveryDocumentUseCase({ listDocuments, readDocument }),
+    writeDocument: new WriteDocumentUseCase(ports),
+    moveDocument: new MoveDocumentUseCase({ files, fixEmbedPaths }),
+    deleteDocument: new DeleteDocumentUseCase(ports),
+  };
+}
+
+/**
+ * The use cases of the design files, wired on a design folder: those of `composeCanvases` and the ones that need the owner of the
+ * comments, read from design.json.
+ * @param {{ content: string, toolkit: string, output?: import('../app/ports.mjs').Output }} folders the absolute design folder
+ *   and toolkit folder; `output` is where `reportStatus` writes, and is given back for the command that writes
+ */
+export async function composeDesign({ content, toolkit, output = new ConsoleOutput() }) {
+  const owner = await readOwner(content);
+  const canvases = composeCanvases({ content, toolkit, output });
+  const ports = { ...designPorts({ content, toolkit }), owner };
+  const { files } = ports;
+  const { fixEmbedPaths, moveWireframe, moveDiagram, moveDocument, listShapes, listDocuments, readDocument } = canvases;
+
+  const relinkPages = new RelinkPagesUseCase(ports);
+  const movers = { files, moveWireframe, moveDiagram, moveDocument, fixEmbedPaths };
+  const listComments = new ListCommentsUseCase(ports);
+  const readChanges = new ReadChangesUseCase(ports);
+  const readDecisions = new ReadDecisionsUseCase(ports);
+
+  return {
+    ...canvases,
+    listComments,
+    reviewComments: new ReviewCommentsUseCase(ports),
+    previewOldDoneComments: new PreviewOldDoneCommentsUseCase(ports),
+    moveCommentAnchor: new MoveCommentAnchorUseCase(ports),
+    deleteOldDoneComments: new DeleteOldDoneCommentsUseCase(ports),
+    addComment: new AddCommentUseCase(ports),
+    editComment: new EditCommentUseCase(ports),
+    setCommentStatus: new SetCommentStatusUseCase(ports),
+    deleteComment: new DeleteCommentUseCase(ports),
+    setStyle: new SetStyleDeclarationUseCase(ports),
+    readText: new ReadTextUseCase(ports),
+    setText: new SetTextUseCase(ports),
+    setToken: new SetThemeTokenUseCase(ports),
+    createTheme: new CreateThemeUseCase(ports),
+    setApplicationTheme: new SetApplicationThemeUseCase(ports),
+    listFolders: new ListFoldersUseCase(ports),
+    createFolder: new CreateFolderUseCase(ports),
+    renameFolder: new RenameFolderUseCase(movers),
+    deleteFolder: new DeleteFolderUseCase(ports),
+    moveItem: new MoveItemUseCase(movers),
+    describeSpaces: new DescribeSpacesUseCase(ports),
+    createSpace: new CreateSpaceUseCase(ports),
+    updateSpace: new UpdateSpaceUseCase(ports),
+    renameSpace: new RenameSpaceUseCase({ files, relinkPages }),
+    deleteSpace: new DeleteSpaceUseCase(ports),
+    createSpaceSpec: new CreateSpaceSpecUseCase(ports),
+    moveSpaceEntry: new MoveSpaceEntryUseCase({ files, relinkPages }),
+    readChanges,
+    readDecisions,
+    checkDesign: new CheckDesignUseCase({ ...ports, listShapes, listDocuments, readDocument, readChanges, readDecisions }),
+    reportStatus: new ReportStatusUseCase({ readChanges, readDecisions, listComments, clock: ports.clock, output }),
+    migrateDesign: new MigrateDesignUseCase(ports),
+  };
+}
+
+/**
+ * The design's server: its use cases and the answer of its routes (the files of toolkit/, ui/ and the design are served).
+ * @param {{ content: string, toolkit: string }} folders
+ */
+export async function composeServer({ content, toolkit }) {
+  const useCases = await composeDesign({ content, toolkit });
+  const answer = makeRoutes(useCases, { content, bases: [toolkit, join(content, LAYOUT.ui), content] });
+  return { useCases, answer };
+}

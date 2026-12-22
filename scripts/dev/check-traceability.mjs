@@ -15,10 +15,10 @@ if (!existsSync(features)) {
   process.exit(0);
 }
 const defined = definedRequirements(readFileSync(features, 'utf8'));
-const cited = new Set(testFiles(ROOT, ['core', 'app', 'details', 'e2e', 'legacy', 'tooling'])
+const cited = new Set(testFiles(ROOT, ['core', 'app', 'details', 'e2e', 'tooling'])
   .flatMap((file) => [...citedRequirements(readFileSync(join(ROOT, file), 'utf8'))]));
 const unknown = [...cited].filter((id) => !defined.has(id));
 const untested = [...defined].filter((id) => !cited.has(id));
 if (unknown.length) console.error(`Tests cite unknown requirement IDs: ${unknown.join(', ')}`);
 if (untested.length) console.warn(`Requirements with no test yet: ${untested.join(', ')}`);
-process.exit(unknown.length ? 1 : 0);
+process.exitCode = unknown.length ? 1 : 0;

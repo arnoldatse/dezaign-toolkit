@@ -4,7 +4,7 @@
 // then a shape of the palette: drag on the board to draw it (a click gives its usual size). Select: click an element or a
 // link, drag to move (a zone takes what it holds along), the corner handles to resize, arrows to nudge (Shift: 8 px),
 // Delete, Ctrl D, Ctrl Z / Ctrl Y, Ctrl S. Everything snaps to an 8 px grid.
-// Saved through PUT /__diagrams (tools/diagrams-store.mjs) as content/architecture/diagrams/<id>.json and <id>.svg.
+// Saved through PUT /__diagrams (tools/app/diagrams/) as content/architecture/diagrams/<id>.json and <id>.svg.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { startShell } from '/lib/shell.js';
@@ -86,7 +86,7 @@ function change(apply) {
   if (undo.length > 100) undo.shift();
   redo.length = 0;
   apply();
-  diagram = normalize(diagram);
+  diagram = normalize(diagram, null, new Date().toISOString().slice(0, 10));
   if (selected && !current()) selected = null;
   renderCanvas();
   renderInspector();
@@ -512,7 +512,7 @@ $('.tk-arch__inspector').addEventListener('change', (event) => {
   if (field.matches('input[type="number"][data-dg]')) return change(() => (diagram[field.dataset.dg] = Number(field.value)));
   // a typed text is already in its field: the inspector is not drawn again (it may be leaving the page)
   if (field.matches('textarea, input[data-dg="title"]')) {
-    diagram = normalize(diagram);
+    diagram = normalize(diagram, null, new Date().toISOString().slice(0, 10));
     renderSide();
     renderBar();
     renderCanvas();

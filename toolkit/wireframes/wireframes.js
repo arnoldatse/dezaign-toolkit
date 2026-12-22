@@ -6,7 +6,7 @@
 // the corner handles to resize, arrows to nudge (Shift: 8 px), Delete, Ctrl D to duplicate, Ctrl Z / Ctrl Y, Ctrl S to save.
 // Everything snaps to an 8 px grid. The inspector edits the selected element (its text, the owner's note, its place) or,
 // with nothing selected, the wireframe (title, page, size, the note about the whole screen).
-// Saved through PUT /__wireframes (tools/wireframes-store.mjs) as content/wireframes/<id>.json and its image <id>.svg.
+// Saved through PUT /__wireframes (tools/app/wireframes/) as content/wireframes/<id>.json and its image <id>.svg.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { config, startShell } from '/lib/shell.js';
@@ -76,7 +76,7 @@ function change(apply) {
   if (undo.length > 100) undo.shift();
   redo.length = 0;
   apply();
-  wireframe = normalize(wireframe);
+  wireframe = normalize(wireframe, new Date().toISOString().slice(0, 10));
   renderCanvas();
   renderInspector();
   renderBar();
@@ -468,7 +468,7 @@ $('.tk-wireframes__inspector').addEventListener('change', (event) => {
   // a typed text is already in its field: the inspector is not drawn again (its field may be leaving the page, a Save
   // drawing it while the field loses the focus)
   if (field.matches('[data-wf="title"], [data-wf="page"], [data-wf="note"], [data-field="text"], [data-field="note"]')) {
-    wireframe = normalize(wireframe);
+    wireframe = normalize(wireframe, new Date().toISOString().slice(0, 10));
     renderSide();
     renderBar();
     renderCanvas();

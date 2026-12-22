@@ -1,0 +1,502 @@
+// The composition root and the routes in the process: what tests/e2e/http-api.test.mjs does not reach (the system texts of the
+// files that are not there, the owner read once, the start-up failures, the bounds of the static files, the links of a folder).
+// Every test works on a copy of the example design.
+import test, { describe, before, after, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { composeDesign, readOwner } from '../../toolkit/tools/details/composition.mjs';
+import { errorText } from '../../toolkit/tools/details/error-text.mjs';
+import { routeKinds } from '../../toolkit/tools/details/http/route.mjs';
+import { makeRoutes } from '../../toolkit/tools/details/http/routes.mjs';
+import { listen } from '../../toolkit/tools/details/http/server.mjs';
+import { json, readJson } from '../../toolkit/tools/details/http/wire.mjs';
+import { DesignError, fileMissingError } from '../../toolkit/tools/core/errors.mjs';
+import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
+
+const TOOLKIT = fileURLToPath(new URL('../../toolkit', import.meta.url));
+
+async function close(server) {
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+}
+
+async function served(prepare = () => {}) {
+  const copy = makeDesignCopy();
+  const content = copy.dir;
+  prepare(content);
+  const answer = makeRoutes(await composeDesign({ content, toolkit: TOOLKIT }), { content, bases: [TOOLKIT, join(content, 'ui'), content] });
+  const server = await listen(answer, 0);
+  const port = server.address().port;
+  return {
+    content,
+    port,
+    send: (method, path, body) => send(port, method, path, { body }),
+    stop: async () => {
+      await close(server);
+      copy.cleanup();
+    },
+  };
+}
+const answered = async (response) => ({ status: (await response).status, text: (await response).text });
+
+describe('the owner of the comments', () => {
+  let dir;
+  before(() => { dir = mkdtempSync(join(tmpdir(), 'dezaign-owner-')); });
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  test('design.json "owner", "owner" when it cannot be read, and a text that is not JSON is thrown', async () => {
+    assert.equal(await readOwner(dir), 'owner');
+    // node refuses a path with a NUL: a portable failure of the read that is not "nothing there"
+    assert.equal(await readOwner('a\u0000b'), 'owner');
+    mkdirSync(join(dir, 'design.json'));
+    assert.equal(await readOwner(dir), 'owner');
+    rmSync(join(dir, 'design.json'), { recursive: true });
+    writeFileSync(join(dir, 'design.json'), '{ "owner": " Ana " }');
+    assert.equal(await readOwner(dir), 'Ana');
+    writeFileSync(join(dir, 'design.json'), 'oops');
+    await assert.rejects(readOwner(dir), SyntaxError);
+    await assert.rejects(composeDesign({ content: dir, toolkit: TOOLKIT }), SyntaxError);
+  });
+
+  test('is read once: a later change does not change it', async () => {
+    const toolkit = await served();
+    try {
+      writeFileSync(join(toolkit.content, 'design.json'), '{ "owner": "Later" }');
+      const comment = await toolkit.send('POST', '/__comments', { body: 'x', page: '/a' });
+      assert.equal(comment.data.history[0].by, 'Your name');
+    } finally {
+      await toolkit.stop();
+    }
+  });
+});
+
+describe('the text of a file that is not there', () => {
+  let toolkit;
+  before(async () => {
+    toolkit = await served((dir) => {
+      mkdirSync(join(dir, 'documents', 'folder.md'), { recursive: true });
+    });
+  });
+  after(() => toolkit.stop());
+
+  const at = (...parts) => join(toolkit.content, ...parts);
+
+  test('a document that is a folder: the system text of reading a folder', async () => {
+    assert.deepEqual(await answered(toolkit.send('GET', '/__documents?path=documents/folder.md')), { status: 404, text: 'EISDIR: illegal operation on a directory, read' });
+  });
+
+  test('a moved document that is not there: the text of the rename of 0.1.x, both paths', async () => {
+    const response = await toolkit.send('POST', '/__documents', { from: 'documents/zz.md', to: 'documents/new/yy.md' });
+    assert.deepEqual(await answered(response), { status: 400, text: `ENOENT: no such file or directory, rename '${at('documents', 'zz.md')}' -> '${at('documents', 'new', 'yy.md')}'` });
+  });
+
+  test('the same for a document written with backslashes and for one moved into a folder', async () => {
+    const written = await toolkit.send('POST', '/__documents', { from: 'documents\\zz.md', to: 'documents\\yy.md' });
+    assert.equal(written.text, `ENOENT: no such file or directory, rename '${at('documents', 'zz.md')}' -> '${at('documents', 'yy.md')}'`);
+    const moved = await toolkit.send('POST', '/__folders', { area: 'documents', action: 'move', id: 'documents/zz.md', to: 'features' });
+    assert.deepEqual(await answered(moved), { status: 400, text: `ENOENT: no such file or directory, rename '${at('documents', 'zz.md')}' -> '${at('documents', 'features', 'zz.md')}'` });
+    const docs = await toolkit.send('POST', '/__folders', { area: 'architecture-docs', action: 'move', id: 'architecture/docs/zz.md', to: 'a' });
+    assert.equal(docs.text, `ENOENT: no such file or directory, rename '${at('architecture', 'docs', 'zz.md')}' -> '${at('architecture', 'docs', 'a', 'zz.md')}'`);
+  });
+
+  test('a wireframe moved into a folder that is not there is read first: the text of the read', async () => {
+    const response = await toolkit.send('POST', '/__folders', { area: 'wireframes', action: 'move', id: 'zz', to: 'a' });
+    assert.deepEqual(await answered(response), { status: 400, text: `ENOENT: no such file or directory, open '${at('ui', 'wireframes', 'zz.json')}'` });
+  });
+
+  test('errors that are not a missing file keep their own text; one that reads well keeps it too', async () => {
+    const rule = new DesignError('x', 'a rule', {});
+    assert.equal(await errorText(toolkit.content, rule), 'a rule');
+    assert.equal(await errorText(toolkit.content, new Error('plain')), 'plain');
+    assert.equal(await errorText(toolkit.content, fileMissingError('design.json')), 'No such file: design.json');
+  });
+
+  test('a missing file outside the design folder says its own absolute path (params.file)', async () => {
+    const file = join(toolkit.content, '..', 'elsewhere', 'x.md');
+    assert.equal(await errorText(toolkit.content, fileMissingError('repository-0/x.md', { file })), `ENOENT: no such file or directory, open '${file}'`);
+  });
+
+  test('only a missing file of a move says the rename: a missing file alone says the read', async () => {
+    assert.equal(await errorText(toolkit.content, fileMissingError('documents/other.md')), `ENOENT: no such file or directory, open '${at('documents', 'other.md')}'`);
+    assert.equal(await errorText(toolkit.content, fileMissingError('documents/zz.md', { to: 'documents/yy.md' })), `ENOENT: no such file or directory, rename '${at('documents', 'zz.md')}' -> '${at('documents', 'yy.md')}'`);
+  });
+
+  test('a missing document moved to the root folder is the rename text too', async () => {
+    const response = await toolkit.send('POST', '/__folders', { area: 'documents', action: 'move', id: 'documents/features/zz.md', to: '' });
+    assert.deepEqual(await answered(response), { status: 400, text: `ENOENT: no such file or directory, rename '${at('documents', 'features', 'zz.md')}' -> '${at('documents', 'zz.md')}'` });
+  });
+});
+
+describe('the routes in the process', () => {
+  let toolkit;
+  before(async () => { toolkit = await served(); });
+  after(() => toolkit.stop());
+
+  test('the shapes are listed; a method a route does not know is 405', async () => {
+    assert.equal((await toolkit.send('GET', '/__shapes')).data.length, 15);
+    assert.deepEqual(await answered(toolkit.send('DELETE', '/__themes', {})), { status: 405, text: 'Method not allowed' });
+  });
+
+  test('the server listens on the loopback only', async () => {
+    const server = await listen(async () => {}, 0);
+    try {
+      assert.equal(server.address().address, '127.0.0.1');
+    } finally {
+      await close(server);
+    }
+  });
+
+  test('the server refuses a port in use', async () => {
+    await assert.rejects(listen(async () => {}, toolkit.port), { code: 'EADDRINUSE' });
+  });
+
+  test('a route that throws outside its handlers is 500', async () => {
+    const failing = await listen(async () => { throw new Error('boom'); }, 0);
+    try {
+      assert.deepEqual(await answered(send(failing.address().port, 'GET', '/')), { status: 500, text: 'Server error' });
+    } finally {
+      await close(failing);
+    }
+  });
+
+  test('a route that fails after its answer started closes the connection, and the server goes on', async () => {
+    let calls = 0;
+    const server = await listen(async (request, response) => {
+      calls += 1;
+      if (calls > 1) return json(response, 200, { calls });
+      response.writeHead(200, { 'content-type': 'text/plain' });
+      throw new Error('boom');
+    }, 0);
+    try {
+      await assert.rejects(send(server.address().port, 'GET', '/'), { code: 'ECONNRESET' });
+      assert.deepEqual((await send(server.address().port, 'GET', '/')).data, { calls: 2 });
+    } finally {
+      await close(server);
+    }
+  });
+
+  test('every failure of the action of a route is answered with its text, a defect too: 400 on a write, 404 on a read', async () => {
+    const { read, write } = routeKinds('unused');
+    const boom = async () => { throw new TypeError('x is not a function'); };
+    const server = await listen((request, response) => (request.method === 'GET' ? read(response, boom) : write(request, response, null, boom)), 0);
+    try {
+      assert.deepEqual(await answered(send(server.address().port, 'GET', '/')), { status: 404, text: 'x is not a function' });
+      assert.deepEqual(await answered(send(server.address().port, 'POST', '/', { body: {} })), { status: 400, text: 'x is not a function' });
+    } finally {
+      await close(server);
+    }
+  });
+});
+
+/** A server that answers the body it read, and keeps every body read. */
+async function echo() {
+  const bodies = [];
+  let waiting = () => {};
+  const server = await listen(async (request, response) => {
+    const body = await readJson(request);
+    bodies.push(body);
+    waiting();
+    json(response, 200, body);
+  }, 0);
+  const read = (count) => new Promise((done) => {
+    waiting = () => bodies.length >= count && done(bodies);
+    waiting();
+  });
+  return { server, port: server.address().port, read };
+}
+
+/** A raw request whose body is written in the given pieces; gives the socket and all it answers. */
+async function rawPost(port, length, pieces) {
+  const socket = connect(port, '127.0.0.1');
+  let answer = '';
+  socket.on('data', (chunk) => { answer += chunk; });
+  const closed = new Promise((done) => socket.once('close', () => done(answer)));
+  socket.on('error', () => {});
+  await new Promise((done) => socket.once('connect', done));
+  socket.write(`POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: ${length}\r\n\r\n`);
+  for (const piece of pieces) {
+    await new Promise((done) => setTimeout(done, 30));
+    socket.write(piece);
+  }
+  return { socket, closed };
+}
+
+describe('the body of a request', () => {
+  test('a character cut between two chunks stays one character', async () => {
+    const { server, port, read } = await echo();
+    try {
+      const bytes = Buffer.from('{"t":"é 😀"}');
+      // inside the two bytes of é, then inside the four of the emoji
+      const [first, second] = [bytes.indexOf(0xc3) + 1, bytes.indexOf(0xf0) + 2];
+      const request = await rawPost(port, bytes.length, [bytes.subarray(0, first), bytes.subarray(first, second), bytes.subarray(second)]);
+      assert.deepEqual(await read(1), [{ t: 'é 😀' }]);
+      await request.closed;
+    } finally {
+      await close(server);
+    }
+  });
+
+  test('a body too long, or a client that stops in the middle, is read as nothing, and the server goes on', async () => {
+    const { server, port, read } = await echo();
+    try {
+      await assert.rejects(send(port, 'POST', '/', { body: `"${'a'.repeat(20000)}"` }), { code: /ECONNRESET|EPIPE/ });
+      assert.deepEqual(await read(1), [null]);
+      const stopped = await rawPost(port, 100, ['{"a":']);
+      stopped.socket.destroy();
+      assert.deepEqual(await read(2), [null, null]);
+      assert.deepEqual((await send(port, 'POST', '/', { body: { a: 1 } })).data, { a: 1 });
+    } finally {
+      await close(server);
+    }
+  });
+});
+
+describe('a path cannot leave the folders that are served', () => {
+  let toolkit;
+  before(async () => {
+    toolkit = await served((dir) => {
+      // files that exist, so that only the guard can refuse them: next to the design, and in a folder whose name starts like it
+      writeFileSync(join(dir, '..', 'secret.txt'), 'secret');
+      mkdirSync(join(dir, '..', 'content-old'));
+      writeFileSync(join(dir, '..', 'content-old', 'x.txt'), 'old');
+      writeFileSync(join(dir, 'inside.txt'), 'inside');
+    });
+  });
+  after(() => toolkit.stop());
+
+  test('a file inside is served; the same names outside are 404', async () => {
+    assert.deepEqual(await answered(toolkit.send('GET', '/inside.txt')), { status: 200, text: 'inside' });
+    const paths = ['/..%2fsecret.txt', '/..%2f..%2fsecret.txt', '/..%2fcontent-old/x.txt', '/..%2fpackage.json'];
+    if (process.platform === 'win32') paths.push('/..%5csecret.txt');
+    for (const path of paths) assert.deepEqual([path, await answered(toolkit.send('GET', path))], [path, { status: 404, text: 'Not found' }]);
+  });
+
+  test('a file that cannot be read is 500, and the server goes on', async () => {
+    mkdirSync(join(toolkit.content, 'bad', 'index.html'), { recursive: true });
+    assert.deepEqual(await answered(toolkit.send('GET', '/bad/')), { status: 500, text: 'Server error' });
+    assert.equal((await toolkit.send('GET', '/inside.txt')).status, 200);
+  });
+});
+
+// these reads are outside the route kinds on purpose: their failure is 500, never a 404 with a text
+describe('the reads that fail with 500', () => {
+  let toolkit;
+  before(async () => { toolkit = await served(); });
+  after(() => toolkit.stop());
+
+  test('the comments, the spaces and the shapes', async () => {
+    writeFileSync(join(toolkit.content, 'comments.json'), 'oops');
+    assert.deepEqual(await answered(toolkit.send('GET', '/__comments')), { status: 500, text: 'Server error' });
+    writeFileSync(join(toolkit.content, 'design.json'), 'oops');
+    assert.deepEqual(await answered(toolkit.send('GET', '/__spaces')), { status: 500, text: 'Server error' });
+    const shapes = makeRoutes({ listShapes: { execute: async () => { throw new Error('boom'); } } }, { content: toolkit.content, bases: [] });
+    const server = await listen(shapes, 0);
+    try {
+      assert.deepEqual(await answered(send(server.address().port, 'GET', '/__shapes')), { status: 500, text: 'Server error' });
+    } finally {
+      await close(server);
+    }
+    assert.equal((await toolkit.send('GET', '/pages/home/')).status, 200);
+  });
+});
+
+describe('the folders of a space are changed in that space', () => {
+  let toolkit;
+  before(async () => { toolkit = await served(); });
+  after(() => toolkit.stop());
+
+  const folders = async (query) => (await toolkit.send('GET', `/__folders?area=pages${query}`)).data;
+  const act = async (body) => {
+    const response = await toolkit.send('POST', '/__folders', { area: 'pages', space: 's', ...body });
+    return [response.status, response.data ?? response.text];
+  };
+
+  test('create, list, rename, move and delete', async () => {
+    const shared = () => { const design = JSON.parse(readFileSync(join(toolkit.content, 'design.json'), 'utf8')); return { folders: design.folders, pages: design.pages.filter((page) => !page.space) }; };
+    await toolkit.send('POST', '/__spaces', { action: 'create', id: 's' });
+    await toolkit.send('POST', '/__spaces', { action: 'move', kind: 'pages', id: 'settings', to: 's' });
+    const before = shared();
+    assert.deepEqual(await act({ action: 'create', path: 'only-in-s' }), [200, { folder: 'only-in-s' }]);
+    assert.deepEqual([await folders('&space=s'), await folders('')], [['only-in-s'], []]);
+    assert.deepEqual(await act({ action: 'rename', path: 'only-in-s', to: 'renamed' }), [200, { folder: 'renamed' }]);
+    assert.deepEqual(await act({ action: 'move', id: 'settings', to: 'renamed' }), [200, { id: 'settings' }]);
+    assert.deepEqual(await act({ action: 'create', path: 'empty' }), [200, { folder: 'empty' }]);
+    assert.deepEqual(await act({ action: 'delete', path: 'empty' }), [200, { folder: 'empty' }]);
+    assert.deepEqual(await folders('&space=s'), ['renamed']);
+    assert.deepEqual(shared(), before);
+  });
+
+  test('an action named like a member of every object is unknown', async () => {
+    assert.deepEqual(await act({ action: 'toString' }), [400, 'Unknown action: toString']);
+    assert.deepEqual((await toolkit.send('POST', '/__spaces', { action: 'constructor' })).text, 'Unknown action: constructor');
+  });
+});
+
+// KNOWN BUG of 0.1.x (docs/ARCHITECTURE.md): the style and theme use cases build `ui` + file with no separator, so the folders
+// they write are `uitokens/` and `uicomponents/` next to `ui/`. The ticket that fixes it changes this fixture.
+describe('the themes and styles that are written', () => {
+  let toolkit;
+  before(async () => {
+    toolkit = await served((dir) => {
+      mkdirSync(join(dir, 'uitokens', 'themes'), { recursive: true });
+      mkdirSync(join(dir, 'uicomponents', 'button'), { recursive: true });
+      writeFileSync(join(dir, 'uitokens', 'tokens.css'), ':root {\n  --a: 1;\n}\n');
+      writeFileSync(join(dir, 'uicomponents', 'button', 'button.css'), '.button {\n  color: red;\n}\n');
+    });
+  });
+  after(() => toolkit.stop());
+
+  test('a token and a declaration are 200, a new theme is 201', async () => {
+    const call = async (method, path, body) => {
+      const response = await toolkit.send(method, path, body);
+      return [response.status, response.data ?? response.text];
+    };
+    assert.deepEqual(await call('PATCH', '/__themes', { name: '--a', value: '2' }), [200, { theme: 'base', name: '--a', value: '2' }]);
+    assert.deepEqual(await call('POST', '/__themes', { id: 'night', title: 'Night' }), [201, { id: 'night', title: 'Night' }]);
+    const style = { file: 'components/button/button.css', selector: '.button', property: 'color', value: 'blue' };
+    assert.deepEqual(await call('PATCH', '/__styles', style), [200, style]);
+  });
+});
+
+describe('a folder that holds links', () => {
+  let toolkit;
+  let at;
+  // a junction on Windows (no special right needed), a symbolic link elsewhere; its target may be missing (a broken link)
+  const link = (target, ...parts) => symlinkSync(target, at(...parts), 'junction');
+  const rename = async (area, path, to) => {
+    const response = await toolkit.send('POST', '/__folders', { area, action: 'rename', path, to });
+    return [response.status, response.data ?? response.text];
+  };
+  // one design per test: a broken .md link left by a test would stop the next one
+  beforeEach(async () => { toolkit = await served(); at = (...parts) => join(toolkit.content, ...parts); });
+  afterEach(() => toolkit.stop());
+
+  test('one that holds only a link is not empty: not deleted, the link stays (0.1.x deleted it)', async () => {
+    mkdirSync(at('documents', 'linked'));
+    link(at('documents', 'features'), 'documents', 'linked', 'there');
+    const response = await toolkit.send('POST', '/__folders', { area: 'documents', action: 'delete', path: 'linked' });
+    assert.deepEqual(await answered(response), { status: 400, text: 'The folder linked is not empty (1 file(s)): move or delete what it holds first' });
+    assert.equal(lstatSync(at('documents', 'linked', 'there')).isSymbolicLink(), true);
+  });
+
+  test('a broken link and a link to a folder named .md are left alone; the other documents follow', async () => {
+    mkdirSync(at('documents', 'f'));
+    writeFileSync(at('documents', 'f', 'a.md'), '![W](../../ui/wireframes/home.svg "dezaign:wireframe/home")\n');
+    link(at('nowhere'), 'documents', 'f', 'broken.md');
+    link(at('documents', 'features'), 'documents', 'f', 'folder.md');
+    assert.deepEqual(await rename('documents', 'f', 'x/y'), [200, { folder: 'x/y' }]);
+    assert.equal(readFileSync(at('documents', 'x', 'y', 'a.md'), 'utf8'), '![W](../../../ui/wireframes/home.svg "dezaign:wireframe/home")\n');
+  });
+
+  test('a broken .json link does not stop the rename of wireframes: the others move, the link goes with the old folder', async () => {
+    mkdirSync(at('ui', 'wireframes', 'f'));
+    writeFileSync(at('ui', 'wireframes', 'f', 'w.json'), '{ "id": "f/w", "title": "W", "width": 300, "height": 200, "elements": [] }\n');
+    link(at('nowhere'), 'ui', 'wireframes', 'f', 'z.json');
+    assert.deepEqual(await rename('wireframes', 'f', 'g'), [200, { folder: 'g' }]);
+    assert.equal(JSON.parse(readFileSync(at('ui', 'wireframes', 'g', 'w.json'), 'utf8')).id, 'g/w');
+    assert.equal(existsSync(at('ui', 'wireframes', 'f')), false);
+  });
+});
+
+// every route of the frozen HTTP API once, in the process (tests/e2e pins the details of each answer on a real server): that the
+// request reaches its use case and the answer has the status and the data of the route
+describe('each route reaches its use case', () => {
+  let toolkit;
+  before(async () => { toolkit = await served(); });
+  after(() => toolkit.stop());
+
+  const call = async (method, path, body) => {
+    const response = await toolkit.send(method, path, body);
+    return [response.status, response.data ?? response.text];
+  };
+  const of = async (method, path, body, pick) => {
+    const [status, data] = await call(method, path, body);
+    return [status, status < 300 ? pick(data) : data];
+  };
+
+  test('/__comments', async () => {
+    assert.deepEqual(await call('GET', '/__comments'), [200, []]);
+    assert.deepEqual(await of('POST', '/__comments', { body: 'a', page: '/p' }, (c) => c.id), [201, 'C-001']);
+    assert.deepEqual(await of('PATCH', '/__comments/C-001', { body: 'b' }, (c) => c.body), [200, 'b']);
+    assert.deepEqual(await of('PATCH', '/__comments/C-001', { status: 'resolved', note: 'n' }, (c) => c.status), [200, 'resolved']);
+    assert.deepEqual(await of('DELETE', '/__comments/C-001', {}, (c) => c.id), [200, 'C-001']);
+    assert.deepEqual(await call('PUT', '/__comments', {}), [405, 'Method not allowed']);
+    assert.deepEqual(await call('POST', '/__comments', {}), [400, 'A comment needs a text']);
+  });
+
+  test('the guard and the body: 403 without Origin, 400 for a body that is not JSON', async () => {
+    const forbidden = await send(toolkit.port, 'PATCH', '/__styles', { body: {}, origin: null });
+    assert.deepEqual([forbidden.status, forbidden.text], [403, 'Forbidden']);
+    const bad = await send(toolkit.port, 'PATCH', '/__styles', { body: '{', headers: { 'content-type': 'application/json' } });
+    assert.deepEqual([bad.status, bad.text], [400, 'Bad request']);
+    await assert.rejects(send(toolkit.port, 'PATCH', '/__styles', { body: `"${'a'.repeat(20000)}"` }), { code: /ECONNRESET|EPIPE/ });
+  });
+
+  test('/__styles and /__texts', async () => {
+    assert.deepEqual(await call('PATCH', '/__styles', { file: 'x', selector: '.a', property: 'color', value: 'red' }), [400, 'Not an editable stylesheet: x']);
+    assert.deepEqual(await of('GET', '/__texts?key=home.title', undefined, (t) => t.uses), [200, ['pages/home/index.html']]);
+    assert.deepEqual(await call('GET', '/__texts?key=x'), [404, 'Not a text key: x']);
+    assert.deepEqual(await of('PATCH', '/__texts', { lang: 'fr', key: 'home.title', value: 'Salut' }, (t) => t.before), [200, 'Accueil']);
+  });
+
+  test('/__themes', async () => {
+    assert.deepEqual(await call('PATCH', '/__themes', { name: 'x' }), [400, 'Not a token name: x']);
+    assert.deepEqual(await call('POST', '/__themes', { id: 'Bad' }), [400, 'A theme id is lowercase letters, digits and dashes']);
+    assert.deepEqual(await call('PUT', '/__themes', { id: 'base' }), [200, { theme: 'base' }]);
+  });
+
+  for (const [route, key, item] of [['/__wireframes', 'wireframe', { id: 'a', title: 'A', width: 300, height: 200, elements: [] }], ['/__diagrams', 'diagram', { id: 'a', title: 'A', nodes: [], links: [] }]]) {
+    test(`${route}: list, read, save, move, delete`, async () => {
+      assert.deepEqual(await of('GET', route, undefined, (list) => list.length), [200, 1]);
+      assert.deepEqual(await of('PUT', route, { [key]: item }, (saved) => saved.id), [200, 'a']);
+      assert.deepEqual(await of('GET', `${route}?id=a`, undefined, (found) => found.title), [200, 'A']);
+      assert.deepEqual(await of('POST', route, { from: 'a', to: 'b' }, (moved) => moved.id), [200, 'b']);
+      assert.deepEqual(await call('DELETE', route, { id: 'b' }), [200, { id: 'b' }]);
+    });
+  }
+
+  test('/__documents', async () => {
+    assert.deepEqual(await of('GET', '/__documents', undefined, (list) => list.map((row) => row.path)), [200, ['documents/features/home.md']]);
+    assert.deepEqual(await of('GET', '/__documents?root=architecture/docs', undefined, (list) => list.length), [200, 1]);
+    assert.deepEqual(await call('PUT', '/__documents', { path: 'documents/n.md', text: 'x', create: true }), [200, { path: 'documents/n.md' }]);
+    assert.deepEqual(await call('GET', '/__documents?path=documents/n.md'), [200, { path: 'documents/n.md', text: 'x\n' }]);
+    assert.deepEqual(await call('POST', '/__documents', { from: 'documents/n.md', to: 'documents/m.md' }), [200, { path: 'documents/m.md' }]);
+    assert.deepEqual(await call('DELETE', '/__documents', { path: 'documents/m.md' }), [200, { path: 'documents/m.md' }]);
+  });
+
+  test('/__folders', async () => {
+    assert.deepEqual(await call('POST', '/__folders', { area: 'documents', action: 'create', path: 'p' }), [200, { folder: 'p' }]);
+    assert.deepEqual(await call('POST', '/__folders', { area: 'documents', action: 'rename', path: 'p', to: 'q' }), [200, { folder: 'q' }]);
+    assert.deepEqual(await of('GET', '/__folders?area=documents', undefined, (list) => list), [200, ['features', 'q']]);
+    assert.deepEqual(await call('POST', '/__folders', { area: 'documents', action: 'move', id: 'documents/features/home.md', to: 'q' }), [200, { id: 'documents/q/home.md' }]);
+    assert.deepEqual(await call('POST', '/__folders', { area: 'documents', action: 'delete', path: 'features' }), [200, { folder: 'features' }]);
+    assert.deepEqual(await call('POST', '/__folders', { area: 'documents', action: 'zap' }), [400, 'Unknown action: zap']);
+    assert.deepEqual(await call('GET', '/__folders?area=x'), [404, 'Not a part with folders: x (wireframes, diagrams, documents, architecture-docs, pages, components)']);
+  });
+
+  test('/__spaces', async () => {
+    assert.deepEqual(await of('GET', '/__spaces', undefined, (spaces) => spaces.map((space) => space.id)), [200, ['']]);
+    assert.deepEqual(await call('POST', '/__spaces', { action: 'create', id: 's' }), [200, { id: 's' }]);
+    assert.deepEqual(await call('POST', '/__spaces', { action: 'update', id: 's', title: 'S' }), [200, { id: 's', title: 'S' }]);
+    assert.deepEqual(await call('POST', '/__spaces', { action: 'spec', id: 's' }), [200, { id: 's' }]);
+    assert.deepEqual(await of('POST', '/__spaces', { action: 'move', kind: 'pages', id: 'settings', to: 's' }, (moved) => moved.space), [200, 's']);
+    assert.deepEqual(await call('POST', '/__spaces', { action: 'rename', id: 's', to: 't' }), [200, { id: 't' }]);
+    assert.deepEqual(await call('POST', '/__spaces', { action: 'delete', id: 't' }), [400, 'The space t is not empty: settings']);
+    assert.deepEqual(await call('POST', '/__spaces', { action: 'zap' }), [400, 'Unknown action: zap']);
+  });
+
+  test('the files: toolkit, then the design, the favicon and 404', async () => {
+    const page = await toolkit.send('GET', '/pages/home/');
+    assert.deepEqual([page.status, page.type], [200, 'text/html; charset=utf-8']);
+    const icon = await toolkit.send('GET', '/favicon.ico');
+    assert.deepEqual([icon.status, icon.type], [200, 'image/svg+xml']);
+    assert.deepEqual(await call('GET', '/nope'), [404, 'Not found']);
+    assert.deepEqual(await call('GET', '/ui/pages/'), [404, 'Not found']);
+    assert.deepEqual(await call('GET', '/%2e%2e/x'), [404, 'Not found']);
+    assert.deepEqual(await call('GET', '/%E0%A4%A'), [500, 'Server error']);
+  });
+});

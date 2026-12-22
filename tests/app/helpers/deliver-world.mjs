@@ -1,0 +1,118 @@
+// The world of the delivery tests: the design folder and the package of the toolkit in memory, the developers' repositories as maps of
+// files that a fake `git clone` writes into the temporary folder, and the other ports. `events` keeps, in order, what crossed a port
+// (a question, a program run, a line said, a check), so that a test can prove the order of 0.1.x (CR-17).
+import { FakeDesignChecker } from './fake-design-checker.mjs';
+import { FakeProcessRunner, notInstalled } from './fake-process-runner.mjs';
+import { FixedClock } from './memory-design-files.mjs';
+import { MemoryProjectFiles, MemoryTempFolders } from './memory-project-files.mjs';
+import { RecordingOutput, ScriptedPrompt } from './scripted-prompt.mjs';
+import { sha1 } from './sha1.mjs';
+
+export const REMOTE = 'https://git.example.test/devs/app.git';
+export const BINARY = Uint8Array.from([0, 159, 146, 150, 13, 10]);
+
+/** design.json of the designers' repository with a "delivery" section. */
+export const designJson = (delivery = { repository: REMOTE, base: 'main', folder: 'design' }, extra = {}) => `${JSON.stringify({ name: 'Shop', pages: [], components: [], delivery, ...extra }, null, 2)}\n`;
+
+/** The files of the design folder. */
+export const designFiles = (delivery) => ({
+  'design.json': designJson(delivery),
+  'comments.json': '{\n  "comments": []\n}\n',
+  'ui/pages/home/page.md': '# Home\n',
+  'ui/tokens/tokens.css': ':root { --a: 1px; }\n',
+  'ui/screenshots/home.png': BINARY,
+  'architecture/diagrams/d.json': '{}\n',
+  'documents/readme.md': '# Doc\n',
+});
+
+/** The files of the package of the toolkit that the toolkit part delivers (and its runtime, which the other parts compare). */
+export const packageFiles = () => ({
+  'toolkit/lib/runtime.js': '// runtime 2\n',
+  'toolkit/tools/a.mjs': '// a\n',
+  '.agents/skills/design-toolkit/SKILL.md': 'skill\n',
+  'package.json': '{"name":"dezaign-toolkit"}\n',
+  'README.md': '# Toolkit\n',
+  'README.fr.md': '# Boîte\n',
+  LICENSE: 'MIT\n',
+  'other.txt': 'not delivered\n',
+  'content/design.json': '{}\n',
+});
+
+/**
+ * @param {{ design?: Record<string, string | Uint8Array>, package?: Record<string, string | Uint8Array>, remotes?: Record<string, Record<string, string | Uint8Array>>,
+ *   origin?: string, interactive?: boolean, answers?: string[], check?: { passed: boolean, output: string }, changes?: object[] | Error,
+ *   comments?: object[] | Error, git?: (call: object) => object | undefined, tools?: Record<string, object> }} [options]
+ *   `remotes`: the files of each repository (by URL or resolved path) that `git clone` writes in the clone; `git`: answers a git call
+ *   before the usual script (return nothing to let it through); `tools`: the answer of `gh` and `glab`
+ */
+export function deliverWorld(options = {}) {
+  const events = [];
+  const design = new MemoryProjectFiles(options.design ?? designFiles(), 'R:/design');
+  const toolkitPackage = new MemoryProjectFiles(options.package ?? packageFiles(), 'P:/pkg');
+  const writeDesign = design.write.bind(design);
+  design.write = (path, text) => {
+    events.push(`write:${path}`);
+    return writeDesign(path, text);
+  };
+  const tempFolders = new MemoryTempFolders();
+  const remotes = options.remotes ?? { [REMOTE]: { 'README.md': 'devs\n' } };
+  /** @type {{ args: string[], clone: string[], files: Map<string, Uint8Array> }[]} what the clone held at each commit (its paths and its files: the clone is gone after the delivery) */
+  const commits = [];
+  const runner = new FakeProcessRunner(async (call) => {
+    events.push(`run:${call.command} ${call.args[0]}`);
+    const early = options.git?.(call);
+    if (early) return early;
+    if (call.command === 'git') {
+      const [verb] = call.args;
+      const temp = tempFolders.made.at(-1).files;
+      if (verb === 'clone') {
+        const url = call.args.at(-2);
+        const base = call.args.at(-1).slice(temp.root.length + 1);
+        const files = remotes[url];
+        if (!files) return { status: 128, stderr: `fatal: repository '${url}' does not exist\n` };
+        await temp.makeFolder(base);
+        for (const [path, content] of Object.entries(files)) {
+          await temp.makeFolder(`${base}/${path.split('/').slice(0, -1).join('/')}`.replace(/\/$/, ''));
+          await temp.writeBytes(`${base}/${path}`, typeof content === 'string' ? new TextEncoder().encode(content) : content);
+        }
+        return { status: 0 };
+      }
+      if (verb === 'commit') commits.push({ args: call.args, clone: temp.paths(), files: new Map(temp.files) });
+      if (verb === 'remote') return { stdout: `${options.origin ?? REMOTE}\n` };
+      return { status: 0 };
+    }
+    const tool = options.tools?.[call.command];
+    return tool ?? notInstalled(call.command);
+  });
+  const prompt = new ScriptedPrompt(options.answers ?? [], options.interactive ?? false);
+  const originalAsk = prompt.ask.bind(prompt);
+  prompt.ask = (question) => {
+    events.push('ask');
+    return originalAsk(question);
+  };
+  const output = new RecordingOutput();
+  const originalWrite = output.write.bind(output);
+  output.write = (text) => {
+    events.push('say');
+    originalWrite(text);
+  };
+  const checker = new FakeDesignChecker(options.check, events);
+  // the use cases of the journal and of the comments, as hand fakes that keep their real answer (CR-14): the changes and the comments
+  const source = (name, value) => ({ execute: async () => { events.push(name); if (value instanceof Error) throw value; return value ?? []; } });
+  return {
+    design,
+    toolkitPackage,
+    tempFolders,
+    runner,
+    prompt,
+    output,
+    clock: new FixedClock(),
+    fingerprint: { sha1 },
+    checker,
+    readChanges: source('changes', options.changes),
+    listComments: source('comments', options.comments),
+    repositories: { resolve: (repository) => `D:/resolved/${repository.replace(/^\.\//, '')}` },
+    events,
+    commits,
+  };
+}

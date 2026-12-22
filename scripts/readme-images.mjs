@@ -16,60 +16,63 @@ const base = `http://127.0.0.1:${PORT}`;
 
 // the example design, in a copy the pictures may change
 const work = await mkdtemp(join(tmpdir(), 'dezaign-readme-'));
-await cp(join(ROOT, 'content'), join(work, 'design'), { recursive: true, filter: (path) => !/[\\/]screenshots[\\/]/.test(path) });
-process.env.DEZAIGN_CONTENT = join(work, 'design');
-const { startServer } = await import('../toolkit/tools/serve.mjs');
-const { addComment } = await import('../toolkit/tools/comments-store.mjs');
-await addComment({ page: '/pages/home/', state: 'default', body: 'The Add button should say what it adds: "Add an item".', anchor: { selector: '[data-i18n="home.add"]', tag: 'button', text: 'Add' } });
-await addComment({ page: '/pages/home/', state: 'default', body: 'More space between the title and the list on mobile.', anchor: { selector: 'h1', tag: 'h1', text: 'Home' } });
-
-const { chromium } = await import('playwright-core');
-async function launch() {
-  if (process.env.DESIGN_BROWSER) return chromium.launch({ executablePath: process.env.DESIGN_BROWSER });
-  for (const channel of ['chrome', 'msedge']) {
-    const browser = await chromium.launch({ channel }).catch(() => null);
-    if (browser) return browser;
-  }
-  throw new Error('No Chrome or Edge found: set DESIGN_BROWSER');
-}
-
-// a page that keeps a request open (a live canvas) never reaches network idle: 5 s at most, then the pause
-const settle = (page, ms = 900) => page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}).then(() => page.waitForTimeout(ms));
-// name, address, what to do before the picture
-const PICTURES = [
-  ['board', '/', async (page) => settle(page, 2500)],
-  ['page', '/pages/home/?mode=preview', async (page) => settle(page)],
-  ['edit-mode', '/pages/home/?mode=edit', async (page) => {
-    await settle(page);
-    await page.locator('h1').first().click();
-    await settle(page, 500);
-  }],
-  ['measure-mode', '/pages/home/?mode=measure', async (page) => {
-    await settle(page);
-    await page.locator('main .card').first().click({ position: { x: 24, y: 24 } });
-    await settle(page, 500);
-  }],
-  ['comment-mode', '/pages/home/?mode=comment', async (page) => settle(page)],
-  ['frame', '/frame/?page=%2Fpages%2Fhome%2F&device=phone', async (page) => settle(page, 1500)],
-  ['themes', '/themes/', async (page) => settle(page)],
-  ['comments', '/comments/', async (page) => settle(page)],
-  ['wireframes', '/wireframes/?id=home', async (page) => settle(page)],
-  ['architecture', '/architecture/?diagram=overview', async (page) => settle(page)],
-  ['documents', '/documents/?doc=documents%2Ffeatures%2Fhome.md', async (page) => {
-    await settle(page);
-    await page.locator('[data-doc-mode="visual"]').first().click();
-    await settle(page, 600);
-  }],
-];
-
-// the toolkit's languages, one README each; the example application speaks en and fr (the others show it in en)
-const LANGUAGES = ['en', 'fr', 'es', 'pt', 'de', 'zh', 'ja', 'ko'];
-const asked = process.argv.slice(2);
-const askedNames = asked.filter((word) => !LANGUAGES.includes(word));
-const askedLanguages = asked.filter((word) => LANGUAGES.includes(word));
-const server = await startServer(PORT);
-const browser = await launch();
+let server;
+let browser;
 try {
+  await cp(join(ROOT, 'content'), join(work, 'design'), { recursive: true, filter: (path) => !/[\\/]screenshots[\\/]/.test(path) });
+  process.env.DEZAIGN_CONTENT = join(work, 'design');
+  const { startServer } = await import('../toolkit/tools/serve.mjs');
+  const { composeDesign } = await import('../toolkit/tools/details/composition.mjs');
+  const { addComment } = await composeDesign({ content: join(work, 'design'), toolkit: join(ROOT, 'toolkit') });
+  await addComment.execute({ page: '/pages/home/', state: 'default', body: 'The Add button should say what it adds: "Add an item".', anchor: { selector: '[data-i18n="home.add"]', tag: 'button', text: 'Add' } });
+  await addComment.execute({ page: '/pages/home/', state: 'default', body: 'More space between the title and the list on mobile.', anchor: { selector: 'h1', tag: 'h1', text: 'Home' } });
+
+  const { chromium } = await import('playwright-core');
+  async function launch() {
+    if (process.env.DESIGN_BROWSER) return chromium.launch({ executablePath: process.env.DESIGN_BROWSER });
+    for (const channel of ['chrome', 'msedge']) {
+      const browser = await chromium.launch({ channel }).catch(() => null);
+      if (browser) return browser;
+    }
+    throw new Error('No Chrome or Edge found: set DESIGN_BROWSER');
+  }
+
+  // a page that keeps a request open (a live canvas) never reaches network idle: 5 s at most, then the pause
+  const settle = (page, ms = 900) => page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}).then(() => page.waitForTimeout(ms));
+  // name, address, what to do before the picture
+  const PICTURES = [
+    ['board', '/', async (page) => settle(page, 2500)],
+    ['page', '/pages/home/?mode=preview', async (page) => settle(page)],
+    ['edit-mode', '/pages/home/?mode=edit', async (page) => {
+      await settle(page);
+      await page.locator('h1').first().click();
+      await settle(page, 500);
+    }],
+    ['measure-mode', '/pages/home/?mode=measure', async (page) => {
+      await settle(page);
+      await page.locator('main .card').first().click({ position: { x: 24, y: 24 } });
+      await settle(page, 500);
+    }],
+    ['comment-mode', '/pages/home/?mode=comment', async (page) => settle(page)],
+    ['frame', '/frame/?page=%2Fpages%2Fhome%2F&device=phone', async (page) => settle(page, 1500)],
+    ['themes', '/themes/', async (page) => settle(page)],
+    ['comments', '/comments/', async (page) => settle(page)],
+    ['wireframes', '/wireframes/?id=home', async (page) => settle(page)],
+    ['architecture', '/architecture/?diagram=overview', async (page) => settle(page)],
+    ['documents', '/documents/?doc=documents%2Ffeatures%2Fhome.md', async (page) => {
+      await settle(page);
+      await page.locator('[data-doc-mode="visual"]').first().click();
+      await settle(page, 600);
+    }],
+  ];
+
+  // the toolkit's languages, one README each; the example application speaks en and fr (the others show it in en)
+  const LANGUAGES = ['en', 'fr', 'es', 'pt', 'de', 'zh', 'ja', 'ko'];
+  const asked = process.argv.slice(2);
+  const askedNames = asked.filter((word) => !LANGUAGES.includes(word));
+  const askedLanguages = asked.filter((word) => LANGUAGES.includes(word));
+  server = await startServer(PORT);
+  browser = await launch();
   await mkdir(OUT, { recursive: true });
   for (const lang of askedLanguages.length ? askedLanguages : LANGUAGES) for (const [name, path, prepare] of PICTURES.filter(([name]) => !askedNames.length || askedNames.includes(name))) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', locale: lang });
@@ -87,7 +90,7 @@ try {
     await context.close();
   }
 } finally {
-  await browser.close();
-  server.close();
+  await browser?.close();
+  server?.close();
   await rm(work, { recursive: true, force: true });
 }

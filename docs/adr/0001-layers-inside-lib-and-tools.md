@@ -1,0 +1,61 @@
+# ADR-0001 — Layers inside `toolkit/lib/` and `toolkit/tools/`
+
+- Status: accepted (2026-12-18, plan DT-19: decisions D1, D2, D3, D5, D6, D7)
+- Ticket: DT-19 (clean-architecture refactor of the toolkit, behavior unchanged)
+
+## Context
+
+(As the toolkit was at 0.1.x, before this decision.) The toolkit is plain JavaScript ES modules with no build step: the files of `toolkit/` are served and run as written. Until 0.1.x the code is not layered: the stores (`toolkit/tools/*-store.mjs`) mix the rules of the design folder, file access and error messages; the server (`serve.mjs`) mixes routing, the same-origin guard and the calls to the stores; the commands read their arguments and print in the same module. Four modules of `toolkit/lib/` (`spaces.js`, `wireframe.js`, `diagram.js`, `markdown.js`) are already pure and shared by the browser and Node.
+
+The method asks for clean architecture (`core`, then `app`, then `details`) on each side. Two constraints shape where the layers can live:
+
+- the server looks a URL up in `toolkit/` first, then in the design: a new top-level folder of `toolkit/` named `core` or `app` would shadow a space of that name in a design;
+- nothing is built or bundled: what the browser loads must be reachable by relative imports, and what Node loads must not need a DOM.
+
+## Decisions
+
+The D numbers are those of the plan DT-19 (`docs/plans/2026-12-18-dt-19-clean-architecture-refactor.md`); D8 (strangler order) and D9 (characterization first) are in the plan only.
+
+**D1. No new top-level folder under `toolkit/`.** The layers live inside `toolkit/tools/` (the Node side) and `toolkit/lib/` (the browser side and the core shared with Node).
+
+**D2. Layout.**
+
+- `toolkit/lib/core/`: the shared pure core (spaces, wireframe, diagram, markdown). Relative imports only; no DOM, no `node:`. `toolkit/lib/app/` and `toolkit/lib/details/` are for the front-end refactor (DT-19b).
+- `toolkit/tools/core/`: the pure rules of the back-end (errors, comments, folders, styles, themes, texts, documents, spaces, canvases, journal, delivery, server arguments, setup, with the shared helpers `tree` and `css`; the design folder layout (`layout`) and the rules of the commands (`check-*`, `status`, `shots`, `migration`, `anchors`, `browser`, `design-location`) since DT-19a unit 2b). A core never reads the clock or randomness: the date comes in as a parameter (`Clock` port, D6), enforced by `scripts/dev/check-layers.mjs`.
+- `toolkit/tools/app/`: the ports (JSDoc), the errors and the use cases, one folder per feature; the helpers several features share in `toolkit/tools/app/shared/`.
+- `toolkit/tools/details/`: the adapters (file system, child processes, Playwright, console, prompt), `http/` (server and routes), `cli/` (one module per command), `config/` (design discovery) and the composition root.
+- `toolkit/tools/<command>.mjs`, `setup.mjs`, `paths.mjs` stay as thin entry points; the four shared modules of `toolkit/lib/` stay at their old paths as one-line `export *` façades of `toolkit/lib/core/`, because their URLs are public.
+
+**D3. Dependency rule.** `details` depends on `app`, `core` and `lib/core`; `app` on `core` and `lib/core`; `core` on `lib/core`; `lib/core` on itself. No `node:` import in a `core` or an `app` (nor any package: they import layers only). `lib/core` imports by relative paths only and uses no `document`, `window` nor `fetch(`. The rule is enforced by `scripts/dev/check-layers.mjs` (pure rules in `scripts/dev/lib/layers.mjs`, tested in `tests/tooling/layers.test.mjs`), part of L1 (`npm run check:dev`). It passes while a layer folder does not exist yet: each unit of the refactor adds its files under the rule.
+
+_Amended on DT-19a unit 0 (2026-12-22): `lib/core` uses no `globalThis` nor `self` either, and no core or app, on either side, reads the clock or randomness (`new Date` without an argument, `Date.now(`, `Math.random(`: CR-05)._
+
+**D4. Public URLs and entry points are a contract.** `/lib/runtime.js`, `component.js`, `interact.js`, `demo.css`, `runtime.css`, `favicon.svg`, `i18n/*.json` and `toolkit-tokens.css` are loaded by installed designs and do not move; the four shared modules at their old paths become one-line `export *` façades of `toolkit/lib/core/`; every `toolkit/tools/<command>.mjs`, `setup.mjs` and `paths.mjs` stay. The `*-store.mjs` modules are internal and are deleted at the end of DT-19a; the shipped skill `design-toolkit` is updated in the same ticket if a path it names moves.
+
+**D5. A use case is a class with one `execute` method**, its ports given by the constructor, one file per feature: `toolkit/tools/app/<feature>/use-cases.mjs` next to that feature's `errors.mjs` (one factory per `DesignError` code the use cases raise themselves) and, only when the feature needs a port no other feature needs, its own `ports.mjs` (the shoot, the anchors, the delivery); the ports shared by the features are in `toolkit/tools/app/ports.mjs`. A feature imports no other feature at runtime: a use case of another feature is given by the constructor, typed by a type-only JSDoc import of its class; what several features share is in `toolkit/tools/app/shared/` (enforced by the layer check, CR-13). A use case never reads the environment, the clock or the file system itself.
+
+_Amended on DT-19a unit 2 (2026-12-18): the shared ports file, `app/shared/` and the rule between features; the text first said every feature had its own `ports.mjs`._
+
+**D6. File access goes through one generic port per root.** `DesignFiles` is design-scoped: it takes relative POSIX paths and nothing else (no leading slash, no empty segment, no `.`, `..` nor backslash; the root is `''`) and offers `read`, `write`, `makeFolder`, `list`, `kind`, `removeFile`, `removeFolder` and `move`, mirroring the file system of 0.1.x (the contract is in `toolkit/tools/app/ports.mjs`; it replaced the first draft's `remove` and `exists` on DT-19a unit 2), and the design folder's layout (where the pages, the wireframes, the documents are) is knowledge of the core (`toolkit/tools/core/layout.mjs`), not of the adapter. One file-system adapter confines every path to the design folder; one in-memory fake serves the tests of `app`. The other ports are `ToolkitFiles` (the toolkit's own files, such as the shapes: the reading part of `DesignFiles`), `Clock` (`today()` and `now()`), `FileDates` (per feature: the documents), `ProcessRunner` (an array of arguments, never a shell string), `Prompt`, `Browser` and `Output`.
+
+**Amendment of D6 (2026-12-19, DT-19a unit 2b app).** The family of ports grew with the use cases of the commands: `ProjectFiles` (a folder tree that is not the design folder: the repository of `init` and `adopt`, a temporary clone, and the design folder when a command needs bytes: the grammar and answers of `DesignFiles` plus `readBytes`, `writeBytes` and `locate`), `PackageFiles` (a `ProjectFiles` rooted at the package that holds the toolkit), `TempFolders`, `FileTimes` (in place of the per-feature `FileDates`: the time of a file in milliseconds, the core `dayOf` makes the day), `Screenshots`, `Fingerprint`, `DesignChecker`, `RepositoryResolver`, `ProcessRunner` (without `show` the standard input is empty and closed, with `show` the terminal is inherited, the output is bounded, there is no timeout), `Prompt`, `Output`, `PreviewServer`, `Browser` and its narrowed sessions `ShotSession` and `AnchorSession`. The design folder is reached through `DesignFiles` (the design features), `ProjectFiles` (the delivery, for bytes) and `Screenshots` (the pictures of `shoot`). The shared ports and the browser typedefs are in `app/ports.mjs`; a feature's own ports stay in its `ports.mjs`.
+
+**D7. Errors keep today's text and status codes.** The core and the app throw `DesignError` (a code, its parameters and a message equal to today's exact text). The HTTP routes answer `text/plain` with that message: 400 for a write that fails, 404 for a read of an id that fails, 500 `Server error` for anything unexpected. Answers built on error keys, translated by the screens, are a 0.2.0 Debt ticket (the contract is frozen by `tests/e2e/http-api.test.mjs` until then).
+
+_Amended on DT-19a unit 3a (2026-12-22): one exception to "with that message": for `file-missing` the HTTP routes give back the system text of 0.1.x, with the absolute path, and the rename text for a move (the error's `params.to`), in `toolkit/tools/details/http/error-text.mjs`; and the two route shapes answer every failure of their action with its text, a defect included, while the API is frozen (CR-06)._
+
+_Amended on DT-19a unit 3b (2026-12-22): D2 names one composition root, there are three (`composition.mjs` for the design, `composition-commands.mjs` for the delivery and the setup, `composition-browser.mjs` for the commands that drive a browser), and `details/` also holds `browser/`; the module of D7 that gives the missing file's text is `toolkit/tools/details/error-text.mjs` (the routes and the commands share it)._
+
+## Consequences
+
+- Behavior does not change: the HTTP API and the command line are pinned by black-box tests (`tests/e2e/`) written before the first move, and run unchanged through the refactor, except where a deviation was accepted (docs/ARCHITECTURE.md, "Known limits"). Defects found while pinning them are recorded in `docs/ARCHITECTURE.md` ("Known limits") and kept, not fixed, in this ticket.
+- A layer is tested alone (`npm run test:core`, `test:app`, `test:details`) and with the layers that depend on it (`npm run test:from-core`, `test:from-app`).
+- The `*-store.mjs` modules are internal: they are replaced step by step (strangler order) and deleted at the end of DT-19a. The shipped skill `design-toolkit` is updated in the same ticket if a path it names moves.
+- Plain JavaScript has no compiler to forbid a bad import: the layer check is the only guard, so it is part of L1 and its own rules are tested.
+- A front-end `details` layer is unavoidably tied to the DOM; the browser modules that need none move to `lib/core` or `lib/app` where they can be tested in Node.
+
+## Alternatives considered
+
+- A top-level `toolkit/core/`, `toolkit/app/`, `toolkit/details/`: rejected (D1), a design may have a space with that name and the server serves `toolkit/` first.
+- One port per file group (`ComponentFiles`, `DocumentFiles`, ...): rejected (D6), it would repeat the same path confinement in every adapter and multiply the fakes.
+- Functions with a context object instead of classes: rejected (D5), the constructor makes the ports a use case needs visible and keeps the composition root the only place that wires them.

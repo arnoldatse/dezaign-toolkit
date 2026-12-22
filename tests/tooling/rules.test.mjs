@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layersFor, formatProblems, forbiddenPackagePaths, packedPaths, definedRequirements, citedRequirements } from '../../scripts/dev/lib/rules.mjs';
 
-test('a layer alone, or with its dependents and the legacy tests', () => {
+test('a layer alone, or with its dependents', () => {
   assert.deepEqual(layersFor('app'), ['app']);
-  assert.deepEqual(layersFor('core', ['--dependents']), ['core', 'app', 'details', 'legacy']);
-  assert.deepEqual(layersFor('details', ['--dependents']), ['details', 'legacy']);
-  assert.deepEqual(layersFor('all'), ['core', 'app', 'details', 'e2e', 'legacy', 'tooling']);
+  assert.deepEqual(layersFor('core', ['--dependents']), ['core', 'app', 'details']);
+  assert.deepEqual(layersFor('details', ['--dependents']), ['details']);
+  assert.deepEqual(layersFor('all'), ['core', 'app', 'details', 'e2e', 'tooling']);
   assert.deepEqual(layersFor('e2e'), ['e2e']);
 });
 
@@ -38,7 +38,7 @@ test('the package ships only what it should', () => {
   const allowed = ['package.json', 'README.md', 'LICENSE', 'bin/dezaign.mjs', 'toolkit/lib/x.js', 'content/design.json',
     '.agents/skills/design-toolkit/SKILL.md', '.agents/skills/design-prototyping/references/a.md', '.agents/agents/design-guardian.md'];
   assert.deepEqual(forbiddenPackagePaths(allowed), []);
-  const forbidden = ['AGENTS.md', '.agents/models.json', '.agents/skills/dezaign-toolkit-conventions/SKILL.md', '.agents/skills/design-toolkit-x/SKILL.md',
+  const forbidden = ['AGENTS.md', '.agents/models.json', '.dev-agents/models.json', '.dev-agents/skills/dezaign-toolkit-conventions/SKILL.md', '.agents/skills/dezaign-toolkit-conventions/SKILL.md', '.agents/skills/design-toolkit-x/SKILL.md',
     '.agents/agents/planner.md', 'content/ui/screenshots/a.png', 'content/.delivery/x', 'docs/x.md', 'tests/a.test.mjs', 'scripts/dev/test.mjs',
     'design/design.json', '.github/workflows/ci.yml', 'package-lock.json', 'pnpm-lock.yaml'];
   assert.deepEqual(forbiddenPackagePaths(forbidden), forbidden);
