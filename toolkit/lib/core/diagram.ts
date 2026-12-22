@@ -2,18 +2,114 @@
 // linked by arrows, for the architect and for any agent to read. One module for the browser (the diagram editor) and Node
 // (the store, the check, the shoot, npm run diagrams): no DOM here.
 //   parseShape(id, svgText)        a shape from its SVG file (toolkit/shapes/<id>.svg, content/architecture/shapes/<id>.svg)
-//   normalize(input, shapeIds)     a clean diagram (or throws with the reason): what is saved
+//   normalize(input, shapeIds, today)  a clean diagram (or throws with the reason): what is saved
 //   renderSvg(diagram, shapes)     the diagram as an SVG image, its notes numbered and listed under it (<id>.svg)
 //   describe(diagram, shapes)      the diagram in words: each element (what it is, where it sits), each link (A → B: label)
 //
-// A diagram: { id, title, note, width, height, nodes: [{ id, shape, x, y, w, h, label, note, color }],
-//              links: [{ id, from, to, label, note, style, arrow }], updated }
-//   shape: the id of a shape file; color: one of COLORS; style: solid | dashed; arrow: end | both | none
+// A diagram is the interface Diagram below: its elements (DiagramNode) and its links (DiagramLink).
 //
 // A shape file is a plain SVG: a viewBox, its outline in stroke="currentColor" (the element's color), its body in
 // class="fill" and a second tone in class="soft"; data-label (its name in the palette), data-text="inside | below | top"
 // (where the label goes), data-fit="stretch | contain" (stretched to the element's box, or kept in proportion), data-zone
 // (drawn under the others, holds them), data-note (a sticky note). Strokes keep their width however the shape is stretched.
+
+export interface Diagram {
+  id: string;
+  title: string;
+  note: string;
+  width: number;
+  height: number;
+  nodes: DiagramNode[];
+  links: DiagramLink[];
+  /** YYYY-MM-DD */
+  updated: string;
+}
+
+export interface DiagramNode {
+  id: string;
+  /** the id of a shape file */
+  shape: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  note: string;
+  color: Color;
+}
+
+export interface DiagramLink {
+  id: string;
+  /** node ids */
+  from: string;
+  to: string;
+  label: string;
+  note: string;
+  style: 'solid' | 'dashed';
+  arrow: 'end' | 'both' | 'none';
+}
+
+export interface Shape {
+  id: string;
+  /** its name in the palette */
+  label: string;
+  title: string;
+  viewBox: string;
+  /** where the label of an element goes */
+  text: 'inside' | 'below' | 'top';
+  fit: 'stretch' | 'contain';
+  /** drawn under the others, holds them */
+  zone: boolean;
+  /** a sticky note */
+  note: boolean;
+  /** the SVG inside its <svg> element */
+  inner: string;
+}
+
+export type Color = keyof typeof COLORS;
+export interface Position {
+  x: number;
+  y: number;
+}
+/** A node or a link. */
+export type NotedItem = { kind: 'node'; item: DiagramNode } | { kind: 'link'; item: DiagramLink };
+/** A note of the legend and what it is on. */
+export type DiagramNote = NotedItem & { number: number };
+
+/** A diagram as it arrives: nothing in it is checked yet, normalize checks or coerces each value. */
+export interface RawDiagram {
+  id?: unknown;
+  title?: unknown;
+  note?: unknown;
+  width?: unknown;
+  height?: unknown;
+  /** normalize checks that these are arrays, not what they hold */
+  nodes?: RawNode[];
+  links?: RawLink[];
+  updated?: unknown;
+}
+/** An element as it arrives: nothing in it is checked yet. */
+export interface RawNode {
+  id?: unknown;
+  shape?: unknown;
+  x?: unknown;
+  y?: unknown;
+  w?: unknown;
+  h?: unknown;
+  label?: unknown;
+  note?: unknown;
+  color?: unknown;
+}
+/** A link as it arrives: nothing in it is checked yet. */
+export interface RawLink {
+  id?: unknown;
+  from?: unknown;
+  to?: unknown;
+  label?: unknown;
+  note?: unknown;
+  style?: unknown;
+  arrow?: unknown;
+}
 
 export const COLORS = {
   default: ['#2b2f36', '#ffffff', '#eef0f3'],
@@ -23,28 +119,31 @@ export const COLORS = {
   red: ['#b91c1c', '#fef1f1', '#fdd9d9'],
   purple: ['#6d28d9', '#f5f0ff', '#e6dbff'],
   gray: ['#6b7280', '#f6f7f9', '#e5e7eb'],
-};
+} satisfies Record<string, [ink: string, fill: string, soft: string]>;
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/; // a shape's id
 const DIAGRAM_ID = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // folders allowed: backend/payments
-const clamp = (value, min, max) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
-const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
-const xml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const clamp = (value: unknown, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
+const xml = (value: unknown) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 
-export function parseShape(id, svgText) {
+export function parseShape(id: string, svgText: string): Shape {
   const open = svgText.match(/<svg\b([^>]*)>/i);
   if (!open) throw new Error(`${id}.svg: no <svg> element`);
-  const attribute = (name) => open[1].match(new RegExp(`\\s${name}="([^"]*)"`, 'i'))?.[1];
+  // `!`: the group of the pattern above is always there
+  const attribute = (name: string) => open[1]!.match(new RegExp(`\\s${name}="([^"]*)"`, 'i'))?.[1];
   const viewBox = attribute('viewBox');
   if (!viewBox || viewBox.trim().split(/[\s,]+/).length !== 4) throw new Error(`${id}.svg: a viewBox is needed ("0 0 160 80")`);
-  const inner = svgText.slice(open.index + open[0].length, svgText.lastIndexOf('</svg>')).replace(/<title>[\s\S]*?<\/title>/i, '').trim();
+  // `!`: a match without the g flag has its index
+  const inner = svgText.slice(open.index! + open[0].length, svgText.lastIndexOf('</svg>')).replace(/<title>[\s\S]*?<\/title>/i, '').trim();
   if (/<script|\son\w+=/i.test(inner)) throw new Error(`${id}.svg: no script in a shape`);
   return {
     id,
     label: attribute('data-label') ?? id,
     title: svgText.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim() ?? id,
     viewBox,
-    text: ['inside', 'below', 'top'].includes(attribute('data-text')) ? attribute('data-text') : 'inside',
+    // the assertions change nothing: any other text, or none, is not in the list and gives 'inside'
+    text: ['inside', 'below', 'top'].includes(attribute('data-text') as Shape['text']) ? attribute('data-text') as Shape['text'] : 'inside',
     fit: attribute('data-fit') === 'contain' ? 'contain' : 'stretch',
     zone: attribute('data-zone') === 'true',
     note: attribute('data-note') === 'true',
@@ -52,38 +151,45 @@ export function parseShape(id, svgText) {
   };
 }
 
+// The assertions (`as`) on the raw values change nothing at run time: they say what the code assumes, as 0.1.x did.
 // `today` (YYYY-MM-DD) is the date given to a diagram whose own `updated` is missing or not a date: the caller knows the clock, this
 // module does not (ADR-0001 D6).
-export function normalize(input, shapeIds = null, today) {
+export function normalize(input: RawDiagram | null | undefined, shapeIds: ReadonlySet<string> | null = null, today: string): Diagram {
   if (!input || typeof input !== 'object') throw new Error('A diagram is a JSON object');
   const id = String(input.id ?? '');
   if (!DIAGRAM_ID.test(id)) throw new Error(`The id must be kebab-case (letters, digits, dashes), with folders if wanted (backend/payments): ${id}`);
   const width = clamp(input.width, 320, 8000);
   const height = clamp(input.height, 240, 8000);
-  const ids = new Set();
-  const nodes = (Array.isArray(input.nodes) ? input.nodes : []).slice(0, 600).map((node, index) => {
+  const ids = new Set<string>();
+  const nodes: DiagramNode[] = (Array.isArray(input.nodes) ? input.nodes : []).slice(0, 600).map((node, index) => {
     const shape = String(node?.shape ?? '');
     if (!ID.test(shape) || (shapeIds && !shapeIds.has(shape))) throw new Error(`Unknown shape: ${shape}${shapeIds ? ` (one of ${[...shapeIds].join(', ')})` : ''}`);
-    let nodeId = /^n\d+$/.test(node.id ?? '') && !ids.has(node.id) ? node.id : `n${index + 1}`;
+    // a value that matches is kept as it is (an array of one id matches too: defect of 0.1.x)
+    let nodeId = /^n\d+$/.test((node.id as string | undefined) ?? '') && !ids.has(node.id as string) ? node.id as string : `n${index + 1}`;
     while (ids.has(nodeId)) nodeId = `n${Number(nodeId.slice(1)) + 1}`;
     ids.add(nodeId);
     const w = clamp(node.w, 8, width);
     const h = clamp(node.h, 8, height);
-    return { id: nodeId, shape, x: clamp(node.x, 0, width - w), y: clamp(node.y, 0, height - h), w, h, label: clean(node.label, 300), note: clean(node.note, 2000), color: node.color in COLORS ? node.color : 'default' };
+    // a missing color is not in COLORS. A name every object has (constructor, toString) passes `in` too and renderSvg then
+    // fails: defect of 0.1.x kept here (DT-42 plan, Discoveries, H1)
+    return { id: nodeId, shape, x: clamp(node.x, 0, width - w), y: clamp(node.y, 0, height - h), w, h, label: clean(node.label, 300), note: clean(node.note, 2000), color: node.color as string in COLORS ? node.color as Color : 'default' };
   });
-  const linkIds = new Set();
-  const links = (Array.isArray(input.links) ? input.links : []).slice(0, 1200).filter((link) => ids.has(link?.from) && ids.has(link?.to) && link.from !== link.to).map((link, index) => {
-    let linkId = /^l\d+$/.test(link.id ?? '') && !linkIds.has(link.id) ? link.id : `l${index + 1}`;
+  const linkIds = new Set<string>();
+  const links: DiagramLink[] = (Array.isArray(input.links) ? input.links : []).slice(0, 1200).filter((link) => ids.has(link?.from as string) && ids.has(link?.to as string) && link.from !== link.to).map((link, index) => {
+    // as for the id of a node
+    let linkId = /^l\d+$/.test((link.id as string | undefined) ?? '') && !linkIds.has(link.id as string) ? link.id as string : `l${index + 1}`;
     while (linkIds.has(linkId)) linkId = `l${Number(linkId.slice(1)) + 1}`;
     linkIds.add(linkId);
-    return { id: linkId, from: link.from, to: link.to, label: clean(link.label, 300), note: clean(link.note, 2000), style: link.style === 'dashed' ? 'dashed' : 'solid', arrow: ['both', 'none'].includes(link.arrow) ? link.arrow : 'end' };
+    // the filter above kept the links whose ends are node ids; a missing arrow is neither 'both' nor 'none'
+    return { id: linkId, from: link.from as string, to: link.to as string, label: clean(link.label, 300), note: clean(link.note, 2000), style: link.style === 'dashed' ? 'dashed' : 'solid', arrow: ['both', 'none'].includes(link.arrow as string) ? link.arrow as DiagramLink['arrow'] : 'end' };
   });
-  return { id, title: clean(input.title, 120) || id, note: clean(input.note, 4000), width, height, nodes, links, updated: /^\d{4}-\d{2}-\d{2}$/.test(input.updated ?? '') ? input.updated : today };
+  // as for the ids: a value that matches is kept as it is
+  return { id, title: clean(input.title, 120) || id, note: clean(input.note, 4000), width, height, nodes, links, updated: /^\d{4}-\d{2}-\d{2}$/.test((input.updated as string | undefined) ?? '') ? input.updated as string : today };
 }
 
 // -- geometry: a link goes from the edge of one box to the edge of the other, on the line between their centres
-const centre = (node) => ({ x: node.x + node.w / 2, y: node.y + node.h / 2 });
-function edgePoint(node, toward) {
+const centre = (node: DiagramNode): Position => ({ x: node.x + node.w / 2, y: node.y + node.h / 2 });
+function edgePoint(node: DiagramNode, toward: Position): Position {
   const c = centre(node);
   const dx = toward.x - c.x;
   const dy = toward.y - c.y;
@@ -91,28 +197,29 @@ function edgePoint(node, toward) {
   const scale = 1 / Math.max(Math.abs(dx) / (node.w / 2 + 4), Math.abs(dy) / (node.h / 2 + 4));
   return { x: c.x + dx * scale, y: c.y + dy * scale };
 }
-export function linkPoints(link, byId) {
-  const from = byId.get(link.from);
-  const to = byId.get(link.to);
+export function linkPoints(link: DiagramLink, byId: ReadonlyMap<string, DiagramNode>): [Position, Position] {
+  // `!`: the links of a diagram join its nodes (normalize drops the others)
+  const from = byId.get(link.from)!;
+  const to = byId.get(link.to)!;
   return [edgePoint(from, centre(to)), edgePoint(to, centre(from))];
 }
 
 // The zones (shapes marked data-zone) that hold a node: its box inside theirs
-export function zonesOf(node, diagram, shapes) {
+export function zonesOf(node: DiagramNode, diagram: Diagram, shapes: ReadonlyMap<string, Shape>): DiagramNode[] {
   return diagram.nodes.filter((zone) => zone !== node && shapes.get(zone.shape)?.zone && node.x >= zone.x && node.y >= zone.y && node.x + node.w <= zone.x + zone.w && node.y + node.h <= zone.y + zone.h);
 }
 
-export const readingOrder = (nodes) => [...nodes].sort((a, b) => (Math.abs(a.y - b.y) < 16 ? a.x - b.x : a.y - b.y));
+export const readingOrder = (nodes: readonly DiagramNode[]): DiagramNode[] => [...nodes].sort((a, b) => (Math.abs(a.y - b.y) < 16 ? a.x - b.x : a.y - b.y));
 
 // Notes numbered in reading order: the nodes with a note, the sticky notes, then the links with a note
-export function numbered(diagram, shapes) {
+export function numbered(diagram: Diagram, shapes: ReadonlyMap<string, Shape>): DiagramNote[] {
   const nodes = readingOrder(diagram.nodes).filter((node) => node.note || (shapes.get(node.shape)?.note && node.label));
-  return [...nodes.map((node) => ({ kind: 'node', item: node })), ...diagram.links.filter((link) => link.note).map((link) => ({ kind: 'link', item: link }))].map((entry, index) => ({ ...entry, number: index + 1 }));
+  return [...nodes.map((node): NotedItem => ({ kind: 'node', item: node })), ...diagram.links.filter((link) => link.note).map((link): NotedItem => ({ kind: 'link', item: link }))].map((entry, index) => ({ ...entry, number: index + 1 }));
 }
 
-function wrap(text, width, size) {
+function wrap(text: string, width: number, size: number) {
   const perLine = Math.max(4, Math.floor(width / (size * 0.52)));
-  const lines = [];
+  const lines: string[] = [];
   for (const paragraph of String(text).split('\n')) {
     let line = '';
     for (const word of paragraph.split(/\s+/).filter(Boolean)) {
@@ -126,14 +233,14 @@ function wrap(text, width, size) {
   }
   return lines;
 }
-function textBlock(text, x, y, width, size, color, { weight = 400, anchor = 'middle', maxLines = 99, middle = false } = {}) {
+function textBlock(text: string, x: number, y: number, width: number, size: number, color: string, { weight = 400, anchor = 'middle', maxLines = 99, middle = false }: { weight?: number; anchor?: 'start' | 'middle'; maxLines?: number; middle?: boolean } = {}) {
   const lines = wrap(text, width, size).slice(0, maxLines);
   const lineHeight = Math.round(size * 1.3);
   const top = middle ? y - ((lines.length - 1) * lineHeight) / 2 - size * 0.35 + size : y + size;
   return `<text x="${x}" y="${top.toFixed(1)}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${color}" text-anchor="${anchor}">${lines.map((line, index) => `<tspan x="${x}" dy="${index ? lineHeight : 0}">${xml(line)}</tspan>`).join('')}</text>`;
 }
 
-export function renderNode(node, shape) {
+export function renderNode(node: DiagramNode, shape: Shape | undefined): string {
   if (!shape) return `<rect x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" fill="#fff" stroke="#b91c1c" stroke-dasharray="4 3"/>${textBlock(`? ${node.shape}`, node.x + node.w / 2, node.y + node.h / 2, node.w - 8, 12, '#b91c1c', { middle: true })}`;
   const [ink, fill, soft] = COLORS[node.color] ?? COLORS.default;
   const below = shape.text === 'below';
@@ -150,7 +257,7 @@ export function renderNode(node, shape) {
   return `${art}${label}`;
 }
 
-export function renderLink(link, byId) {
+export function renderLink(link: DiagramLink, byId: ReadonlyMap<string, DiagramNode>): string {
   const [a, b] = linkPoints(link, byId);
   const dash = link.style === 'dashed' ? ' stroke-dasharray="7 5"' : '';
   const markers = `${link.arrow !== 'none' ? ' marker-end="url(#dz-arrow)"' : ''}${link.arrow === 'both' ? ' marker-start="url(#dz-arrow-start)"' : ''}`;
@@ -169,31 +276,32 @@ export const STYLE = `<style>.dz-shape *{vector-effect:non-scaling-stroke}${Obje
 
 // The order things are drawn in: zones first (they hold the others), then the links, then the nodes, so arrows end on top
 // of zones and under boxes
-export function layers(diagram, shapes) {
+export function layers(diagram: Diagram, shapes: ReadonlyMap<string, Shape>): { zones: DiagramNode[]; others: DiagramNode[] } {
   const zones = diagram.nodes.filter((node) => shapes.get(node.shape)?.zone);
   const others = diagram.nodes.filter((node) => !shapes.get(node.shape)?.zone);
   return { zones, others };
 }
 
-const marker = (number, cx, cy) => `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="#6d4aff"/><text x="${cx.toFixed(1)}" y="${(cy + 4).toFixed(1)}" font-family="${FONT}" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">${number}</text>`;
+const marker = (number: number, cx: number, cy: number) => `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="#6d4aff"/><text x="${cx.toFixed(1)}" y="${(cy + 4).toFixed(1)}" font-family="${FONT}" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">${number}</text>`;
 
-export function markerPlace(entry, byId) {
+export function markerPlace(entry: NotedItem, byId: ReadonlyMap<string, DiagramNode>): Position {
   if (entry.kind === 'node') return { x: entry.item.x + entry.item.w, y: entry.item.y };
   const [a, b] = linkPoints(entry.item, byId);
   return { x: (a.x + b.x) / 2 + 14, y: (a.y + b.y) / 2 - 14 };
 }
 
-export function renderSvg(diagram, shapes) {
+export function renderSvg(diagram: Diagram, shapes: ReadonlyMap<string, Shape>): string {
   const { width, height } = diagram;
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const { zones, others } = layers(diagram, shapes);
   const notes = numbered(diagram, shapes);
   const pad = 24;
   const legendWidth = Math.max(width, 480);
+  // `byId.get(…)!`: the links of a diagram join its nodes (normalize drops the others)
   const entries = [
     { text: `${diagram.title} · ${diagram.nodes.length} elements, ${diagram.links.length} links`, size: 15, weight: 700 },
     ...(diagram.note ? [{ text: diagram.note, size: 13 }] : []),
-    ...notes.map(({ number, kind, item }) => ({ text: `${number}. ${kind === 'node' ? `[${item.shape}${item.label && !shapes.get(item.shape)?.note ? ` “${item.label}”` : ''}] ${shapes.get(item.shape)?.note ? item.label : item.note}` : `[link ${byId.get(item.from).label || item.from} → ${byId.get(item.to).label || item.to}] ${item.note}`}`, size: 13 })),
+    ...notes.map(({ number, kind, item }) => ({ text: `${number}. ${kind === 'node' ? `[${item.shape}${item.label && !shapes.get(item.shape)?.note ? ` “${item.label}”` : ''}] ${shapes.get(item.shape)?.note ? item.label : item.note}` : `[link ${byId.get(item.from)!.label || item.from} → ${byId.get(item.to)!.label || item.to}] ${item.note}`}`, size: 13 })),
   ];
   let cursor = height + pad;
   const legend = entries.map((entry) => {
@@ -221,9 +329,9 @@ ${legend}
 }
 
 // The diagram in words, for an agent: every element top to bottom with its zone, then every link
-export function describe(diagram, shapes) {
+export function describe(diagram: Diagram, shapes: ReadonlyMap<string, Shape>): string {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
-  const name = (node) => `${node.label ? `"${node.label}"` : node.id} (${shapes.get(node.shape)?.label ?? node.shape})`;
+  const name = (node: DiagramNode) => `${node.label ? `"${node.label}"` : node.id} (${shapes.get(node.shape)?.label ?? node.shape})`;
   const numbers = new Map(numbered(diagram, shapes).map(({ number, item }) => [item.id, number]));
   const lines = [`Diagram ${diagram.id}: "${diagram.title}"  ${diagram.nodes.length} element(s), ${diagram.links.length} link(s)  (${diagram.updated})`];
   if (diagram.note) lines.push(`The architect says: ${diagram.note}`);
@@ -234,11 +342,12 @@ export function describe(diagram, shapes) {
     lines.push(`  ${number}${node.id} ${name(node)}${inside.length ? `  in ${inside.join(' › ')}` : ''}${node.note ? `  NOTE: ${node.note}` : ''}`);
   }
   if (diagram.links.length) {
+    // `byId.get(…)!`: the links of a diagram join its nodes (normalize drops the others)
     lines.push('', 'Links:');
     for (const link of diagram.links) {
       const arrow = link.arrow === 'both' ? '↔' : link.arrow === 'none' ? '—' : '→';
       const number = numbers.has(link.id) ? `[${numbers.get(link.id)}] ` : '';
-      lines.push(`  ${number}${name(byId.get(link.from))} ${arrow} ${name(byId.get(link.to))}${link.label ? `: ${link.label}` : ''}${link.style === 'dashed' ? ' (dashed)' : ''}${link.note ? `  NOTE: ${link.note}` : ''}`);
+      lines.push(`  ${number}${name(byId.get(link.from)!)} ${arrow} ${name(byId.get(link.to)!)}${link.label ? `: ${link.label}` : ''}${link.style === 'dashed' ? ' (dashed)' : ''}${link.note ? `  NOTE: ${link.note}` : ''}`);
     }
   }
   return lines.join('\n');

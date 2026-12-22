@@ -2,23 +2,26 @@
 //   node scripts/dev/test.mjs <layer>                 core | app | details | e2e | tooling
 //   node scripts/dev/test.mjs <layer> --dependents    the layer and every layer above it (core -> core, app, details)
 //   node scripts/dev/test.mjs all                     every folder
+// The package is built first (the tests run what ships, in dist/); --no-build skips it.
 // Extra arguments after "--" go to node --test.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { layersFor } from './lib/rules.mjs';
 import { testFiles } from './lib/files.mjs';
+import { runBuild } from './lib/run-build.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const args = process.argv.slice(2);
 const split = args.indexOf('--');
-const [layer, ...flags] = split === -1 ? args : args.slice(0, split);
+const [layer, ...given] = split === -1 ? args : args.slice(0, split);
+const flags = given.filter((flag) => flag !== '--no-build');
 const extra = split === -1 ? [] : args.slice(split + 1);
 
 let folders;
 try {
   folders = layersFor(layer, flags);
 } catch (error) {
-  console.error(`${error.message}\nUsage: node scripts/dev/test.mjs <core|app|details|e2e|tooling|all> [--dependents] [-- node --test args]`);
+  console.error(`${error.message}\nUsage: node scripts/dev/test.mjs <core|app|details|e2e|tooling|all> [--dependents] [--no-build] [-- node --test args]`);
   process.exit(2);
 }
 const files = testFiles(ROOT, folders);
@@ -26,5 +29,7 @@ if (!files.length) {
   console.log(`No test yet in: ${folders.join(', ')}`);
   process.exit(0);
 }
+// an old dist/ is never tested: a failed build stops here
+if (!given.includes('--no-build') && !runBuild()) process.exit(1);
 const result = spawnSync(process.execPath, ['--test', '--test-timeout=60000', ...extra, ...files], { cwd: ROOT, stdio: 'inherit' });
 process.exit(result.status ?? 1);

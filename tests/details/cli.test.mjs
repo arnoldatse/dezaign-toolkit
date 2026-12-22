@@ -6,29 +6,30 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DesignError, fileMissingError } from '../../toolkit/tools/core/errors.mjs';
-import { runCheck } from '../../toolkit/tools/details/cli/check.mjs';
-import { runComments } from '../../toolkit/tools/details/cli/comments.mjs';
-import { runDeliver } from '../../toolkit/tools/details/cli/deliver.mjs';
-import { runDiagrams } from '../../toolkit/tools/details/cli/diagrams.mjs';
-import { runDocuments } from '../../toolkit/tools/details/cli/documents.mjs';
-import { failureOf, runCommand, workError } from '../../toolkit/tools/details/cli/failure.mjs';
-import { runMigrate } from '../../toolkit/tools/details/cli/migrate.mjs';
-import { setupCommands } from '../../toolkit/tools/details/cli/setup.mjs';
-import { runShoot } from '../../toolkit/tools/details/cli/shoot.mjs';
-import { runStatus } from '../../toolkit/tools/details/cli/status.mjs';
-import { runWireframes } from '../../toolkit/tools/details/cli/wireframes.mjs';
-import { composeAnchors } from '../../toolkit/tools/details/composition-browser.mjs';
-import { repositoryRoot } from '../../toolkit/tools/details/composition-commands.mjs';
+import { DesignError, fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
+import { runCheck } from '../../dist/toolkit/tools/details/cli/check.mjs';
+import { runComments } from '../../dist/toolkit/tools/details/cli/comments.mjs';
+import { runDeliver } from '../../dist/toolkit/tools/details/cli/deliver.mjs';
+import { runDiagrams } from '../../dist/toolkit/tools/details/cli/diagrams.mjs';
+import { runDocuments } from '../../dist/toolkit/tools/details/cli/documents.mjs';
+import { failureOf, runCommand, workError } from '../../dist/toolkit/tools/details/cli/failure.mjs';
+import { runMigrate } from '../../dist/toolkit/tools/details/cli/migrate.mjs';
+import { setupCommands } from '../../dist/toolkit/tools/details/cli/setup.mjs';
+import { runShoot } from '../../dist/toolkit/tools/details/cli/shoot.mjs';
+import { runStatus } from '../../dist/toolkit/tools/details/cli/status.mjs';
+import { runWireframes } from '../../dist/toolkit/tools/details/cli/wireframes.mjs';
+import { composeAnchors } from '../../dist/toolkit/tools/details/composition-browser.mjs';
+import { repositoryRoot } from '../../dist/toolkit/tools/details/composition-commands.mjs';
 import { MemoryOutput } from '../app/helpers/fake-browser.mjs';
-import { CheckCommentAnchorsUseCase, ReanchorCommentUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
-import { withCleanup } from '../../toolkit/tools/app/shared/cleanup.mjs';
-import { composeDesign } from '../../toolkit/tools/details/composition.mjs';
+import { CheckCommentAnchorsUseCase, ReanchorCommentUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
+import { withCleanup } from '../../dist/toolkit/tools/app/shared/cleanup.mjs';
+import { composeDesign } from '../../dist/toolkit/tools/details/composition.mjs';
 import { ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
 import { makeDesignCopy, makeGit, hasGit, childEnvironment, FIXTURES } from '../e2e/helpers/design-fixture.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const toolkit = join(ROOT, 'toolkit');
+const DIST = join(ROOT, 'dist');
+const toolkit = join(DIST, 'toolkit');
 
 async function withDesign(work, source) {
   const copy = makeDesignCopy(source);
@@ -337,7 +338,7 @@ describe('deliver', () => {
   const run = async (dir, args, extra = {}) => {
     const output = new MemoryOutput();
     const errors = new MemoryOutput();
-    const code = await runDeliver({ args, packaged: false, content: dir, toolkit, packageFolder: ROOT, root: dirname(dir), output, errors, prompt: new ScriptedPrompt([], false), environment: childEnvironment(), ...extra });
+    const code = await runDeliver({ args, packaged: false, content: dir, toolkit, packageFolder: DIST, root: dirname(dir), output, errors, prompt: new ScriptedPrompt([], false), environment: childEnvironment(), ...extra });
     return { code, output: output.lines, errors: errors.lines };
   };
 
@@ -422,7 +423,7 @@ describe('the setup', () => {
       makeGit({})(temp, 'init', '--quiet');
       const below = join(temp, 'sub');
       mkdirSync(below);
-      const commands = setupCommands({ packageFolder: ROOT, current: below, output: new MemoryOutput(), prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x' }) });
+      const commands = setupCommands({ packageFolder: DIST, current: below, output: new MemoryOutput(), prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x' }) });
       await commands.init(['--empty', '--yes', '--no-install']);
       assert.deepEqual([existsSync(join(temp, 'design', 'design.json')), existsSync(join(below, 'design'))], [true, false]);
     } finally {
@@ -434,7 +435,7 @@ describe('the setup', () => {
     const temp = mkdtempSync(join(tmpdir(), 'dezaign-setup-'));
     try {
       const output = new MemoryOutput();
-      const commands = setupCommands({ packageFolder: ROOT, current: temp, output, prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x', GIT_CEILING_DIRECTORIES: dirname(temp) }) });
+      const commands = setupCommands({ packageFolder: DIST, current: temp, output, prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x', GIT_CEILING_DIRECTORIES: dirname(temp) }) });
       assert.deepEqual(Object.keys(commands), ['init', 'adopt', 'skills']);
       await commands.init(['--empty', '--yes', '--no-install']);
       assert.equal(readJson(join(temp, 'design', 'package.json')).devDependencies['dezaign-toolkit'], 'file:x');

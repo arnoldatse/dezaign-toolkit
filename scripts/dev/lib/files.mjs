@@ -4,6 +4,9 @@ import { join, relative } from 'node:path';
 
 const SKIPPED = new Set(['node_modules', '.git', 'screenshots', '.delivery']);
 
+/** The path of a file relative to a folder, with `/` on every system. */
+export const slashed = (base, path) => relative(base, path).split('\\').join('/');
+
 /**
  * Every file under a folder, symbolic links skipped.
  * @param {string} dir
@@ -32,6 +35,6 @@ export function testFiles(root, folders) {
   return folders.flatMap((name) => {
     const dir = join(root, 'tests', name);
     if (!existsSync(dir)) return [];
-    return walk(dir).filter((file) => file.endsWith('.test.mjs')).map((file) => relative(root, file).split('\\').join('/'));
+    return walk(dir).filter((file) => file.endsWith('.test.mjs')).map((file) => slashed(root, file));
   });
 }

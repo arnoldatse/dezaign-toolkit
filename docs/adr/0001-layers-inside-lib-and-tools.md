@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-12-18, plan DT-19: decisions D1, D2, D3, D5, D6, D7)
 - Ticket: DT-19 (clean-architecture refactor of the toolkit, behavior unchanged)
+- Amended by ADR-0002 (2026-12-22): the toolkit is being converted to TypeScript and built into `dist/`; "nothing is built" no longer holds
 
 ## Context
 

@@ -1,7 +1,7 @@
 // Rules of the setup commands (toolkit/tools/core/setup.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as s from '../../toolkit/tools/core/setup.mjs';
+import * as s from '../../dist/toolkit/tools/core/setup.mjs';
 import { refused } from './helpers/refused.mjs';
 
 test('options: flags and the two options with a value', () => {

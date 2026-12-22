@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isPortPath, joinPath, uiPath } from '../../toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isPortPath, joinPath, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
 
-const TOOLS = fileURLToPath(new URL('../../toolkit/tools/', import.meta.url));
+const TOOLS = fileURLToPath(new URL('../../dist/toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
 
 test('the names at the root of the design folder, frozen', () => {

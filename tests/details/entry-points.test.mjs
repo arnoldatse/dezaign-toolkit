@@ -6,13 +6,13 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { makeDesignCopy, childEnvironment, ROOT } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, childEnvironment, DIST } from '../e2e/helpers/design-fixture.mjs';
 
 test('journal.mjs and anchors.mjs export their functions, and the journal of the example design is read', () => {
   const copy = makeDesignCopy();
   appendFileSync(join(copy.dir, 'ui', 'DECISIONS.md'), '\n## D-001 · One\n- Decision: a\n- Why: b\n- Memory: not used\n');
   try {
-    const module = (name) => JSON.stringify(pathToFileURL(join(ROOT, 'toolkit', 'tools', name)).href);
+    const module = (name) => JSON.stringify(pathToFileURL(join(DIST, 'toolkit', 'tools', name)).href);
     const script = `const journal = await import(${module('journal.mjs')});
 const anchors = await import(${module('anchors.mjs')});
 const changes = await journal.readChanges();

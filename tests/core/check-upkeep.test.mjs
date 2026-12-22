@@ -1,7 +1,7 @@
 // The rules of `npm run check` about what is kept up to date, and its report (core/check-upkeep.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, templateHeadings } from '../../toolkit/tools/core/check-upkeep.mjs';
+import { changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, templateHeadings } from '../../dist/toolkit/tools/core/check-upkeep.mjs';
 
 test('the message of the old layout names the design folder', () => {
   assert.equal(oldLayoutMessage('content'), 'error: the design is in the old layout (content/pages/…): run npm run migrate (it moves the UI design into content/ui/)');

@@ -7,11 +7,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PlaywrightAnchorBrowser, PlaywrightShotBrowser, launchChromium } from '../../toolkit/tools/details/browser/playwright.mjs';
-import { FsScreenshots } from '../../toolkit/tools/details/fs/screenshots.mjs';
-import { HttpPreviewServer } from '../../toolkit/tools/details/http/preview-server.mjs';
-import { ProcessDesignChecker } from '../../toolkit/tools/details/system/design-checker.mjs';
-import { sha1Fingerprint } from '../../toolkit/tools/details/system/fingerprint.mjs';
+import { PlaywrightAnchorBrowser, PlaywrightShotBrowser, launchChromium } from '../../dist/toolkit/tools/details/browser/playwright.mjs';
+import { FsScreenshots } from '../../dist/toolkit/tools/details/fs/screenshots.mjs';
+import { HttpPreviewServer } from '../../dist/toolkit/tools/details/http/preview-server.mjs';
+import { ProcessDesignChecker } from '../../dist/toolkit/tools/details/system/design-checker.mjs';
+import { sha1Fingerprint } from '../../dist/toolkit/tools/details/system/fingerprint.mjs';
 import { FakeAnchorBrowser, FakePreviewServer, FakeShotBrowser, MemoryScreenshots } from '../app/helpers/fake-browser.mjs';
 import { FakeDesignChecker } from '../app/helpers/fake-design-checker.mjs';
 import { MemoryDesignFiles } from '../app/helpers/memory-design-files.mjs';

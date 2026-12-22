@@ -11,11 +11,11 @@ import { PassThrough, Writable } from 'node:stream';
 import { MemoryFileTimes } from '../app/helpers/memory-file-times.mjs';
 import { MemoryTempFolders } from '../app/helpers/memory-project-files.mjs';
 import { RecordingOutput, ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
-import { FsFileTimes } from '../../toolkit/tools/details/fs/file-times.mjs';
-import { FsTempFolders } from '../../toolkit/tools/details/fs/temp-folders.mjs';
-import { SystemClock } from '../../toolkit/tools/details/system/clock.mjs';
-import { ConsoleOutput } from '../../toolkit/tools/details/system/output.mjs';
-import { TerminalPrompt } from '../../toolkit/tools/details/system/prompt.mjs';
+import { FsFileTimes } from '../../dist/toolkit/tools/details/fs/file-times.mjs';
+import { FsTempFolders } from '../../dist/toolkit/tools/details/fs/temp-folders.mjs';
+import { SystemClock } from '../../dist/toolkit/tools/details/system/clock.mjs';
+import { ConsoleOutput } from '../../dist/toolkit/tools/details/system/output.mjs';
+import { TerminalPrompt } from '../../dist/toolkit/tools/details/system/prompt.mjs';
 
 const collected = () => {
   const stream = new PassThrough();
@@ -101,7 +101,7 @@ describe('the prompt', () => {
   });
 
   test('without an interrupt of its own, Ctrl-C stops the program with 130 and no answer', () => {
-    const adapter = new URL('../../toolkit/tools/details/system/prompt.mjs', import.meta.url).href;
+    const adapter = new URL('../../dist/toolkit/tools/details/system/prompt.mjs', import.meta.url).href;
     const code = `import { PassThrough } from 'node:stream';
 import { TerminalPrompt } from ${JSON.stringify(adapter)};
 const input = new PassThrough();

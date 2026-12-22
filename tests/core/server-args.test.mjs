@@ -1,7 +1,7 @@
 // Rules of the server arguments (toolkit/tools/core/server-args.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { portAsked } from '../../toolkit/tools/core/server-args.mjs';
+import { portAsked } from '../../dist/toolkit/tools/core/server-args.mjs';
 
 test('the port: the last of the forms on the command line, else PORT when not empty, else 4300', () => {
   assert.equal(portAsked([], undefined), 4300);

@@ -1,7 +1,7 @@
 // The use cases of the Markdown documents, on the in-memory design (behavior of the documents store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, ListEveryDocumentUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
+import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, ListEveryDocumentUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { refusedLater } from './helpers/refused.mjs';

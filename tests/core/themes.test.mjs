@@ -1,7 +1,7 @@
 // Rules of the themes (toolkit/tools/core/themes.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as t from '../../toolkit/tools/core/themes.mjs';
+import * as t from '../../dist/toolkit/tools/core/themes.mjs';
 import { refused } from './helpers/refused.mjs';
 
 test('declarations are read in order, trimmed, only custom properties at the start of a line', () => {

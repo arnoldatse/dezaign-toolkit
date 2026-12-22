@@ -1,7 +1,7 @@
-// Characterization of toolkit/lib/core/wireframe.js (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
+// Characterization of toolkit/lib/core/wireframe.ts (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, numbered, renderSvg, renderElement, strokeToElement, readingOrder, TYPES, SIZES, DEFAULT_SIZE } from '../../toolkit/lib/core/wireframe.js';
+import { normalize, numbered, renderSvg, renderElement, strokeToElement, readingOrder, TYPES, SIZES, DEFAULT_SIZE } from '../../dist/toolkit/lib/core/wireframe.js';
 
 const TODAY = '2026-12-18';
 const base = { id: 'home', title: 'Home', width: 375, height: 812, elements: [{ type: 'button', x: 10, y: 20, w: 100, h: 40, text: 'Go', note: 'Starts' }] };

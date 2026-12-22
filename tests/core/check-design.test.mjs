@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes,
   inSpaces, ownSpaces, registrationErrors, requiredFiles, spaceFolderProbes, spaceProblems, specErrors, specProbes, themeIdOf, themeProblems, tokensOf,
-} from '../../toolkit/tools/core/check-design.mjs';
+} from '../../dist/toolkit/tools/core/check-design.mjs';
 
 const base = { pages: [], components: [], languages: ['en'], defaultLanguage: 'en' };
 

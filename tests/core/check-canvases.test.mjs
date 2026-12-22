@@ -1,7 +1,7 @@
 // The rules of `npm run check` about the wireframes, the diagrams and the documents (core/check-canvases.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../toolkit/tools/core/check-canvases.mjs';
+import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../dist/toolkit/tools/core/check-canvases.mjs';
 
 const today = '2026-01-01';
 const wire = (id) => JSON.stringify({ id, title: 'T' });

@@ -75,7 +75,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a list or a table exported from `toolkit/tools/core/` or `toolkit/lib/core/` that an importer could widen (a set of statuses, of platforms, of roots, of parts) is made with `Object.freeze`, nested objects too.
 - **Risk**: any importer could widen a validation allow-list for the whole process.
 - **Scope**: `toolkit/tools/core`, `toolkit/lib/core`.
-- **Check**: review; `grep -nE "^export const [A-Z_]+ = [\[{]" toolkit/tools/core toolkit/lib/core` returns nothing without `Object.freeze` (except `COLORS`; `RESERVED`, a `Set` exported by `lib/core/spaces.js`, is the other kept exception and is checked by review).
+- **Check**: review; `grep -rnE "^export const [A-Z_]+(: .+)? = [\[{]" toolkit/tools/core toolkit/lib/core` returns nothing without `Object.freeze` (except `COLORS`; `RESERVED`, a `Set` exported by `lib/core/spaces.ts`, is the other kept exception and is checked by review).
 - **Source**: the guardians' round 1 on DT-19a unit 1 (the shared constants of `lib/core`, `COLORS` and `RESERVED`, are kept as they were: they are the public API of modules the browser loads).
 
 ### CR-10 — A layer's coverage comes from its own tests
@@ -83,7 +83,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the 90 % threshold of the files of a layer is reached by the tests of that layer (`tests/<layer>/`), not by tests of other layers or of legacy code; every `DesignError` is asserted on its code, message and params together (`tests/core/helpers/refused.mjs`).
 - **Risk**: coverage borrowed from `tests/legacy` or `tests/e2e` disappears when those move, and hides untested rules meanwhile; the params are the future error keys.
 - **Scope**: `tests/core`, `tests/app`, `tests/coverage-scope.json`.
-- **Check**: `node --test --experimental-test-coverage --test-coverage-include="toolkit/tools/core/**" --test-coverage-include="toolkit/lib/core/**" tests/core/*.test.mjs` shows at least 90 % branches on each file.
+- **Check**: `node --test --experimental-test-coverage --test-coverage-include="dist/toolkit/tools/core/**" --test-coverage-include="dist/toolkit/lib/core/**" tests/core/*.test.mjs` (after `npm run build`) shows at least 90 % branches on each file.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
 ### CR-11 — Literals generated from the code are read once against their fixture
@@ -100,19 +100,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Risk**: a condition can be loosened or removed with every test still green (`nearEdge > 0.8` became `> 0.72` or `true` in DT-19a unit 1).
 - **Scope**: `tests/core`, `tests/app`.
 - **Check**: review by the `test-guardian`, by reading; mutation testing only in the audit phase (skill `test-guardian` section 1).
-- **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.js`; `markdown.js`; `styles.mjs`).
+- **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.ts`; `markdown.ts`; `styles.mjs`).
 
 ### CR-13 — An app helper used by several features lives in `app/shared/`
 
 - **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mjs`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
 - **Risk**: features that import each other become one block (a change in one breaks the other), and the copies of a helper drift (one keeps the CRLF of a file, another loses it).
 - **Scope**: `toolkit/tools/app/`.
-- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`: an app feature that imports another feature is reported; pinned in `tests/tooling/layers.test.mjs`); review for the copies.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`: an app feature that imports another feature at runtime is reported; pinned in `tests/tooling/layers.test.mjs`); review for the copies.
 - **Source**: the guardians' round 1 on DT-19a unit 2 (clean architecture To fix 1, conformity T3).
 
 ### CR-14 — An injected use case is typed by its real class, and one test wires the real one
 
-- **Rule**: a use case given to another by its constructor is typed in JSDoc by a type-only import of its real class (`import('../documents/use-cases.mjs').RelinkEmbedsUseCase`), never by a structural type written again; and at least one test of the receiving use case wires the real class, not only a fake.
+- **Rule**: a use case given to another by its constructor is typed by a type-only import of its real class (`import type` in TypeScript; in JavaScript a JSDoc `import('../documents/use-cases.mjs').RelinkEmbedsUseCase`), never by a structural type written again; and at least one test of the receiving use case wires the real class, not only a fake.
 - **Risk**: a structural copy of the type and a fake that answers anything both keep passing when the real use case changes its input, so the two features drift apart unseen.
 - **Scope**: `toolkit/tools/app/`, `tests/app/`.
 - **Check**: review.
@@ -301,3 +301,92 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/details`.
 - **Check**: `grep -rn "stdout.write\|stream.write" toolkit/tools/details` finds nothing; `tests/details/system.test.mjs` pins a closed stream.
 - **Source**: the conformity guardian's end-of-side review of DT-19a (2026-12-22).
+
+### CR-38 — Typing never adds a runtime check
+
+- **Rule**: a conversion to TypeScript adds no `?.`, `??`, guard or default: the type is corrected, not the code.
+- **Risk**: malformed data of an existing design would give another error or none, a change of behavior nobody asked for.
+- **Scope**: every converted file of `bin/` and `toolkit/`.
+- **Check**: `node scripts/dev/compare-emit.mjs <base-ref>` shows no difference but the parentheses of a removed cast; review.
+- **Source**: the plan DT-42 (2026-12-22), section 2.8.
+
+### CR-39 — JSON gets its type once, where it is parsed
+
+- **Rule**: a parsed JSON value is typed at the `JSON.parse` call (`const design: DesignConfig = JSON.parse(text)`), not cast again further on.
+- **Risk**: casts spread through the code can disagree, and hide a wrong shape.
+- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Check**: review.
+- **Source**: the plan DT-42 (2026-12-22), section 2.8.
+
+### CR-40 — Import specifiers use the output extension
+
+- **Rule**: a TypeScript file imports `./x.mjs` or `./x.js`, the name of the compiled file.
+- **Risk**: a source extension in a specifier breaks the shipped file or changes a public URL.
+- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Check**: the build (`npm run build`) and the tests on `dist/`; review.
+- **Source**: the plan DT-42 (2026-12-22), section 2.8.
+
+### CR-41 — Nothing compiled is written next to a source
+
+- **Rule**: the compiler writes to a temporary folder and `dist/` only.
+- **Risk**: a compiled file beside its source goes stale, and agents read the wrong one.
+- **Scope**: `scripts/dev/`, the tsconfig files.
+- **Check**: the build refuses a JavaScript and a TypeScript file with the same output; `tsconfig.build.json` has `noEmit`, so a run of `tsc` by hand writes nothing (`tests/tooling/build.test.mjs`); `git status` after a build.
+- **Source**: the plan DT-42 (2026-12-22), section 2.8.
+
+### CR-42 — What the package ships is listed once
+
+- **Rule**: what the npm package is made of is written in `scripts/dev/lib/rules.mjs` and every tool reads it there.
+- **Risk**: a path missing from one copy is silently not published.
+- **Scope**: `scripts/dev/`, `package.json` `files`.
+- **Check**: a tooling test compares the lists with the entries of `files` (`tests/tooling/rules.test.mjs`).
+- **Source**: the conformity guardian, 2026-12-22, DT-42a U0.
+
+### CR-43 — A script that filters or gates is tested by running it
+
+- **Rule**: a script of `scripts/dev/` that filters (which files it reads) or gates (whether it goes on after a failure) has a test that runs the script itself, with a fixture that each branch of the gate changes.
+- **Risk**: a tested rule that the script does not call, or calls with an old filter, lets a check stop silently while L1 stays green.
+- **Scope**: `scripts/dev/*.mjs`.
+- **Check**: review by the test guardian; `tests/tooling/`.
+- **Source**: the test guardian, 2026-12-22, DT-42a U0.
+
+### CR-44 — Every call on `dist/` is tried again while the file is busy
+
+- **Rule**: every call of a development tool that reads or changes `dist/` goes through `whenFree` (`scripts/dev/lib/build.mjs`).
+- **Risk**: on Windows another build or a reader makes a call fail for a moment with `EPERM` or `EBUSY`.
+- **Scope**: `scripts/dev/`.
+- **Check**: review of the `*Sync` calls of `scripts/dev/build.mjs`.
+- **Source**: the reliability guardian, 2026-12-22, DT-42a U0.
+
+### CR-45 — A public address kept by a façade has a test that aims at the façade
+
+- **Rule**: a `/lib/<name>.js` address that re-exports a module of `lib/core` has a test that loads the façade itself and compares its exports with the core's, and one that asks the server for both addresses.
+- **Risk**: the screens import these addresses in a way no build checks, so a lost or partial façade leaves every test green.
+- **Scope**: the files of `toolkit/lib/` that re-export a module of `toolkit/lib/core/`.
+- **Check**: `tests/core/lib-facades.test.mjs`, `tests/e2e/http-api.test.mjs`; a new façade is added to both.
+- **Source**: the test guardian, 2026-12-22, DT-42a U1.
+
+### CR-46 — A `Raw*` type never gives an unchecked value the type of the checked one
+
+- **Rule**: in the type of a value that is not checked yet, a field is `unknown`, or a wide type the code reads again, said to be unchecked; the assertion comes after the existing check.
+- **Risk**: a type that says too much makes a reader think the check useless.
+- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Check**: review of the `Raw*` interfaces.
+- **Exception**: `RawDesign` stays a top-level `Partial<DesignConfig>`: its comment says the content of its entries is unchecked. U2 decides whether the `check-*` rules need partial entries (plan, Discoveries); remove this line if the type changes.
+- **Source**: the conformity guardian, 2026-12-22, DT-42a U1.
+
+### CR-47 — An outside value is looked up in a table with `Object.hasOwn`, never with `in`
+
+- **Rule**: whether a value from a file or a request is a key of a table is asked with `Object.hasOwn`.
+- **Risk**: a name every object has (`constructor`, `toString`) passes the validation.
+- **Scope**: `toolkit/`.
+- **Check**: `grep -rnE " in [A-Z]" toolkit`; the existing occurrences are Debt tickets.
+- **Source**: the reliability guardian, 2026-12-22, DT-42a U1.
+
+### CR-48 — A documented update command reaches the next version from the range `init` writes
+
+- **Rule**: a documented command that updates the toolkit installs the next version from the range `init` and `adopt` write in the user's `package.json` (`npm install --save-dev dezaign-toolkit@latest`).
+- **Risk**: a `^0.x` range does not cross a minor version, so the user stays on the old version with no message.
+- **Scope**: the READMEs, the shipped skills and the messages of the commands.
+- **Check**: `git grep -n "npm update dezaign"` on these files, then review.
+- **Source**: the conformity guardian, 2026-12-22, DT-42a end of side.

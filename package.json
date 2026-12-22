@@ -1,6 +1,7 @@
 {
   "name": "dezaign-toolkit",
   "version": "0.1.0",
+  "private": true,
   "description": "Dezaign Toolkit: design an application in plain HTML, CSS and JavaScript, in its own repository, with any coding agent.",
   "type": "module",
   "license": "MIT",
@@ -28,7 +29,7 @@
     ".agents/agents/design-guardian.md"
   ],
   "engines": {
-    "node": ">=20.12"
+    "node": ">=26"
   },
   "keywords": [
     "design",
@@ -39,17 +40,19 @@
     "ai-agents"
   ],
   "scripts": {
-    "serve": "node toolkit/tools/serve.mjs",
-    "check": "node toolkit/tools/check.mjs",
-    "shoot": "node toolkit/tools/shoot.mjs",
-    "status": "node toolkit/tools/status.mjs",
-    "comments": "node toolkit/tools/comments.mjs",
-    "wireframes": "node toolkit/tools/wireframes.mjs",
-    "migrate": "node toolkit/tools/migrate.mjs",
-    "deliver": "node toolkit/tools/deliver.mjs",
-    "diagrams": "node toolkit/tools/diagrams.mjs",
-    "documents": "node toolkit/tools/documents.mjs",
-    "skills": "node bin/dezaign.mjs skills",
+    "build": "node scripts/dev/build.mjs",
+    "check:package": "node scripts/dev/check-package.mjs",
+    "serve": "npm run build && node dist/toolkit/tools/serve.mjs",
+    "check": "npm run build && node dist/toolkit/tools/check.mjs",
+    "shoot": "npm run build && node dist/toolkit/tools/shoot.mjs",
+    "status": "npm run build && node dist/toolkit/tools/status.mjs",
+    "comments": "npm run build && node dist/toolkit/tools/comments.mjs",
+    "wireframes": "npm run build && node dist/toolkit/tools/wireframes.mjs",
+    "migrate": "npm run build && node dist/toolkit/tools/migrate.mjs",
+    "deliver": "npm run build && node dist/toolkit/tools/deliver.mjs",
+    "diagrams": "npm run build && node dist/toolkit/tools/diagrams.mjs",
+    "documents": "npm run build && node dist/toolkit/tools/documents.mjs",
+    "skills": "npm run build && node dist/bin/dezaign.mjs skills",
     "test": "node scripts/dev/test.mjs all",
     "test:core": "node scripts/dev/test.mjs core",
     "test:app": "node scripts/dev/test.mjs app",
@@ -63,5 +66,9 @@
   },
   "dependencies": {
     "playwright-core": "^1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
   }
 }

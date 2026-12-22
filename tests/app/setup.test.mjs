@@ -2,10 +2,10 @@
 // exact texts and files (CR-03), errors with their codes (CR-10), what is asked and when, and the order of what is written (CR-17).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AdoptUseCase, InitUseCase, InstallSkillsUseCase } from '../../toolkit/tools/app/setup/use-cases.mjs';
+import { AdoptUseCase, InitUseCase, InstallSkillsUseCase } from '../../dist/toolkit/tools/app/setup/use-cases.mjs';
 import { AGENT, BINARY, world } from './helpers/setup-world.mjs';
 import { refusedLater } from './helpers/refused.mjs';
-import { AGENT_TOOL_MARKERS } from '../../toolkit/tools/core/setup.mjs';
+import { AGENT_TOOL_MARKERS } from '../../dist/toolkit/tools/core/setup.mjs';
 
 const init = (w, ...args) => new InitUseCase(w).execute({ args });
 const adopt = (w, ...args) => new AdoptUseCase(w).execute({ args });

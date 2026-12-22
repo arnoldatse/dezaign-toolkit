@@ -1,7 +1,7 @@
 // The error of the design rules (toolkit/tools/core/errors.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DesignError, fileMissingError } from '../../toolkit/tools/core/errors.mjs';
+import { DesignError, fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 
 test('a DesignError is an Error with a name, a code, its message and its params (default none)', () => {
   const error = new DesignError('some-code', 'Some text', { a: 1 });

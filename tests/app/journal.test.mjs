@@ -2,7 +2,7 @@
 // of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../toolkit/tools/app/journal/use-cases.mjs';
+import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

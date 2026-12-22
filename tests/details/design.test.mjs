@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { discoverDesign } from '../../toolkit/tools/details/config/design.mjs';
+import { discoverDesign } from '../../dist/toolkit/tools/details/config/design.mjs';
 
 let base;
 before(() => {

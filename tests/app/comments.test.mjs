@@ -1,10 +1,10 @@
 // The use cases of the review comments, on the in-memory design (behavior of the comments store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReanchorCommentUseCase, ReviewCommentsUseCase, CheckCommentAnchorsUseCase, SetCommentStatusUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
+import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReanchorCommentUseCase, ReviewCommentsUseCase, CheckCommentAnchorsUseCase, SetCommentStatusUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
-import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../toolkit/tools/app/anchors/use-cases.mjs';
+import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../dist/toolkit/tools/app/anchors/use-cases.mjs';
 import { FakeAnchorBrowser, FakePreviewServer } from './helpers/fake-browser.mjs';
 
 const clock = new FixedClock();

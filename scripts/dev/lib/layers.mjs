@@ -14,6 +14,10 @@
 // of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
 // And in tools/app, a feature (a folder toolkit/tools/app/<feature>/) imports no other feature: only its own folder, app/shared/
 // and the files at the top of app/ (ports.mjs); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
+// A type-only import (`import type`, `export type … from`, `import('…').Name` in a type) is erased by the compiler: it may
+// cross two app features, and follows every other rule. `import { type X }` stays an import at runtime.
+
+import { DECLARATION } from './rules.mjs';
 
 /** The layers of a side, lowest first. */
 export const LAYERS = ['core', 'app', 'details'];
@@ -33,6 +37,9 @@ const CLOCK = /(?<![.\w$])(new\s+Date(?:\s*\(\s*\)|(?![\w$])(?!\s*[(.]))|Date\s*
 const CLOCK_NAMES = { n: 'new Date()', D: 'Date.now(', M: 'Math.random(' };
 /** The browser globals that lib/core never touches (it also runs in Node). */
 const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
+
+/** Whether a file is code the layer rules read: JavaScript or TypeScript, not a declaration file. */
+export const isLayerSource = (path) => /\.m?[jt]s$/.test(path) && !DECLARATION.test(path);
 
 /**
  * The layer of a file, from its path relative to the repository root (with `/`).
@@ -101,8 +108,10 @@ function inString(state, char, next) {
   } else emit(state, char, char === '\n' ? '\n' : ' ');
 }
 
-// whether a slash here starts a regular expression: at the start, after an operator, a bracket or a keyword (not after `)`)
+// whether a slash here starts a regular expression: at the start, after an operator, a bracket or a keyword (not after `)`
+// nor after the non-null `!` of TypeScript)
 function startsRegex(state) {
+  if (state.last === '!' && /[\w$)\]]!$/.test(state.blank.trimEnd())) return false;
   return state.last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(state.last) || /\b(return|typeof|case|in|of)$/.test(state.blank.trimEnd());
 }
 
@@ -164,19 +173,41 @@ function regexEnd(source, start) {
  * @returns {{ specifiers: string[], computed: boolean }}
  */
 export function importsOf(source) {
+  const { imports, computed } = readImports(source);
+  return { specifiers: imports.map((found) => found.specifier), computed };
+}
+
+/** The end of a statement that imports types only, just before the quote of its specifier. */
+const TYPE_ONLY_CLAUSE = /\b(?:import|export)\s+type(?:\s+[\w$]+|\s*\*(?:\s*as\s+[\w$]+)?|\s*\{[^{}]*\})\s*\bfrom\s*$/;
+
+// every import of a source, each one with whether the compiler erases it
+function readImports(source) {
   const { code, blank } = scan(source);
-  const specifiers = [];
+  const imports = [];
+  const add = (closing, length, typeOnly) => imports.push({ specifier: literalAt(code, closing, length), typeOnly });
   // between the keyword and `from`, a quoted string is only a string-named binding: after `{`, `,` or `as`
   const fixed = /\b(?:import|export)\b(?:[^;'"`()]|(?<=(?:[{,]|\bas)\s*)(?:' *'|" *"))*?\bfrom\s*(['"])( *)\1|\bimport\s*(['"])( *)\3/g;
-  for (const match of blank.matchAll(fixed)) specifiers.push(literalAt(code, match.index + match[0].length - 1, (match[2] ?? match[4]).length));
+  for (const match of blank.matchAll(fixed)) {
+    const closing = match.index + match[0].length - 1;
+    const length = (match[2] ?? match[4]).length;
+    add(closing, length, TYPE_ONLY_CLAUSE.test(blank.slice(match.index, closing - length - 1)));
+  }
   let computed = false;
   for (const call of blank.matchAll(/\bimport\s*\(/g)) {
     const start = call.index + call[0].length;
     const argument = /^\s*(['"])( *)\1\s*[,)]/.exec(blank.slice(start));
-    if (argument) specifiers.push(literalAt(code, start + argument[0].search(/['"]/) + argument[2].length + 1, argument[2].length));
-    else computed = true;
+    if (!argument) computed = true;
+    else add(start + argument[0].search(/['"]/) + argument[2].length + 1, argument[2].length, isTypeQuery(blank, call.index, start + argument[0].length));
   }
-  return { specifiers, computed };
+  return { imports, computed };
+}
+
+// whether an import() is a type: after `typeof`, or with a name read on it that is not a method of a promise, without `await`
+function isTypeQuery(blank, at, end) {
+  const before = blank.slice(0, at).trimEnd();
+  if (/\btypeof$/.test(before)) return true;
+  if (/\bawait$/.test(before) || blank[end - 1] !== ')') return false;
+  return /^\s*\.\s*(?!(?:then|catch|finally)\b)[A-Za-z_$]/.test(blank.slice(end));
 }
 
 // the text of a string whose closing quote is at `closing` and that is `length` characters long
@@ -213,12 +244,12 @@ export function layerProblems(path, source) {
   const report = (message) => problems.push(`${path}: ${message}`);
   const isCore = layer.endsWith('/core');
   const pure = isCore || layer.endsWith('/app');
-  const { specifiers, computed } = importsOf(source);
+  const { imports, computed } = readImports(source);
   if (computed) report('an import() with a computed specifier cannot be checked: give it a literal one');
-  for (const specifier of specifiers) {
+  for (const { specifier, typeOnly } of imports) {
     if (specifier.startsWith('./') || specifier.startsWith('../')) {
       const target = resolveRelative(path, specifier);
-      const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target, path);
+      const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target, path, typeOnly);
       if (problem) report(`imports ${specifier}: ${problem}`);
     } else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
     else if (specifier.startsWith('node:')) {
@@ -240,9 +271,9 @@ export function layerProblems(path, source) {
 const appFeatureOf = (path) => /^toolkit\/tools\/app\/([^/]+)\//.exec(path)?.[1] ?? null;
 
 // why a relative import of `target` from the file `path` in `layer` is not allowed (null when it is)
-function relativeProblem(layer, target, path) {
+function relativeProblem(layer, target, path, typeOnly) {
   const targetLayer = layerOf(target);
-  if (targetLayer === 'tools/app' && layer === 'tools/app') return featureProblem(appFeatureOf(path), appFeatureOf(target));
+  if (targetLayer === 'tools/app' && layer === 'tools/app') return typeOnly ? null : featureProblem(appFeatureOf(path), appFeatureOf(target));
   if (targetLayer) return ALLOWED[layer].includes(targetLayer) ? null : `${layer} imports only ${ALLOWED[layer].join(', ')} (this is ${targetLayer})`;
   if (!target.startsWith('toolkit/')) return `${layer} imports files of toolkit/ only`;
   return MAY_IMPORT_UNLAYERED.has(layer) ? null : `${layer} imports layers only (this is in no layer)`;

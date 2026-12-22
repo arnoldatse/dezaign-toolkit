@@ -2,9 +2,9 @@
 // with the real use cases of the wireframes, the diagrams and their shapes wired in (CR-14).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ShootUseCase } from '../../toolkit/tools/app/shoot/use-cases.mjs';
-import { ListDiagramsUseCase, ListShapesUseCase, ReadDiagramUseCase } from '../../toolkit/tools/app/diagrams/use-cases.mjs';
-import { ListWireframesUseCase, ReadWireframeUseCase } from '../../toolkit/tools/app/wireframes/use-cases.mjs';
+import { ShootUseCase } from '../../dist/toolkit/tools/app/shoot/use-cases.mjs';
+import { ListDiagramsUseCase, ListShapesUseCase, ReadDiagramUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
+import { ListWireframesUseCase, ReadWireframeUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
 import { FakePreviewServer, FakeShotBrowser, MemoryOutput, MemoryScreenshots } from './helpers/fake-browser.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -245,7 +245,7 @@ test('a design without design.json, or a target without screens.json, is the fil
 });
 
 test('no browser: the browser-missing error is thrown and the server is stopped', async () => {
-  const { DesignError } = await import('../../toolkit/tools/core/errors.mjs');
+  const { DesignError } = await import('../../dist/toolkit/tools/core/errors.mjs');
   const { events, run } = setup(withHome(), { launchError: new DesignError('browser-missing', 'No Chrome or Edge found: set DESIGN_BROWSER to the path of a Chromium-based browser') });
   await refusedLater(() => run([]), 'browser-missing', 'No Chrome or Edge found: set DESIGN_BROWSER to the path of a Chromium-based browser');
   assert.deepEqual(events, ['server start', 'browser launch', 'server stop']);

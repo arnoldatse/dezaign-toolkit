@@ -3,15 +3,15 @@
 // order of the steps (CR-17), and the 0.1.x defect that a refusal leaves the temporary clone (kept).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeliverDesignUseCase, PullDesignUseCase } from '../../toolkit/tools/app/deliver/use-cases.mjs';
+import { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
 import { BINARY, REMOTE, deliverWorld, designFiles, designJson } from './helpers/deliver-world.mjs';
 import { notInstalled } from './helpers/fake-process-runner.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 import { sha1 } from './helpers/sha1.mjs';
-import { ReadChangesUseCase } from '../../toolkit/tools/app/journal/use-cases.mjs';
-import { ListCommentsUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
+import { ReadChangesUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
+import { ListCommentsUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
-import { KEEPS_CLONE } from '../../toolkit/tools/app/deliver/errors.mjs';
+import { KEEPS_CLONE } from '../../dist/toolkit/tools/app/deliver/errors.mjs';
 
 // the command picks the use case by the `pull` word (parseArguments)
 const useCaseFor = (w, args) => (args[0] === 'pull' ? new PullDesignUseCase(w) : new DeliverDesignUseCase(w));

@@ -112,7 +112,7 @@ El repositorio incluye lo que tu agente necesita, en `.agents/` (la carpeta del 
 
 ## Instalación
 
-Requisitos: git, Node.js 20.12 o posterior, y Chrome o Edge para las capturas de pantalla (no se descarga nada).
+Requisitos: git, Node.js 26 o posterior, y Chrome o Edge para las capturas de pantalla (no se descarga nada).
 
 1. **Instálelo** en la raíz del repositorio de su proyecto:
 
@@ -142,7 +142,7 @@ Requisitos: git, Node.js 20.12 o posterior, y Chrome o Edge para las capturas de
 
 **¿El diseño en su propio repositorio?** Pon `"delivery": { "repository": "<el repositorio de los desarrolladores>" }` en `design.json` y luego `npx dezaign deliver ui` (skill `design-toolkit`, "Delivering the design").
 
-**Actualice** con `npm update dezaign-toolkit`, luego `npx dezaign migrate` (un diseño hecho con una versión anterior) y `npx dezaign skills` (las nuevas skills): su diseño no se toca. **¿Ya clonó el toolkit en `design/`?** `npx dezaign-toolkit adopt` lo convierte en esta instalación (conserva su diseño y quita la copia del toolkit). **¿Trabaja en el toolkit en sí?** Clone este repositorio: su diseño de ejemplo está en `content/` y `npm run serve` funciona allí como antes.
+**Actualice** con `npm install --save-dev dezaign-toolkit@latest` (en la carpeta del `package.json` que tiene el toolkit: `design/` en un proyecto que no es JavaScript), luego `npx dezaign migrate` (un diseño hecho con una versión anterior) y `npx dezaign skills` (las nuevas skills): su diseño no se toca. **¿Ya clonó el toolkit en `design/`?** `npx dezaign-toolkit adopt` lo convierte en esta instalación (conserva su diseño y quita la copia del toolkit). **El toolkit se usa con npm** (o `npx dezaign-toolkit adopt`): una copia de este repositorio solo sirve para desarrollar el toolkit, con `npm ci` y después `npm run serve` (su diseño de ejemplo está en `content/`).
 
 ## Comandos del día a día
 

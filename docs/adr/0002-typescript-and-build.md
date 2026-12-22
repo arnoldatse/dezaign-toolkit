@@ -1,0 +1,37 @@
+# ADR-0002 — TypeScript and a build
+
+- Status: accepted (2026-12-22, plan DT-42: `docs/plans/2026-12-22-typescript-conversion.md`, decisions D1 to D8 and the amendments)
+- Ticket: DT-42a (build tooling; the conversion follows, layer by layer)
+- Amends: ADR-0001 (its "nothing is built or bundled" and "plain JavaScript" no longer hold; its layers and dependency rules do)
+
+## Context
+
+The toolkit was plain JavaScript ES modules, served and run as written. The conversion to TypeScript needs a compiler, and the published package must keep the same files, addresses and commands, so that installed designs do not change.
+
+## Decisions
+
+- **The package is built in `dist/`** (git-ignored): `package.json` (without `private`, `scripts` and `devDependencies`), `bin/`, `toolkit/`, `content/`, the three shipped `.agents` paths, `README.md` and `LICENSE`. It is published from there. The root `package.json` is `private`, so the repository itself cannot be published.
+- **`.mts` becomes `.mjs`, `.ts` becomes `.js`**, each with its declaration file. Import specifiers keep the output extension (`./x.mjs`), so entry names, URLs and import lines do not change. No TypeScript source is published: under `bin/` and `toolkit/` only the listed extensions are (`scripts/dev/lib/rules.mjs`).
+- **`tsc` only**, no bundler, no source maps, comments kept. One file in, one file out. The order of the conversion is bottom-up, so there is no `allowJs`.
+- **Tests, checks and npm scripts run against `dist/`**: we test what ships. A failed build stops them.
+- **The publish job** installs with `npm ci --ignore-scripts` (it holds the publishing identity), and checks the package content before it publishes (`npm run check:package`).
+- **`dist/` is synchronized, never emptied** (`scripts/dev/build.mjs`): other test runs may be reading it. Only changed files are written, each by a rename; after a successful build it holds exactly the wanted files.
+- **Three tsconfig files**: `tsconfig.base.json` (the checks), `tsconfig.build.json` (the package), `tsconfig.pure.json` (the cores and the app with no DOM and no Node types, so that such a global is a compile error; `types/pure-globals.d.ts` declares the two they use). Types never change the runtime. `tsconfig.build.json` has `noEmit`, which the build turns off with its output folder, so `tsc` run by hand writes nothing beside the sources. This amends ADR-0001 D5: a type-only import may cross two app features, since the compiler erases it; it still obeys the direction of the layers.
+- **Compiler: `typescript` 7.1.2**, exact, the latest stable version, with `@types/node` 26.6.12 and `target` `es2026`, the newest fixed level it offers. It builds the fixtures of `tests/tooling/build.test.mjs`, and the JavaScript of `bin/` and `toolkit/` renamed to TypeScript compiles to the same output (`scripts/dev/compare-emit.mjs`). The fallback planned on 6.0.3 (only for a compiler defect reproduced on our code) is not used.
+- **Node 26 or later** (`engines.node` is `>=26`), the current long-term support line: Arnold's decision after the plan was approved (amendment A11 of the plan). **Breaking change**: a user on Node 24 or older is no longer supported. The build stays: Node does not strip the types of a file inside `node_modules`.
+
+## Consequences
+
+- A checkout no longer runs without a build: `npm ci`, then the npm scripts, which build. Using the toolkit goes through npm or `npx dezaign-toolkit adopt`.
+- Run from this repository, the engine is in `dist/`, no longer beside the design (`content/`), so the toolkit counts as installed as a package and `dezaign deliver toolkit` is refused. Where the repository has its own `design/` folder this was already so. The built package copied in the cloned layout (`bin/`, `toolkit/`, `content/` side by side) behaves as before (`tests/e2e/cloned-layout.test.mjs`).
+- Started from `dist/` in a folder with no design around it, the engine falls back to `dist/content`, a copy: what is written there is lost at the next build. The npm scripts run from the repository root and are not concerned.
+- **A build that reads the sources before a change and writes after a newer build** would put the older content back, both succeeding (not reproduced in 60 tries). Accepted: the next build repairs it, CI is alone in its folder, and a lock would add the case of an abandoned lock.
+- The declaration files of `.mjs` modules name Node types: a TypeScript user who imports them may need `@types/node`.
+- The shipped JavaScript is re-indented by the compiler and loses blank lines.
+
+## Alternatives considered
+
+- Compiling beside the sources: stale files, and agents may read the compiled one.
+- Moving the sources to `src/`: moves every path for no gain.
+- esbuild with `tsc`: a second tool, and the types still need `tsc`.
+- Node's own type stripping for the tests: would test something other than what ships, and does not apply inside `node_modules`.

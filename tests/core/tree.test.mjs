@@ -1,7 +1,7 @@
 // Rules of the helpers of paths and keys (toolkit/tools/core/tree.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inside, moved, newlineOf, sortedKeys } from '../../toolkit/tools/core/tree.mjs';
+import { inside, moved, newlineOf, sortedKeys } from '../../dist/toolkit/tools/core/tree.mjs';
 
 test('inside: the folder itself or under it, not a sibling that starts with the same letters', () => {
   assert.deepEqual([inside('a', 'a'), inside('a/b', 'a'), inside('a/b/c', 'a/b'), inside('ab', 'a'), inside('b', 'a'), inside('a', 'a/b')], [true, true, true, false, false, false]);

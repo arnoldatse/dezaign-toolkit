@@ -1,7 +1,7 @@
 // Rules of where the design is (toolkit/tools/core/design-location.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { designDirName, designFolderIn } from '../../toolkit/tools/core/design-location.mjs';
+import { designDirName, designFolderIn } from '../../dist/toolkit/tools/core/design-location.mjs';
 
 const holding = (...paths) => (path) => paths.includes(path);
 

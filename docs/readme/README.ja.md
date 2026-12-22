@@ -112,7 +112,7 @@ Dezaign Toolkit は、その反復をコードの外に出します。エージ�
 
 ## インストール
 
-必要なもの：git、Node.js 20.12 以降、スクリーンショット用の Chrome または Edge（何もダウンロードされません）。
+必要なもの：git、Node.js 26 以降、スクリーンショット用の Chrome または Edge（何もダウンロードされません）。
 
 1. プロジェクトのリポジトリのルートで**インストールします**：
 
@@ -142,7 +142,7 @@ Dezaign Toolkit は、その反復をコードの外に出します。エージ�
 
 **デザインを専用のリポジトリに置く場合**は、`design.json` に `"delivery": { "repository": "<開発者のリポジトリ>" }` を設定し、`npx dezaign deliver ui` を実行します（スキル `design-toolkit` の「Delivering the design」）。
 
-**更新**は `npm update dezaign-toolkit`、続いて `npx dezaign migrate`（古いバージョンで作ったデザイン）と `npx dezaign skills`（新しい skills）。デザインには触れません。**すでにツールキットを `design/` にクローンしている場合**は、`npx dezaign-toolkit adopt` でこのインストール方式に切り替えます（デザインは残し、ツールキットのコピーを削除）。**ツールキット自体を開発する場合**はこのリポジトリをクローンしてください。サンプルデザインは `content/` にあり、`npm run serve` はこれまでどおり使えます。
+**更新**は `npm install --save-dev dezaign-toolkit@latest`（ツールキットを含む `package.json` のフォルダで実行します。JavaScript ではないプロジェクトでは `design/`）、続いて `npx dezaign migrate`（古いバージョンで作ったデザイン）と `npx dezaign skills`（新しい skills）。デザインには触れません。**すでにツールキットを `design/` にクローンしている場合**は、`npx dezaign-toolkit adopt` でこのインストール方式に切り替えます（デザインは残し、ツールキットのコピーを削除）。**ツールキットの利用は npm 経由です**（または `npx dezaign-toolkit adopt`）。このリポジトリのチェックアウトはツールキット自体の開発用です。`npm ci` の後に `npm run serve` を実行します（サンプルデザインは `content/` にあります）。
 
 ## 日常的に使うコマンド
 

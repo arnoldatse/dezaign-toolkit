@@ -112,7 +112,7 @@ Dezaign Toolkit 把这种迭代从代码里拿出来。你和你的智能体只�
 
 ## 安装
 
-环境要求：git、Node.js 20.12 或更高版本，以及用于截图的 Chrome 或 Edge（不会下载任何东西）。
+环境要求：git、Node.js 26 或更高版本，以及用于截图的 Chrome 或 Edge（不会下载任何东西）。
 
 1. 在项目仓库的根目录**安装它**：
 
@@ -142,7 +142,7 @@ Dezaign Toolkit 把这种迭代从代码里拿出来。你和你的智能体只�
 
 **设计放在单独的仓库？** 在 `design.json` 中设置 `"delivery": { "repository": "<开发者的仓库>" }`，然后运行 `npx dezaign deliver ui`（skill `design-toolkit`，“Delivering the design”）。
 
-**更新**：`npm update dezaign-toolkit`，然后 `npx dezaign migrate`（用旧版本做的设计）和 `npx dezaign skills`（新的 skills）：你的设计不受影响。**已经把工具包克隆到 `design/` 了？** `npx dezaign-toolkit adopt` 会把它转成这种安装方式（保留你的设计，移除工具包副本）。**在开发工具包本身？** 克隆本仓库：示例设计在 `content/` 中，`npm run serve` 照常可用。
+**更新**：`npm install --save-dev dezaign-toolkit@latest`（在包含工具包的 `package.json` 所在文件夹中运行：非 JavaScript 项目为 `design/`），然后 `npx dezaign migrate`（用旧版本做的设计）和 `npx dezaign skills`（新的 skills）：你的设计不受影响。**已经把工具包克隆到 `design/` 了？** `npx dezaign-toolkit adopt` 会把它转成这种安装方式（保留你的设计，移除工具包副本）。**使用工具包请通过 npm**（或 `npx dezaign-toolkit adopt`）：本仓库的检出只用于开发工具包本身，先运行 `npm ci`，再运行 `npm run serve`（示例设计在 `content/` 中）。
 
 ## 日常命令
 

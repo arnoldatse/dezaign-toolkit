@@ -1,7 +1,7 @@
 // Rules of the folders (toolkit/tools/core/folders.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as f from '../../toolkit/tools/core/folders.mjs';
+import * as f from '../../dist/toolkit/tools/core/folders.mjs';
 import { refused } from './helpers/refused.mjs';
 
 test('areas: the parts that have folders, frozen', () => {

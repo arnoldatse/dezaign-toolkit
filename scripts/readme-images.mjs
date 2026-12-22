@@ -1,6 +1,7 @@
 // The pictures of the README (docs/images/), made from the toolkit itself on its example design.
 //   node scripts/readme-images.mjs                 every picture, in every language of the toolkit (docs/images/<name>.<lang>.png)
 //   node scripts/readme-images.mjs board fr        one or a few, by name and/or language
+// The toolkit is built first and the pictures are made from dist/.
 // The example design is copied to a temporary folder first (with two review comments, so the comment screens are not
 // empty): the repository's content/ is never changed. Needs Chrome or Edge (or DESIGN_BROWSER), like npm run shoot.
 // Not part of the npm package (package.json "files"): only the repository's README uses these pictures.
@@ -8,11 +9,13 @@ import { cp, mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runBuild } from './dev/lib/run-build.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUT = join(ROOT, 'docs', 'images');
 const PORT = 4398;
 const base = `http://127.0.0.1:${PORT}`;
+if (!runBuild()) process.exit(1);
 
 // the example design, in a copy the pictures may change
 const work = await mkdtemp(join(tmpdir(), 'dezaign-readme-'));
@@ -21,9 +24,9 @@ let browser;
 try {
   await cp(join(ROOT, 'content'), join(work, 'design'), { recursive: true, filter: (path) => !/[\\/]screenshots[\\/]/.test(path) });
   process.env.DEZAIGN_CONTENT = join(work, 'design');
-  const { startServer } = await import('../toolkit/tools/serve.mjs');
-  const { composeDesign } = await import('../toolkit/tools/details/composition.mjs');
-  const { addComment } = await composeDesign({ content: join(work, 'design'), toolkit: join(ROOT, 'toolkit') });
+  const { startServer } = await import('../dist/toolkit/tools/serve.mjs');
+  const { composeDesign } = await import('../dist/toolkit/tools/details/composition.mjs');
+  const { addComment } = await composeDesign({ content: join(work, 'design'), toolkit: join(ROOT, 'dist', 'toolkit') });
   await addComment.execute({ page: '/pages/home/', state: 'default', body: 'The Add button should say what it adds: "Add an item".', anchor: { selector: '[data-i18n="home.add"]', tag: 'button', text: 'Add' } });
   await addComment.execute({ page: '/pages/home/', state: 'default', body: 'More space between the title and the list on mobile.', anchor: { selector: 'h1', tag: 'h1', text: 'Home' } });
 

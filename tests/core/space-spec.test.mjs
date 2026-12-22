@@ -1,7 +1,7 @@
 // The spec page of a space (toolkit/tools/core/space-spec.mjs): the whole page, as 0.1.x wrote it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { specPage, SPEC_SCREENS } from '../../toolkit/tools/core/space-spec.mjs';
+import { specPage, SPEC_SCREENS } from '../../dist/toolkit/tools/core/space-spec.mjs';
 
 test('the page names the space, and the title loses < > & "', () => {
   assert.equal(specPage('client/web', 'A<b>"&'), `<!doctype html>

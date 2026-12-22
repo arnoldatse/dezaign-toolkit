@@ -1,7 +1,7 @@
 // Rules of the design journal (toolkit/tools/core/journal.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHANGE_FIELDS, parseDecisions, frontMatter, journalErrors, changeFileNames, changeOf, changesToBacklog, decisionsToMemory } from '../../toolkit/tools/core/journal.mjs';
+import { CHANGE_FIELDS, parseDecisions, frontMatter, journalErrors, changeFileNames, changeOf, changesToBacklog, decisionsToMemory } from '../../dist/toolkit/tools/core/journal.mjs';
 
 test('the fields of a change and their values, frozen', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(CHANGE_FIELDS)), { status: ['in-progress', 'done'], design: ['draft', 'review', 'validated'], backlog: ['not-synced', 'synced'] });

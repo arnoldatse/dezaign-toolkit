@@ -1,7 +1,7 @@
 // Rules of the spaces in design.json (toolkit/tools/core/spaces-config.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as s from '../../toolkit/tools/core/spaces-config.mjs';
+import * as s from '../../dist/toolkit/tools/core/spaces-config.mjs';
 import { designError, refused } from './helpers/refused.mjs';
 
 const design = () => ({ languages: ['en'], spaces: [{ id: 'client', title: 'Client' }, { id: 'client/web', title: 'Web', platform: 'web' }], pages: [{ id: 'home', space: 'client' }, { id: 'root' }], components: [{ id: 'btn' }] });

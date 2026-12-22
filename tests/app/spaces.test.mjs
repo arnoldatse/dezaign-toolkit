@@ -1,8 +1,8 @@
 // The use cases of the spaces of the UI design, on the in-memory design (behavior of the spaces store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RelinkPagesUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
-import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../../toolkit/tools/app/spaces/use-cases.mjs';
+import { RelinkPagesUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
+import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../../dist/toolkit/tools/app/spaces/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

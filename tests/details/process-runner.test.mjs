@@ -6,10 +6,10 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpath
 import { tmpdir, userInfo } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MAX_OUTPUT, NodeProcessRunner } from '../../toolkit/tools/details/system/process-runner.mjs';
+import { MAX_OUTPUT, NodeProcessRunner } from '../../dist/toolkit/tools/details/system/process-runner.mjs';
 import { FakeProcessRunner, notInstalled } from '../app/helpers/fake-process-runner.mjs';
 
-const ADAPTER = pathToFileURL(fileURLToPath(new URL('../../toolkit/tools/details/system/process-runner.mjs', import.meta.url))).href;
+const ADAPTER = pathToFileURL(fileURLToPath(new URL('../../dist/toolkit/tools/details/system/process-runner.mjs', import.meta.url))).href;
 const node = process.execPath;
 
 let dir;
