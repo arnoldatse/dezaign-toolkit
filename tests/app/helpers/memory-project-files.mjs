@@ -1,4 +1,4 @@
-// The in-memory fake of the ProjectFiles port (toolkit/tools/app/ports.mjs) and of TempFolders, for the tests of the app layer.
+// The in-memory fake of the ProjectFiles port (toolkit/tools/app/ports.mts) and of TempFolders, for the tests of the app layer.
 // It gives no more than the port promises: a write into a folder that is missing rejects, a folder made over a file is ENOTDIR, a move
 // needs its source, the folder of its target and no target, a file is not removed as a folder nor a folder as a file, a list has no
 // order (insertion order here, never sorted), a path the port does not allow (helpers/confined.mjs) is refused, and a temporary folder

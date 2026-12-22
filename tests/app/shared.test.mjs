@@ -1,4 +1,4 @@
-// The helpers the use cases of every feature share (toolkit/tools/app/shared/files.mjs).
+// The helpers the use cases of every feature share (toolkit/tools/app/shared/files.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

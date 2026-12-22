@@ -1,4 +1,4 @@
-// The error of the design rules (toolkit/tools/core/errors.mjs).
+// The error of the design rules (toolkit/tools/core/errors.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DesignError, fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';

@@ -1,4 +1,4 @@
-// The layout of the design folder (toolkit/tools/core/layout.mjs): the names, written once (CR-18).
+// The layout of the design folder (toolkit/tools/core/layout.mts): the names, written once (CR-18).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

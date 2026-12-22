@@ -13,7 +13,7 @@
 // And in every core and app: no `node:` module, no package, no import whose specifier is computed, and no read of the clock or
 // of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
 // And in tools/app, a feature (a folder toolkit/tools/app/<feature>/) imports no other feature: only its own folder, app/shared/
-// and the files at the top of app/ (ports.mjs); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
+// and the files at the top of app/ (ports.mts); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
 // A type-only import (`import type`, `export type … from`, `import('…').Name` in a type) is erased by the compiler: it may
 // cross two app features, and follows every other rule. `import { type X }` stays an import at runtime.
 
@@ -43,7 +43,7 @@ export const isLayerSource = (path) => /\.m?[jt]s$/.test(path) && !DECLARATION.t
 
 /**
  * The layer of a file, from its path relative to the repository root (with `/`).
- * @param {string} path for example toolkit/tools/core/layout.mjs
+ * @param {string} path for example toolkit/tools/core/layout.mts
  * @returns {string | null} `tools/core`, `lib/app`... or null when the file is in no layer
  */
 export function layerOf(path) {

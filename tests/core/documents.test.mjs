@@ -1,4 +1,4 @@
-// Rules of the documents (toolkit/tools/core/documents.mjs): exact literals observed from 0.1.x.
+// Rules of the documents (toolkit/tools/core/documents.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as d from '../../dist/toolkit/tools/core/documents.mjs';

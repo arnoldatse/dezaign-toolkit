@@ -1,4 +1,4 @@
-// Rules of the anchors of the comments (toolkit/tools/core/anchors.mjs): exact literals observed from 0.1.x.
+// Rules of the anchors of the comments (toolkit/tools/core/anchors.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { anchorPageUrl, anchorProblem, commentsToCheck, noElementError, comparableText } from '../../dist/toolkit/tools/core/anchors.mjs';

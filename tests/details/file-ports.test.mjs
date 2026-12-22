@@ -1,4 +1,4 @@
-// The contract of the DesignFiles, ProjectFiles and ToolkitFiles ports (app/ports.mjs), run against the in-memory fake and the
+// The contract of the DesignFiles, ProjectFiles and ToolkitFiles ports (app/ports.mts), run against the in-memory fake and the
 // file system adapter, so that the fake never gives more than the adapter does (CR-16). What only the file system can fail with
 // is pinned on the adapters alone.
 import test, { describe } from 'node:test';

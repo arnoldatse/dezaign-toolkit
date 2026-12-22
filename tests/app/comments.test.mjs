@@ -8,7 +8,7 @@ import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../dist/toolkit/to
 import { FakeAnchorBrowser, FakePreviewServer } from './helpers/fake-browser.mjs';
 
 const clock = new FixedClock();
-// the owner is given by the constructor (the composition root reads design.json once, core/comments.mjs ownerOf)
+// the owner is given by the constructor (the composition root reads design.json once, core/comments.mts ownerOf)
 const setup = (owner = 'Ana', comments) => {
   const files = new MemoryDesignFiles({ 'design.json': '{"owner":"Not read"}', ...(comments ? { 'comments.json': comments } : {}) });
   return { files, add: new AddCommentUseCase({ files, clock, owner }), status: new SetCommentStatusUseCase({ files, clock, owner }) };

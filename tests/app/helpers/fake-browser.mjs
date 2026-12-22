@@ -1,4 +1,4 @@
-// The in-memory fakes of the browser ports (toolkit/tools/app/ports.mjs, shoot/ports.mjs, anchors/ports.mjs) for the tests
+// The in-memory fakes of the browser ports (toolkit/tools/app/ports.mts, shoot/ports.mts, anchors/ports.mts) for the tests
 // of the app layer. Every fake writes what it is asked, in call order, to one shared list (`events`), so that a test proves the order
 // of the starts, the opens and the closes (CR-17). A fake promises no more than its port: a page answers only for the address it was
 // opened on, a closed page or session is refused, a picture is made of what the page shows.

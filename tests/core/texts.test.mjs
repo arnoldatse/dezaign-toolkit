@@ -1,4 +1,4 @@
-// Rules of the texts (toolkit/tools/core/texts.mjs): exact literals observed from 0.1.x.
+// Rules of the texts (toolkit/tools/core/texts.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkKey, formsOf, checkValue, checkPlaceholders, serializeDictionary, usePattern, mayUseTexts } from '../../dist/toolkit/tools/core/texts.mjs';

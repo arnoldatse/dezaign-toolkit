@@ -1,4 +1,4 @@
-// The rules of `npm run check` about the wireframes, the diagrams and the documents (core/check-canvases.mjs).
+// The rules of `npm run check` about the wireframes, the diagrams and the documents (core/check-canvases.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../dist/toolkit/tools/core/check-canvases.mjs';

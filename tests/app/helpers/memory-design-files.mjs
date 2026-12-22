@@ -1,4 +1,4 @@
-// The in-memory fake of the DesignFiles port (toolkit/tools/app/ports.mjs) and a fixed clock, for the tests of the app layer.
+// The in-memory fake of the DesignFiles port (toolkit/tools/app/ports.mts) and a fixed clock, for the tests of the app layer.
 // It gives no more than the port promises: a write into a folder that is missing rejects, a move needs its source and the folder of its
 // target, a file is not removed as a folder nor a folder as a file, a list has no order (insertion order here, never sorted).
 // A path is relative to the design folder, with `/` and no leading slash; the root is ''. Every method refuses a path the port

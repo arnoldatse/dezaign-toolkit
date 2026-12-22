@@ -1,4 +1,4 @@
-// The two entry points that no command imports (toolkit/tools/journal.mjs and anchors.mjs): their exports, and what the journal
+// The two entry points that no command imports (toolkit/tools/journal.mts and anchors.mts): their exports, and what the journal
 // reads of the example design. Run in a process of their own, as they read the folders when they are loaded.
 import test from 'node:test';
 import assert from 'node:assert/strict';

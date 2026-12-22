@@ -5,7 +5,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
+import { DIST, FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -40,6 +40,11 @@ function design(source) {
   after(() => state.cleanup());
   return state;
 }
+
+// `npx dezaign` needs it on Linux and macOS; `node dist/bin/dezaign.mjs` runs without it
+test('the command starts with its interpreter line', () => {
+  assert.equal(readFileSync(join(DIST, 'bin', 'dezaign.mjs'), 'utf8').split('\n')[0], '#!/usr/bin/env node');
+});
 
 describe('the command line itself', () => {
   test('help, with no argument or with help, --help or -h, is the same text on stdout', () => {

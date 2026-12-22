@@ -1,4 +1,4 @@
-// Rules of the review comments (toolkit/tools/core/comments.mjs): exact literals observed from 0.1.x.
+// Rules of the review comments (toolkit/tools/core/comments.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../../dist/toolkit/tools/core/comments.mjs';
