@@ -269,3 +269,27 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/**`.
 - **Check**: review; replacing the option by its default on a copy must fail a test.
 - **Source**: the test guardian's round 1 on DT-19a unit 3b (2026-12-22).
+
+### CR-34 — A unit is closed only when its tests pass on a fresh export of the commit, or in the CI
+
+- **Rule**: before a unit is closed, its tests pass on a fresh export of its content (`git archive` or a clone, plus the uncommitted files of the unit, ignored files left out) or in the CI, not only in the working tree.
+- **Risk**: the times of the files, the untracked files and the ignored files of one machine hide a failure that every other checkout has.
+- **Scope**: `tests/**`.
+- **Check**: run `npm run check:dev` in the export; the CI of the pull request is green.
+- **Source**: the test guardian's round 2 on DT-19a unit 0 (2026-12-22).
+
+### CR-35 — A script that prints a report ends with `process.exitCode`
+
+- **Rule**: a script of `scripts/dev/` that prints a report sets `process.exitCode` and ends by itself; it never calls `process.exit` right after writing. A remaining `process.exit` follows one short line at most, or passes on the status of a child process that wrote to the terminal itself.
+- **Risk**: on a pipe the end of the report is lost, so the CI hides what failed.
+- **Scope**: `scripts/dev/*.mjs`.
+- **Check**: `grep -n "process.exit(" scripts/dev/*.mjs`; `tests/tooling/layers.test.mjs` pins a report over 64 KB.
+- **Source**: the reliability and conformity guardians' round 2 on DT-19a unit 0 (2026-12-22).
+
+### CR-36 — A test that starts a program removes the inherited `GIT_*` variables
+
+- **Rule**: a test or a test helper that starts a program (the toolkit, git), or gives an environment to a command that starts one, removes the inherited variables whose name starts with `GIT_`, in any case, then adds the ones the test gives (`childEnvironment` of `tests/e2e/helpers/design-fixture.mjs`).
+- **Risk**: a test started by git (a hook, `rebase --exec`) has `GIT_DIR` set to the real repository, and its `git init`, `add` and `commit` work there instead of on the throw-away copy.
+- **Scope**: `tests/**`.
+- **Check**: review; `tests/e2e/deliver.test.mjs` pins the helper.
+- **Source**: the reliability guardian's round 2 on DT-19a unit 0 (2026-12-22).

@@ -3,7 +3,7 @@
 // observed from the code before the clean-architecture refactor.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
 
@@ -430,30 +430,98 @@ describe('status and comments', () => {
 
 describe('wireframes, diagrams and documents', () => {
   const copy = design();
+  // the day `documents` shows is the time of the file, which a checkout sets: the test sets it itself, on the copy (CR-28)
+  const dateDocuments = (dir) => {
+    const time = new Date('2026-03-04T12:00:00.000Z');
+    for (const path of [['documents', 'features', 'home.md'], ['architecture', 'docs', 'overview.md']]) utimesSync(join(dir, ...path), time, time);
+  };
+  before(() => dateDocuments(copy.dir));
+
+  // what each command says of the example design
+  const WIREFRAMES = 'home  "Home (example)"  page: home  375 × 812  6 element(s), 4 note(s)  (2026-12-12)\n\nDetails: npm run wireframes -- <id>\n';
+  const WIREFRAME_HOME = [
+    'Wireframe home: "Home (example)"  for the page home  375 × 812  (2026-12-12)',
+    'The owner says about the screen: Example wireframe of the starter kit: the home page on a phone. Replace it with yours.',
+    '',
+    'Elements, top to bottom (x, y, width × height):',
+    '  [1] box "Navigation"  at 0, 0  375 × 96  NOTE: The app-shell component: brand, then Home and Settings.',
+    '  heading "Home"  at 16, 120  200 × 40',
+    '  [2] button "Add"  at 263, 120  96 × 40  NOTE: Adds an item at the end of the list.',
+    '  text "3 items"  at 16, 184  200 × 20',
+    '  list "Alpha | Beta | Gamma | Delta"  at 16, 216  343 × 160',
+    '  [3] note  at 16, 408  343 × 72 NOTE: When the list is empty, show a card that invites to set up the preferences.',
+    '',
+    'Files: content/ui/wireframes/home.json (exact), content/ui/wireframes/home.svg (the image, notes numbered under it), content/ui/screenshots/wireframes/home.png (after npm run shoot -- wireframes)',
+    '',
+  ].join('\n');
+  const WIREFRAMES_SVG = '1 image(s) made again in content/ui/wireframes/\n';
+  const DIAGRAMS = 'overview  "System overview (example)"  9 element(s), 8 link(s), 3 note(s)  (2026-12-12)\n\nDetails: npm run diagrams -- <id>\n';
+  const DIAGRAM_OVERVIEW = [
+    'Diagram overview: "System overview (example)"  9 element(s), 8 link(s)  (2026-12-12)',
+    'The architect says: Example diagram of the starter kit: how the application is deployed. Replace it with yours.',
+    '',
+    'Elements, top to bottom:',
+    '  n4 "Cloud (one region)" (Zone)',
+    '  n6 "Orders DB" (Database)  in Cloud (one region)',
+    '  n2 "Web app" (Web app)',
+    '  n1 "Customer" (User)',
+    '  [1] n5 "API" (Service)  in Cloud (one region)  NOTE: REST, JSON; the only entry point.',
+    '  n9 "Payment provider" (Cloud)',
+    '  n3 "Mobile app" (Mobile app)',
+    '  n7 "Events" (Queue)  in Cloud (one region)',
+    '  n8 "Worker" (Server)  in Cloud (one region)',
+    '',
+    'Links:',
+    '  "Customer" (User) → "Web app" (Web app): uses',
+    '  "Customer" (User) → "Mobile app" (Mobile app): uses',
+    '  "Web app" (Web app) → "API" (Service): HTTPS',
+    '  "Mobile app" (Mobile app) → "API" (Service): HTTPS',
+    '  "API" (Service) → "Orders DB" (Database): SQL',
+    '  "API" (Service) → "Events" (Queue): publishes (dashed)',
+    '  "Events" (Queue) → "Worker" (Server): consumes (dashed)',
+    '  [2] "API" (Service) → "Payment provider" (Cloud): charges  NOTE: Card data never reaches our servers.',
+    '',
+    'Files: content/architecture/diagrams/overview.json (exact), content/architecture/diagrams/overview.svg (the image, notes numbered under it), content/architecture/screenshots/diagrams/overview.png (after npm run shoot -- diagrams)',
+    '',
+  ].join('\n');
+  const DIAGRAM_SHAPES = [
+    'browser      Web app (browser)  (label inside; toolkit/shapes/browser.svg)',
+    'circle       Circle  (label inside; toolkit/shapes/circle.svg)',
+    'cloud        Cloud  (label inside; toolkit/shapes/cloud.svg)',
+    'database     Database (disk, storage)  (label inside; toolkit/shapes/database.svg)',
+    'diamond      Decision  (label inside; toolkit/shapes/diamond.svg)',
+    'document     Document (file)  (label below; toolkit/shapes/document.svg)',
+    'mobile       Mobile app (phone)  (label below; toolkit/shapes/mobile.svg)',
+    'note         Note  (label inside; toolkit/shapes/note.svg)',
+    'queue        Queue (messages, events)  (label inside; toolkit/shapes/queue.svg)',
+    'rect         Box  (label inside; toolkit/shapes/rect.svg)',
+    'rounded      Service (rounded box)  (label inside; toolkit/shapes/rounded.svg)',
+    'server       Server  (label below; toolkit/shapes/server.svg)',
+    'text         Text (a label alone)  (label inside; toolkit/shapes/text.svg)',
+    'user         User (actor)  (label below; toolkit/shapes/user.svg)',
+    'zone         Zone (a network, a cluster, a bounded context)  (label top, holds others; toolkit/shapes/zone.svg)',
+    '',
+    'A new shape: an SVG in content/architecture/shapes/<id>.svg (format: skill design-toolkit, "Diagrams").',
+    '',
+  ].join('\n');
+  const DIAGRAMS_SVG = '1 image(s) made again in content/architecture/diagrams/\n';
+  const DOCUMENTS = [
+    'content/documents/',
+    '  features/home.md                         "Home (example feature)"  shows: wireframe home, page home?state=empty  (2026-03-04)',
+    'content/architecture/docs/',
+    '  overview.md                              "Architecture overview (example)"  shows: diagram overview  (2026-03-04)',
+    '',
+  ].join('\n');
 
   test('wireframes lists them, and one is told in reading order', () => {
     assert.deepEqual(runCli(['wireframes'], { content: copy.dir }), {
       status: 0,
-      stdout: 'home  "Home (example)"  page: home  375 × 812  6 element(s), 4 note(s)  (2026-12-12)\n\nDetails: npm run wireframes -- <id>\n',
+      stdout: WIREFRAMES,
       stderr: '',
     });
     assert.deepEqual(runCli(['wireframes', 'home'], { content: copy.dir }), {
       status: 0,
-      stdout: [
-        'Wireframe home: "Home (example)"  for the page home  375 × 812  (2026-12-12)',
-        'The owner says about the screen: Example wireframe of the starter kit: the home page on a phone. Replace it with yours.',
-        '',
-        'Elements, top to bottom (x, y, width × height):',
-        '  [1] box "Navigation"  at 0, 0  375 × 96  NOTE: The app-shell component: brand, then Home and Settings.',
-        '  heading "Home"  at 16, 120  200 × 40',
-        '  [2] button "Add"  at 263, 120  96 × 40  NOTE: Adds an item at the end of the list.',
-        '  text "3 items"  at 16, 184  200 × 20',
-        '  list "Alpha | Beta | Gamma | Delta"  at 16, 216  343 × 160',
-        '  [3] note  at 16, 408  343 × 72 NOTE: When the list is empty, show a card that invites to set up the preferences.',
-        '',
-        'Files: content/ui/wireframes/home.json (exact), content/ui/wireframes/home.svg (the image, notes numbered under it), content/ui/screenshots/wireframes/home.png (after npm run shoot -- wireframes)',
-        '',
-      ].join('\n'),
+      stdout: WIREFRAME_HOME,
       stderr: '',
     });
   });
@@ -461,7 +529,7 @@ describe('wireframes, diagrams and documents', () => {
   test('wireframes svg makes the images again from the JSON', () => {
     const before = readFileSync(join(copy.dir, 'ui', 'wireframes', 'home.svg'), 'utf8');
     writeFileSync(join(copy.dir, 'ui', 'wireframes', 'home.svg'), 'stale');
-    assert.deepEqual(runCli(['wireframes', 'svg'], { content: copy.dir }), { status: 0, stdout: '1 image(s) made again in content/ui/wireframes/\n', stderr: '' });
+    assert.deepEqual(runCli(['wireframes', 'svg'], { content: copy.dir }), { status: 0, stdout: WIREFRAMES_SVG, stderr: '' });
     assert.equal(readFileSync(join(copy.dir, 'ui', 'wireframes', 'home.svg'), 'utf8'), before);
   });
 
@@ -480,13 +548,22 @@ describe('wireframes, diagrams and documents', () => {
   test('wireframes, diagrams and documents work on a design.json that is not JSON; comments and status still stop', () => {
     const broken = makeDesignCopy();
     try {
-      for (const text of ['{ bad', 'null']) {
+      dateDocuments(broken.dir);
+      const commands = [
+        [['wireframes'], WIREFRAMES], [['wireframes', 'home'], WIREFRAME_HOME], [['wireframes', 'svg'], WIREFRAMES_SVG],
+        [['diagrams'], DIAGRAMS], [['diagrams', 'overview'], DIAGRAM_OVERVIEW], [['diagrams', 'shapes'], DIAGRAM_SHAPES], [['diagrams', 'svg'], DIAGRAMS_SVG],
+        [['documents'], DOCUMENTS],
+      ];
+      for (const [text, reason] of [['{ bad', /\nSyntaxError: /], ['null', /\nTypeError: /]]) {
         writeFileSync(join(broken.dir, 'design.json'), text);
-        for (const args of [['wireframes'], ['wireframes', 'home'], ['wireframes', 'svg'], ['diagrams'], ['diagrams', 'overview'], ['diagrams', 'shapes'], ['diagrams', 'svg'], ['documents']]) {
-          const result = runCli(args, { content: broken.dir });
-          assert.deepEqual([result.status, result.stderr, result.stdout.length > 0], [0, '', true], `${args.join(' ')} ${text}`);
+        for (const [args, stdout] of commands) {
+          assert.deepEqual(runCli(args, { content: broken.dir }), { status: 0, stdout, stderr: '' }, `${args.join(' ')} ${text}`);
         }
-        for (const command of ['comments', 'status']) assert.equal(runCli([command], { content: broken.dir }).status, 1, `${command} ${text}`);
+        for (const command of ['comments', 'status']) {
+          const stopped = runCli([command], { content: broken.dir });
+          assert.equal(stopped.status, 1, `${command} ${text}`);
+          assert.match(stopped.stderr, reason, `${command} ${text}`);
+        }
       }
     } finally {
       broken.cleanup();
@@ -496,39 +573,12 @@ describe('wireframes, diagrams and documents', () => {
   test('diagrams lists them, and one is told in words', () => {
     assert.deepEqual(runCli(['diagrams'], { content: copy.dir }), {
       status: 0,
-      stdout: 'overview  "System overview (example)"  9 element(s), 8 link(s), 3 note(s)  (2026-12-12)\n\nDetails: npm run diagrams -- <id>\n',
+      stdout: DIAGRAMS,
       stderr: '',
     });
     assert.deepEqual(runCli(['diagrams', 'overview'], { content: copy.dir }), {
       status: 0,
-      stdout: [
-        'Diagram overview: "System overview (example)"  9 element(s), 8 link(s)  (2026-12-12)',
-        'The architect says: Example diagram of the starter kit: how the application is deployed. Replace it with yours.',
-        '',
-        'Elements, top to bottom:',
-        '  n4 "Cloud (one region)" (Zone)',
-        '  n6 "Orders DB" (Database)  in Cloud (one region)',
-        '  n2 "Web app" (Web app)',
-        '  n1 "Customer" (User)',
-        '  [1] n5 "API" (Service)  in Cloud (one region)  NOTE: REST, JSON; the only entry point.',
-        '  n9 "Payment provider" (Cloud)',
-        '  n3 "Mobile app" (Mobile app)',
-        '  n7 "Events" (Queue)  in Cloud (one region)',
-        '  n8 "Worker" (Server)  in Cloud (one region)',
-        '',
-        'Links:',
-        '  "Customer" (User) → "Web app" (Web app): uses',
-        '  "Customer" (User) → "Mobile app" (Mobile app): uses',
-        '  "Web app" (Web app) → "API" (Service): HTTPS',
-        '  "Mobile app" (Mobile app) → "API" (Service): HTTPS',
-        '  "API" (Service) → "Orders DB" (Database): SQL',
-        '  "API" (Service) → "Events" (Queue): publishes (dashed)',
-        '  "Events" (Queue) → "Worker" (Server): consumes (dashed)',
-        '  [2] "API" (Service) → "Payment provider" (Cloud): charges  NOTE: Card data never reaches our servers.',
-        '',
-        'Files: content/architecture/diagrams/overview.json (exact), content/architecture/diagrams/overview.svg (the image, notes numbered under it), content/architecture/screenshots/diagrams/overview.png (after npm run shoot -- diagrams)',
-        '',
-      ].join('\n'),
+      stdout: DIAGRAM_OVERVIEW,
       stderr: '',
     });
   });
@@ -536,26 +586,7 @@ describe('wireframes, diagrams and documents', () => {
   test('diagrams shapes lists the shapes a diagram can use', () => {
     assert.deepEqual(runCli(['diagrams', 'shapes'], { content: copy.dir }), {
       status: 0,
-      stdout: [
-        'browser      Web app (browser)  (label inside; toolkit/shapes/browser.svg)',
-        'circle       Circle  (label inside; toolkit/shapes/circle.svg)',
-        'cloud        Cloud  (label inside; toolkit/shapes/cloud.svg)',
-        'database     Database (disk, storage)  (label inside; toolkit/shapes/database.svg)',
-        'diamond      Decision  (label inside; toolkit/shapes/diamond.svg)',
-        'document     Document (file)  (label below; toolkit/shapes/document.svg)',
-        'mobile       Mobile app (phone)  (label below; toolkit/shapes/mobile.svg)',
-        'note         Note  (label inside; toolkit/shapes/note.svg)',
-        'queue        Queue (messages, events)  (label inside; toolkit/shapes/queue.svg)',
-        'rect         Box  (label inside; toolkit/shapes/rect.svg)',
-        'rounded      Service (rounded box)  (label inside; toolkit/shapes/rounded.svg)',
-        'server       Server  (label below; toolkit/shapes/server.svg)',
-        'text         Text (a label alone)  (label inside; toolkit/shapes/text.svg)',
-        'user         User (actor)  (label below; toolkit/shapes/user.svg)',
-        'zone         Zone (a network, a cluster, a bounded context)  (label top, holds others; toolkit/shapes/zone.svg)',
-        '',
-        'A new shape: an SVG in content/architecture/shapes/<id>.svg (format: skill design-toolkit, "Diagrams").',
-        '',
-      ].join('\n'),
+      stdout: DIAGRAM_SHAPES,
       stderr: '',
     });
   });
@@ -564,20 +595,14 @@ describe('wireframes, diagrams and documents', () => {
     const file = join(copy.dir, 'architecture', 'diagrams', 'overview.svg');
     const committed = readFileSync(file, 'utf8');
     writeFileSync(file, 'stale');
-    assert.deepEqual(runCli(['diagrams', 'svg'], { content: copy.dir }), { status: 0, stdout: '1 image(s) made again in content/architecture/diagrams/\n', stderr: '' });
+    assert.deepEqual(runCli(['diagrams', 'svg'], { content: copy.dir }), { status: 0, stdout: DIAGRAMS_SVG, stderr: '' });
     assert.equal(readFileSync(file, 'utf8'), committed);
   });
 
   test('documents lists both roots with what each one shows', () => {
     assert.deepEqual(runCli(['documents'], { content: copy.dir }), {
       status: 0,
-      stdout: [
-        'content/documents/',
-        '  features/home.md                         "Home (example feature)"  shows: wireframe home, page home?state=empty  (2026-12-12)',
-        'content/architecture/docs/',
-        '  overview.md                              "Architecture overview (example)"  shows: diagram overview  (2026-12-12)',
-        '',
-      ].join('\n'),
+      stdout: DOCUMENTS,
       stderr: '',
     });
   });

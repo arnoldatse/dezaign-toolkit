@@ -5,11 +5,46 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
+import { childEnvironment, hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
 
 const designFiles = (dir) => readdirSync(join(dir, 'ui'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
   .map((entry) => `design/content/ui/${join(entry.parentPath, entry.name).slice(join(dir, 'ui').length + 1).split('\\').join('/')}`)
   .concat(['design/content/design.json', 'design/content/comments.json']).sort();
+
+// sets variables in this process for the time of `work` (git started the tests: a hook, a rebase), then puts them back
+function inherited(variables, work) {
+  const before = Object.keys(variables).map((name) => [name, process.env[name]]);
+  Object.assign(process.env, variables);
+  try {
+    return work();
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+test('a child process of a test gets none of the GIT_* variables it inherits, in any case, and those the test gives', () => {
+  inherited({ GIT_DIR: 'nowhere', git_work_tree: 'nowhere' }, () => {
+    const env = childEnvironment({ GIT_AUTHOR_NAME: 'T' });
+    assert.deepEqual(Object.keys(env).filter((name) => /^git_/i.test(name)), ['GIT_AUTHOR_NAME']);
+    assert.equal(env.GIT_AUTHOR_NAME, 'T');
+  });
+});
+
+test('the git of the tests works on the repository it is run in, whatever GIT_DIR was inherited', { skip: hasGit ? false : 'git is not installed' }, () => {
+  const temp = makeTempFolder();
+  try {
+    inherited({ GIT_DIR: join(temp.dir, 'not-there') }, () => {
+      const git = makeGit();
+      git(temp.dir, 'init', '--quiet');
+      assert.equal(git(temp.dir, 'rev-parse', '--git-dir'), '.git');
+    });
+  } finally {
+    temp.cleanup();
+  }
+});
 
 describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
   const state = {};

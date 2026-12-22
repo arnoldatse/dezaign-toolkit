@@ -2,7 +2,7 @@
 
 The architecture of the toolkit itself (not of the designs it helps to make). The decisions are in `docs/adr/` (ADR-0001: layers inside `toolkit/lib/` and `toolkit/tools/`); the rules found by the guardians are in `docs/CONFORMITY-RULES.md`; the plan of the refactor is `docs/plans/2026-12-18-dt-19-clean-architecture-refactor.md`.
 
-State: the back-end side of DT-19 (DT-19a) has landed: the pure rules are in `toolkit/lib/core/` and `toolkit/tools/core/`, the use cases in `toolkit/tools/app/` (tested on in-memory fakes of their ports), and `toolkit/tools/details/` holds the adapters, the composition roots, the HTTP server and the command modules (`cli/`). `toolkit/tools/<command>.mjs`, `serve.mjs`, `setup.mjs`, `paths.mjs` and `bin/dezaign.mjs` are thin entry points; the stores of 0.1.x are gone. The contract in "The local HTTP API" and the command line are the same before and after. The front-end side (DT-19b) is not started.
+State: the back-end side of DT-19 (DT-19a) has landed: the pure rules are in `toolkit/lib/core/` and `toolkit/tools/core/`, the use cases in `toolkit/tools/app/` (tested on in-memory fakes of their ports), and `toolkit/tools/details/` holds the adapters, the composition roots, the HTTP server and the command modules (`cli/`). `toolkit/tools/<command>.mjs`, `serve.mjs`, `setup.mjs`, `paths.mjs` and `bin/dezaign.mjs` are thin entry points; the stores of 0.1.x are gone. The contract in "The local HTTP API" and the command line are the same before and after, except where a deviation was accepted (Known limits). The front-end side (DT-19b) is not started.
 
 ## What the toolkit is
 
@@ -32,7 +32,8 @@ Entry points stay where they are: `toolkit/tools/<command>.mjs`, `anchors.mjs`, 
 ### Dependency rules
 
 - `details` depends on `app`, `core` and `lib/core`; `app` on `core` and `lib/core`; `core` on `lib/core`; `lib/core` on itself. Nothing depends on a layer above it.
-- No `node:` import and no package in a `core` or an `app`. `lib/core` imports by relative paths only and uses no `document`, `window` nor `fetch(`.
+- No `node:` import and no package in a `core` or an `app`. `lib/core` imports by relative paths only and uses no `document`, `window`, `globalThis`, `self` nor `fetch(`.
+- No core or app reads the clock or randomness (`new Date` without an argument, `Date.now(`, `Math.random(`): the value comes in as a parameter (CR-05).
 - Inside `tools/app`, a feature folder imports no other feature folder (CR-13); a use case of another feature comes in by the constructor.
 - The rules are enforced by `scripts/dev/check-layers.mjs` (rules in `scripts/dev/lib/layers.mjs`), part of L1 (`npm run check:dev`). A file in no layer is not judged.
 

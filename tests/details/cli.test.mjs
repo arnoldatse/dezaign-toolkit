@@ -2,7 +2,7 @@
 // commands are pinned end to end (tests/e2e/); here: what each module wires, its branches and its exit codes.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,7 @@ import { CheckCommentAnchorsUseCase, ReanchorCommentUseCase } from '../../toolki
 import { withCleanup } from '../../toolkit/tools/app/shared/cleanup.mjs';
 import { composeDesign } from '../../toolkit/tools/details/composition.mjs';
 import { ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
-import { makeDesignCopy, makeGit, hasGit, FIXTURES } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, makeGit, hasGit, childEnvironment, FIXTURES } from '../e2e/helpers/design-fixture.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const toolkit = join(ROOT, 'toolkit');
@@ -280,16 +280,56 @@ test('shoot takes the pictures of the targets through the browser', () => withDe
 }));
 
 test('the wireframes, diagrams and documents do not need design.json: one being repaired does not stop them', () => withDesign(async (dir) => {
-  for (const text of ['{ bad', 'null']) {
+  // the day `documents` shows is the time of the file: set here, on the copy (CR-28)
+  const time = new Date('2026-03-04T12:00:00.000Z');
+  for (const path of [['documents', 'features', 'home.md'], ['architecture', 'docs', 'overview.md']]) utimesSync(join(dir, ...path), time, time);
+  const WIREFRAMES = ['home  "Home (example)"  page: home  375 × 812  6 element(s), 4 note(s)  (2026-12-12)', '\nDetails: npm run wireframes -- <id>'];
+  const OVERVIEW = [
+    [
+      'Diagram overview: "System overview (example)"  9 element(s), 8 link(s)  (2026-12-12)',
+      'The architect says: Example diagram of the starter kit: how the application is deployed. Replace it with yours.',
+      '',
+      'Elements, top to bottom:',
+      '  n4 "Cloud (one region)" (Zone)',
+      '  n6 "Orders DB" (Database)  in Cloud (one region)',
+      '  n2 "Web app" (Web app)',
+      '  n1 "Customer" (User)',
+      '  [1] n5 "API" (Service)  in Cloud (one region)  NOTE: REST, JSON; the only entry point.',
+      '  n9 "Payment provider" (Cloud)',
+      '  n3 "Mobile app" (Mobile app)',
+      '  n7 "Events" (Queue)  in Cloud (one region)',
+      '  n8 "Worker" (Server)  in Cloud (one region)',
+      '',
+      'Links:',
+      '  "Customer" (User) → "Web app" (Web app): uses',
+      '  "Customer" (User) → "Mobile app" (Mobile app): uses',
+      '  "Web app" (Web app) → "API" (Service): HTTPS',
+      '  "Mobile app" (Mobile app) → "API" (Service): HTTPS',
+      '  "API" (Service) → "Orders DB" (Database): SQL',
+      '  "API" (Service) → "Events" (Queue): publishes (dashed)',
+      '  "Events" (Queue) → "Worker" (Server): consumes (dashed)',
+      '  [2] "API" (Service) → "Payment provider" (Cloud): charges  NOTE: Card data never reaches our servers.',
+    ].join('\n'),
+    '\nFiles: design/architecture/diagrams/overview.json (exact), design/architecture/diagrams/overview.svg (the image, notes numbered under it), design/architecture/screenshots/diagrams/overview.png (after npm run shoot -- diagrams)',
+  ];
+  const DOCUMENTS = [
+    'design/documents/',
+    '  features/home.md                         "Home (example feature)"  shows: wireframe home, page home?state=empty  (2026-03-04)',
+    'design/architecture/docs/',
+    '  overview.md                              "Architecture overview (example)"  shows: diagram overview  (2026-03-04)',
+  ];
+  for (const [text, reason] of [['{ bad', SyntaxError], ['null', TypeError]]) {
     writeFileSync(join(dir, 'design.json'), text);
     const said = async (run, args) => {
       const output = new MemoryOutput();
       await run({ content: dir, toolkit, designDir: 'design', args, output });
-      return output.lines.length > 0;
+      return output.lines;
     };
-    assert.deepEqual([await said(runWireframes, []), await said(runDiagrams, ['overview']), await said(runDocuments, [])], [true, true, true], text);
-    await assert.rejects(runStatus({ content: dir, toolkit, output: new MemoryOutput() }), text === 'null' ? TypeError : SyntaxError);
-    await assert.rejects(runComments({ content: dir, toolkit, args: [], output: new MemoryOutput() }), text === 'null' ? TypeError : SyntaxError);
+    assert.deepEqual(await said(runWireframes, []), WIREFRAMES, text);
+    assert.deepEqual(await said(runDiagrams, ['overview']), OVERVIEW, text);
+    assert.deepEqual(await said(runDocuments, []), DOCUMENTS, text);
+    await assert.rejects(runStatus({ content: dir, toolkit, output: new MemoryOutput() }), reason);
+    await assert.rejects(runComments({ content: dir, toolkit, args: [], output: new MemoryOutput() }), reason);
   }
 }));
 
@@ -297,7 +337,7 @@ describe('deliver', () => {
   const run = async (dir, args, extra = {}) => {
     const output = new MemoryOutput();
     const errors = new MemoryOutput();
-    const code = await runDeliver({ args, packaged: false, content: dir, toolkit, packageFolder: ROOT, root: dirname(dir), output, errors, prompt: new ScriptedPrompt([], false), ...extra });
+    const code = await runDeliver({ args, packaged: false, content: dir, toolkit, packageFolder: ROOT, root: dirname(dir), output, errors, prompt: new ScriptedPrompt([], false), environment: childEnvironment(), ...extra });
     return { code, output: output.lines, errors: errors.lines };
   };
 
@@ -382,7 +422,7 @@ describe('the setup', () => {
       makeGit({})(temp, 'init', '--quiet');
       const below = join(temp, 'sub');
       mkdirSync(below);
-      const commands = setupCommands({ packageFolder: ROOT, current: below, output: new MemoryOutput(), prompt: new ScriptedPrompt([], false), environment: { ...process.env, DEZAIGN_SPEC: 'file:x' } });
+      const commands = setupCommands({ packageFolder: ROOT, current: below, output: new MemoryOutput(), prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x' }) });
       await commands.init(['--empty', '--yes', '--no-install']);
       assert.deepEqual([existsSync(join(temp, 'design', 'design.json')), existsSync(join(below, 'design'))], [true, false]);
     } finally {
@@ -394,7 +434,7 @@ describe('the setup', () => {
     const temp = mkdtempSync(join(tmpdir(), 'dezaign-setup-'));
     try {
       const output = new MemoryOutput();
-      const commands = setupCommands({ packageFolder: ROOT, current: temp, output, prompt: new ScriptedPrompt([], false), environment: { ...process.env, DEZAIGN_SPEC: 'file:x', GIT_CEILING_DIRECTORIES: dirname(temp) } });
+      const commands = setupCommands({ packageFolder: ROOT, current: temp, output, prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x', GIT_CEILING_DIRECTORIES: dirname(temp) }) });
       assert.deepEqual(Object.keys(commands), ['init', 'adopt', 'skills']);
       await commands.init(['--empty', '--yes', '--no-install']);
       assert.equal(readJson(join(temp, 'design', 'package.json')).devDependencies['dezaign-toolkit'], 'file:x');

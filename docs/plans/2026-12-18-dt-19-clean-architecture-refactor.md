@@ -55,6 +55,19 @@ Any behavior change, new route, new dependency, TypeScript, front-end modules ot
 - Layout rule (Arnold, 2026-12-18): everything for developing the toolkit is in `.dev-agents/` (skills, agents, models.json, hooks); `.agents/` holds only the shipped files. Launch agents with "Read `.dev-agents/agents/<name>.md` …"; the hook `.dev-agents/hooks/agent-tier.mjs` enforces the model of the tier (strong → opus, fast → sonnet).
 - Working rules from Arnold: no questions (the decision proxy decides; Q1–Q5 already answered above), test the interface yourself, move on without waiting; pause after this ticket.
 
+## Unit 0 round 2 (2026-12-22)
+
+The verification of unit 0 ran at 1e9650b (reliability, conformity, test: NOT CLEAN; the CI of PR #3 was red). Applied, not yet verified by a further round nor by the CI:
+
+- the `documents` test of `tests/e2e/cli.test.mjs` sets the times of the two documents of its copy (CR-28);
+- the two tests on a design.json that is not JSON compare the whole output with literals and name why `comments` and `status` stop (a hand mutant that lists no wireframe there fails both);
+- `check-dev`, `check-layers` and `check-traceability` end with `process.exitCode`; `check-dev` has a 64 MB buffer (CR-35);
+- the layer check sees string-named bindings and `new Date` without parentheses;
+- an e2e server that does not start leaves no copy behind; the children of the tests inherit no `GIT_*` variable (CR-36);
+- ADR-0001 and ARCHITECTURE name the accepted deviations, `globalThis`, `self` and the clock rule; CR-34 to CR-36 added.
+
+Checked on an export of HEAD plus these changes: on Windows the e2e tests; on Linux (WSL, Node 24, no browser) `check:dev`, the coverage, and every test with the folder listings reversed. The CI runs Node 22 with Chrome: not reproduced here.
+
 ## Unit 1 (core): state and discoveries (2026-12-18)
 
 - Code: the shared pure modules are in `toolkit/lib/core/` (façades at the old URLs); the pure rules of comments, texts, themes, styles, folders, documents, journal, spaces (`spaces-config`, `space-spec`, `component-registry`), canvases, server arguments, delivery and setup are in `toolkit/tools/core/`, with the helpers `tree`, `css` and `errors`. The stores, `deliver.mjs`, `setup.mjs`, `serve.mjs` and `journal.mjs` call them; `toolkit/tools/legacy-error.mjs` turns a `DesignError` back into the plain `Error` of 0.1.x (deleted in unit 3b).

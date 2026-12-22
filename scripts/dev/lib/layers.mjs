@@ -29,7 +29,7 @@ const ALLOWED = {
 /** The layers that may also import the files of toolkit/ that are in no layer. */
 const MAY_IMPORT_UNLAYERED = new Set(['tools/details', 'lib/details']);
 /** The clock and randomness, which a core or an app never reads (ADR-0001 D6: the clock is a port; the date comes in as a parameter). */
-const CLOCK = /(?<![.\w$])(new\s+Date\s*\(\s*\)|Date\s*\.\s*now\s*\(|Math\s*\.\s*random\s*\()/g;
+const CLOCK = /(?<![.\w$])(new\s+Date(?:\s*\(\s*\)|(?![\w$])(?!\s*[(.]))|Date\s*\.\s*now\s*\(|Math\s*\.\s*random\s*\()/g;
 const CLOCK_NAMES = { n: 'new Date()', D: 'Date.now(', M: 'Math.random(' };
 /** The browser globals that lib/core never touches (it also runs in Node). */
 const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
@@ -166,7 +166,8 @@ function regexEnd(source, start) {
 export function importsOf(source) {
   const { code, blank } = scan(source);
   const specifiers = [];
-  const fixed = /\b(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])( *)\1|\bimport\s*(['"])( *)\3/g;
+  // between the keyword and `from`, a quoted string is only a string-named binding: after `{`, `,` or `as`
+  const fixed = /\b(?:import|export)\b(?:[^;'"`()]|(?<=(?:[{,]|\bas)\s*)(?:' *'|" *"))*?\bfrom\s*(['"])( *)\1|\bimport\s*(['"])( *)\3/g;
   for (const match of blank.matchAll(fixed)) specifiers.push(literalAt(code, match.index + match[0].length - 1, (match[2] ?? match[4]).length));
   let computed = false;
   for (const call of blank.matchAll(/\bimport\s*\(/g)) {

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { makeDesignCopy, ROOT } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, childEnvironment, ROOT } from '../e2e/helpers/design-fixture.mjs';
 
 test('journal.mjs and anchors.mjs export their functions, and the journal of the example design is read', () => {
   const copy = makeDesignCopy();
@@ -18,7 +18,7 @@ const anchors = await import(${module('anchors.mjs')});
 const changes = await journal.readChanges();
 const decisions = await journal.readDecisions();
 console.log(JSON.stringify([Object.keys(journal).sort(), Object.keys(anchors).sort(), Array.isArray(changes), decisions.map((decision) => decision.id), journal.journalErrors(changes, decisions)]));`;
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, DEZAIGN_CONTENT: copy.dir }, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: childEnvironment({ DEZAIGN_CONTENT: copy.dir }), encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), [['CHANGE_FIELDS', 'journalErrors', 'readChanges', 'readDecisions'], ['checkAnchors', 'computeAnchor'], true, ['D-001'], []]);
   } finally {

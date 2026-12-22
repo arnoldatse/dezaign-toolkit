@@ -15,9 +15,9 @@ const files = ['toolkit/tools', 'toolkit/lib']
   .map((path) => ({ path: relative(ROOT, path).split('\\').join('/'), source: readFileSync(path, 'utf8') }))
   .sort((a, b) => (a.path < b.path ? -1 : 1));
 const { problems, checked } = checkLayers(files);
+// never process.exit() here: on a pipe it drops what is not written yet (CR-35)
 if (problems.length) {
   console.error(problems.join('\n'));
   console.error(`\nLayers: ${problems.length} problem(s)`);
-  process.exit(1);
-}
-console.log(`Layers: OK (${checked} file(s) in a layer)`);
+  process.exitCode = 1;
+} else console.log(`Layers: OK (${checked} file(s) in a layer)`);

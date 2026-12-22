@@ -60,6 +60,22 @@ test('importsOf finds the static imports in order, then the dynamic ones with a 
   assert.deepEqual(importsOf(source), { specifiers: ['./a.js', '../b.js', 'node:fs', './side.js', './re.js', 'pkg', './multi.js', './dyn.js'], computed: false });
 });
 
+test('a string-named binding does not hide the module it comes from', () => {
+  const source = [
+    "import { 'a-b' as c } from 'node:fs';",
+    'export { "x y" as z } from \'./re.js\';',
+    "import d, { e, 'f g' as h } from './mixed.js';",
+    "export { i as 'j k' } from './named.js';",
+    "export * as 'l m' from './star.js';",
+  ].join('\n');
+  assert.deepEqual(importsOf(source), { specifiers: ['node:fs', './re.js', './mixed.js', './named.js', './star.js'], computed: false });
+  assert.deepEqual(importsOf("export const a = 'x'; const from = 'y';"), { specifiers: [], computed: false });
+  assert.deepEqual(importsOf("export const a = 'x'\nimport b from './b.js';"), { specifiers: ['./b.js'], computed: false });
+  assert.deepEqual(importsOf("export const a = 'x'\nconst from = 'y'"), { specifiers: [], computed: false });
+  const path = 'toolkit/tools/core/a.mjs';
+  assert.deepEqual(layerProblems(path, "import { 'a-b' as c } from 'node:fs';\n"), [`${path}: imports node:fs: no node: module in core or app (tools/core)`]);
+});
+
 test('every import() is a lone string literal, or it is reported as computed', () => {
   const computed = (source) => assert.deepEqual(importsOf(source), { specifiers: [], computed: true }, source);
   computed('const m = await import(path);');
@@ -175,6 +191,8 @@ test('a core or an app never reads the clock or randomness, but may build a date
   assert.deepEqual(layerProblems('toolkit/lib/core/x.js', 'const a = new  Date( );\n'), ['toolkit/lib/core/x.js: uses new Date(): ' + message('lib/core')]);
   assert.deepEqual(layerProblems('toolkit/tools/app/x/use-cases.mjs', 'const t = Date .now ();\n'), ['toolkit/tools/app/x/use-cases.mjs: uses Date.now(: ' + message('tools/app')]);
   assert.deepEqual(layerProblems(core, "const a = new Date(value);\nconst b = new Date(`${day}T00:00:00Z`);\n// new Date() and Date.now() in a comment\nconst s = 'Math.random(';\nconst o = { x: clock.Date.now(), y: this.new };\n"), []);
+  assert.deepEqual(layerProblems(core, 'const a = new Date;\nconst b = [new Date, 1];\n'), [`${core}: uses new Date(): ${message('tools/core')}`, `${core}: uses new Date(): ${message('tools/core')}`]);
+  assert.deepEqual(layerProblems(core, 'const a = new Date\n(value);\nconst b = new DateRange;\nconst c = new Date.Other();\n'), []);
   assert.deepEqual(layerProblems('toolkit/tools/details/clock.mjs', 'export const now = () => new Date();\n'), []);
 });
 
@@ -229,6 +247,19 @@ test('the script reports every problem and exits 1', () => {
         '',
       ].join('\n'),
     });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a report longer than a pipe buffer (64 KB) is written whole', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dezaign-layers-'));
+  try {
+    for (let index = 100; index < 900; index += 1) write(root, `toolkit/tools/core/bad${index}.mjs`, "import 'node:fs';\n");
+    const { status, stdout, stderr } = run(root);
+    const lines = stderr.split('\n');
+    assert.deepEqual([status, stdout, stderr.length > 65536, lines.length], [1, '', true, 803]);
+    assert.deepEqual(lines.slice(-4), ['toolkit/tools/core/bad899.mjs: imports node:fs: no node: module in core or app (tools/core)', '', 'Layers: 800 problem(s)', '']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

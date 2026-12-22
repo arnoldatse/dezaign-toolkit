@@ -27,14 +27,18 @@ function server(prepare = () => {}) {
   const state = {};
   before(async () => {
     const copy = makeDesignCopy();
-    prepare(copy.dir);
     state.dir = copy.dir;
     state.cleanup = copy.cleanup;
+    prepare(copy.dir);
     state.toolkit = await startToolkit(copy.dir);
   });
+  // the copy goes even when the server did not start
   after(async () => {
-    await state.toolkit.stop();
-    state.cleanup();
+    try {
+      await state.toolkit?.stop();
+    } finally {
+      state.cleanup?.();
+    }
   });
   return {
     get dir() { return state.dir; },

@@ -17,7 +17,8 @@ const rel = (path) => relative(ROOT, path).split('\\').join('/');
 const sources = ['bin', 'toolkit', 'scripts', 'tests'].flatMap((dir) => walk(join(ROOT, dir)));
 
 function run(label, command, args) {
-  const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8' });
+  // the default buffer (1 MB) would stop a long test run and cut what it said
+  const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (result.error || result.status !== 0) problems.push(`${label} failed\n${result.error?.message ?? ''}${result.stdout ?? ''}${result.stderr ?? ''}`);
   return result;
 }
@@ -43,9 +44,9 @@ run('design check', process.execPath, ['toolkit/tools/check.mjs']);
 run('tests', process.execPath, ['scripts/dev/test.mjs', 'all']);
 run('traceability', process.execPath, ['scripts/dev/check-traceability.mjs']);
 
+// never process.exit() here: on a pipe it drops what is not written yet, so a long report would lose its end (CR-35)
 if (problems.length) {
   console.error(problems.join('\n\n'));
   console.error(`\nL1: ${problems.length} problem(s)`);
-  process.exit(1);
-}
-console.log('L1: OK');
+  process.exitCode = 1;
+} else console.log('L1: OK');

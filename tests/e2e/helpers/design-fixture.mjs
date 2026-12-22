@@ -47,11 +47,17 @@ export function listFiles(dir) {
     .sort();
 }
 
-// the environment of a child process: ours, without what changes the toolkit's behavior (PORT, NODE_OPTIONS, the design folder)
-function childEnvironment(extra = {}) {
-  const env = { ...process.env, ...extra };
-  for (const name of ['PORT', 'NODE_OPTIONS', 'DEZAIGN_CONTENT']) if (!(name in extra)) delete env[name];
-  return env;
+/**
+ * The environment of a child process: ours, without what changes the toolkit's behavior (PORT, NODE_OPTIONS, the design
+ * folder) and without the inherited GIT_* variables (a test started by git, from a hook or a rebase, would otherwise work on
+ * the real repository instead of its copy); then `extra`, as given.
+ * @param {Record<string, string>} [extra]
+ */
+export function childEnvironment(extra = {}) {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) if (name.toUpperCase().startsWith('GIT_')) delete env[name];
+  for (const name of ['PORT', 'NODE_OPTIONS', 'DEZAIGN_CONTENT']) delete env[name];
+  return { ...env, ...extra };
 }
 
 export function freePort() {
@@ -160,14 +166,14 @@ export function runCli(args, { content, cwd, env = {}, input } = {}) {
  */
 export function makeGit(env = {}) {
   return (cwd, ...args) => {
-    const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: childEnvironment(env) });
     if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
     return result.stdout.trim();
   };
 }
 
 /** Whether git is installed. */
-export const hasGit = spawnSync('git', ['--version'], { encoding: 'utf8' }).status === 0;
+export const hasGit = spawnSync('git', ['--version'], { encoding: 'utf8', env: childEnvironment() }).status === 0;
 
 /**
  * Runs `node toolkit/tools/serve.mjs <args>` until it stops (a server that cannot start).
