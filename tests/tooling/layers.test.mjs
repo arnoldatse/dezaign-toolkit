@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LAYERS, checkLayers, importsOf, layerOf, layerProblems, resolveRelative, scan } from '../../scripts/dev/lib/layers.mjs';
+import { LAYERS, checkLayers, importsOf, isLayerSource, layerOf, layerProblems, resolveRelative, scan } from '../../scripts/dev/lib/layers.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/dev/check-layers.mjs', import.meta.url));
 
@@ -252,6 +252,28 @@ test('the script reports every problem and exits 1', () => {
   }
 });
 
+test('the script reads TypeScript sources and leaves declarations out', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dezaign-layers-'));
+  try {
+    write(root, 'toolkit/tools/core/bad.mts', "import { join } from 'node:path';\n");
+    write(root, 'toolkit/lib/core/bad.ts', 'export const x = document.title;\n');
+    write(root, 'toolkit/tools/core/bad.d.mts', "import { join } from 'node:path';\n");
+    assert.deepEqual(run(root), {
+      status: 1,
+      stdout: '',
+      stderr: [
+        'toolkit/lib/core/bad.ts: uses document: lib/core runs in Node and in the browser, so it uses no document, window, globalThis, self nor fetch(',
+        'toolkit/tools/core/bad.mts: imports node:path: no node: module in core or app (tools/core)',
+        '',
+        'Layers: 2 problem(s)',
+        '',
+      ].join('\n'),
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a report longer than a pipe buffer (64 KB) is written whole', () => {
   const root = mkdtempSync(join(tmpdir(), 'dezaign-layers-'));
   try {
@@ -275,3 +297,64 @@ function run(root) {
   const result = spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
+
+test('the files the layer check reads: JavaScript and TypeScript, never a declaration', () => {
+  const paths = ['a.js', 'a.mjs', 'a.ts', 'a.mts', 'a.d.ts', 'a.d.mts', 'a.json', 'a.css'];
+  assert.deepEqual(paths.map(isLayerSource), [true, true, true, true, false, false, false, false]);
+});
+
+const FILE = 'toolkit/tools/app/comments/a.mts';
+const OTHER_FEATURE = (specifier) => `${FILE}: imports ${specifier}: an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature documents): inject the use case`;
+
+test('a type-only import may cross two app features', () => {
+  const sources = [
+    "import type { A } from '../documents/use-cases.mjs';",
+    "import type A from '../documents/use-cases.mjs';",
+    "import type * as documents from '../documents/use-cases.mjs';",
+    "import type from from '../documents/use-cases.mjs';",
+    "export type { A } from '../documents/use-cases.mjs';",
+    "export type * from '../documents/use-cases.mjs';",
+    "import type {\n  A,\n  B,\n} from '../documents/use-cases.mjs';",
+    "let a: import('../documents/use-cases.mjs').A;",
+    "function f(a: import('../documents/use-cases.mjs').A): void {}",
+    "type A = typeof import('../documents/use-cases.mjs');",
+  ];
+  for (const source of sources) assert.deepEqual(layerProblems(FILE, source), [], source);
+});
+
+test('an import that stays at runtime may not cross two app features', () => {
+  const sources = [
+    "import { type A } from '../documents/use-cases.mjs';",
+    "import { type A, B } from '../documents/use-cases.mjs';",
+    "import type from '../documents/use-cases.mjs';",
+    "import type, { A } from '../documents/use-cases.mjs';",
+    "export { type A } from '../documents/use-cases.mjs';",
+    "export type A = string\nimport b from '../documents/use-cases.mjs';",
+    "export type A = { b: string };\nexport * from '../documents/use-cases.mjs';",
+    "const a = await import('../documents/use-cases.mjs');",
+    "import('../documents/use-cases.mjs').then(run);",
+    "import('../documents/use-cases.mjs').catch(run);",
+    "const a = { b: import('../documents/use-cases.mjs') };",
+    "const a = (await import('../documents/use-cases.mjs')).B;",
+    "const a = await import('../documents/use-cases.mjs').A;",
+    "import('../documents/use-cases.mjs').finally(run);",
+  ];
+  for (const source of sources) assert.deepEqual(layerProblems(FILE, source), [OTHER_FEATURE('../documents/use-cases.mjs')], source);
+});
+
+test('a type-only import still obeys the direction of the layers', () => {
+  const path = 'toolkit/tools/core/a.mts';
+  const problem = `${path}: imports ../app/comments/use-cases.mjs: tools/core imports only tools/core, lib/core (this is tools/app)`;
+  assert.deepEqual(layerProblems(path, "import type { A } from '../app/comments/use-cases.mjs';"), [problem]);
+  assert.deepEqual(layerProblems(path, "let a: import('../app/comments/use-cases.mjs').A;"), [problem]);
+  assert.deepEqual(layerProblems(path, "import type { A } from 'node:fs';"), [`${path}: imports node:fs: no node: module in core or app (tools/core)`]);
+});
+
+test('a slash after the non-null ! of TypeScript is a division, and does not hide what follows', () => {
+  const source = "const a = b! / 2; const c = '/'; const d = await import('node:fs');";
+  assert.deepEqual(importsOf(source), { specifiers: ['node:fs'], computed: false });
+  for (const division of ['f()! / 2', 'a[0]! / 2']) {
+    assert.deepEqual(importsOf(`const a = ${division}; const c = '/'; const d = await import('node:fs');`), { specifiers: ['node:fs'], computed: false }, division);
+  }
+  assert.deepEqual(importsOf("const e = !/x'/.test(f); import('./g.js');"), { specifiers: ['./g.js'], computed: false });
+});

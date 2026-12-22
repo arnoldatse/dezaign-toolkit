@@ -2,7 +2,7 @@
 // second, closed browser first, whatever the work does (behavior of the two commands of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withPreview } from '../../toolkit/tools/app/shared/preview.mjs';
+import { withPreview } from '../../dist/toolkit/tools/app/shared/preview.mjs';
 import { FakeAnchorBrowser, FakePreviewServer } from './helpers/fake-browser.mjs';
 
 const ports = (events, options) => ({ server: new FakePreviewServer(events, 'http://localhost:4999'), browser: new FakeAnchorBrowser(events, options) });

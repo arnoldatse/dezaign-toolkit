@@ -8,16 +8,16 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { composeDesign, readOwner } from '../../toolkit/tools/details/composition.mjs';
-import { errorText } from '../../toolkit/tools/details/error-text.mjs';
-import { routeKinds } from '../../toolkit/tools/details/http/route.mjs';
-import { makeRoutes } from '../../toolkit/tools/details/http/routes.mjs';
-import { listen } from '../../toolkit/tools/details/http/server.mjs';
-import { json, readJson } from '../../toolkit/tools/details/http/wire.mjs';
-import { DesignError, fileMissingError } from '../../toolkit/tools/core/errors.mjs';
+import { composeDesign, readOwner } from '../../dist/toolkit/tools/details/composition.mjs';
+import { errorText } from '../../dist/toolkit/tools/details/error-text.mjs';
+import { routeKinds } from '../../dist/toolkit/tools/details/http/route.mjs';
+import { makeRoutes } from '../../dist/toolkit/tools/details/http/routes.mjs';
+import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
+import { json, readJson } from '../../dist/toolkit/tools/details/http/wire.mjs';
+import { DesignError, fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
 
-const TOOLKIT = fileURLToPath(new URL('../../toolkit', import.meta.url));
+const TOOLKIT = fileURLToPath(new URL('../../dist/toolkit', import.meta.url));
 
 async function close(server) {
   server.closeAllConnections();

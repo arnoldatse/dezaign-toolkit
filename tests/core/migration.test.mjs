@@ -1,7 +1,7 @@
 // Rules of `npm run migrate` (toolkit/tools/core/migration.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OLD_LAYOUT, isOnlyGitkeep, migrationReport, planMigration, probedPaths } from '../../toolkit/tools/core/migration.mjs';
+import { OLD_LAYOUT, isOnlyGitkeep, migrationReport, planMigration, probedPaths } from '../../dist/toolkit/tools/core/migration.mjs';
 
 test('what moves into ui/, frozen, and the old screenshots folder', () => {
   assert.deepEqual({ ...OLD_LAYOUT, uiEntries: [...OLD_LAYOUT.uiEntries], screenshotKinds: [...OLD_LAYOUT.screenshotKinds] }, { uiEntries: ['pages', 'components', 'tokens', 'styles', 'i18n', 'spec', 'wireframes', 'changes', 'DECISIONS.md'], screenshots: 'screenshots', pages: 'pages', screenshotKinds: ['pages', 'components', 'spec', 'wireframes', 'diagrams'] });

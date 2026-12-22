@@ -1,7 +1,9 @@
 // The pure rules of the development tools (scripts/dev/lib/rules.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layersFor, formatProblems, forbiddenPackagePaths, packedPaths, definedRequirements, citedRequirements } from '../../scripts/dev/lib/rules.mjs';
+import { readFileSync } from 'node:fs';
+import { publishedManifest } from '../../scripts/dev/lib/build.mjs';
+import { CODE_FOLDERS, PACKAGE_ROOTS, inPackage, layersFor, formatProblems, forbiddenPackagePaths, packedPaths, definedRequirements, citedRequirements } from '../../scripts/dev/lib/rules.mjs';
 
 test('a layer alone, or with its dependents', () => {
   assert.deepEqual(layersFor('app'), ['app']);
@@ -42,6 +44,29 @@ test('the package ships only what it should', () => {
     '.agents/agents/planner.md', 'content/ui/screenshots/a.png', 'content/.delivery/x', 'docs/x.md', 'tests/a.test.mjs', 'scripts/dev/test.mjs',
     'design/design.json', '.github/workflows/ci.yml', 'package-lock.json', 'pnpm-lock.yaml'];
   assert.deepEqual(forbiddenPackagePaths(forbidden), forbidden);
+});
+
+test('under bin/ and toolkit/ only the listed extensions are published: declarations yes, TypeScript sources no', () => {
+  const allowed = ['bin/a.mjs', 'bin/a.d.mts', 'toolkit/a.js', 'toolkit/a.d.ts', 'toolkit/x/a.d.mts', 'toolkit/a.css', 'toolkit/a.html', 'toolkit/a.svg', 'toolkit/a.json'];
+  assert.deepEqual(forbiddenPackagePaths(allowed), []);
+  const forbidden = ['bin/a.mts', 'toolkit/a.ts', 'toolkit/x/a.mts', 'toolkit/a.map', 'toolkit/a.md', 'toolkit/a.cts', 'toolkit/a.tsx', 'toolkit/a.tsbuildinfo', 'toolkit/noextension'];
+  assert.deepEqual(forbiddenPackagePaths(forbidden), forbidden);
+});
+
+const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+
+test('what the package is made of is listed once, and holds every entry of package.json "files"', () => {
+  assert.deepEqual([...CODE_FOLDERS], ['bin', 'toolkit']);
+  assert.deepEqual([...PACKAGE_ROOTS], ['bin', 'toolkit', 'content', '.agents', 'README.md', 'LICENSE']);
+  assert.deepEqual([CODE_FOLDERS, PACKAGE_ROOTS].map(Object.isFrozen), [true, true]);
+  const entries = manifest.files.filter((entry) => !entry.startsWith('!'));
+  assert.deepEqual(entries, ['bin/', 'toolkit/', 'content/', '.agents/skills/design-toolkit/', '.agents/skills/design-prototyping/', '.agents/agents/design-guardian.md']);
+  assert.deepEqual(entries.filter((entry) => !inPackage(entry) || !PACKAGE_ROOTS.includes(entry.split('/')[0])), []);
+});
+
+test('the repository is private, so it cannot be published, and these keys of its manifest are published', () => {
+  assert.equal(manifest.private, true);
+  assert.deepEqual(Object.keys(publishedManifest(manifest)), ['name', 'version', 'description', 'type', 'license', 'author', 'repository', 'homepage', 'bugs', 'bin', 'files', 'engines', 'keywords', 'dependencies']);
 });
 
 test('npm pack answers are read, anything else is an error', () => {

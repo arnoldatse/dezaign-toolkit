@@ -1,7 +1,7 @@
 // The use cases of the texts, on the in-memory design (behavior of the texts store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReadTextUseCase, SetTextUseCase } from '../../toolkit/tools/app/texts/use-cases.mjs';
+import { ReadTextUseCase, SetTextUseCase } from '../../dist/toolkit/tools/app/texts/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

@@ -1,7 +1,7 @@
 // The use case of the style edits, on the in-memory design (behavior of the styles store of 0.1.x, its known path bug included).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SetStyleDeclarationUseCase } from '../../toolkit/tools/app/styles/use-cases.mjs';
+import { SetStyleDeclarationUseCase } from '../../dist/toolkit/tools/app/styles/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

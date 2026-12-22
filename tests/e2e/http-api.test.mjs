@@ -5,7 +5,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
+import { DIST, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
 
 const PLAIN = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -46,6 +46,19 @@ function server(prepare = () => {}) {
     send: (...args) => state.toolkit.send(...args),
   };
 }
+
+describe('the shared modules', () => {
+  const toolkit = server();
+
+  test('are served at their public address and at the address the façade imports', async () => {
+    for (const name of ['spaces', 'wireframe', 'diagram', 'markdown']) {
+      for (const path of [`/lib/${name}.js`, `/lib/core/${name}.js`]) {
+        const { status, type } = await toolkit.send('GET', path);
+        assert.deepEqual({ path, status, type }, { path, status: 200, type: 'text/javascript; charset=utf-8' });
+      }
+    }
+  });
+});
 
 describe('starting the server', () => {
   const copy = makeDesignCopy();
@@ -145,7 +158,7 @@ describe('static files', () => {
   const get = (path, options) => toolkit.send('GET', path, options);
 
   test('the board is the index of the toolkit', async () => {
-    const board = readFileSync(join(ROOT, 'toolkit', 'index.html'), 'utf8');
+    const board = readFileSync(join(DIST, 'toolkit', 'index.html'), 'utf8');
     for (const path of ['/', '/index.html']) {
       const response = await get(path);
       assert.deepEqual({ status: response.status, type: response.type, cache: response.cache, same: response.text === board }, { status: 200, type: 'text/html; charset=utf-8', cache: 'no-store', same: true });
@@ -175,7 +188,7 @@ describe('static files', () => {
 
   test('a URL is looked up in toolkit/, then in the design ui/, then in the design', async () => {
     const runtime = await get('/lib/runtime.js');
-    assert.equal(runtime.text, readFileSync(join(ROOT, 'toolkit', 'lib', 'runtime.js'), 'utf8'));
+    assert.equal(runtime.text, readFileSync(join(DIST, 'toolkit', 'lib', 'runtime.js'), 'utf8'));
     assert.deepEqual(plain(await get('/both.txt')), { status: 200, type: 'application/octet-stream', cache: 'no-store', text: 'in ui' });
     assert.deepEqual(plain(await get('/only-content.txt')), { status: 200, type: 'application/octet-stream', cache: 'no-store', text: 'in content only' });
     assert.equal((await get('/design.json')).data.name, 'My application');
@@ -186,13 +199,13 @@ describe('static files', () => {
   test('a folder serves its index.html, with or without the final slash; the toolkit screen wins over the design folder', async () => {
     const page = read(toolkit.dir, 'ui/pages/home/index.html');
     assert.deepEqual([(await get('/pages/home/')).text, (await get('/pages/home')).text], [page, page]);
-    assert.equal((await get('/architecture/')).text, readFileSync(join(ROOT, 'toolkit', 'architecture', 'index.html'), 'utf8'));
+    assert.equal((await get('/architecture/')).text, readFileSync(join(DIST, 'toolkit', 'architecture', 'index.html'), 'utf8'));
     assert.deepEqual(plain(await get('/ui/pages/')), reply(404, 'Not found'));
     assert.deepEqual(plain(await get('/empty/')), reply(404, 'Not found'));
   });
 
   test('/favicon.ico is the toolkit icon unless the design has its own', async () => {
-    const icon = readFileSync(join(ROOT, 'toolkit', 'lib', 'favicon.svg'), 'utf8');
+    const icon = readFileSync(join(DIST, 'toolkit', 'lib', 'favicon.svg'), 'utf8');
     assert.deepEqual(plain(await get('/favicon.ico')), { status: 200, type: 'image/svg+xml', cache: 'no-store', text: icon });
     writeFileSync(join(toolkit.dir, 'ui', 'favicon.ico'), 'own icon');
     assert.deepEqual(plain(await get('/favicon.ico')), { status: 200, type: 'application/octet-stream', cache: 'no-store', text: 'own icon' });
@@ -215,7 +228,7 @@ describe('static files', () => {
   });
 
   test('the query string is ignored, HEAD has no body and any other method gets the file (known limit)', async () => {
-    const runtime = readFileSync(join(ROOT, 'toolkit', 'lib', 'runtime.js'), 'utf8');
+    const runtime = readFileSync(join(DIST, 'toolkit', 'lib', 'runtime.js'), 'utf8');
     assert.equal((await get('/lib/runtime.js?x=1')).text, runtime);
     const head = await toolkit.send('HEAD', '/lib/runtime.js');
     assert.deepEqual({ status: head.status, type: head.type, text: head.text }, { status: 200, type: 'text/javascript; charset=utf-8', text: '' });

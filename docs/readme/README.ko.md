@@ -112,7 +112,7 @@ Dezaign Toolkit은 그 반복을 코드 밖으로 꺼냅니다. 에이전트와 
 
 ## 설치
 
-요구 사항: git, Node.js 20.12 이상, 스크린샷용 Chrome 또는 Edge(아무것도 다운로드하지 않습니다).
+요구 사항: git, Node.js 26 이상, 스크린샷용 Chrome 또는 Edge(아무것도 다운로드하지 않습니다).
 
 1. 프로젝트 저장소의 루트에서 **설치합니다**:
 
@@ -142,7 +142,7 @@ Dezaign Toolkit은 그 반복을 코드 밖으로 꺼냅니다. 에이전트와 
 
 **디자인을 별도 저장소에 두나요?** `design.json`에 `"delivery": { "repository": "<개발자 저장소>" }`를 설정한 뒤 `npx dezaign deliver ui`를 실행하세요(스킬 `design-toolkit`의 "Delivering the design").
 
-**업데이트**는 `npm update dezaign-toolkit` 후 `npx dezaign migrate`(이전 버전으로 만든 디자인)와 `npx dezaign skills`(새 skills): 디자인은 건드리지 않습니다. **이미 툴킷을 `design/`에 클론했나요?** `npx dezaign-toolkit adopt`가 이 설치 방식으로 바꿉니다(디자인은 유지하고 툴킷 복사본은 제거). **툴킷 자체를 개발하나요?** 이 저장소를 클론하세요: 예제 디자인은 `content/`에 있고 `npm run serve`는 예전처럼 동작합니다.
+**업데이트**는 `npm install --save-dev dezaign-toolkit@latest`(툴킷이 있는 `package.json`의 폴더에서 실행합니다. JavaScript가 아닌 프로젝트는 `design/`) 후 `npx dezaign migrate`(이전 버전으로 만든 디자인)와 `npx dezaign skills`(새 skills): 디자인은 건드리지 않습니다. **이미 툴킷을 `design/`에 클론했나요?** `npx dezaign-toolkit adopt`가 이 설치 방식으로 바꿉니다(디자인은 유지하고 툴킷 복사본은 제거). **툴킷은 npm으로 사용합니다**(또는 `npx dezaign-toolkit adopt`): 이 저장소의 체크아웃은 툴킷 개발용입니다. `npm ci` 후 `npm run serve`를 실행하세요(예제 디자인은 `content/`에 있습니다).
 
 ## 자주 쓰는 명령어
 

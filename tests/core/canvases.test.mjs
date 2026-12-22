@@ -1,7 +1,7 @@
 // Rules of the wireframes and diagrams (toolkit/tools/core/canvases.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as c from '../../toolkit/tools/core/canvases.mjs';
+import * as c from '../../dist/toolkit/tools/core/canvases.mjs';
 import { refused } from './helpers/refused.mjs';
 
 test('ids allow folders, kebab-case only', () => {

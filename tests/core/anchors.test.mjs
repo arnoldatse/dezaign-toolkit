@@ -1,7 +1,7 @@
 // Rules of the anchors of the comments (toolkit/tools/core/anchors.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anchorPageUrl, anchorProblem, commentsToCheck, noElementError, comparableText } from '../../toolkit/tools/core/anchors.mjs';
+import { anchorPageUrl, anchorProblem, commentsToCheck, noElementError, comparableText } from '../../dist/toolkit/tools/core/anchors.mjs';
 import { designError } from './helpers/refused.mjs';
 
 test('the text of an element is compared trimmed, with its runs of spaces made one; nothing is an empty text', () => {

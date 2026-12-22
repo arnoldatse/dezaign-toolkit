@@ -1,7 +1,7 @@
 // Rules of `npm run status` (toolkit/tools/core/status.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeLine, changeSectionLines, commentLine, decisionLine, reviewSectionLines, sectionLines, syncedLine } from '../../toolkit/tools/core/status.mjs';
+import { changeLine, changeSectionLines, commentLine, decisionLine, reviewSectionLines, sectionLines, syncedLine } from '../../dist/toolkit/tools/core/status.mjs';
 
 const change = (id, status, backlog, extra = {}) => ({ id, title: `Title ${id}`, file: `changes/${id}-x.md`, design: 'review', status, backlog, ...extra });
 

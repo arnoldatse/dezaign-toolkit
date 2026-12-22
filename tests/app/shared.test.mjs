@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exists, pathIn, readExistingBytes, walk, walkFiles } from '../../toolkit/tools/app/shared/files.mjs';
-import { byName } from '../../toolkit/tools/app/shared/names.mjs';
+import { exists, pathIn, readExistingBytes, walk, walkFiles } from '../../dist/toolkit/tools/app/shared/files.mjs';
+import { byName } from '../../dist/toolkit/tools/app/shared/names.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { MemoryProjectFiles } from './helpers/memory-project-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -35,7 +35,7 @@ test('walk: a folder before the folders it holds, the last folder met first as t
 });
 
 test('byPath: the paths of a folder come together, names in order, a path before the paths below it', async () => {
-  const { byPath } = await import('../../toolkit/tools/app/shared/names.mjs');
+  const { byPath } = await import('../../dist/toolkit/tools/app/shared/names.mjs');
   assert.deepEqual(['b/a', 'a/z', 'a', 'B', 'a/b/c', 'a/B'].sort(byPath), ['a', 'a/B', 'a/b/c', 'a/z', 'B', 'b/a']);
 });
 
@@ -75,7 +75,7 @@ test('exists tells a file or a folder, readExistingBytes gives the bytes or the 
 });
 
 test('withCleanup: the work, then every clean-up even after one that failed; what is thrown never hides the error of the work', async () => {
-  const { withCleanup } = await import('../../toolkit/tools/app/shared/cleanup.mjs');
+  const { withCleanup } = await import('../../dist/toolkit/tools/app/shared/cleanup.mjs');
   const events = [];
   const step = (name, error) => async (outcome) => {
     events.push(`${name} ${outcome.failed ? `failed:${outcome.error?.message}` : 'ok'}`);

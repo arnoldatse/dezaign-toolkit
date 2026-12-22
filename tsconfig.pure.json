@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["es2026"],
+    "types": []
+  },
+  "include": ["toolkit/lib/core", "toolkit/tools/core", "toolkit/tools/app", "types/pure-globals.d.ts"]
+}

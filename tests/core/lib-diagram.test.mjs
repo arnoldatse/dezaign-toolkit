@@ -1,8 +1,8 @@
-// Characterization of toolkit/lib/core/diagram.js (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
+// Characterization of toolkit/lib/core/diagram.ts (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { COLORS, DEFS, STYLE, normalize, parseShape, linkPoints, zonesOf, readingOrder, numbered, renderNode, renderLink, layers, markerPlace, renderSvg, describe } from '../../toolkit/lib/core/diagram.js';
+import { COLORS, DEFS, STYLE, normalize, parseShape, linkPoints, zonesOf, readingOrder, numbered, renderNode, renderLink, layers, markerPlace, renderSvg, describe } from '../../dist/toolkit/lib/core/diagram.js';
 
 const TODAY = '2026-12-18';
 const SHAPES_SOURCE = {"box":"<svg viewBox=\"0 0 100 60\"><rect width=\"100\" height=\"60\" class=\"fill\"/></svg>","zone":"<svg viewBox=\"0 0 100 60\" data-zone=\"true\" data-label=\"Zone\" data-text=\"top\"><rect width=\"100\" height=\"60\" class=\"soft\"/></svg>","sticky":"<svg viewBox=\"0 0 100 60\" data-note=\"true\" data-fit=\"contain\" data-text=\"below\"><rect width=\"100\" height=\"60\" class=\"fill\"/></svg>"};

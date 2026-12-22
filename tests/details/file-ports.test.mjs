@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AddCommentUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
-import { walk } from '../../toolkit/tools/app/shared/files.mjs';
-import { FsDesignFiles, nothingThere, readOnlyFiles } from '../../toolkit/tools/details/fs/design-files.mjs';
-import { FsProjectFiles } from '../../toolkit/tools/details/fs/project-files.mjs';
+import { AddCommentUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
+import { walk } from '../../dist/toolkit/tools/app/shared/files.mjs';
+import { FsDesignFiles, nothingThere, readOnlyFiles } from '../../dist/toolkit/tools/details/fs/design-files.mjs';
+import { FsProjectFiles } from '../../dist/toolkit/tools/details/fs/project-files.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from '../app/helpers/memory-design-files.mjs';
 import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mjs';
 

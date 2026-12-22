@@ -1,8 +1,8 @@
 // The use cases of the wireframes, on the in-memory design (behavior of the wireframes store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../../toolkit/tools/app/wireframes/use-cases.mjs';
-import { RelinkEmbedsUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
+import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
+import { RelinkEmbedsUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

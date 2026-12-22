@@ -60,7 +60,7 @@ body:
     attributes:
       label: Environment
       description: Operating system, Node.js version, browser, and the agent tool if one is involved.
-      placeholder: "Windows 11, Node 22.11, Chrome 131, Claude Code"
+      placeholder: "Windows 11, Node 26.15, Chrome 131, Claude Code"
   - type: dropdown
     id: reporter
     attributes:

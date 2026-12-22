@@ -1,7 +1,7 @@
 // The rules of `npm run check` about the styles and the markup (core/check-styles.mjs): exact texts and order of 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../toolkit/tools/core/check-styles.mjs';
+import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../dist/toolkit/tools/core/check-styles.mjs';
 
 test('a raw color is an error, in every notation; a token is fine', () => {
   const text = ['.a { color: #fff; }', '.b { color: #12345678; }', '.c { color: rgb(1, 2, 3); }', '.d { color: HSLA(1, 2%, 3%, 1); }', '.e { color: oklch(0.5 0 0); }', '.f { color: var(--c); }', '.g { color: #ggg; }'].join('\n');

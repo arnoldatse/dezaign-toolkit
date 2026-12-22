@@ -49,18 +49,40 @@ export function formatProblems(path, text) {
   return problems;
 }
 
-const SHIPPED_ROOT = /^(package\.json|README\.md|LICENSE|(bin|toolkit|content)\/.*)$/;
+// What the package is made of is written once, here (CR-42): the build and the emit comparison read it too.
+/** The folders of code: what is compiled, and where only the listed extensions are published. */
+export const CODE_FOLDERS = Object.freeze(['bin', 'toolkit']);
+const SHIPPED_FOLDERS = [...CODE_FOLDERS, 'content'];
+const SHIPPED_ROOT_FILES = ['package.json', 'README.md', 'LICENSE'];
+/** The entries of the repository the build reads (package.json is made by the build). */
+export const PACKAGE_ROOTS = Object.freeze([...SHIPPED_FOLDERS, '.agents', 'README.md', 'LICENSE']);
 const NEVER_SHIPPED = /(^|\/)screenshots\/|^content\/\.delivery\//;
 const SHIPPED_AGENT_FILES = /^(\.agents\/skills\/design-toolkit\/|\.agents\/skills\/design-prototyping\/|\.agents\/agents\/design-guardian\.md$)/;
+/** A TypeScript declaration file. */
+export const DECLARATION = /\.d\.m?ts$/;
+/** Under the code folders only these kinds of files are published: no TypeScript source, only its declarations. */
+const PACKAGE_EXTENSIONS = /\.(mjs|js|css|html|svg|json)$/;
+
+const isIn = (folders, path) => folders.some((folder) => path.startsWith(`${folder}/`));
 
 /**
- * The files of the npm package that must not be there (allow-list: the package ships only bin/, toolkit/, content/ without
- * screenshots and .delivery/, and the three shipped agent files).
+ * Whether a path belongs to the package, whatever its extension: package.json, README.md, LICENSE, bin/, toolkit/, content/
+ * without screenshots and .delivery/, and the three shipped agent files.
+ * @param {string} path relative to the root (with `/`)
+ */
+export const inPackage = (path) => SHIPPED_AGENT_FILES.test(path)
+  || ((SHIPPED_ROOT_FILES.includes(path) || isIn(SHIPPED_FOLDERS, path)) && !NEVER_SHIPPED.test(path));
+
+const hasShippedKind = (path) => !isIn(CODE_FOLDERS, path) || PACKAGE_EXTENSIONS.test(path) || DECLARATION.test(path);
+
+/**
+ * The files of the npm package that must not be there (allow-list: what belongs to the package, and under bin/ and toolkit/
+ * only the listed extensions and the declaration files).
  * @param {string[]} paths paths listed by `npm pack --dry-run`
  * @returns {string[]}
  */
 export function forbiddenPackagePaths(paths) {
-  return paths.filter((path) => !(SHIPPED_ROOT.test(path) && !NEVER_SHIPPED.test(path)) && !SHIPPED_AGENT_FILES.test(path));
+  return paths.filter((path) => !(inPackage(path) && hasShippedKind(path)));
 }
 
 /**

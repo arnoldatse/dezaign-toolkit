@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import * as d from '../../toolkit/tools/core/delivery.mjs';
+import * as d from '../../dist/toolkit/tools/core/delivery.mjs';
 import { refused } from './helpers/refused.mjs';
 
 const delivery = { repository: '../dev', base: 'main', folder: 'design/', parts: { documents: { repository: 'https://x/y.git', base: 'develop', path: 'docs/', host: 'github' } } };

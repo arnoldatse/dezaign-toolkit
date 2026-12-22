@@ -3,11 +3,11 @@
 // documents and the journal are the real ones, wired as the composition root will wire them (CR-14).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CheckDesignUseCase } from '../../toolkit/tools/app/check/use-cases.mjs';
-import { filesWith, lenient } from '../../toolkit/tools/app/check/reads.mjs';
-import { ListShapesUseCase } from '../../toolkit/tools/app/diagrams/use-cases.mjs';
-import { ListDocumentsUseCase, ReadDocumentUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
-import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../toolkit/tools/app/journal/use-cases.mjs';
+import { CheckDesignUseCase } from '../../dist/toolkit/tools/app/check/use-cases.mjs';
+import { filesWith, lenient } from '../../dist/toolkit/tools/app/check/reads.mjs';
+import { ListShapesUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
+import { ListDocumentsUseCase, ReadDocumentUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
+import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { CONFIG, validDesign } from './helpers/check-design.mjs';

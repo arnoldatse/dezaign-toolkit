@@ -1,0 +1,151 @@
+// The build (development tool, not shipped), started with `npm run build`: stages the complete package in dist/ (git-ignored).
+//   node scripts/dev/build.mjs [root]      root: the repository to build (default: this one)
+// The TypeScript of bin/ and toolkit/ is compiled, every other shipped file is copied as it is, and package.json loses what
+// only the repository needs. dist/ is synchronized, never emptied: other processes may be reading it, so a file is written
+// only when its content changed (a second build writes nothing), and every call on a busy file is tried again. After a
+// successful build dist/ holds exactly the wanted files; a build that fails before writing leaves dist/ untouched. The
+// temporary folder of a build that was stopped is removed by a later build, one hour after. The rules are in lib/build.mjs.
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { TEMP_PREFIX, differences, isCompiled, isPureSource, isStaged, leftOver, publishedManifest, removeStaleTempFolders, whenFree, writtenTwice } from './lib/build.mjs';
+import { slashed, walk } from './lib/files.mjs';
+import { PACKAGE_ROOTS } from './lib/rules.mjs';
+import { runTsc } from './lib/tsc.mjs';
+
+const ROOT = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../..', import.meta.url));
+const DIST = join(ROOT, 'dist');
+
+const pause = (milliseconds) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+const free = (work) => whenFree(work, pause);
+
+const hashOf = (path) => free(() => createHash('sha1').update(readFileSync(path)).digest('hex'));
+
+/** The files of the folders and files the package is made of, relative to the root. */
+function repositoryFiles() {
+  return PACKAGE_ROOTS
+    .map((name) => join(ROOT, name))
+    .filter((path) => existsSync(path))
+    .flatMap((path) => (lstatSync(path).isDirectory() ? walk(path) : [path]))
+    .map((path) => slashed(ROOT, path));
+}
+
+/** The compiled files, in a folder of their own; tsc refuses a project with no input, so none is run without a source. */
+function compileSources(sources, out) {
+  if (!sources.some(isCompiled)) return [];
+  if (sources.some(isPureSource)) runTsc(['-p', 'tsconfig.pure.json'], ROOT, 'Build');
+  // the project emits nothing when run by hand: nothing compiled is ever written beside a source (CR-41)
+  runTsc(['-p', 'tsconfig.build.json', '--noEmit', 'false', '--outDir', out], ROOT, 'Build');
+  return existsSync(out) ? walk(out).map((path) => slashed(out, path)) : [];
+}
+
+/** path in dist/ -> the file to copy there and its hash. Everything is made in `temp` before dist/ is touched. */
+function wantedFiles(temp) {
+  const sources = repositoryFiles();
+  const out = join(temp, 'out');
+  const compiled = compileSources(sources, out);
+  const copied = sources.filter(isStaged);
+  const twice = writtenTwice(copied, compiled);
+  if (twice.length) throw new Error(`Build: a JavaScript file and a TypeScript file give the same output: ${twice.join(', ')}`);
+  const manifest = join(temp, 'package.json');
+  const published = publishedManifest(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')));
+  writeFileSync(manifest, `${JSON.stringify(published, null, 2)}\n`);
+  const origins = [
+    ...copied.map((path) => [path, join(ROOT, path)]),
+    ...compiled.map((path) => [path, join(out, path)]),
+    ['package.json', manifest],
+  ];
+  return new Map(origins.map(([path, from]) => [path, { from, hash: hashOf(from) }]));
+}
+
+/** What dist/ holds: every entry, a link included (it is never followed). Another build may remove an entry meanwhile. */
+function present(folder = DIST, found = { files: new Map(), folders: [] }) {
+  let entries;
+  try {
+    entries = free(() => readdirSync(folder, { withFileTypes: true }));
+  } catch (error) {
+    if (error.code === 'ENOENT') return found;
+    throw error;
+  }
+  for (const entry of entries) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) {
+      found.folders.push(slashed(DIST, path));
+      present(path, found);
+    } else if (entry.isFile()) addFile(found, path);
+    else found.files.set(slashed(DIST, path), 'link');
+  }
+  return found;
+}
+
+function addFile(found, path) {
+  try {
+    found.files.set(slashed(DIST, path), hashOf(path));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+function removeFolderIfEmpty(path) {
+  try {
+    free(() => rmdirSync(path));
+  } catch (error) {
+    // another build removed it, or is writing into it: the last verification tells
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error;
+  }
+}
+
+/** A read-only file (the attribute of its source) could not be replaced on Windows. */
+const makeWritable = (path) => chmodSync(path, statSync(path).mode | 0o200);
+
+/** The file is written whole, by a rename. */
+function writeFile(from, target, staged) {
+  free(() => copyFileSync(from, staged));
+  makeWritable(staged);
+  free(() => mkdirSync(dirname(target), { recursive: true }));
+  free(() => {
+    if (lstatSync(target, { throwIfNoEntry: false })?.isFile()) makeWritable(target);
+    renameSync(staged, target);
+  });
+}
+
+/** What is not wanted goes first: it may stand where a wanted file or folder goes. */
+function synchronize(wanted, temp) {
+  const hashes = new Map([...wanted].map(([path, file]) => [path, file.hash]));
+  const { write, remove, folders } = differences(hashes, present());
+  for (const path of remove) free(() => rmSync(join(DIST, path), { force: true }));
+  for (const folder of folders) removeFolderIfEmpty(join(DIST, folder));
+  write.forEach((path, index) => writeFile(wanted.get(path).from, join(DIST, path), join(temp, `write-${index}`)));
+  const wrong = leftOver(hashes, present());
+  if (wrong) throw new Error(wrong);
+}
+
+/** The folders of the root, as the removal of the temporary folders of stopped builds reads and removes them. */
+const rootFolders = {
+  list: () => readdirSync(ROOT, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name),
+  modified: (name) => statSync(join(ROOT, name), { throwIfNoEntry: false })?.mtimeMs,
+  remove: (name) => rmSync(join(ROOT, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }),
+  warn: (message) => console.warn(message),
+};
+
+function build() {
+  if (free(() => lstatSync(DIST, { throwIfNoEntry: false }))?.isSymbolicLink()) throw new Error('Build: dist/ is a link; remove it');
+  removeStaleTempFolders(rootFolders, Date.now());
+  // next to dist/, so that a rename never crosses two disks
+  const temp = mkdtempSync(join(ROOT, TEMP_PREFIX));
+  try {
+    synchronize(wantedFiles(temp), temp);
+  } finally {
+    // tried again while busy: an error here would replace the one of the build
+    rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+  }
+}
+
+// never process.exit() here: on a pipe it drops what is not written yet (CR-35)
+try {
+  build();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

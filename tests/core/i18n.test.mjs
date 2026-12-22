@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 
-const dir = new URL('../../toolkit/lib/i18n/', import.meta.url);
+const dir = new URL('../../dist/toolkit/lib/i18n/', import.meta.url);
 
 test('every language has the keys of English', async () => {
   const files = (await readdir(dir)).filter((name) => name.endsWith('.json'));

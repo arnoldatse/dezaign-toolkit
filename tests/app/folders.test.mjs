@@ -2,10 +2,10 @@
 // wireframes, the diagrams and the documents go through their own use cases.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../../toolkit/tools/app/folders/use-cases.mjs';
-import { FixEmbedPathsUseCase, MoveDocumentUseCase, RelinkEmbedsUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
-import { MoveWireframeUseCase } from '../../toolkit/tools/app/wireframes/use-cases.mjs';
-import { MoveDiagramUseCase } from '../../toolkit/tools/app/diagrams/use-cases.mjs';
+import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../../dist/toolkit/tools/app/folders/use-cases.mjs';
+import { FixEmbedPathsUseCase, MoveDocumentUseCase, RelinkEmbedsUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
+import { MoveWireframeUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
+import { MoveDiagramUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

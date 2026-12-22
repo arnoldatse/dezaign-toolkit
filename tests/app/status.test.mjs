@@ -3,9 +3,9 @@
 // comments are the real ones, as the composition root will wire them (CR-14).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReportStatusUseCase } from '../../toolkit/tools/app/status/use-cases.mjs';
-import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../toolkit/tools/app/journal/use-cases.mjs';
-import { ListCommentsUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
+import { ReportStatusUseCase } from '../../dist/toolkit/tools/app/status/use-cases.mjs';
+import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
+import { ListCommentsUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { MemoryOutput } from './helpers/fake-browser.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { SCENARIOS } from './helpers/status-scenarios.mjs';

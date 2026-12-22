@@ -1,7 +1,7 @@
-// Characterization of toolkit/lib/core/markdown.js (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
+// Characterization of toolkit/lib/core/markdown.ts (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED, EMBED_FILES } from '../../toolkit/lib/core/markdown.js';
+import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED, EMBED_FILES } from '../../dist/toolkit/lib/core/markdown.js';
 
 const DOCUMENT = "# Title\n\nSome **bold**, __bold2__, *it*, _it2_, ~~gone~~ and `code <b>` here.  \nnext line of the paragraph\n\n## Title\n\n### Été à Paris! ###\n\n- one\n- two with `code`\n  continued\n- [ ] open task\n- [x] done task\n\n1. first\n2) second\n   - nested\n\n> quoted **text**\n> second line\n\n```js\nconst a = \"<tag>\";\n```\n\n~~~\nplain\n~~~\n\n---\n\n| Name | Qty | Total |\n| :--- | :---: | ---: |\n| a | 1 | 2 |\n| b | 3 |\n\n[site](https://example.com \"A title\") and [local](../a.html) and [bad](javascript:alert(1)) and ![img](pic.png \"t\") and ![alt](data:text/html,x)\n\n![Diagram: Overview](../d.svg \"dezaign:diagram/overview\")\n\n[Page: Home](../p.html \"dezaign:page/client/web/home?state=empty\")\n\n<script>alert(1)</script>\n\ntext right before a list\n- item right after";
 

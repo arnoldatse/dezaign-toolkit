@@ -2,7 +2,7 @@
 // on a copy of tests/fixtures/designs/old-layout).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MigrateDesignUseCase } from '../../toolkit/tools/app/migrate/use-cases.mjs';
+import { MigrateDesignUseCase } from '../../dist/toolkit/tools/app/migrate/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 
 const pathsOf = (files) => [...files.files.keys()].sort();

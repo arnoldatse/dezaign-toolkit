@@ -1,7 +1,7 @@
 // Rules of the texts (toolkit/tools/core/texts.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkKey, formsOf, checkValue, checkPlaceholders, serializeDictionary, usePattern, mayUseTexts } from '../../toolkit/tools/core/texts.mjs';
+import { checkKey, formsOf, checkValue, checkPlaceholders, serializeDictionary, usePattern, mayUseTexts } from '../../dist/toolkit/tools/core/texts.mjs';
 import { refused } from './helpers/refused.mjs';
 
 test('a key has at least two dotted parts of word characters', () => {

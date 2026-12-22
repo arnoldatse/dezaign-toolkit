@@ -112,7 +112,7 @@ Le dépôt contient ce dont votre agent a besoin, dans `.agents/` (le dossier du
 
 ## Installation
 
-Prérequis : git, Node.js 20.12 ou ultérieur, et Chrome ou Edge pour les captures d'écran (rien n'est téléchargé).
+Prérequis : git, Node.js 26 ou ultérieur, et Chrome ou Edge pour les captures d'écran (rien n'est téléchargé).
 
 1. **Installez-le** à la racine du dépôt de votre projet :
 
@@ -142,7 +142,7 @@ Prérequis : git, Node.js 20.12 ou ultérieur, et Chrome ou Edge pour les captur
 
 **Le design dans son propre dépôt ?** Indiquez `"delivery": { "repository": "<le dépôt des développeurs>" }` dans `design.json`, puis `npx dezaign deliver ui` (skill `design-toolkit`, « Delivering the design »).
 
-**Mettez à jour** avec `npm update dezaign-toolkit`, puis `npx dezaign migrate` (un design fait avec une version plus ancienne) et `npx dezaign skills` (les nouvelles skills) : votre design reste intact. **Vous avez déjà cloné la boîte à outils dans `design/` ?** `npx dezaign-toolkit adopt` la passe à cette installation (il garde votre design et retire la copie de la boîte à outils). **Vous travaillez sur la boîte à outils elle-même ?** Clonez ce dépôt : son design d'exemple est dans `content/`, et `npm run serve` y fonctionne comme avant.
+**Mettez à jour** avec `npm install --save-dev dezaign-toolkit@latest` (dans le dossier du `package.json` qui porte la boîte à outils : `design/` pour un projet qui n’est pas en JavaScript), puis `npx dezaign migrate` (un design fait avec une version plus ancienne) et `npx dezaign skills` (les nouvelles skills) : votre design reste intact. **Vous avez déjà cloné la boîte à outils dans `design/` ?** `npx dezaign-toolkit adopt` la passe à cette installation (il garde votre design et retire la copie de la boîte à outils). **La boîte à outils s'utilise par npm** (ou `npx dezaign-toolkit adopt`) : un clone de ce dépôt ne sert qu'à développer la boîte à outils, avec `npm ci`, puis `npm run serve` (son design d'exemple est dans `content/`).
 
 ## Commandes du quotidien
 

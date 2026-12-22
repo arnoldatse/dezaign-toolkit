@@ -1,7 +1,7 @@
 // The use cases of the themes, on the in-memory design (behavior of the themes store of 0.1.x, its known path bug included).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CreateThemeUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from '../../toolkit/tools/app/themes/use-cases.mjs';
+import { CreateThemeUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from '../../dist/toolkit/tools/app/themes/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 

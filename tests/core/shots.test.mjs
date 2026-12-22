@@ -1,7 +1,7 @@
 // Rules of `npm run shoot` (toolkit/tools/core/shots.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as s from '../../toolkit/tools/core/shots.mjs';
+import * as s from '../../dist/toolkit/tools/core/shots.mjs';
 import { designError, refused } from './helpers/refused.mjs';
 
 const config = {

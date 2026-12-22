@@ -1,7 +1,7 @@
 // The use cases of the anchors check, on the fake server and browser (behavior of anchors.mjs of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../toolkit/tools/app/anchors/use-cases.mjs';
+import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../dist/toolkit/tools/app/anchors/use-cases.mjs';
 import { FakeAnchorBrowser, FakePreviewServer } from './helpers/fake-browser.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
@@ -70,7 +70,7 @@ test('a page that cannot be opened is thrown with the browser and the server clo
 });
 
 test('no browser found: the server that was started is stopped and the browser-missing error is thrown', async () => {
-  const { DesignError } = await import('../../toolkit/tools/core/errors.mjs');
+  const { DesignError } = await import('../../dist/toolkit/tools/core/errors.mjs');
   const error = new DesignError('browser-missing', 'No Chrome or Edge found: set DESIGN_BROWSER to the path of a Chromium-based browser');
   const { check, compute, events } = setup({ launchError: error });
   await refusedLater(() => check.execute({ comments: [comment('a')] }), 'browser-missing', 'No Chrome or Edge found: set DESIGN_BROWSER to the path of a Chromium-based browser');

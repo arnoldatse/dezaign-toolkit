@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 export const EXAMPLE = join(ROOT, 'content');
 export const FIXTURES = join(ROOT, 'tests', 'fixtures', 'designs');
-const BIN = join(ROOT, 'bin', 'dezaign.mjs');
-const SERVE = join(ROOT, 'toolkit', 'tools', 'serve.mjs');
+/** The built package (npm run build): the tests run what ships. */
+export const DIST = join(ROOT, 'dist');
+const BIN = join(DIST, 'bin', 'dezaign.mjs');
+const SERVE = join(DIST, 'toolkit', 'tools', 'serve.mjs');
 
 /**
  * A copy of a design folder (the example design by default) in a new temporary folder.
@@ -72,7 +74,7 @@ export function freePort() {
 }
 
 /**
- * Starts `node toolkit/tools/serve.mjs` on a design folder and waits until it answers.
+ * Starts `node dist/toolkit/tools/serve.mjs` on a design folder and waits until it answers.
  * @param {string} dir the design folder (DEZAIGN_CONTENT)
  * @param {{ port?: number, arguments?: (port: number) => string[], env?: Record<string, string> }} [options] arguments: the
  *   command line after the script (default: --port <port>); env: more environment variables
@@ -138,7 +140,7 @@ export function send(port, method, path, { headers = {}, body, origin = `http://
 const DESIGN_COMMANDS = ['serve', 'check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate'];
 
 /**
- * Runs `node bin/dezaign.mjs <args>` as a real process. Without a folder to work in (content, --content or cwd) a command
+ * Runs `node dist/bin/dezaign.mjs <args>` as a real process. Without a folder to work in (content, --content or cwd) a command
  * that reads or writes a design is refused: it would find the design of this repository; every other command runs in a
  * fresh temporary folder.
  * @param {string[]} args
@@ -176,7 +178,7 @@ export function makeGit(env = {}) {
 export const hasGit = spawnSync('git', ['--version'], { encoding: 'utf8', env: childEnvironment() }).status === 0;
 
 /**
- * Runs `node toolkit/tools/serve.mjs <args>` until it stops (a server that cannot start).
+ * Runs `node dist/toolkit/tools/serve.mjs <args>` until it stops (a server that cannot start).
  * @param {string} dir the design folder (DEZAIGN_CONTENT)
  * @param {string[]} args
  * @param {Record<string, string>} [env]

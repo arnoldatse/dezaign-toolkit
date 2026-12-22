@@ -1,7 +1,7 @@
 // The registry files of a space's components (toolkit/tools/core/component-registry.mjs): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as r from '../../toolkit/tools/core/component-registry.mjs';
+import * as r from '../../dist/toolkit/tools/core/component-registry.mjs';
 
 const clientScripts = "// Registers every component of this space (client). A new component adds its import here and its stylesheet in components.css.\n";
 const clientStyles = "/* Every component stylesheet of this space (client). A new component adds its line here and its import in index.js. */\n";
