@@ -6,6 +6,7 @@ import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemU
 import { FixEmbedPathsUseCase, MoveDocumentUseCase, RelinkEmbedsUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
 import { MoveWireframeUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
 import { MoveDiagramUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
+import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
@@ -103,28 +104,11 @@ test('renaming a folder of pages moves the pages inside it and the kept folders,
   await refusedLater(() => rename.execute({ area: 'components', path: 'a', to: 'b' }), 'folder-missing', 'No folder a', { folder: 'a' });
 });
 
-/** A listing gives a link as a file (the `DesignFiles` port): here a broken one and one that leads to a folder, in two folders. */
-class LinkedDesignFiles extends MemoryDesignFiles {
-  constructor(files, linked) {
-    super(files);
-    this.linked = linked;
-  }
-
-  async list(path) {
-    const links = this.linked.includes(path) ? ['broken', 'folder'].flatMap((name) => [{ name: `${name}.json`, folder: false }, { name: `${name}.md`, folder: false }]) : [];
-    return [...await super.list(path), ...links];
-  }
-
-  async kind(path) {
-    const [, link] = /\/(broken|folder)\.(?:json|md)$/.exec(path) ?? [];
-    if (link) return link === 'folder' ? 'folder' : null;
-    return super.kind(path);
-  }
-}
-
 test('a rename of documents or wireframes leaves out a link that is broken or leads to a folder; the files follow', async () => {
   const wireframe = (id) => json({ id, title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2031-03-04' });
-  const { files, rename } = setup(new LinkedDesignFiles({ 'ui/wireframes/mobile/a.json': wireframe('mobile/a'), 'documents/notes/a.md': 'a\n' }, ['ui/wireframes/mobile', 'documents/phone']));
+  // in two folders, a broken link and a link to a folder of each kind
+  const links = (name) => ['ui/wireframes/mobile', 'documents/phone'].flatMap((folder) => [`${folder}/${name}.json`, `${folder}/${name}.md`]);
+  const { files, rename } = setup(new LinkedDesignFiles({ 'ui/wireframes/mobile/a.json': wireframe('mobile/a'), 'documents/notes/a.md': 'a\n' }, links('broken'), links('folder')));
   assert.deepEqual(await rename.execute({ area: 'wireframes', path: 'mobile', to: 'phone' }), { folder: 'phone' });
   assert.deepEqual(await rename.execute({ area: 'documents', path: 'notes', to: 'phone' }), { folder: 'phone' });
   assert.deepEqual(pathsOf(files), ['documents/phone/a.md', 'ui/wireframes/phone/a.json', 'ui/wireframes/phone/a.svg']);
@@ -238,4 +222,25 @@ test('moving a document into a folder gives its new path; the same place does no
   assert.deepEqual(await move.execute({ area: 'documents', id: 'documents/a.md', to: 'notes' }), { id: 'documents/notes/a.md' });
   assert.deepEqual(await move.execute({ area: 'architecture-docs', id: 'architecture/docs/x/b.md', to: '' }), { id: 'architecture/docs/b.md' });
   assert.deepEqual(contents(files), { 'documents/notes/a.md': 'a\n', 'architecture/docs/b.md': 'b\n', 'architecture/docs/x/.gitkeep': '' });
+});
+
+test('a rename of wireframes or diagrams that hold a name with a backslash is refused before anything moves: the folder is removed afterwards', async () => {
+  const CASES = { wireframes: 'ui/wireframes', diagrams: 'architecture/diagrams' };
+  for (const [area, base] of Object.entries(CASES)) {
+    for (const name of ['b\\c.json', 'sub/note\\x.txt']) {
+      const content = { [`${base}/mobile/a.json`]: '{}', [`${base}/mobile/a.svg`]: '<svg/>', [`${base}/mobile/sub/.gitkeep`]: '', [`${base}/mobile/${name}`]: 'kept' };
+      const { files, rename } = setup(new MemoryDesignFiles(content));
+      const path = `${base}/mobile/${name}`;
+      await refusedLater(() => rename.execute({ area, path: 'mobile', to: 'phone' }), 'folder-unreadable-name', `${path}: a name with a backslash cannot be moved: rename it first`, { path });
+      assert.deepEqual([Object.fromEntries(files.files), files.writes], [content, []]);
+    }
+  }
+});
+
+test('a rename of a folder that holds a path too long for the ports is refused the same way, and says so (DT-39)', async () => {
+  const path = `ui/wireframes/mobile/${'a'.repeat(4096)}`;
+  const content = { 'ui/wireframes/mobile/a.json': '{}', [path]: 'kept' };
+  const { files, rename } = setup(new MemoryDesignFiles(content));
+  await refusedLater(() => rename.execute({ area: 'wireframes', path: 'mobile', to: 'phone' }), 'folder-unreadable-name', `${path}: a path of more than 4096 characters cannot be moved: rename it first`, { path });
+  assert.deepEqual([Object.fromEntries(files.files), files.writes], [content, []]);
 });

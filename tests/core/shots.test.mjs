@@ -129,3 +129,8 @@ test('a target is the picture of a canvas (its kind and its id) or the scenarios
   // a space named like a kind is not a canvas: only the folders of the design itself are
   assert.deepEqual(s.shotTarget('wireframes'), { kind: 'screens', id: 'wireframes' });
 });
+
+test('the address of a scenario never leads to another site (DT-39)', () => {
+  for (const path of ['/h', '\\h', '\t/h', '/']) assert.throws(() => s.shotUrl('http://localhost:4300', path, {}, 'en'), { code: 'page-outside' }, path);
+  assert.equal(s.shotUrl('http://localhost:4300', 'pages/home', { url: '/a//b' }, 'en'), 'http://localhost:4300/pages/home//a//b?lang=en&state=default&shot=1');
+});

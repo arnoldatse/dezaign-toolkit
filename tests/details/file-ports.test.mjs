@@ -12,6 +12,7 @@ import { FsDesignFiles, nothingThere, readOnlyFiles } from '../../dist/toolkit/t
 import { FsProjectFiles } from '../../dist/toolkit/tools/details/fs/project-files.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from '../app/helpers/memory-design-files.mjs';
 import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mjs';
+import { LinkedDesignFiles } from '../app/helpers/linked-design-files.mjs';
 
 const onDisk = (Adapter) => (content) => {
   const root = mkdtempSync(join(tmpdir(), 'dezaign-files-'));
@@ -28,7 +29,7 @@ const PROJECT_KINDS = [['the fake ProjectFiles', inMemory(MemoryProjectFiles)], 
 
 const CONTENT = { 'a.txt': 'alpha', 'sub/b.txt': 'béta', 'sub/deep/c.txt': '﻿gamma' };
 const sorted = (entries) => [...entries].sort((x, y) => x.name.localeCompare(y.name));
-const REFUSED = ['/a.txt', 'sub//b.txt', 'sub/', '.', '..', 'sub/../a.txt', 'sub\\b.txt', './a.txt', undefined, null, 3];
+const REFUSED = ['/a.txt', 'sub//b.txt', 'sub/', '.', '..', 'sub/../a.txt', 'sub\\b.txt', './a.txt', `${'a/'.repeat(2047)}bbb`, undefined, null, 3];
 
 function designContract(name, make) {
   describe(name, () => {
@@ -274,6 +275,45 @@ describe('symbolic links', () => {
   }
 });
 
+// The links of the fake (tests/app/helpers/linked-design-files.mjs) against the adapters, so that the fake says what they do: a
+// broken link and a link that leads outside the design are nothing there, a link to a folder of the design is a folder.
+const LINKED = { 'kept/a.txt': 'alpha', 'other.txt': 'o' };
+const onDiskWithLinks = (Adapter) => () => {
+  const made = onDisk(Adapter)(LINKED);
+  const outside = mkdtempSync(join(tmpdir(), 'dezaign-outside-'));
+  symlinkSync(join(made.root, 'kept'), join(made.root, 'to-folder'), 'junction');
+  symlinkSync(outside, join(made.root, 'leads-out'), 'junction');
+  mkdirSync(join(outside, 'gone'));
+  symlinkSync(join(outside, 'gone'), join(made.root, 'broken'), 'junction');
+  rmSync(join(outside, 'gone'), { recursive: true });
+  return { ...made, cleanup: () => {
+    made.cleanup();
+    rmSync(outside, { recursive: true, force: true });
+  } };
+};
+const LINK_KINDS = [
+  ['the fake DesignFiles', () => ({ files: new LinkedDesignFiles(LINKED, ['broken', 'leads-out'], ['to-folder']), cleanup: () => {} })],
+  ['the adapter FsDesignFiles', onDiskWithLinks(FsDesignFiles)],
+  ['the adapter FsProjectFiles', onDiskWithLinks(FsProjectFiles)],
+];
+
+for (const [name, make] of LINK_KINDS) {
+  describe(`${name}: the links`, () => {
+    test('listed as files; a broken one and one leading outside are nothing there, one to a folder is a folder', async () => {
+      const made = make();
+      try {
+        const { files } = made;
+        assert.deepEqual(sorted(await files.list('')), [{ name: 'broken', folder: false }, { name: 'kept', folder: true }, { name: 'leads-out', folder: false }, { name: 'other.txt', folder: false }, { name: 'to-folder', folder: false }]);
+        const seen = [];
+        for (const path of ['broken', 'leads-out', 'to-folder']) seen.push([path, await files.kind(path), await files.read(path)]);
+        assert.deepEqual(seen, [['broken', null, null], ['leads-out', null, null], ['to-folder', 'folder', null]]);
+      } finally {
+        made.cleanup();
+      }
+    });
+  });
+}
+
 describe('broken links', () => {
   for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]]) {
     test(`${name}: removeFile removes a broken link, which kind does not see`, async (context) => {
@@ -288,6 +328,8 @@ describe('broken links', () => {
         }
         rmSync(join(made.root, 'gone'), { recursive: true });
         assert.equal(await made.files.kind('link'), null);
+        assert.equal(await made.files.read('link'), null);
+        assert.deepEqual((await made.files.list('')).filter((entry) => entry.name === 'link'), [{ name: 'link', folder: false }]);
         await made.files.removeFile('link');
         assert.equal((await made.files.list('')).some((entry) => entry.name === 'link'), false);
       } finally {
@@ -296,3 +338,68 @@ describe('broken links', () => {
     });
   }
 });
+
+// Git's own folder and the writes through a link: what the fakes refuse is what the adapters refuse (CR-16).
+const GIT_CONTENT = { 'a.txt': 'alpha', '.git/config': 'secret', 'sub/.GIT/x': 'x' };
+const refusal = (path) => ({ message: `Path not allowed: ${path}` });
+for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
+  describe(`${name}: git's own folder`, () => {
+    test('nothing is there to read, and nothing is written, removed or moved in it', async () => {
+      const made = make(GIT_CONTENT);
+      try {
+        const { files } = made;
+        for (const path of ['.git', '.git/config', 'sub/.GIT/x']) assert.deepEqual([path, await files.read(path), await files.kind(path), await files.list(path)], [path, null, null, []]);
+        if (files.readBytes) assert.equal(await files.readBytes('.git/config'), null);
+        await assert.rejects(files.write('.git/config', 'x'), refusal('.git/config'));
+        await assert.rejects(files.makeFolder('.git/hooks'), refusal('.git/hooks'));
+        if (files.writeBytes) await assert.rejects(files.writeBytes('.git/config', Uint8Array.of(1)), refusal('.git/config'));
+        await assert.rejects(files.removeFile('.git/config'), refusal('.git/config'));
+        await assert.rejects(files.removeFolder('.git/hooks'), refusal('.git/hooks'));
+        await assert.rejects(files.move('.git/config', 'b.txt'), refusal('.git/config'));
+        await assert.rejects(files.move('a.txt', '.git/a.txt'), refusal('.git/a.txt'));
+        assert.equal(await files.read('a.txt'), 'alpha');
+      } finally {
+        made.cleanup();
+      }
+    });
+  });
+}
+
+for (const [name, make] of LINK_KINDS) {
+  describe(`${name}: writing and removing through the links`, () => {
+    const using = (body) => async () => {
+      const made = make();
+      try {
+        await body(made.files);
+      } finally {
+        made.cleanup();
+      }
+    };
+    const names = async (files) => sorted(await files.list('')).map((entry) => entry.name);
+
+    test('write and makeFolder are refused at and below a link that is broken or leads outside', using(async (files) => {
+      for (const path of ['broken', 'broken/x', 'leads-out/x']) {
+        await assert.rejects(files.write(path, 'x'), refusal(path), path);
+        await assert.rejects(files.makeFolder(path), refusal(path), path);
+      }
+    }));
+
+    test('removeFile, removeFolder and move are refused below such a link', using(async (files) => {
+      for (const path of ['broken/x', 'leads-out/x']) {
+        await assert.rejects(files.removeFile(path), refusal(path), path);
+        await assert.rejects(files.removeFolder(path), refusal(path), path);
+        await assert.rejects(files.move(path, 'z'), refusal(path), path);
+        await assert.rejects(files.move('other.txt', path), refusal(path), path);
+      }
+      assert.equal(await files.read('other.txt'), 'o');
+    }));
+
+    test('a link itself is removed or renamed, not what it leads to', using(async (files) => {
+      await files.removeFile('broken');
+      await files.removeFolder('leads-out');
+      await files.move('to-folder', 'renamed');
+      assert.deepEqual(await names(files), ['kept', 'other.txt', 'renamed']);
+      assert.deepEqual([await files.kind('renamed'), await files.read('kept/a.txt')], ['folder', 'alpha']);
+    }));
+  });
+}

@@ -12,7 +12,8 @@ export class FsFileTimes implements FileTimes {
   }
 
   async modifiedAt(path: string): Promise<number | null> {
-    const info = await stat(this.files.absolute(path)).catch(nothingThere(null));
+    const target = await this.files.readablePath(path);
+    const info = target === null ? null : await stat(target).catch(nothingThere(null));
     return info?.isFile() ? info.mtimeMs : null;
   }
 }

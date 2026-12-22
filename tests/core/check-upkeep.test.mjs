@@ -1,7 +1,7 @@
 // The rules of `npm run check` about what is kept up to date, and its report (core/check-upkeep.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, templateHeadings } from '../../dist/toolkit/tools/core/check-upkeep.mjs';
+import { blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, templateHeadings, unreachableWarnings } from '../../dist/toolkit/tools/core/check-upkeep.mjs';
 
 test('the message of the old layout names the design folder', () => {
   assert.equal(oldLayoutMessage('content'), 'error: the design is in the old layout (content/pages/…): run npm run migrate (it moves the UI design into content/ui/)');
@@ -60,4 +60,35 @@ test('the report prints the warnings, the errors, then the verdict; the exit cod
   assert.deepEqual(checkReport(['w1'], []), { lines: ['warning: w1', '\nDesign check: OK'], code: 0 });
   assert.deepEqual(checkReport(['w1', 'w2'], ['e1', 'e2']), { lines: ['warning: w1', 'warning: w2', 'error: e1', 'error: e2', '\n2 error(s)'], code: 1 });
   assert.deepEqual(checkReport([], []), { lines: ['\nDesign check: OK'], code: 0 });
+});
+
+test('unreachableWarnings says of each path that it cannot be read and what to do', () => {
+  assert.deepEqual(unreachableWarnings(['ui/a.css', 'documents']), [
+    'ui/a.css: cannot be read (a broken link, or a link that leads outside the design): copy it into the design',
+    'documents: cannot be read (a broken link, or a link that leads outside the design): copy it into the design',
+  ]);
+  assert.deepEqual(unreachableWarnings([]), []);
+});
+
+test('unreachableWarnings: a name with a backslash is there, and is to be renamed', () => {
+  assert.deepEqual(unreachableWarnings(['ui/a\\b.css']), ['ui/a\\b.css: cannot be read (a backslash in its name): rename it']);
+});
+
+test('blockedFileErrors: each required file that is unreachable or below an unreachable folder, in the order of the required files', () => {
+  const ALL = ['No such file: design.json', 'No such file: ui/tokens/tokens.css', 'No such file: ui/DECISIONS.md'];
+  assert.deepEqual(blockedFileErrors(['ui/DECISIONS.md', 'ui/tokens/tokens.css', 'design.json']), ALL);
+  assert.deepEqual(blockedFileErrors(['ui']), ALL.slice(1));
+  assert.deepEqual(blockedFileErrors(['ui/tokens']), [ALL[1]]);
+  // a name that only begins like a required file or its folder
+  assert.deepEqual(blockedFileErrors(['u', 'ui/token', 'ui/tokens/tokens.css.bak', 'design', 'documents', 'ui/tokens/themes']), []);
+  assert.deepEqual(blockedFileErrors([]), []);
+});
+
+test('the report writes each control character of a message as its code, so that a message is one line', () => {
+  assert.deepEqual(checkReport(['a\nb'], ['c\u001b[2Kd\re']).lines, ['warning: a\\u000ab', 'error: c\\u001b[2Kd\\u000de', '\n1 error(s)']);
+});
+
+test('unreachableWarnings: a path too long for the ports says so (DT-39)', () => {
+  const path = `ui/${'a'.repeat(4094)}`;
+  assert.deepEqual(unreachableWarnings([path]), [`${path}: cannot be read (a path of more than 4096 characters): shorten it`]);
 });

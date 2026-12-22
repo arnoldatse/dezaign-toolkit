@@ -322,3 +322,10 @@ test('a page that cannot be closed after a failed step does not hide the failure
   });
   await assert.rejects(shoot.execute({ args: ['pages/home'], designDir: 'design' }), (error) => error instanceof AggregateError && error.errors[0].message === 'the step' && error.errors[1].message === 'the close');
 });
+
+test('a space whose spec would be on another site is the page-outside error, and no page is opened', async () => {
+  const design = { ...DESIGN, pages: [], components: [], spaces: [{ id: '/host' }] };
+  const { run, events } = setup({ 'design.json': json(design), 'ui/host/spec/screens.json': ONE });
+  await refusedLater(() => run(['/host']), 'page-outside', 'Not a page of this design: //host/spec/', { path: '//host/spec/' });
+  assert.deepEqual(events.filter((event) => event.startsWith('open ')), []);
+});

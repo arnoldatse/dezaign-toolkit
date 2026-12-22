@@ -5,7 +5,7 @@
 // does not allow (helpers/confined.mjs): a leading slash, an empty segment, `.`, `..` or a backslash.
 // It records the paths given to `read` (`reads`) and to `write` (`writes`), in call order, so that a test can prove what a use
 // case read or wrote, and in which order (CR-17).
-import { confined } from './confined.mjs';
+import { confined, inGit, pathNotAllowed } from './confined.mjs';
 
 /** The fake design folder: `files` is { 'design.json': '...' }, the folders above the files exist. */
 export class MemoryDesignFiles {
@@ -29,15 +29,24 @@ export class MemoryDesignFiles {
 
   #parent = (path) => path.split('/').slice(0, -1).join('/');
 
+  // git's own folder: nothing there to read, refused to write (a removal or a rename: its folder only)
+  #hidden = (path) => inGit(path);
+
+  #refuse(path, checked = path) {
+    if (this.#hidden(checked)) throw pathNotAllowed(path);
+  }
+
   async read(path) {
     confined(path);
     this.reads.push(path);
+    if (this.#hidden(path)) return null;
     return this.files.get(path) ?? null;
   }
 
   async write(path, text) {
     confined(path);
     this.writes.push(path);
+    this.#refuse(path);
     if (!this.folders.has(this.#parent(path))) throw new Error(`ENOENT: no such file or directory, open '${path}'`);
     if (this.folders.has(path)) throw new Error(`EISDIR: illegal operation on a directory, open '${path}'`);
     this.files.set(path, text);
@@ -45,6 +54,7 @@ export class MemoryDesignFiles {
 
   async makeFolder(path) {
     confined(path);
+    this.#refuse(path);
     if (this.files.has(path)) throw new Error(`EEXIST: file already exists, mkdir '${path}'`);
     const parts = path.split('/');
     for (let i = 1; i < parts.length; i += 1) if (this.files.has(parts.slice(0, i).join('/'))) throw new Error(`ENOTDIR: not a directory, mkdir '${path}'`);
@@ -54,7 +64,7 @@ export class MemoryDesignFiles {
 
   async list(path) {
     confined(path);
-    if (this.files.has(path)) return [];
+    if (this.files.has(path) || this.#hidden(path)) return [];
     const prefix = path ? `${path}/` : '';
     const names = new Map();
     for (const file of this.files.keys()) if (file.startsWith(prefix) && file.length > prefix.length) names.set(file.slice(prefix.length).split('/')[0], file.slice(prefix.length).includes('/'));
@@ -64,18 +74,21 @@ export class MemoryDesignFiles {
 
   async kind(path) {
     confined(path);
+    if (this.#hidden(path)) return null;
     if (this.files.has(path)) return 'file';
     return this.folders.has(path) ? 'folder' : null;
   }
 
   async removeFile(path) {
     confined(path);
+    this.#refuse(path, this.#parent(path));
     if (this.folders.has(path)) throw new Error(`EISDIR: illegal operation on a directory, rm '${path}'`);
     this.files.delete(path);
   }
 
   async removeFolder(path) {
     confined(path);
+    this.#refuse(path, this.#parent(path));
     for (const file of [...this.files.keys()]) if (file === path || file.startsWith(`${path}/`)) this.files.delete(file);
     for (const folder of [...this.folders]) if (folder === path || folder.startsWith(`${path}/`)) this.folders.delete(folder);
   }
@@ -83,6 +96,8 @@ export class MemoryDesignFiles {
   async move(from, to) {
     confined(from);
     confined(to);
+    this.#refuse(from, this.#parent(from));
+    this.#refuse(to, this.#parent(to));
     if (!this.files.has(from) && !this.folders.has(from)) throw new Error(`ENOENT: no such file or directory, rename '${from}' -> '${to}'`);
     if (!this.folders.has(this.#parent(to))) throw new Error(`ENOENT: no such file or directory, rename '${from}' -> '${to}'`);
     for (const [file, text] of [...this.files]) {

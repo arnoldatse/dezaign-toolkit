@@ -5,7 +5,7 @@
 import { renderMarkdown } from '../../../lib/core/markdown.js';
 import * as core from '../../core/documents.mjs';
 import { fileMissingError } from '../../core/errors.mjs';
-import { filesUnder, parentOf, readExisting } from '../shared/files.mjs';
+import { filesAmong, filesUnder, parentOf, readExisting } from '../shared/files.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { documentExistsError } from './errors.mjs';
 
@@ -65,9 +65,10 @@ export interface RelinkPagesInput {
 /** One step of the list of every document. */
 export type DocumentStep = { root: string; document?: undefined; embeds?: undefined } | { root: string; document: DocumentRow; embeds: Embed[] };
 
-/** The paths of the documents of a root, in alphabetical order. */
+/** The paths of the documents of a root, in alphabetical order (a link that is not a file is left out). */
 async function documentPaths(files: DesignFiles, root: string) {
-  return (await filesUnder(files, root)).filter((path) => path.endsWith('.md')).sort((a, b) => a.localeCompare(b));
+  const paths = (await filesUnder(files, root)).filter((path) => path.endsWith('.md'));
+  return (await filesAmong(files, paths)).sort((a, b) => a.localeCompare(b));
 }
 
 /** Writes a document again when `change` gives another text. */

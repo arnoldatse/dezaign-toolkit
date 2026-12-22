@@ -22,9 +22,8 @@ export const gitMissingError = (reason: string) => new DesignError('delivery-git
 export const gitFailedError = (command: string[], output: string) => new DesignError('delivery-git-failed', `git ${command.map(withoutCredentials).join(' ')} failed:\n${withoutCredentials(output)}`, { command: command.map(withoutCredentials), output: withoutCredentials(output) });
 /** `touched`: the targets that changed in the developers' copy. */
 export const copyChangedError = (part: string, touched: string[]) => new DesignError('delivery-copy-changed', `${part}: the developers' copy changed since the last delivery or pull (${touched.length} file(s)):\n${touched.slice(0, 30).map((target) => `  ${target}`).join('\n')}\nBring it here first: npm run deliver -- pull ${part}`, { part, touched });
-
 /**
- * The refusals that leave the temporary clone where it is, as in 0.1.x (it ended the process with these inside the `try` that removed
- * the clone). Every other error removes it. Frozen (CR-09).
+ * `path`: a folder of a part, in the developers' repository, that is listed there and is not one that can be reached (a link that
+ * leads outside it or nowhere, or a file). What a link leads to is never named.
  */
-export const KEEPS_CLONE = Object.freeze(['delivery-copy-changed', 'delivery-needs-yes', 'delivery-stopped-pull', 'delivery-stopped-replace', 'delivery-git-missing', 'delivery-git-failed']);
+export const partUnreachableError = (part: string, path: string) => new DesignError('delivery-part-unreachable', `${part}: ${path} in the developers' repository is not a folder that can be reached (a link that leads outside it or nowhere, or a file): put a folder there, or remove it`, { part, path });

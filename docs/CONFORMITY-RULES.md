@@ -430,3 +430,115 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app`.
 - **Check**: review, with the table of the contract types in `docs/ARCHITECTURE.md`.
 - **Source**: the conformity guardian, 2026-12-22, DT-42b end of side.
+
+### CR-54 — A security parser names by the characters allowed
+
+- **Rule**: a pattern that reads a name in a file from outside (an element, an attribute, a scheme, a query) lists the characters the name is made of, never the ones it excludes.
+- **Risk**: the HTML parser separates words on other characters than the pattern does (a form feed), so what follows passes unchecked.
+- **Scope**: `toolkit/lib/core`, `toolkit/tools/core`.
+- **Check**: review of the `[^…]` patterns.
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U1.
+
+### CR-55 — A value is checked in its final form
+
+- **Rule**: a value is validated as it will be used, never while it still holds a placeholder replaced later, and no later replacement changes it.
+- **Risk**: what is put back afterwards escapes the check.
+- **Scope**: `toolkit/lib/core/markdown.ts` and every rendering that keeps parts aside.
+- **Check**: review; a test with a code span in each part of a link.
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U1.
+
+### CR-56 — A refused case has one reason to be refused
+
+- **Rule**: each case of a table of refusals would be accepted but for the one thing it tries.
+- **Risk**: the guard it aims at can be removed with every test still green.
+- **Scope**: the refusal tables of `tests/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian, 2026-12-22, DT-39 U1.
+
+### CR-57 — Each value put in a built HTML attribute has a nested-quote case
+
+- **Rule**: each value inserted in an attribute of HTML the toolkit builds has a test with nested content that carries quotes.
+- **Risk**: a single attribute left unescaped reopens the injection.
+- **Scope**: the tests of the HTML renderings of `toolkit/lib/core/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian, 2026-12-22, DT-39 U1.
+
+### CR-58 — Content kept as written follows every format it is written into
+
+- **Rule**: content that is checked and kept as written is checked against the rules of each format it is written into (the HTML of the page and the XML of a saved file).
+- **Risk**: a value valid in one breaks the other.
+- **Scope**: `toolkit/lib/core`.
+- **Check**: review, and a test that reads the produced file. The shape checker does not fully follow it yet (ticket "saved .svg unreadable", 2026-12-22).
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U1.
+
+### CR-59 — A list of files to be read keeps only what is a file
+
+- **Rule**: paths taken from a listing to be read are passed through `filesAmong` (`app/shared/files.mts`: `kind` is `'file'`, not merely not null); a use case that stops on the others on purpose says so in a comment.
+- **Risk**: a symbolic link is listed as a file and may be a folder or nothing when it is read, so one link stops a whole command or screen.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review of the calls of `walk(`, `filesUnder(`, `walkFiles(` and `.list(` followed by `readExisting`; a test with a broken link and a link to a folder.
+- **Source**: the conformity and reliability guardians, 2026-12-22, DT-39 U2.
+
+### CR-60 — A test that says "one" or "each" compares the whole list
+
+- **Rule**: a test whose name promises one element, or each element, compares the whole list it looks at, never its beginning or a filtered part.
+- **Risk**: an element twice or one too many passes unnoticed.
+- **Scope**: `tests/`.
+- **Check**: review by the test guardian; `grep -rn "slice(0," tests`.
+- **Source**: the test guardian, 2026-12-22, DT-39 U2.
+
+### CR-61 — A folder removed after its content is moved refuses first what it would leave out
+
+- **Rule**: an operation that removes a folder after moving its content refuses, before the first move, every file or folder it cannot read (`isReadablePath` on `filesUnder` of the whole source); the filter of CR-59 is for reads and never decides what is left to be removed.
+- **Risk**: a file left out in silence is deleted with the folder.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review of every `removeFolder(` that follows a filtered list; a test with a name the ports refuse that compares the files before and after.
+- **Source**: the reliability and test guardians, 2026-12-22, DT-39 U2.
+
+### CR-62 — A file adapter is rooted at the unit of trust
+
+- **Rule**: a file adapter is rooted at one unit of trust (one clone, one design), never at a folder that holds several.
+- **Risk**: a link leads from one to the other (a repository address with its token read from the clone of another repository).
+- **Scope**: `toolkit/tools/app`, `toolkit/tools/details`.
+- **Check**: review; a test with two clones.
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U3.
+
+### CR-63 — A path of a design or a clone is reached only through a file adapter
+
+- **Rule**: a path that comes from a design or a clone is read, opened or looked at only through a file adapter, or after the same link check (`mayReach`, `leadsOutside`); a path a port refused is never read again with `node:fs`, not even to word an error. One exception: a `stat` before the check is admitted when the answer does not depend on it (`http/static.mts`, which looks for the file then checks its links: 404 either way, nothing read).
+- **Risk**: the guard is bypassed: a read beside the adapter follows a link out of the design (and a pipe or a device stops the server).
+- **Scope**: `toolkit/tools/details`.
+- **Check**: `grep -rn "node:fs" toolkit/tools/details`, each file outside `details/fs/` justified; review.
+- **Source**: the reliability, conformity and clean architecture guardians, 2026-12-22, DT-39 U3.
+
+### CR-64 — Retries have a bounded total time
+
+- **Rule**: an action tried again has a total time bounded by the code that tries it, never by a per-entry option of a recursive call; a test where the obstacle stays measures it.
+- **Risk**: nested retries multiply: a command stays silent for hours.
+- **Scope**: `toolkit/tools`, `scripts/dev`.
+- **Check**: review and the test.
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U3.
+
+### CR-65 — A security option of an adapter is tested through each composition
+
+- **Rule**: an option that widens or narrows what an adapter allows is tested through every composition or factory that makes the adapter, not on the adapter alone.
+- **Risk**: a permissive wiring cancels a protection that is well tested.
+- **Scope**: `toolkit/tools/details/composition*.mts`, `toolkit/tools/details/fs/`.
+- **Check**: review.
+- **Source**: the test guardian, 2026-12-22, DT-39 U3.
+
+### CR-66 — A rule of one system is proven on every system, or skipped with a reason
+
+- **Rule**: a rule that depends on the system (Windows drives, POSIX rights) is a pure function tested with `path.win32` and `path.posix`, or a test skipped with a written reason, never a silent `return`.
+- **Risk**: the CI runs Ubuntu only, so a case can look green and never run.
+- **Scope**: `toolkit/tools/details/`, `tests/details/`.
+- **Check**: review.
+- **Source**: the test guardian, 2026-12-22, DT-39 U3.
+
+### CR-67 — Nothing is removed because a source that cannot be reached looks empty
+
+- **Rule**: before an operation removes because a source is empty, it checks that the source is absent or can be read; a source that is listed and cannot be reached stops it.
+- **Risk**: files are lost: what cannot be reached reads as nothing there.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review; a test with a link that leads outside.
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U3 (C2).

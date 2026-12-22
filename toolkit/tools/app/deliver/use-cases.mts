@@ -5,23 +5,23 @@
 // folder and the package of the toolkit (ProjectFiles), a temporary clone (TempFolders, git through ProcessRunner), the questions
 // (Prompt) and what they say (Output, line by line as it goes: the lines said before a refusal are said all the same). What both
 // share (the request, the parts, the clone, git, the fingerprints, the baselines) is one class that is not exported.
-// Every refusal of 0.1.x (`deliver: <message>`, exit code 1) is a DesignError (./errors.mts). 0.1.x behavior kept: a refusal that
-// ended the process inside the `try` of the clone leaves the temporary clone where it is (KEEPS_CLONE); any other failure removes it.
-import { DesignError } from '../../core/errors.mjs';
-import { LAYOUT, joinPath } from '../../core/layout.mjs';
+// Every refusal of 0.1.x (`deliver: <message>`, exit code 1) is a DesignError (./errors.mts). The temporary clone is removed however
+// the run ends (0.1.x left it behind after a refusal, with the repository address it holds).
+import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
 import {
   DELIVER_DRY_RUN_LINE, NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PULL_DRY_RUN_LINE, PULL_QUESTION, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
   baselineText, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, confirmPrompt, copyChanged, countLine, deliveryBody, deliveryTitle,
-  designFolder, differLines, differing, dryRunLines, errorLinesOf, groupParts, hashInput, isEmptySummary, isOwned, isToolkitRootFile, isYesAnswer, isoOf,
+  designFolder, differLines, differing, dryRunLines, errorLinesOf, groupParts, hashInput, isEmptySummary, isDeliverable, isOwned, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
   openNotes, parseArguments, pullRequestOpenedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
 import { withCleanup } from '../shared/cleanup.mjs';
+import type { Cleanup } from '../shared/cleanup.mjs';
 import { exists, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import {
-  KEEPS_CLONE, checkFailedError, copyChangedError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
-  stoppedPullError, stoppedReplaceError,
+  checkFailedError, copyChangedError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
+  partUnreachableError, stoppedPullError, stoppedReplaceError,
 } from './errors.mjs';
 import type { Baseline, Hashes, Summary } from '../../core/delivery.mjs';
 import type { Change } from '../../core/journal.mjs';
@@ -62,10 +62,9 @@ export interface DeliveryResult {
   branches: string[];
 }
 
-/** A clone in the temporary folder: its files, its folder below them, its absolute folder. */
+/** A clone, alone in its temporary folder: its files and its absolute folder. */
 interface Clone {
   files: ProjectFiles;
-  base: string;
   cwd: string;
 }
 
@@ -131,9 +130,6 @@ interface Difference {
 
 const WORK_PREFIX = 'dezaign-deliver-';
 
-/** Whether a failure leaves the temporary clone where it is (the refusals 0.1.x ended the process with inside the `try`). */
-const keepsClone = (error: unknown) => error instanceof DesignError && KEEPS_CLONE.includes(error.code);
-
 /**
  * The command that opens the pull request: gh for GitHub, glab for GitLab, else null (the person opens it). The program and its array
  * of arguments, for the ProcessRunner. A value of design.json is the value of an option here, never a word alone.
@@ -197,19 +193,25 @@ class DeliveryWork {
     return groupParts(parts, (part) => this.targetOf(run, part));
   }
 
-  // each group of parts in a clone of its repository, in a temporary folder that is removed afterwards (not after the refusals of KEEPS_CLONE)
+  // each group of parts in a clone of its repository, each clone in a temporary folder of its own that is removed afterwards:
+  // the files of a clone are confined to it, so that a link of one repository never reaches another (its address may hold a token).
+  // A folder that cannot be removed does not stop the repositories after it: its error is thrown once they are done.
   async inClones(groups: Group[], each: (group: Group, clone: Clone) => Promise<void>) {
-    const work = await this.tempFolders.make(WORK_PREFIX);
+    // filled by the removals that fail; withCleanup reads it after the work, so their errors are thrown then, after the work's
+    const notRemoved: Cleanup[] = [];
     await withCleanup(async () => {
-      for (const [index, group] of groups.entries()) {
-        const base = `repository-${index}`;
-        const clone = { files: work.files, base, cwd: work.files.locate(base) };
-        this.output.write(readingLine(group.target.repository, group.target.base, group.parts));
-        // `--`: the address of the repository (design.json) is never taken for an option
-        await this.gitOk(work.files.locate(''), 'clone', '--quiet', '--depth', '1', '--branch', group.target.base, '--', group.target.url, clone.cwd);
-        await each(group, clone);
+      for (const group of groups) {
+        const work = await this.tempFolders.make(WORK_PREFIX);
+        const remove = () => work.remove().catch((error: unknown) => void notRemoved.push(() => Promise.reject(error)));
+        await withCleanup(async () => {
+          const clone = { files: work.files, cwd: work.files.locate('') };
+          this.output.write(readingLine(group.target.repository, group.target.base, group.parts));
+          // `--`: the address of the repository (design.json) is never taken for an option
+          await this.gitOk(clone.cwd, 'clone', '--quiet', '--depth', '1', '--branch', group.target.base, '--', group.target.url, clone.cwd);
+          await each(group, clone);
+        }, [remove]);
       }
-    }, [({ failed, error }) => (failed && keepsClone(error) ? undefined : work.remove())]);
+    }, notRemoved);
   }
 
   // -- where each part goes: its repository, branch, folder and path (design.json "delivery", "parts" overriding the top level)
@@ -245,9 +247,10 @@ class DeliveryWork {
     const { folder, path } = this.targetOf(run, part);
     const files = new Map<string, Source>();
     const owned: string[] = [];
+    // CR-59: every listed file of the design is read on purpose, so an unreadable one stops the delivery rather than being left out
     const addTree = async (store: ProjectFiles, sourceDir: string, targetDir: string) => {
       owned.push(targetDir);
-      for (const file of await walkFiles(store, sourceDir)) files.set(pathIn(targetDir, file.slice(sourceDir.length + 1)), { store, path: file });
+      for (const file of (await walkFiles(store, sourceDir)).filter(isDeliverable)) files.set(pathIn(targetDir, file.slice(sourceDir.length + 1)), { store, path: file });
     };
     if (part === 'toolkit') {
       for (const name of TOOLKIT_FOLDERS) await addTree(this.toolkitPackage, name, pathIn(folder, name));
@@ -271,13 +274,43 @@ class DeliveryWork {
   }
 
   // What the developers' repository holds for a part now, read from the clone
+  // CR-59: the same for the developers' copy: an unreadable file stops the run, none is left out in silence
   async remoteState(run: Run, part: string, clone: Clone) {
     const { files: ours, owned } = await this.partFiles(run, part);
     const state: Hashes = {};
-    const at = (target: string) => `${clone.base}/${target}`;
-    for (const dir of owned) for (const file of await walkFiles(clone.files, at(dir))) state[file.slice(clone.base.length + 1)] = await this.hash(clone.files, file);
-    for (const target of ours.keys()) if (!isOwned(owned, target) && (await exists(clone.files, at(target)))) state[target] = await this.hash(clone.files, at(target));
+    for (const dir of owned) {
+      await this.#refuseUnreachable(part, clone, dir);
+      for (const file of (await walkFiles(clone.files, dir)).filter(isDeliverable)) state[file] = await this.hash(clone.files, file);
+    }
+    for (const target of ours.keys()) if (!isOwned(owned, target) && (await exists(clone.files, target))) state[target] = await this.hash(clone.files, target);
     return state;
+  }
+
+  // What cannot be reached must not read as nothing there: a pull would remove our files. Each folder from the root of the clone
+  // down to the part's must be a folder, or be absent (as in 0.1.x, where it empties the part).
+  async #refuseUnreachable(part: string, clone: Clone, dir: string) {
+    let parent = '';
+    for (const name of dir.split('/')) {
+      const path = pathIn(parent, name);
+      // a name the ports refuse: the walk of the part says so
+      if (!isReadablePath(path)) return;
+      if ((await clone.files.kind(path)) !== 'folder') {
+        // nothing below is there either
+        if (!(await this.#isThere(clone, parent, name))) return;
+        throw partUnreachableError(part, path);
+      }
+      parent = path;
+    }
+  }
+
+  // Whether `parent` lists something by that name that is not to be taken for nothing: the name itself, or the name in another
+  // letter case that is no folder (the system of the person may open it under ours, a real folder of that case it would have)
+  async #isThere(clone: Clone, parent: string, name: string) {
+    for (const entry of await clone.files.list(parent)) {
+      if (entry.name === name) return true;
+      if (mayBeSameName(entry.name, name) && (await clone.files.kind(pathIn(parent, entry.name))) !== 'folder') return true;
+    }
+    return false;
   }
 
   // -- the baseline: what this repository last saw of the developers' copy and what it delivered
@@ -381,7 +414,7 @@ export class DeliverDesignUseCase {
   // the toolkit sent with the design would be a surprise: only said when theirs differs
   async #noteOtherToolkit({ parts, target }: Group, clone: Clone) {
     if (parts.includes('toolkit')) return;
-    const theirs = joinPath(clone.base, target.folder, 'toolkit/lib/runtime.js');
+    const theirs = joinPath(target.folder, 'toolkit/lib/runtime.js');
     if (!(await exists(clone.files, theirs))) return;
     if ((await this.work.hash(clone.files, theirs)) !== (await this.work.hash(this.work.toolkitPackage, 'toolkit/lib/runtime.js'))) this.work.output.write(OTHER_TOOLKIT_LINE);
   }
@@ -419,11 +452,10 @@ export class DeliverDesignUseCase {
 
   async #writeInClone(clone: Clone, plan: PlanItem[]) {
     for (const { files, owned, remote, local } of plan) {
-      for (const targetPath of Object.keys(remote)) if (!(targetPath in local) && isOwned(owned, targetPath)) await clone.files.removeFile(`${clone.base}/${targetPath}`);
+      for (const targetPath of Object.keys(remote)) if (!(targetPath in local) && isOwned(owned, targetPath)) await clone.files.removeFile(targetPath);
       for (const [targetPath, source] of files) {
-        const there = `${clone.base}/${targetPath}`;
-        await clone.files.makeFolder(parentOf(there));
-        await clone.files.writeBytes(there, await readExistingBytes(source.store, source.path));
+        await clone.files.makeFolder(parentOf(targetPath));
+        await clone.files.writeBytes(targetPath, await readExistingBytes(source.store, source.path));
       }
     }
   }
@@ -486,7 +518,7 @@ export class PullDesignUseCase {
       const here = this.#localOf(run, part, ours, target);
       if (remote[target]) {
         await here.store.makeFolder(parentOf(here.path));
-        await here.store.writeBytes(here.path, await readExistingBytes(clone.files, `${clone.base}/${target}`));
+        await here.store.writeBytes(here.path, await readExistingBytes(clone.files, target));
       } else if (isOwned(owned, target)) await here.store.removeFile(here.path);
     }
   }

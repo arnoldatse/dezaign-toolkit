@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ReadTextUseCase, SetTextUseCase } from '../../dist/toolkit/tools/app/texts/use-cases.mjs';
+import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
@@ -155,4 +156,11 @@ test('a write is refused in the order of 0.1.x: space, design.json, language, ke
   await refusedLater(() => set.execute({ lang: 'fr', key: 'client.cta', value: 'Acheter' }), 'text-new-key', 'Unknown text key: client.cta (an agent adds new keys)', { key: 'client.cta' });
   assert.deepEqual([design.files.get('ui/i18n/en.json'), design.files.get('ui/i18n/fr.json')], [EN, FR]);
   assert.deepEqual(await set.execute({ lang: 'en', key: 'home.title', value: 'x'.repeat(2000) }), { lang: 'en', key: 'home.title', value: 'x'.repeat(2000), before: 'Home', level: '' });
+});
+
+test('a link that cannot be reached or leads to a folder is no use of a key, and the key is still read', async () => {
+  const design = new LinkedDesignFiles(FIXTURE, ['ui/pages/home/out.js'], ['ui/pages/home/folder.html']);
+  const { uses } = await new ReadTextUseCase({ files: design }).execute({ key: 'home.title' });
+  assert.deepEqual(uses, (await setup().read.execute({ key: 'home.title' })).uses);
+  assert.deepEqual(uses, ['client/pages/shop/index.html', 'pages/home/index.html']);
 });

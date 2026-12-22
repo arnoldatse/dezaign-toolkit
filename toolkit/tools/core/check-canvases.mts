@@ -47,8 +47,8 @@ function parsedCanvas(read: Read, parse: (text: string) => Parsed): Parsed | { e
   try {
     return parse(read.text);
   } catch (error) {
-    // `as`: JSON.parse and normalize throw Errors
-    return { error: (error as Error).message };
+    // `as`: JSON.parse and normalize throw Errors. On one line: the parser quotes the lines of the file
+    return { error: (error as Error).message.replace(/\s+/g, ' ') };
   }
 }
 

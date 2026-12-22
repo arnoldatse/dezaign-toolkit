@@ -108,3 +108,11 @@ test('a document that shows a canvas that does not exist gets a warning per embe
   ]);
   assert.deepEqual(embedWarnings(documents, new Set(['architecture/diagrams/ok.json', 'architecture/diagrams/gone.json', 'ui/wireframes/w.json', 'ui/pages/p/index.html'])), []);
 });
+
+test('wireframes: the message of the parser, which quotes lines of the file, is one line (DT-39)', () => {
+  const text = '{\n  "a": x\n}';
+  const parser = jsonError(text);
+  assert.equal(parser.includes('\n'), true);
+  const { errors } = wireframeProblems({ files: ['b.json'], reads: read({ 'b.json': text }), times: new Map(), today });
+  assert.deepEqual(errors, [`wireframes/b.json: ${parser.replace(/\s+/g, ' ')}`]);
+});

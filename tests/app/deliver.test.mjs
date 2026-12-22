@@ -1,6 +1,6 @@
 // The use case of `dezaign deliver` on an in-memory design, package and developers' repositories, with git, gh and glab scripted
 // (behavior of toolkit/tools/deliver.mjs of 0.1.x): exact lines and calls (CR-03), refusals with their codes (CR-10), what is asked, the
-// order of the steps (CR-17), and the 0.1.x defect that a refusal leaves the temporary clone (kept).
+// order of the steps (CR-17), and the temporary clone removed however a run ends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
@@ -11,7 +11,6 @@ import { sha1 } from './helpers/sha1.mjs';
 import { ReadChangesUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
 import { ListCommentsUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
-import { KEEPS_CLONE } from '../../dist/toolkit/tools/app/deliver/errors.mjs';
 
 // the command picks the use case by the `pull` word (parseArguments)
 const useCaseFor = (w, args) => (args[0] === 'pull' ? new PullDesignUseCase(w) : new DeliverDesignUseCase(w));
@@ -136,7 +135,7 @@ test('a dry run says what would be added, changed and removed, and sends nothing
     `  ui - ${TARGET('ui/old.md')}`,
     'Dry run: nothing was sent.',
   ]);
-  assert.deepEqual(gitCalls(w), [`clone --quiet --depth 1 --branch main -- ${REMOTE} T:/tmp/dezaign-deliver-1/repository-0`]);
+  assert.deepEqual(gitCalls(w), [`clone --quiet --depth 1 --branch main -- ${REMOTE} T:/tmp/dezaign-deliver-1`]);
   assert.deepEqual(w.design.writes, []);
   // the line endings of a text file do not count: page.md is the same on both sides (CRLF there, LF here)
   assert.equal(w.output.lines.some((line) => line.includes('page.md')), false);
@@ -154,7 +153,7 @@ test('a delivery makes the branch, copies the part over the developers\' copy, c
     `Sending the branch design/ui-${STAMP}…`,
     `Branch design/ui-${STAMP} sent to ${REMOTE} (no pull request, as asked).`,
   ]);
-  const clone = 'T:/tmp/dezaign-deliver-1/repository-0';
+  const clone = 'T:/tmp/dezaign-deliver-1';
   const body = 'Delivered from the design repository with npm run deliver -- ui.\n\n- ui: 4 added, 1 changed, 1 removed';
   assert.deepEqual(w.runner.calls.map(({ command, args, cwd }) => [command, args, cwd]), [
     ['git', ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', REMOTE, clone], 'T:/tmp/dezaign-deliver-1'],
@@ -165,17 +164,17 @@ test('a delivery makes the branch, copies the part over the developers\' copy, c
   ]);
   // what the clone held when it was committed: the part replaced theirs (the old file went), the other files stayed
   assert.deepEqual(w.commits[0].clone, [
-    'repository-0/README.md',
-    'repository-0/design/content/comments.json',
-    'repository-0/design/content/design.json',
-    'repository-0/design/content/ui/pages/home/page.md',
-    'repository-0/design/content/ui/screenshots/home.png',
-    'repository-0/design/content/ui/tokens/tokens.css',
-    'repository-0/design/other/keep.md',
+    'README.md',
+    'design/content/comments.json',
+    'design/content/design.json',
+    'design/content/ui/pages/home/page.md',
+    'design/content/ui/screenshots/home.png',
+    'design/content/ui/tokens/tokens.css',
+    'design/other/keep.md',
   ]);
   const sent = w.commits[0].files;
-  assert.deepEqual(sent.get(`repository-0/${TARGET('ui/screenshots/home.png')}`), BINARY);
-  assert.equal(new TextDecoder().decode(sent.get(`repository-0/${TARGET('ui/tokens/tokens.css')}`)), ':root { --a: 1px; }\n');
+  assert.deepEqual(sent.get(`${TARGET('ui/screenshots/home.png')}`), BINARY);
+  assert.equal(new TextDecoder().decode(sent.get(`${TARGET('ui/tokens/tokens.css')}`)), ':root { --a: 1px; }\n');
   // the baseline: what was there before, and what was delivered
   assert.equal(w.design.text('.delivery/ui.json'), `${JSON.stringify({
     repository: REMOTE,
@@ -195,7 +194,7 @@ test('the pull request is opened with gh for GitHub and glab for GitLab, and the
   assert.deepEqual(pr, {
     command: 'gh',
     args: ['pr', 'create', '--base', 'main', '--head', `design/documents-${STAMP}`, '--title', 'design: deliver documents', '--body', 'Delivered from the design repository with npm run deliver -- documents.\n\n- documents: 1 added, 0 changed, 0 removed'],
-    cwd: 'T:/tmp/dezaign-deliver-1/repository-0',
+    cwd: 'T:/tmp/dezaign-deliver-1',
   });
   assert.equal(github.output.lines.at(-1), 'Pull request opened: https://github.com/devs/app/pull/7');
   const gitlab = deliverWorld({ origin: 'https://gitlab.example.test/devs/app.git', tools: { glab: { status: 0, stdout: 'https://gitlab.example.test/devs/app/-/merge_requests/3\n' } } });
@@ -227,7 +226,7 @@ test('the program that opens the pull request is chosen by the host of the remot
   const title = 'Title: "q" & more';
   const body = (w) => w.commits[0].args.at(-1);
   const github = await at('https://github.com/a/b.git');
-  assert.deepEqual(github.tools.map((call) => [call.command, call.args, call.cwd]), [['gh', ['pr', 'create', '--base', 'main', '--head', `design/documents-${STAMP}`, '--title', title, '--body', body(github.w)], 'T:/tmp/dezaign-deliver-1/repository-0']]);
+  assert.deepEqual(github.tools.map((call) => [call.command, call.args, call.cwd]), [['gh', ['pr', 'create', '--base', 'main', '--head', `design/documents-${STAMP}`, '--title', title, '--body', body(github.w)], 'T:/tmp/dezaign-deliver-1']]);
   const gitlab = await at('git@gitlab.com:a/b.git');
   assert.deepEqual(gitlab.tools.map((call) => [call.command, call.args]), [['glab', ['mr', 'create', '--target-branch', 'main', '--source-branch', `design/documents-${STAMP}`, '--title', title, '--description', body(gitlab.w), '--yes']]]);
   // gh wins when the path of a GitHub repository names gitlab
@@ -274,11 +273,11 @@ test('parts that go to the same repository and branch travel together; the other
     `Branch design/documents-${STAMP} sent to ${OTHER} (no pull request, as asked).`,
   ]);
   assert.deepEqual(gitCalls(w).filter((call) => call.startsWith('clone')), [
-    `clone --quiet --depth 1 --branch main -- ${REMOTE} T:/tmp/dezaign-deliver-1/repository-0`,
-    `clone --quiet --depth 1 --branch develop -- ${OTHER} T:/tmp/dezaign-deliver-1/repository-1`,
+    `clone --quiet --depth 1 --branch main -- ${REMOTE} T:/tmp/dezaign-deliver-1`,
+    `clone --quiet --depth 1 --branch develop -- ${OTHER} T:/tmp/dezaign-deliver-2`,
   ]);
-  // the second clone holds the documents at the path of their own, next to the first clone, which was already committed
-  assert.deepEqual(w.commits[1].clone.filter((path) => path.startsWith('repository-1/')), ['repository-1/docs/readme.md']);
+  // the second clone is in a folder of its own: it holds the documents at their path and nothing of the first
+  assert.deepEqual(w.commits[1].clone, ['docs/readme.md']);
   assert.deepEqual(baselineOf(w, 'documents').delivered, hashes({ 'docs/readme.md': '# Doc\n' }));
   assert.equal(baselineOf(w, 'documents').base, 'develop');
   // two parts of one repository: one branch, one pull request
@@ -293,12 +292,12 @@ test('a local repository is resolved by the port before git gets it, and a part 
   await deliver(w, 'ui', 'documents', '--yes', '--no-pr');
   assert.equal(w.output.lines[0], 'Reading ./dev (main) for ui, documents…');
   assert.deepEqual(w.commits[0].clone, [
-    'repository-0/design/comments.json',
-    'repository-0/design/design.json',
-    'repository-0/design/documents/readme.md',
-    'repository-0/src/design/pages/home/page.md',
-    'repository-0/src/design/screenshots/home.png',
-    'repository-0/src/design/tokens/tokens.css',
+    'design/comments.json',
+    'design/design.json',
+    'design/documents/readme.md',
+    'src/design/pages/home/page.md',
+    'src/design/screenshots/home.png',
+    'src/design/tokens/tokens.css',
   ]);
   assert.equal(w.runner.calls[0].args.at(-2), 'D:/resolved/dev');
 });
@@ -367,14 +366,14 @@ test('the toolkit is delivered alone, with its folders and its root files, and t
   const w = deliverWorld();
   await deliver(w, 'toolkit', '--yes', '--no-pr');
   assert.equal(w.output.lines[1], 'toolkit: 7 added, 0 changed, 0 removed');
-  assert.deepEqual(w.commits[0].clone.filter((path) => path !== 'repository-0/README.md'), [
-    'repository-0/design/.agents/skills/design-toolkit/SKILL.md',
-    'repository-0/design/LICENSE',
-    'repository-0/design/README.fr.md',
-    'repository-0/design/README.md',
-    'repository-0/design/package.json',
-    'repository-0/design/toolkit/lib/runtime.js',
-    'repository-0/design/toolkit/tools/a.mjs',
+  assert.deepEqual(w.commits[0].clone.filter((path) => path !== 'README.md'), [
+    'design/.agents/skills/design-toolkit/SKILL.md',
+    'design/LICENSE',
+    'design/README.fr.md',
+    'design/README.md',
+    'design/package.json',
+    'design/toolkit/lib/runtime.js',
+    'design/toolkit/tools/a.mjs',
   ]);
   assert.equal(w.checker.calls, 0);
   assert.equal(w.events.includes('changes'), false);
@@ -395,7 +394,7 @@ test('git that is not installed or that fails is an error with what git said', a
   const missing = deliverWorld({ git: () => notInstalled('git') });
   await refusedLater(() => deliver(missing, 'ui', '--yes'), 'delivery-git-missing', 'git is needed (spawn git ENOENT)', { reason: 'spawn git ENOENT' });
   const failing = deliverWorld({ remotes: {} });
-  await refusedLater(() => deliver(failing, 'ui', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${REMOTE} T:/tmp/dezaign-deliver-1/repository-0 failed:\nfatal: repository '${REMOTE}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', REMOTE, 'T:/tmp/dezaign-deliver-1/repository-0'], output: `fatal: repository '${REMOTE}' does not exist\n` });
+  await refusedLater(() => deliver(failing, 'ui', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${REMOTE} T:/tmp/dezaign-deliver-1 failed:\nfatal: repository '${REMOTE}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', REMOTE, 'T:/tmp/dezaign-deliver-1'], output: `fatal: repository '${REMOTE}' does not exist\n` });
   const noText = deliverWorld({ git: (call) => (call.args[0] === 'push' ? { status: 1, stdout: 'rejected' } : undefined) });
   await refusedLater(() => deliver(noText, 'ui', '--yes'), 'delivery-git-failed', `git push --quiet -u origin design/ui-${STAMP} failed:\nrejected`, { command: ['push', '--quiet', '-u', 'origin', `design/ui-${STAMP}`], output: 'rejected' });
   // the branch was committed but not pushed: no baseline
@@ -403,21 +402,21 @@ test('git that is not installed or that fails is an error with what git said', a
 });
 
 const CLONE_OUTPUT = "fatal: repository 'https://git.example.test/devs/app.git' does not exist\n";
-const CLONE_COMMAND = ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', 'https://git.example.test/devs/app.git', 'T:/tmp/dezaign-deliver-1/repository-0'];
+const CLONE_COMMAND = ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', 'https://git.example.test/devs/app.git', 'T:/tmp/dezaign-deliver-1'];
 const CLONE_FAILED = `git ${CLONE_COMMAND.join(' ')} failed:\n${CLONE_OUTPUT}`;
 const CLONE_FAILED_PARAMS = { command: CLONE_COMMAND, output: CLONE_OUTPUT };
 
-test('the temporary clone is removed when the delivery ends, and left behind by a refusal, as 0.1.x did (a defect, kept)', async () => {
+test('the temporary clone is removed when the delivery ends, by a success, a refusal or a failure', async () => {
   const done = deliverWorld();
   await deliver(done, 'ui', '--yes', '--no-pr');
   assert.deepEqual(done.tempFolders.made.map((made) => made.removed), [true]);
   const refused = deliverWorld({ interactive: true, answers: ['n'], remotes: { [REMOTE]: { [TARGET('ui/old.md')]: 'theirs\n' } } });
   await refusedLater(() => deliver(refused, 'ui'), 'delivery-stopped-replace', 'stopped: nothing was sent (npm run deliver -- pull <part> brings their version here).');
-  assert.deepEqual(refused.tempFolders.made.map((made) => made.removed), [false]);
+  assert.deepEqual(refused.tempFolders.made.map((made) => made.removed), [true]);
   const git = deliverWorld({ remotes: {} });
   await refusedLater(() => deliver(git, 'ui', '--yes'), 'delivery-git-failed', CLONE_FAILED, CLONE_FAILED_PARAMS);
-  assert.deepEqual(git.tempFolders.made.map((made) => made.removed), [false]);
-  // an error that is not a refusal removes it
+  assert.deepEqual(git.tempFolders.made.map((made) => made.removed), [true]);
+  // an error that is not a refusal too
   const crashed = deliverWorld({ git: () => { throw new Error('the adapter failed'); } });
   await assert.rejects(() => deliver(crashed, 'ui', '--yes'), { message: 'the adapter failed' });
   assert.deepEqual(crashed.tempFolders.made.map((made) => made.removed), [true]);
@@ -524,9 +523,12 @@ test('a file that disappears between the listing and the read is a missing file,
 });
 
 test('the use case keeps every path inside the roots of its ports', async () => {
-  // a folder of the design.json "delivery" that leaves the clone is refused by the port, where 0.1.x joined it
-  const w = deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', folder: '../x' }) });
-  await assert.rejects(() => deliver(w, 'ui', '--yes', '--dry-run'), { message: /^Path not allowed: repository-0\/\.\.\/x\/content\/ui$/ });
+  // a folder of design.json "delivery" the port does not accept (the core lets a `\` through, the port does not)
+  const w = deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', folder: 'a\\b' }) });
+  await assert.rejects(() => deliver(w, 'ui', '--yes', '--dry-run'), { message: /^Path not allowed: a\\b\/content\/ui$/ });
+  // one that leaves the clone is refused before, by the core (DT-39)
+  const out = deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', folder: '../x' }) });
+  await assert.rejects(() => deliver(out, 'ui', '--yes', '--dry-run'), { code: 'delivery-path-unsafe' });
 });
 
 test('a baseline that names no branch is still waiting for its merge (a record of an older version)', async () => {
@@ -626,8 +628,12 @@ test('a damaged design.json is reported before the refusal of the request that n
   await refusedLater(() => deliver(missing, 'zap'), 'file-missing', 'No such file: design.json', { path: 'design.json' });
 });
 
-// the refusals that leave the clone (KEEPS_CLONE), each one reached by its own scenario
-const KEPT = {
+// the refusals after which 0.1.x left the clone, each one reached by its own scenario
+const REFUSALS = {
+  'delivery-part-unreachable': () => {
+    const w = deliverWorld({ remotes: { [REMOTE]: { [TARGET('ui')]: '../elsewhere' } } });
+    return [w, () => deliver(w, 'pull', 'ui', '--yes')];
+  },
   'delivery-copy-changed': async () => {
     const first = deliverWorld();
     await deliver(first, 'ui', '--yes', '--no-pr');
@@ -656,16 +662,15 @@ const KEPT = {
   },
 };
 
-test('every refusal of KEEPS_CLONE leaves the temporary clone where it is, as 0.1.x did (one scenario per code)', async () => {
-  assert.deepEqual(Object.keys(KEPT), [...KEEPS_CLONE]);
-  for (const [code, scenario] of Object.entries(KEPT)) {
+test('every refusal removes the temporary clone (one scenario per code)', async () => {
+  for (const [code, scenario] of Object.entries(REFUSALS)) {
     const [w, action] = await scenario();
     await assert.rejects(action, (error) => error.code === code);
-    assert.deepEqual([code, w.tempFolders.made.map((made) => made.removed)], [code, [false]]);
+    assert.deepEqual([code, w.tempFolders.made.map((made) => made.removed)], [code, [true]]);
   }
 });
 
-test('a failure that is not in KEEPS_CLONE removes the clone: a file that goes missing while the branch is written, and nothing is written for it', async () => {
+test('a failure in the middle of the branch removes the clone: a file that goes missing while the branch is written, and nothing is written for it', async () => {
   // the file is read for its fingerprint, then gone when it is copied into the clone
   const w = deliverWorld();
   const read = w.design.readBytes.bind(w.design);
@@ -674,7 +679,7 @@ test('a failure that is not in KEEPS_CLONE removes the clone: a file that goes m
   await refusedLater(() => deliver(w, 'ui', '--yes', '--no-pr'), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css', file: 'R:/design/ui/tokens/tokens.css' });
   assert.equal(reads, 2);
   assert.deepEqual(w.tempFolders.made.map((made) => made.removed), [true]);
-  assert.equal(w.tempFolders.made[0].files.writes.includes(`repository-0/${TARGET('ui/tokens/tokens.css')}`), false);
+  assert.equal(w.tempFolders.made[0].files.writes.includes(`${TARGET('ui/tokens/tokens.css')}`), false);
   assert.deepEqual(w.runner.calls.map((call) => call.args[0]), ['clone', 'checkout']);
 });
 
@@ -691,10 +696,14 @@ test('a clone that cannot be removed does not hide what the work failed with, no
     assert.deepEqual([error.message, error.errors.map((inner) => inner.message)], ['the adapter failed', ['the adapter failed', 'cannot remove the clone']]);
     return true;
   });
-  // a refusal that keeps the clone: nothing to remove, the refusal is the error
-  const kept = deliverWorld({ remotes: {} });
-  failingRemove(kept);
-  await refusedLater(() => deliver(kept, 'ui', '--yes'), 'delivery-git-failed', CLONE_FAILED, CLONE_FAILED_PARAMS);
+  // a refusal and the removal too: the refusal first
+  const refused = deliverWorld({ remotes: {} });
+  failingRemove(refused);
+  await assert.rejects(() => deliver(refused, 'ui', '--yes'), (error) => {
+    assert.equal(error instanceof AggregateError, true);
+    assert.deepEqual([error.message, error.errors[0].code, error.errors[1].message], [CLONE_FAILED, 'delivery-git-failed', 'cannot remove the clone']);
+    return true;
+  });
   // the work worked: the failure of the removal is the error
   const done = deliverWorld();
   failingRemove(done);
@@ -706,7 +715,7 @@ test('the address of the repository comes after `--` so that git never takes it 
   const w = deliverWorld({ design: designFiles({ repository: hostile, base: 'main', folder: 'design' }), remotes: { [hostile]: {} } });
   await deliver(w, 'ui', '--yes', '--no-pr');
   const [clone] = w.runner.calls;
-  assert.deepEqual(clone.args, ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', hostile, 'T:/tmp/dezaign-deliver-1/repository-0']);
+  assert.deepEqual(clone.args, ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', hostile, 'T:/tmp/dezaign-deliver-1']);
   assert.equal(clone.args.indexOf(hostile), clone.args.indexOf('--') + 1);
 });
 
@@ -721,7 +730,7 @@ test('the user name and the token of a repository address are left out of what i
   await deliver(noTool, 'ui', '--yes');
   assert.equal(noTool.output.lines.at(-1), `Branch design/ui-${STAMP} sent. Open its pull request into main on ${clean}.`);
   const failing = deliverWorld({ design: designFiles(delivery), remotes: {} });
-  await refusedLater(() => deliver(failing, 'ui', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${clean} T:/tmp/dezaign-deliver-1/repository-0 failed:\nfatal: repository '${clean}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', clean, 'T:/tmp/dezaign-deliver-1/repository-0'], output: `fatal: repository '${clean}' does not exist\n` });
+  await refusedLater(() => deliver(failing, 'ui', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${clean} T:/tmp/dezaign-deliver-1 failed:\nfatal: repository '${clean}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', clean, 'T:/tmp/dezaign-deliver-1'], output: `fatal: repository '${clean}' does not exist\n` });
 });
 
 test('the journal and the comments are read through the real use cases: what is in progress and open is asked about; no changes folder and a damaged comments.json count for none', async () => {
@@ -766,7 +775,7 @@ test('a design at the root of the developers\' repository ("." or "" as folder) 
     // a file delivered before and no longer in the design, and one outside the delivered parts
     const w = rooted({ folder }, { 'content/ui/old.md': '# Old\n', 'README.md': 'theirs\n' });
     await deliver(w, 'ui', '--yes', '--no-pr');
-    const sent = w.commits[0].clone.map((path) => path.replace(/^repository-0\//, ''));
+    const sent = w.commits[0].clone;
     assert.deepEqual([sent.includes('content/ui/old.md'), sent.includes('README.md')], [false, true], folder);
     assert.deepEqual(sent.filter((path) => path.startsWith('content/')), ['content/comments.json', 'content/design.json', 'content/ui/pages/home/page.md', 'content/ui/screenshots/home.png', 'content/ui/tokens/tokens.css'], folder);
     assert.equal(baselineOf(w, 'ui').delivered['content/design.json'] !== undefined, true);
@@ -784,10 +793,149 @@ test('a pull from the root of the developers\' repository writes the files here'
 test('the toolkit with an empty folder goes to the root of the developers\' repository', async () => {
   const w = rooted({ folder: '.' });
   await deliver(w, 'toolkit', '--yes', '--no-pr');
-  const sent = w.commits[0].clone.map((path) => path.replace(/^repository-0\//, ''));
+  const sent = w.commits[0].clone;
   assert.deepEqual(sent.filter((path) => path.startsWith('toolkit/') || path === 'package.json'), ['package.json', 'toolkit/lib/runtime.js', 'toolkit/tools/a.mjs']);
   const theirs = deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', folder: '.' }), remotes: { [REMOTE]: { 'toolkit/tools/a.mjs': '// theirs\n', 'toolkit/tools/b.mjs': '// b\n', 'package.json': '{}\n' } } });
   await deliver(theirs, 'pull', 'toolkit', '--yes');
   // b.mjs is only theirs: its place here comes from the empty folder alone
   assert.deepEqual(['toolkit/tools/a.mjs', 'toolkit/tools/b.mjs', 'package.json'].map((path) => theirs.toolkitPackage.text(path)), ['// theirs\n', '// b\n', '{}\n']);
+});
+
+test('each repository is cloned in a temporary folder of its own, removed also when the second one is refused (DT-39)', async () => {
+  const OTHER = 'https://git.example.test/devs/docs.git';
+  const delivery = { repository: REMOTE, base: 'main', folder: 'design', parts: { documents: { repository: OTHER, base: 'develop', path: 'docs' } } };
+  const done = deliverWorld({ design: designFiles(delivery), remotes: { [REMOTE]: {}, [OTHER]: {} } });
+  await deliver(done, 'ui', 'documents', '--yes', '--no-pr');
+  assert.deepEqual(done.tempFolders.made.map((made) => [made.files.root, made.removed]), [['T:/tmp/dezaign-deliver-1', true], ['T:/tmp/dezaign-deliver-2', true]]);
+  const refused = deliverWorld({ design: designFiles(delivery), remotes: { [REMOTE]: {} } });
+  await assert.rejects(deliver(refused, 'ui', 'documents', '--yes', '--no-pr'), { code: 'delivery-git-failed' });
+  assert.deepEqual(refused.tempFolders.made.map((made) => made.removed), [true, true]);
+});
+
+test('a temporary file a killed write left, and a repository nested in the design, are neither sent nor removed from the developers\' copy (DT-39)', async () => {
+  const temporary = '.page.md.0f8fad5b-d9cb-469f-a165-70867728950e.tmp';
+  const w = deliverWorld({
+    design: { ...designFiles(), [`ui/pages/home/${temporary}`]: 'half', 'ui/vendor/.git': 'gitdir: elsewhere\n' },
+    remotes: { [REMOTE]: { [TARGET(`ui/pages/${temporary}`)]: 'theirs\n' } },
+    interactive: true,
+    answers: ['y'],
+  });
+  await deliver(w, 'ui', '--no-pr');
+  assert.equal(w.output.lines[1], 'ui: 5 added, 0 changed, 0 removed');
+  assert.deepEqual(w.commits[0].clone, [...UI_TARGETS, TARGET(`ui/pages/${temporary}`)].sort());
+});
+
+test('a clone that cannot be removed does not stop the next repository: both branches are sent, then its error is thrown (DT-39)', async () => {
+  const OTHER = 'https://git.example.test/devs/docs.git';
+  const delivery = { repository: REMOTE, base: 'main', folder: 'design', parts: { documents: { repository: OTHER, base: 'develop', path: 'docs' } } };
+  // the removals of the folders named by their number fail
+  const notRemovable = (w, ...numbers) => {
+    const make = w.tempFolders.make.bind(w.tempFolders);
+    w.tempFolders.make = async (prefix) => {
+      const folder = await make(prefix);
+      const number = w.tempFolders.made.length;
+      return numbers.includes(number) ? { ...folder, remove: async () => { throw new Error(`cannot remove clone ${number}`); } } : folder;
+    };
+    return w;
+  };
+  const pushes = (w) => gitCalls(w).filter((call) => call.startsWith('push'));
+  const one = notRemovable(deliverWorld({ design: designFiles(delivery), remotes: { [REMOTE]: {}, [OTHER]: {} } }), 1);
+  await assert.rejects(deliver(one, 'ui', 'documents', '--yes', '--no-pr'), { message: 'cannot remove clone 1' });
+  assert.deepEqual(pushes(one), [`push --quiet -u origin design/ui-${STAMP}`, `push --quiet -u origin design/documents-${STAMP}`]);
+  const both = notRemovable(deliverWorld({ design: designFiles(delivery), remotes: { [REMOTE]: {}, [OTHER]: {} } }), 1, 2);
+  await assert.rejects(deliver(both, 'ui', 'documents', '--yes', '--no-pr'), (error) => {
+    assert.deepEqual(error.errors.map((inner) => inner.message), ['cannot remove clone 1', 'cannot remove clone 2']);
+    return true;
+  });
+  // an error of the work still stops at once, and comes first
+  const failed = notRemovable(deliverWorld({ design: designFiles(delivery), remotes: { [OTHER]: {} } }), 1);
+  await assert.rejects(deliver(failed, 'ui', 'documents', '--yes', '--no-pr'), (error) => {
+    assert.deepEqual(error.errors.map((inner) => inner.code ?? inner.message), ['delivery-git-failed', 'cannot remove clone 1']);
+    return true;
+  });
+  assert.equal(failed.tempFolders.made.length, 1);
+});
+
+// the developers' repository where a folder of the part is listed and cannot be reached: a file (what git writes for a link on
+// Windows), or a link that leads outside or nowhere (listed as a file, nothing there for `kind`)
+const unreachableWorld = (path, isLink) => {
+  const w = deliverWorld({ remotes: { [REMOTE]: { [path]: '../../elsewhere' } } });
+  if (isLink) {
+    const make = w.tempFolders.make.bind(w.tempFolders);
+    w.tempFolders.make = async (prefix) => {
+      const folder = await make(prefix);
+      const kind = folder.files.kind.bind(folder.files);
+      folder.files.kind = async (asked) => (asked === path ? null : kind(asked));
+      return folder;
+    };
+  }
+  return w;
+};
+
+test('a folder of the part that is listed and cannot be reached stops deliver and pull: nothing here changes (DT-39)', async () => {
+  const shapes = [['design/content/ui', true], ['design/content/ui', false], ['design/content', true], ['design', false]];
+  for (const [path, isLink] of shapes) {
+    for (const args of [['pull', 'ui', '--yes'], ['pull', 'ui', '--dry-run'], ['ui', '--yes'], ['ui', '--dry-run']]) {
+      const w = unreachableWorld(path, isLink);
+      const before = w.design.paths();
+      const message = `ui: ${path} in the developers' repository is not a folder that can be reached (a link that leads outside it or nowhere, or a file): put a folder there, or remove it`;
+      await refusedLater(() => deliver(w, ...args), 'delivery-part-unreachable', message, { part: 'ui', path });
+      assert.deepEqual([path, args, w.design.paths(), w.design.writes], [path, args, before, []]);
+      assert.deepEqual(gitCalls(w).map((call) => call.split(' ')[0]), ['clone']);
+    }
+  }
+});
+
+test('a folder of the part that the developers do not have is an empty part, as in 0.1.x', async () => {
+  const w = deliverWorld({ remotes: { [REMOTE]: { 'design/readme.md': 'x' } } });
+  await deliver(w, 'pull', 'ui', '--yes');
+  assert.deepEqual(w.design.paths().filter((path) => path.startsWith('ui/')), []);
+});
+
+// the clone on a system that takes no account of letter case: each name of a path is looked up whatever its case
+const caseless = (w) => {
+  const make = w.tempFolders.make.bind(w.tempFolders);
+  w.tempFolders.make = async (prefix) => {
+    const folder = await make(prefix);
+    const { files } = folder;
+    const [kind, list] = [files.kind.bind(files), files.list.bind(files)];
+    const actual = async (path) => {
+      let found = '';
+      for (const name of path ? path.split('/') : []) {
+        const entry = (await list(found)).find((listed) => listed.name.toLowerCase() === name.toLowerCase());
+        found = found ? `${found}/${entry?.name ?? name}` : entry?.name ?? name;
+      }
+      return found;
+    };
+    files.kind = async (path) => kind(await actual(path));
+    files.list = async (path) => list(await actual(path));
+    return folder;
+  };
+  return w;
+};
+
+test('a link or a file whose name differs in letter case only is refused too, on the folder of the part or above it (DT-39)', async () => {
+  // [what the developers have, what is a link there, the folder refused]
+  const shapes = [
+    ['design/content/UI', true, 'design/content/ui'],
+    ['design/content/Ui', false, 'design/content/ui'],
+    ['design/Content', true, 'design/content'],
+    ['Design', false, 'design'],
+  ];
+  for (const [there, isLink, path] of shapes) {
+    for (const args of [['pull', 'ui', '--yes'], ['ui', '--yes']]) {
+      const w = unreachableWorld(there, isLink);
+      const before = w.design.paths();
+      await assert.rejects(deliver(w, ...args), { code: 'delivery-part-unreachable', params: { part: 'ui', path } });
+      assert.deepEqual([there, args, w.design.paths(), w.design.writes], [there, args, before, []]);
+    }
+  }
+});
+
+test('a real folder of another letter case is absent where the case counts, and followed where it does not (DT-39)', async () => {
+  const counted = deliverWorld({ remotes: { [REMOTE]: { 'design/Content/readme.md': 'x' } } });
+  await deliver(counted, 'ui', '--yes', '--no-pr');
+  assert.equal(counted.commits.length, 1);
+  const ignored = caseless(deliverWorld({ remotes: { [REMOTE]: { 'design/Content/ui': '../../elsewhere' } } }));
+  await assert.rejects(deliver(ignored, 'pull', 'ui', '--yes'), { code: 'delivery-part-unreachable', params: { part: 'ui', path: 'design/content/ui' } });
 });

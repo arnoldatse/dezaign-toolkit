@@ -3,7 +3,7 @@
 // design.json, the JSON written with the line endings of the file it replaces. A feature imports these, never another feature.
 import { DesignError, fileMissingError } from '../../core/errors.mjs';
 import { newlineOf } from '../../core/tree.mjs';
-import { LAYOUT, joinPath } from '../../core/layout.mjs';
+import { LAYOUT, isGitFolder, isReadablePath, joinPath } from '../../core/layout.mjs';
 import { byName, byPath } from './names.mjs';
 import type { DesignFiles, ListedEntry, ProjectFiles } from '../ports.mjs';
 import type { DesignConfig } from '../../../lib/core/design-config.js';
@@ -24,6 +24,22 @@ export const pathIn = (folder: string, name: string) => (folder ? `${folder}/${n
 
 /** Whether something (a file or a folder) is at the path. */
 export const exists = async (files: Pick<DesignFiles, 'kind'>, path: string) => (await files.kind(path)) !== null;
+
+/** The paths that can be reached, in the order given: a listed link that is broken or leads outside the design is nothing there. */
+export async function reachable(files: Pick<DesignFiles, 'kind'>, paths: string[]) {
+  const found = await Promise.all(paths.map(async (path) => ((await exists(files, path)) ? path : null)));
+  return found.filter((path) => path !== null);
+}
+
+/**
+ * The paths that are files, in the order given: what a list of paths to be read keeps. A link is listed as a file and may be a
+ * folder or nothing there. A path the file system cannot be asked about (a backslash in a name) is not one, and is not asked.
+ */
+export async function filesAmong(files: Pick<DesignFiles, 'kind'>, paths: string[]) {
+  const asked = paths.filter(isReadablePath);
+  const kinds = await Promise.all(asked.map((path) => files.kind(path)));
+  return asked.filter((_, index) => kinds[index] === 'file');
+}
 
 /** The text of a file that must be there, or the file-missing error (0.1.x let the file system error escape). */
 export async function readExisting(files: Pick<DesignFiles, 'read'>, path: string) {
@@ -63,12 +79,16 @@ export async function writeJson(files: Pick<DesignFiles, 'read' | 'write'>, path
   await files.write(path, jsonText(value, newlineOf((await files.read(path)) ?? '')));
 }
 
-/** Every file below a folder (at any depth), as paths relative to the design, in the order of the listings; [] when the folder does not exist. */
+/**
+ * Every file below a folder (at any depth), as paths relative to the design, in the order of the listings; [] when the folder does
+ * not exist. A folder that cannot be listed (a backslash in its name, git's own folder) stands for its content, so that it is
+ * never counted as empty.
+ */
 export async function filesUnder(files: Pick<DesignFiles, 'list'>, folder: string) {
   const out: string[] = [];
   for (const entry of await files.list(folder)) {
     const path = pathIn(folder, entry.name);
-    if (entry.folder) out.push(...(await filesUnder(files, path)));
+    if (entry.folder && isReadablePath(path) && !isGitFolder(entry.name)) out.push(...(await filesUnder(files, path)));
     else out.push(path);
   }
   return out;

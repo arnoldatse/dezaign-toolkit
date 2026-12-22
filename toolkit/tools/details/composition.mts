@@ -154,6 +154,6 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
  */
 export async function composeServer({ content, toolkit }: DesignFolders) {
   const useCases = await composeDesign({ content, toolkit });
-  const answer = makeRoutes(useCases, { content, bases: [toolkit, join(content, LAYOUT.ui), content] });
+  const answer = makeRoutes(useCases, { content, bases: [toolkit, join(content, LAYOUT.ui), content], roots: [toolkit, content] });
   return { useCases, answer };
 }

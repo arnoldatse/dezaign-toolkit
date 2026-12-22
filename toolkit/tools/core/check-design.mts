@@ -4,7 +4,7 @@
 // of 0.1.x); check.mts reads the files and prints. A function that needs to know whether a file exists is given the set of the
 // paths that do (its `...Probes` function lists the paths to look at). No I/O.
 import { RESERVED, chainOf, checkSpaceId, dirOf, parentOf, spaceOf } from '../../lib/core/spaces.js';
-import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, joinPath } from './layout.mjs';
+import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, cleanSegments, isReadablePath, joinPath } from './layout.mjs';
 import { FOLDER } from './folders.mjs';
 import { PLATFORMS } from './spaces-config.mjs';
 import type { FolderPart } from './layout.mjs';
@@ -170,6 +170,35 @@ export function specErrors(spaces: SpaceRef[], existing: ReadonlySet<string>) {
   }
   for (const space of ownSpaces(spaces)) {
     if (existing.has(`${space.id}/${SPEC}`) && !existing.has(`${space.id}/${SPEC}/${SCREENS}`)) errors.push(`${space.id}/${SPEC}/${SCREENS}: missing`);
+  }
+  return errors;
+}
+
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/g;
+/** A text as one line can show it: each control character written as its \\u code. */
+export const printable = (text: string) => text.replace(CONTROL_CHARACTER, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
+// a value that is not a list names nothing (the other rules say what is wrong with it)
+const listOf = <T,>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
+
+/** The names of design.json that become parts of paths and that the toolkit would refuse, or cannot show. Returns errors. */
+export function unsafeNameErrors(config: Pick<RawDesign, 'pages' | 'components' | 'languages' | 'themes' | 'viewports'>) {
+  const named: [what: string, values: unknown[]][] = [
+    ['page id', listOf(config.pages).map((page) => page?.id)],
+    ['component id', listOf(config.components).map((component) => component?.id)],
+    ['language', listOf(config.languages)],
+    ['theme id', listOf(config.themes).map((theme) => theme?.id)],
+    ['viewport name', Object.keys(config.viewports ?? {})],
+  ];
+  const errors: string[] = [];
+  for (const [what, values] of named) {
+    for (const value of values) {
+      // a missing or non-text name is another rule's matter
+      if (typeof value !== 'string') continue;
+      const shown = printable(value);
+      const hasControlCharacter = shown !== value;
+      if (!hasControlCharacter && isReadablePath(cleanSegments(value))) continue;
+      errors.push(`design.json: "${shown}" is not a name that can be used in a path (${what})`);
+    }
   }
   return errors;
 }

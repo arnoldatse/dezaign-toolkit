@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isPortPath, joinPath, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isReadablePath, isTemporaryName, joinPath, temporaryName, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../dist/toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
@@ -102,4 +102,37 @@ test('a path cleaned of its empty and "." segments; ".." is kept, to be refused'
 test('the form of the paths the file ports accept', () => {
   for (const path of ['', 'design.json', 'ui/tokens/tokens.css', 'a/b.c/d', '.gitkeep', 'a..b']) assert.equal(isPortPath(path), true, path);
   for (const path of ['/a', 'a/', 'a//b', './a', 'a/./b', '..', 'a/../b', 'a\\b', '\\a', '.']) assert.equal(isPortPath(path), false, path);
+});
+
+test('the folder of git, in the spellings a file system takes for it (DT-39)', () => {
+  for (const segment of ['.git', '.Git', 'GIT~1', '.git.', '.git ', '.git. .', '.git::$DATA']) assert.equal(isGitFolder(segment), true, segment);
+  for (const segment of ['git', '.github', '.gitignore', 'a.git', '.git2', '', '..']) assert.equal(isGitFolder(segment), false, segment);
+});
+
+test('the characters HFS+ leaves out of a name do not hide the folder of git (DT-39)', () => {
+  for (const character of ['\u200c', '\u200f', '\u202a', '\u202e', '\u206a', '\u206f', '\ufeff']) assert.equal(isGitFolder(`.g${character}it`), true, character.charCodeAt(0).toString(16));
+  assert.equal(isGitFolder('.g\u200cithub'), false);
+});
+
+test('what the design is made of at its root, frozen', () => {
+  assert.deepEqual(DESIGN_ENTRIES, ['design.json', 'comments.json', 'ui', 'architecture', 'documents']);
+  assert.equal(Object.isFrozen(DESIGN_ENTRIES), true);
+});
+
+test('the paths the file system can be asked about: the form of the ports, without a NUL character', () => {
+  assert.deepEqual(['', 'ui/a.css', 'ui/a\u0001', 'ui/a\u0000', '\u0000', 'ui/../a', 'a\\b'].map(isReadablePath), [true, true, true, false, false, false, false]);
+});
+
+test('a path of the ports is at most MAX_PORT_PATH characters (DT-39)', () => {
+  assert.equal(MAX_PORT_PATH, 4096);
+  assert.equal(isPortPath('a/'.repeat(2047) + 'bb'), true);
+  assert.equal(isPortPath('a/'.repeat(2047) + 'bbb'), false);
+});
+
+test('the temporary name of a file keeps its start, and is told from the names of a design (DT-39)', () => {
+  const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  assert.equal(temporaryName('a.json', uuid), `.a.json.${uuid}.tmp`);
+  assert.equal(temporaryName('n'.repeat(80), uuid), `.${'n'.repeat(50)}.${uuid}.tmp`);
+  for (const name of [temporaryName('a.json', uuid), temporaryName('', uuid), temporaryName('.x\ny', uuid)]) assert.equal(isTemporaryName(name), true, name);
+  for (const name of ['a.tmp', '.a.tmp', `a.json.${uuid}.tmp`, `.a.json.${uuid}`, `.a.json.${uuid}.tmp.md`, `.a.json.${uuid.slice(1)}.tmp`]) assert.equal(isTemporaryName(name), false, name);
 });

@@ -17,15 +17,22 @@ export type PathKind = 'file' | 'folder' | null;
  * The files of the design (design.json, comments.json, ui/, architecture/, documents/), by path relative to the design folder.
  *
  * A path is written with `/`, has no leading slash, no empty segment, no `.`, no `..` and no backslash ("ui/tokens/tokens.css");
- * the root of the design is ''. An adapter refuses a path that is not of that form (ADR-0001 D6: every path is confined to the
- * design folder; the confinement is lexical, as in 0.1.x). The port mirrors the file system on purpose, because behavior is
+ * the root of the design is ''. A path is at most 4096 characters. An adapter refuses a path that is not of that form (ADR-0001
+ * D6: every path is confined to the design folder, symbolic links followed). A link that leads outside the folder, or nowhere,
+ * and a path in git's own folder, named directly or reached through a link, are nothing there: `read` gives null, `kind` null
+ * and `list` []; `write` and `makeFolder` reject ("Path not allowed: <path>"). `removeFile`, `removeFolder` and `move` act on a
+ * link itself and reject only when the folder it is in is such a place (so `removeFolder('.git')` itself is not refused).
+ * `write` over an existing file leaves its old content whole when it fails, as far as the system allows. The port mirrors the
+ * file system on purpose, because behavior is
  * unchanged from 0.1.x: `write` does not create a missing folder (a write into a folder that does not exist rejects), and a
  * missing file or folder is not an error for `read`, `list`, `kind`, `removeFile` and `removeFolder`, and `read` of a folder
  * gives null like a missing file (0.1.x either fell back to a default or failed with the raw file system text, which a port cannot
  * carry), and `list` of a file gives [] like a missing folder (0.1.x: readdir(...).catch(() => [])). What the file system refuses stays refused: `makeFolder` over a file, `write` over a folder,
  * `removeFile` of a folder and `move` of something that is not there all reject. `list` gives no order: a caller that needs one sorts.
- * `read` and `kind` follow symbolic links as `fs.stat` does (a link to a folder is a folder); `list` marks an entry as a folder
- * only for a real folder, never for a symbolic link, so that a walk never loops.
+ * `read` and `kind` follow the symbolic links that stay inside the folder as `fs.stat` does (a link to a folder is a folder);
+ * `list` marks an entry as a folder only for a real folder, never for a symbolic link, so that a walk never loops. An entry
+ * listed as a file may therefore be nothing there for `read` and `kind` (a broken link, or one that leads outside) or a folder
+ * for `kind` (and nothing for `read`).
  */
 export interface DesignFiles {
   /** the text of a file (UTF-8), or null when there is no such file */
@@ -79,9 +86,12 @@ export interface ClockPorts extends FilesPorts {
  * there). Files may be binary: the `Bytes` methods do not touch the content, the text ones read and write UTF-8 (a byte order mark
  * stays in the text, nothing is converted).
  *
- * Known limits of the port (0.1.x behavior): `kind`, `read` and `readBytes` follow symbolic links as `fs.stat` does (a link to a
- * folder is a folder); `list` marks an entry as a folder only for a real folder and reports a link as a file (whether a link may
- * leave the root is the 0.2.0 symlink ticket); `writeBytes` does not keep the mode of the file it copies (0.1.x `fs.cp` did; no tracked file of the package is executable);
+ * Symbolic links: those of DesignFiles (`readBytes` and `writeBytes` as `read` and `write`), except for the repository `init`,
+ * `adopt` and `skills` set up, which is the user's own: its links are followed wherever they lead, and git's folder is reached
+ * there like any other.
+ *
+ * Known limits of the port: `writeBytes` does not keep the mode of the file it copies (0.1.x `fs.cp` did; no tracked file of the
+ * package is executable);
  * a file whose name holds a backslash cannot be reached, the path grammar refuses it.
  */
 export interface ProjectFiles {
@@ -122,8 +132,7 @@ export interface TempFolder {
 }
 
 /**
- * Temporary folders, made empty in the place the system keeps for them, one per call. The use case that makes one removes it (or, as
- * 0.1.x did on a refusal, leaves it).
+ * Temporary folders, made empty in the place the system keeps for them, one per call. The use case that makes one removes it.
  */
 export interface TempFolders {
   /** makes a folder whose name starts with `prefix` */

@@ -1,7 +1,8 @@
-// Characterization of toolkit/lib/core/diagram.ts (behavior of 0.1.x, kept by the refactor): full literals observed from the code before it moved.
+// Characterization of toolkit/lib/core/diagram.ts (behavior of 0.1.x, kept by the refactor, except what a shape may hold: DT-39): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { SHAPE_ATTRIBUTES, SHAPE_ELEMENTS } from '../../dist/toolkit/lib/core/shape-content.js';
 import { COLORS, DEFS, STYLE, normalize, parseShape, linkPoints, zonesOf, readingOrder, numbered, renderNode, renderLink, layers, markerPlace, renderSvg, describe } from '../../dist/toolkit/lib/core/diagram.js';
 
 const TODAY = '2026-12-18';
@@ -180,4 +181,148 @@ test('a note shape without a text place writes its label in the note ink, regula
 test('the legend: an unlabeled element with a note reads [box], a noted link names an element by its id when it has no label', () => {
   const legend = normalize({ id: 'legend', width: 400, height: 200, nodes: [{ id: 'n1', shape: 'box', x: 10, y: 20, w: 100, h: 60, label: 'A' }, { id: 'n2', shape: 'box', x: 250, y: 20, w: 100, h: 60, label: '', note: 'Plain' }], links: [{ from: 'n1', to: 'n2', note: 'Via' }] }, null, TODAY);
   assert.equal(renderSvg(legend, new Map([['box', plainBox]])), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"480\" height=\"372\" viewBox=\"0 0 480 372\">\n<title>Diagram: legend</title>\n<style>.dz-shape *{vector-effect:non-scaling-stroke}.dz-default .fill{fill:#ffffff}.dz-default .soft{fill:#eef0f3}.dz-blue .fill{fill:#eff4ff}.dz-blue .soft{fill:#dbe6ff}.dz-green .fill{fill:#ecfdf3}.dz-green .soft{fill:#d3f5e0}.dz-orange .fill{fill:#fff4ec}.dz-orange .soft{fill:#ffe2cf}.dz-red .fill{fill:#fef1f1}.dz-red .soft{fill:#fdd9d9}.dz-purple .fill{fill:#f5f0ff}.dz-purple .soft{fill:#e6dbff}.dz-gray .fill{fill:#f6f7f9}.dz-gray .soft{fill:#e5e7eb}</style><defs><marker id=\"dz-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"#4b5563\"/></marker><marker id=\"dz-arrow-start\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"#4b5563\"/></marker></defs>\n<rect width=\"480\" height=\"372\" fill=\"#f6f7f9\"/>\n<rect width=\"400\" height=\"240\" fill=\"#ffffff\" stroke=\"#d5d8de\"/>\n\n<g data-id=\"l1\"><line x1=\"114.0\" y1=\"50.0\" x2=\"246.0\" y2=\"50.0\" stroke=\"#4b5563\" stroke-width=\"1.75\" marker-end=\"url(#dz-arrow)\"/></g>\n<g data-id=\"n1\"><svg x=\"10\" y=\"20\" width=\"100\" height=\"60\" viewBox=\"0 0 100 60\" preserveAspectRatio=\"none\" overflow=\"visible\" color=\"#2b2f36\" class=\"dz-shape\" style=\"color:#2b2f36\"><g class=\"dz-default\"><rect width=\"100\" height=\"60\" class=\"fill\"/></g></svg><text x=\"60\" y=\"58.5\" font-family=\"system-ui, -apple-system, Segoe UI, Roboto, sans-serif\" font-size=\"13\" font-weight=\"600\" fill=\"#2b2f36\" text-anchor=\"middle\"><tspan x=\"60\" dy=\"0\">A</tspan></text></g><g data-id=\"n2\"><svg x=\"250\" y=\"20\" width=\"100\" height=\"60\" viewBox=\"0 0 100 60\" preserveAspectRatio=\"none\" overflow=\"visible\" color=\"#2b2f36\" class=\"dz-shape\" style=\"color:#2b2f36\"><g class=\"dz-default\"><rect width=\"100\" height=\"60\" class=\"fill\"/></g></svg></g>\n<circle cx=\"350.0\" cy=\"20.0\" r=\"10\" fill=\"#6d4aff\"/><text x=\"350.0\" y=\"24.0\" font-family=\"system-ui, -apple-system, Segoe UI, Roboto, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#ffffff\" text-anchor=\"middle\">1</text><circle cx=\"194.0\" cy=\"36.0\" r=\"10\" fill=\"#6d4aff\"/><text x=\"194.0\" y=\"40.0\" font-family=\"system-ui, -apple-system, Segoe UI, Roboto, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#ffffff\" text-anchor=\"middle\">2</text>\n<line x1=\"0\" y1=\"248\" x2=\"480\" y2=\"248\" stroke=\"#d5d8de\"/>\n<text x=\"24\" y=\"279.0\" font-family=\"system-ui, -apple-system, Segoe UI, Roboto, sans-serif\" font-size=\"15\" font-weight=\"700\" fill=\"#2b2f36\" text-anchor=\"start\"><tspan x=\"24\" dy=\"0\">legend · 2 elements, 1 links</tspan></text><text x=\"24\" y=\"307.0\" font-family=\"system-ui, -apple-system, Segoe UI, Roboto, sans-serif\" font-size=\"13\" font-weight=\"400\" fill=\"#2b2f36\" text-anchor=\"start\"><tspan x=\"24\" dy=\"0\">1. [box] Plain</tspan></text><text x=\"24\" y=\"334.0\" font-family=\"system-ui, -apple-system, Segoe UI, Roboto, sans-serif\" font-size=\"13\" font-weight=\"400\" fill=\"#2b2f36\" text-anchor=\"start\"><tspan x=\"24\" dy=\"0\">2. [link A → n2] Via</tspan></text>\n</svg>\n");
+});
+
+// DT-39: a shape comes with the design and is inserted into the page as it is
+const shapeOf = (inner) => parseShape('b', `<svg viewBox="0 0 1 1">${inner}</svg>`);
+const refusedAs = (inner, what) => assert.throws(() => shapeOf(inner), { name: 'Error', message: `b.svg: not allowed in a shape: ${what}` }, inner);
+const refusedAsScript = (inner) => assert.throws(() => shapeOf(inner), { name: 'Error', message: 'b.svg: no script in a shape' }, inner);
+
+test('a shape that could run a script is refused as such', () => {
+  for (const inner of ['<script/>', '<SCRIPT/>', '<script>a<b</script>', '</script>', '<rect onload="x"/>', '<rect onload ="x"/>', '<rect ONLOAD = "x"/>', '<rect fill="javascript:x"/>', '<use href="javascript:x"/>']) refusedAsScript(inner);
+});
+
+// one reason per case: what would be accepted but for the thing tried
+test('markup that is not a tag with quoted attributes is refused', () => {
+  const refused = [
+    '<rect/x="1">', '<rect x=1>', '<rect width="1"height="1"/>', '<rect "x"/>', '<rect', 'a < b', '</ g>', '<!DOCTYPE x>', '<![CDATA[x]]>', '<?x?>', '<!-- not closed', '<!<!---->-- x',
+    '<rect id="<x"/>', "<rect id='<x'/>",
+  ];
+  for (const inner of refused) assert.throws(() => shapeOf(inner), { message: /^b\.svg: not allowed in a shape: / }, inner);
+  refusedAs('<!DOCTYPE x>', '<!DOCTYPE x>');
+});
+
+test('an attribute name is made of the characters listed: another one would separate two names in the page', () => {
+  for (const character of ['\f', '\v', '\u00a0', '\u0000']) {
+    for (const name of ['data-name', 'aria-label']) {
+      for (const second of ['onclick', 'style', 'href']) assert.throws(() => shapeOf(`<rect ${name}${character}${second} ="#a"/>`), { message: /^b\.svg: not allowed in a shape: / }, `${name} ${character.charCodeAt(0)} ${second}`);
+    }
+  }
+  // the name stops at the character not listed: the attribute is read as none
+  refusedAs('<rect data-name\f="#a"/>', ' data-name\f="#a"/>');
+});
+
+test('an element or an attribute not listed is refused', () => {
+  for (const name of ['foreignObject', 'style', 'image', 'a', 'animate', 'img', 'svg', 'p', 'br']) refusedAs(`<${name}/>`, `<${name}>`);
+  refusedAs('<a href="javascript:x">a</a>', '<a>');
+  for (const name of ['xmlns', 'filter', 'fontx', 'fill-', 'data-x', 'data-delete', 'data-node', 'data-link', 'aria-', 'xlink:title']) refusedAs(`<rect ${name}="1"/>`, name);
+});
+
+test('a value that leaves the shape or loads something is refused', () => {
+  const styles = [
+    'a:url(https://h/x)', "a:url( '//h/x')", 'a:URL(data:x)', "a:src('x')", "a:image('x')", "a:image-set('#a' 1x, 'https://h/x' 2x)",
+    "a:-webkit-cross-fade(url(#a), 'https://h/x')", 'a:u\\72l(//h/x)', 'a:url&#40;//h/x)',
+  ];
+  for (const style of styles) refusedAs(`<rect style="${style}"/>`, `style="${style.slice(0, 40)}"`);
+  for (const value of ['other.svg#a', 'https://h/x', '']) {
+    refusedAs(`<use href="${value}"/>`, `href="${value}"`);
+    refusedAs(`<use xlink:href="${value}"/>`, `xlink:href="${value}"`);
+  }
+});
+
+test('the refusal quotes 40 characters of a value or of the rest', () => {
+  refusedAs(`<rect fill="${'&'.repeat(40)}"/>`, `fill="${'&'.repeat(40)}"`);
+  refusedAs(`<rect fill="${'&'.repeat(40)}x"/>`, `fill="${'&'.repeat(40)}"`);
+  refusedAs(`<!${'y'.repeat(38)}`, `<!${'y'.repeat(38)}`);
+  refusedAs(`<!${'y'.repeat(39)}`, `<!${'y'.repeat(38)}`);
+});
+
+test('the tags are properly nested, and the text elements hold text only', () => {
+  refusedAs('<g></rect></g>', '</rect>');
+  refusedAs('</g>', '</g>');
+  refusedAs('<g><g/></g></g>', '</g>');
+  for (const [inner, left] of [['<g>', 'g'], ['<g><rect/>', 'g'], ['<desc>', 'desc'], ['<g></g><g><G>', 'g']]) {
+    refusedAs(inner, `<${left}> without its end tag`);
+  }
+  for (const inner of ['<g/>', '<g></g>']) assert.equal(shapeOf(inner).inner, inner);
+  // the page reads what a <desc> or a <title> holds as HTML, where a <title> swallows what follows as text
+  // the first title is the shape's own: it is taken out
+  refusedAs('<title>own</title><desc><title></title></desc>', '<title> in <desc>');
+  refusedAs('<title>own</title><title><g/></title>', '<g> in <title>');
+  refusedAs('<g id="a"><desc><title/></desc></g>', '<title> in <desc>');
+});
+
+test('a <use> cannot be repeated: none in an element with an id, or below one', () => {
+  for (const inner of ['<use href="#a"/>', '<use id="b" href="#a"/>', '<g><use href="#a"/></g>', '<g id="a"/><use href="#a"/>', '<g id="a"></g><use href="#a"/>']) assert.equal(shapeOf(inner).inner, inner);
+  for (const inner of ['<g id="b"><use href="#a"/></g>', '<g ID="b"><g><use href="#a"/></g></g>', '<symbol id="b"><use href="#a"/><use href="#a"/></symbol>', "<g id='b'><rect/><use/></g>"]) refusedAs(inner, '<use> in an element with an id');
+});
+
+test('a mask, a clip or a pattern cannot use another one', () => {
+  const accepted = [
+    '<mask id="m"><rect fill="url(#g)" stroke="url(#g)"/></mask>', '<clipPath id="c"><path d="M0 0"/></clipPath>',
+    '<pattern id="p"><rect fill="red"/></pattern>', '<g mask="url(#m)" clip-path="url(#c)" style="fill:url(#p)"/>',
+    '<mask id="m"/><g mask="url(#m)"/>', '<mask><rect style="fill:red"/></mask>', '<clipPath><rect style="fill:red"/></clipPath>', '<pattern id="p"></pattern><rect fill="url(#p)"/>',
+  ];
+  for (const inner of accepted) assert.equal(shapeOf(inner).inner, inner);
+  for (const outer of ['mask', 'clipPath']) {
+    for (const attribute of ['mask="url(#a)"', 'clip-path="url(#a)"', 'style="mask:url(#a)"', 'style="mask:URL(#a)"']) {
+      refusedAs(`<${outer}><rect ${attribute}/></${outer}>`, attribute);
+      refusedAs(`<${outer}><g><rect ${attribute}/></g></${outer}>`, attribute);
+      refusedAs(`<${outer} ${attribute}/>`, attribute);
+    }
+  }
+  for (const attribute of ['fill="url(#a)"', 'stroke="url(#a)"', 'style="fill:url(#a)"', 'mask="url(#a)"', 'fill="URL(#a)"']) {
+    refusedAs(`<pattern><rect ${attribute}/></pattern>`, attribute);
+    refusedAs(`<pattern><g><rect ${attribute}/></g></pattern>`, attribute);
+    refusedAs(`<pattern ${attribute}/>`, attribute);
+  }
+});
+
+test('every element and attribute listed is accepted, kept as written', () => {
+  assert.deepEqual([SHAPE_ELEMENTS.length, SHAPE_ATTRIBUTES.length, Object.isFrozen(SHAPE_ELEMENTS), Object.isFrozen(SHAPE_ATTRIBUTES)], [21, 61, true, true]);
+  for (const name of SHAPE_ELEMENTS) assert.equal(shapeOf(`<title>own</title><${name}>x &amp; y</${name}>`).inner, `<${name}>x &amp; y</${name}>`);
+  for (const name of SHAPE_ATTRIBUTES) {
+    const inner = `<rect ${name}="${name.endsWith('href') ? '#a' : '1'}"/>`;
+    assert.equal(shapeOf(inner).inner, inner);
+  }
+  const families = ['fill', 'fill-opacity', 'stroke', 'stroke-dasharray', 'font', 'font-size', 'data-name', 'aria-label', 'aria-hidden'];
+  const written = `<linearGradient gradientUnits='a' viewBox="0 0 1 1" ${families.map((name) => `${name} = "url(x) javascript:&amp;\\"`).join(' ')} />`;
+  // only data-name and aria-* take any value
+  const free = written.replace(/(fill|stroke|font)([a-z-]*) = "[^"]*"/g, '$1$2 = "1"');
+  assert.equal(shapeOf(free).inner, free);
+  const local = `<rect style="fill:url(#a);clip-path:url( '#b' )" xml:space="preserve"/>`;
+  assert.equal(shapeOf(local).inner, local);
+});
+
+test('comments are removed, and the first title', () => {
+  assert.equal(shapeOf('<!-- <script> onload="x" -->\n<rect/>\n<!---->').inner, '<rect/>');
+  assert.equal(shapeOf('<TITLE>a</Title><title>b</title>').inner, '<title>b</title>');
+  assert.equal(shapeOf('<text fill="red"> onx=1 </text>').inner, '<text fill="red"> onx=1 </text>');
+});
+
+test('a long damaged file is read in one pass', () => {
+  const started = performance.now();
+  assert.throws(() => parseShape('b', '<svg'.repeat(200000)), { message: 'b.svg: no <svg> element' });
+  assert.throws(() => shapeOf('<title>'.repeat(100000)), { message: 'b.svg: not allowed in a shape: <title> in <title>' });
+  assert.equal(performance.now() - started < 2000, true);
+});
+
+test('every shape of the toolkit is accepted, its inside unchanged', async () => {
+  const folder = new URL('../../toolkit/shapes/', import.meta.url);
+  const names = (await readdir(folder)).filter((name) => name.endsWith('.svg'));
+  assert.equal(names.length, 15);
+  for (const name of names) {
+    const source = await readFile(new URL(name, folder), 'utf8');
+    let inner = source.slice(source.indexOf('>', source.indexOf('<svg')) + 1, source.lastIndexOf('</svg>'));
+    const title = inner.indexOf('<title>');
+    if (title >= 0) inner = inner.slice(0, title) + inner.slice(inner.indexOf('</title>') + '</title>'.length);
+    assert.equal(parseShape(name.slice(0, -4), source).inner, inner.trim(), name);
+  }
+});
+
+test('a shape using xlink:href declares the prefix in the saved picture, the others do not', () => {
+  const node = { id: 'n1', shape: 's', x: 0, y: 0, w: 10, h: 10, color: 'default' };
+  const declaration = '<svg xmlns:xlink="http://www.w3.org/1999/xlink" x="0"';
+  assert.ok(renderNode(node, shapeOf('<use xlink:href="#a"/>')).includes(declaration));
+  assert.ok(!renderNode(node, shapeOf('<rect/>')).includes('xmlns:xlink'));
 });

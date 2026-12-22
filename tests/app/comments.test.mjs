@@ -179,3 +179,16 @@ test('the check of the anchors reads the comments and looks at them', async () =
   const { check } = anchoring([PINNED]);
   assert.deepEqual((await check.execute()).map(({ problem }) => problem), ['lost']);
 });
+
+test('the check of the anchors stops on a stored page that leads to another site, and opens no page', async () => {
+  const { check, events } = anchoring([{ ...PINNED, page: '//host/x' }]);
+  await refusedLater(() => check.execute(), 'page-outside', 'Not a page of this design: //host/x', { path: '//host/x' });
+  assert.deepEqual(events.filter((event) => event.startsWith('open')), []);
+});
+
+test('re-anchoring a comment whose page leads to another site opens no page and writes nothing', async () => {
+  const { reanchor, events, files } = anchoring([{ ...PINNED, page: '//host/x' }]);
+  await refusedLater(() => reanchor.execute({ id: 'C-001', selector: '.a' }), 'page-outside', 'Not a page of this design: //host/x', { path: '//host/x' });
+  assert.deepEqual(events.filter((event) => event.startsWith('open ')), []);
+  assert.deepEqual(files.writes, []);
+});

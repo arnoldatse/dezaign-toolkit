@@ -82,7 +82,8 @@ export async function composeSetup({ packageFolder, current = process.cwd(), env
   const runner = new NodeProcessRunner({ env: environment });
   const root = resolve(current, await repositoryRoot(runner, current));
   const ports = {
-    project: new FsProjectFiles(root),
+    // the user's own repository: a linked folder there (skills shared between projects) is theirs to write through
+    project: new FsProjectFiles(root, { followLinks: true }),
     toolkitPackage: new FsProjectFiles(packageFolder),
     runner,
     prompt,

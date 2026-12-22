@@ -3,7 +3,8 @@
 // not installed. The repository, its clone and the design copy are in a throw-away folder.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { childEnvironment, hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
 
@@ -186,8 +187,8 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
       stdout: state.reading,
       stderr: "deliver: ui: the developers' copy changed since the last delivery or pull (1 file(s)):\n  design/content/ui/DECISIONS.md\nBring it here first: npm run deliver -- pull ui\n",
     });
-    // known limit: the refusal ends the process inside the try/finally that removes the temporary clone, which stays
-    assert.deepEqual(readdirSync(state.tmp).map((name) => name.slice(0, 16)), ['dezaign-deliver-']);
+    // the temporary clone is removed after a refusal too (0.1.x left it, with the repository address it holds)
+    assert.deepEqual(readdirSync(state.tmp), []);
   });
 
   test('pull --dry-run lists the files that differ, pull --yes brings them, and a second pull finds the same', () => {
@@ -260,4 +261,95 @@ describe('deliver to the root of the developers\' repository', { skip: hasGit ? 
       }, args.join(' '));
     }
   }));
+});
+
+describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false : 'git is not installed' }, () => {
+  const state = {};
+  before(() => {
+    state.work = makeTempFolder();
+    state.outside = join(state.work.dir, 'outside');
+    mkdirSync(state.outside);
+    writeFileSync(join(state.outside, 'secret.md'), 'secret\n');
+    state.env = {
+      GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+      GIT_CONFIG_GLOBAL: join(state.work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+    };
+    state.git = makeGit(state.env);
+  });
+  after(() => state.work.cleanup());
+
+  // a bare repository of the developers, filled by `fill` in a working copy
+  const developers = (name, fill) => {
+    const bare = join(state.work.dir, `${name}.git`);
+    const seed = join(state.work.dir, `${name}-seed`);
+    mkdirSync(bare);
+    mkdirSync(seed);
+    state.git(bare, 'init', '--bare', '--quiet', '-b', 'main');
+    state.git(seed, 'init', '--quiet', '-b', 'main');
+    writeFileSync(join(seed, 'README.md'), 'devs\n');
+    state.git(seed, 'add', '-A');
+    fill(seed);
+    state.git(seed, 'commit', '--quiet', '-m', 'first');
+    state.git(seed, 'push', '--quiet', bare, 'main');
+    return bare;
+  };
+  const delivering = (repository, work) => {
+    const copy = makeDesignCopy();
+    try {
+      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository, base: 'main', folder: 'design' };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      return work(copy.dir);
+    } finally {
+      copy.cleanup();
+    }
+  };
+
+  // nothing of the repository is changed, and the file behind the link is in no line
+  const nothingSent = (bare, result) => {
+    assert.equal(state.git(bare, 'branch', '--list', 'design/*'), '');
+    assert.equal(`${result.stdout}${result.stderr}`.includes('secret'), false);
+  };
+
+  test('a part of the design that is a link leading outside is nothing to deliver: its files are not listed', () => {
+    const bare = developers('plain', () => {});
+    delivering(bare, (dir) => {
+      rmSync(join(dir, 'documents'), { recursive: true });
+      symlinkSync(state.outside, join(dir, 'documents'), 'junction');
+      const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: dir, env: state.env });
+      assert.deepEqual(result, { status: 1, stdout: '', stderr: 'deliver: there is no content/documents/ here: nothing to deliver\n' });
+      nothingSent(bare, result);
+    });
+  });
+
+  test('a file of the design that is a link leading outside stops the delivery', (context) => {
+    const bare = developers('file-link', () => {});
+    delivering(bare, (dir) => {
+      try {
+        symlinkSync(join(state.outside, 'secret.md'), join(dir, 'documents', 'linked.md'), 'file');
+      } catch (error) {
+        if (error.code === 'EPERM') return context.skip('the system refuses to make a link to a file');
+        throw error;
+      }
+      const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: dir, env: state.env });
+      // a missing file ends a command with the stack of the error, as in 0.1.x
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^Error: No such file: documents\/linked\.md\r?$/m);
+      assert.equal(state.git(bare, 'branch', '--list', 'design/*'), '');
+      assert.equal(`${result.stdout}${result.stderr}`.includes('secret.md'), false);
+    });
+  });
+
+  test('a link committed by the developers to the .git of their clone is not brought back by a pull', { skip: process.platform === 'win32' && 'git makes no links here (core.symlinks)' }, () => {
+    const bare = developers('linked', (seed) => {
+      const blob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: seed, input: '../../../.git/config', encoding: 'utf8', env: childEnvironment(state.env) }).stdout.trim();
+      state.git(seed, 'update-index', '--add', '--cacheinfo', `120000,${blob},design/content/ui/evil.md`);
+    });
+    delivering(bare, (dir) => {
+      const result = runCli(['deliver', 'pull', 'ui', '--yes'], { content: dir, env: state.env });
+      assert.equal(result.status, 1, result.stdout);
+      assert.match(result.stderr, /^Error: .*design\/content\/ui\/evil\.md/m);
+      assert.equal(existsSync(join(dir, 'ui', 'evil.md')), false);
+    });
+  });
 });

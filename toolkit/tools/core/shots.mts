@@ -1,6 +1,7 @@
 // Pure rules of `npm run shoot`: reading the options, choosing the targets, which pictures a target makes (scenario, language,
 // viewport), their file names and addresses, the steps of a scenario. No I/O, no browser (app/shoot drives them).
 import { DesignError } from './errors.mjs';
+import { pageUrl } from './page-url.mjs';
 import { dirOf, spaceOf } from '../../lib/core/spaces.js';
 import { ARCHITECTURE_LAYOUT, SHOT_FOLDERS, UI_LAYOUT, uiPath } from './layout.mjs';
 import type { DesignConfig } from '../../lib/core/design-config.js';
@@ -120,7 +121,7 @@ export const pictureNames = (names: string[]) => names.filter((name) => name.end
 
 /** The address of a scenario on the local server (`origin` is its http://localhost:<port>). */
 export function shotUrl(origin: string, path: string, scenario: Pick<Scenario, 'url' | 'state' | 'measure'>, lang: string) {
-  const url = new URL(`/${path}/${scenario.url ?? ''}`, origin);
+  const url = pageUrl(origin, `/${path}/${scenario.url ?? ''}`);
   url.searchParams.set('lang', lang);
   url.searchParams.set('state', scenario.state ?? 'default');
   url.searchParams.set('shot', '1');

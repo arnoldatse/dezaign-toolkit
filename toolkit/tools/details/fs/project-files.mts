@@ -8,23 +8,24 @@ const refusal = (code: string, text: string) => Object.assign(new Error(`${code}
 
 export class FsProjectFiles extends FsDesignFiles implements ProjectFiles {
   async readBytes(path: string): Promise<Uint8Array | null> {
-    const bytes = await readFile(this.absolute(path)).catch(noSuchFile);
+    const target = await this.readablePath(path);
+    const bytes = target === null ? null : await readFile(target).catch(noSuchFile);
     return bytes && new Uint8Array(bytes);
   }
 
   async writeBytes(path: string, bytes: Uint8Array): Promise<void> {
-    await writeFile(this.absolute(path), bytes);
+    await writeFile(await this.writablePath(path), bytes);
   }
 
   override async removeFolder(path: string): Promise<void> {
-    const target = this.absolute(path);
+    const target = await this.entryPath(path);
     const info = await lstat(target).catch(nothingThere(null));
     if (info?.isFile()) throw refusal('ENOTDIR', `not a directory, rm '${target}'`);
     await super.removeFolder(path);
   }
 
   override async move(from: string, to: string): Promise<void> {
-    const [source, target] = [this.absolute(from), this.absolute(to)];
+    const [source, target] = [await this.entryPath(from), await this.entryPath(to)];
     if (await lstat(target).catch(nothingThere(null))) throw refusal('EEXIST', `file already exists, rename '${source}' -> '${target}'`);
     await super.move(from, to);
   }

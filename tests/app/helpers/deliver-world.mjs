@@ -67,13 +67,11 @@ export function deliverWorld(options = {}) {
       const temp = tempFolders.made.at(-1).files;
       if (verb === 'clone') {
         const url = call.args.at(-2);
-        const base = call.args.at(-1).slice(temp.root.length + 1);
         const files = remotes[url];
         if (!files) return { status: 128, stderr: `fatal: repository '${url}' does not exist\n` };
-        await temp.makeFolder(base);
         for (const [path, content] of Object.entries(files)) {
-          await temp.makeFolder(`${base}/${path.split('/').slice(0, -1).join('/')}`.replace(/\/$/, ''));
-          await temp.writeBytes(`${base}/${path}`, typeof content === 'string' ? new TextEncoder().encode(content) : content);
+          await temp.makeFolder(path.split('/').slice(0, -1).join('/'));
+          await temp.writeBytes(path, typeof content === 'string' ? new TextEncoder().encode(content) : content);
         }
         return { status: 0 };
       }

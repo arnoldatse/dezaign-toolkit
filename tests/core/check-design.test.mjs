@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes,
   inSpaces, ownSpaces, registrationErrors, requiredFiles, spaceFolderProbes, spaceProblems, specErrors, specProbes, themeIdOf, themeProblems, tokensOf,
+  unsafeNameErrors,
 } from '../../dist/toolkit/tools/core/check-design.mjs';
 
 const base = { pages: [], components: [], languages: ['en'], defaultLanguage: 'en' };
@@ -260,4 +261,27 @@ test('development sections: an id written ./zz names its document as written (0.
   const config = { pages: [{ id: './zz' }], components: [], target: { frontend: 'x' } };
   assert.deepEqual(developmentDocs(config), ['pages/./zz/page.md']);
   assert.deepEqual(developmentWarnings(config, new Map([['pages/./zz/page.md', '# zz\n']])), ['pages/./zz/page.md: sections missing (How the design builds it, Implementing it)']);
+});
+
+test('a name that cannot be part of a path, or holds a control character, is an error (DT-39)', () => {
+  const config = {
+    pages: [{ id: '../home' }, { id: 'a\\b' }, { id: './zz' }, { id: 'a//b' }, { id: 3 }, {}, null],
+    components: [{ id: 'x/..' }, { id: 'ok' }],
+    languages: ['en', '../fr', 'f\u0000r'],
+    themes: [{ id: 'dark' }, { id: '..' }],
+    viewports: { desktop: {}, '../up': {} },
+  };
+  const error = (value, what) => `design.json: "${value}" is not a name that can be used in a path (${what})`;
+  assert.deepEqual(unsafeNameErrors(config), [
+    error('../home', 'page id'), error('a\\b', 'page id'), error('x/..', 'component id'), error('../fr', 'language'), error('f\\u0000r', 'language'), error('..', 'theme id'), error('../up', 'viewport name'),
+  ]);
+  assert.deepEqual(unsafeNameErrors({}), []);
+  assert.deepEqual(unsafeNameErrors({ pages: 'x', components: {}, languages: 'en', themes: null }), []);
+});
+
+test('the bounds of the control characters, and entries that are not there (DT-39)', () => {
+  const error = (value) => `design.json: "${value}" is not a name that can be used in a path (language)`;
+  const at = (code) => `a${String.fromCharCode(code)}`;
+  assert.deepEqual(unsafeNameErrors({ languages: [at(0x1f), at(0x20), at(0x7e), at(0x7f), at(0x9f), at(0xa0)] }), [error('a\\u001f'), error('a\\u007f'), error('a\\u009f')]);
+  assert.deepEqual(unsafeNameErrors({ components: [null], themes: [null] }), []);
 });

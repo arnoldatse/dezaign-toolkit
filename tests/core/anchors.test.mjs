@@ -34,3 +34,8 @@ test('a selector that matches nothing: the text of 0.1.x, with the state and lan
   designError(noElementError({ page: '/pages/home/', state: 'empty', lang: 'fr' }, '.card'), 'anchor-no-element', 'No element matches .card on /pages/home/?state=empty&lang=fr', { selector: '.card', page: '/pages/home/', state: 'empty', lang: 'fr' });
   designError(noElementError({ page: '/spec/' }, '#x'), 'anchor-no-element', 'No element matches #x on /spec/?state=undefined&lang=undefined', { selector: '#x', page: '/spec/', state: undefined, lang: undefined });
 });
+
+test('the page of a comment never leads to another site (DT-39)', () => {
+  for (const page of ['//h/x', '/\\h/x', '/\t/h/x', '//', '///h']) assert.throws(() => anchorPageUrl('http://localhost:4300', { page }), { code: 'page-outside' }, page);
+  assert.equal(anchorPageUrl('http://localhost:4300', { page: '/a//b' }), 'http://localhost:4300/a//b?state=default&lang=&shot=1');
+});

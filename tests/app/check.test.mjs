@@ -11,6 +11,7 @@ import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../dist/toolkit/too
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { CONFIG, validDesign } from './helpers/check-design.mjs';
+import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { SCENARIOS } from './helpers/check-scenarios.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
@@ -18,8 +19,10 @@ const clock = new FixedClock();
 const withoutNulls = (files) => Object.fromEntries(Object.entries(files).filter(([, text]) => text !== null));
 
 /** The use case on a design: the valid one changed by `files` (null removes a file), or only the files of `only`; `times` and `shapes` as in the scenarios. */
-function setup({ config = CONFIG, files = {}, only = null, times = {}, shapes = {}, clockOf = clock } = {}) {
-  const design = new MemoryDesignFiles(only ?? withoutNulls({ ...validDesign(config), ...files }));
+function setup({ config = CONFIG, files = {}, only = null, times = {}, shapes = {}, clockOf = clock, links = [], folderLinks = [] } = {}) {
+  // the folder of each link is there
+  const parents = [...links, ...folderLinks].filter((path) => path.includes('/')).map((path) => [`${path.slice(0, path.lastIndexOf('/'))}/.gitkeep`, '']);
+  const design = new LinkedDesignFiles({ ...Object.fromEntries(parents), ...(only ?? withoutNulls({ ...validDesign(config), ...files })) }, links, folderLinks);
   const fileTimes = new MemoryFileTimes(times);
   // the documents listed by the use case have a day: any document of the design was changed on 2031-01-01
   const allTimes = { modifiedAt: async (path) => (await fileTimes.modifiedAt(path)) ?? (path.endsWith('.md') && design.files.has(path) ? Date.UTC(2031, 0, 1) : null) };
@@ -129,4 +132,121 @@ test('reads: the `.` and empty segments of a folder are dropped from the paths g
   const files = lenient(new MemoryDesignFiles({ 'ui/p/a.html': 'x', 'ui/client/p/b.html': 'y' }));
   assert.deepEqual(await filesWith(files, ['ui/./p', 'ui//p', './ui/client/p'], ['.html']), ['ui/p/a.html', 'ui/p/a.html', 'ui/client/p/b.html']);
   assert.deepEqual(await filesWith(files, ['ui/x/../p'], ['.html']), []);
+});
+
+const UNREACHABLE = (path) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
+
+test('check: each listed entry that cannot be reached is one warning, in path order, and does not stop the check', async () => {
+  // one of each kind the check reads: a stylesheet, a theme, a document, a change, a source of a page, a picture, a root file, a root folder
+  const links = ['ui/styles/out.css', 'ui/tokens/themes/out.css', 'documents/out.md', 'ui/changes/DC-009-out.md', 'comments.json', 'architecture', 'ui/assets/logo', 'ui/pages/home/out.js', 'ui/screenshots/pages/home/out.png'];
+  const { check } = setup({ links, files: { 'ui/screenshots/pages/home/a.png': 'png' }, times: { 'ui/screenshots/pages/home/a.png': 9, 'ui/pages/home/index.html': 1, 'ui/pages/home/page.md': 1, 'ui/pages/home/screens.json': 1 } });
+  const result = await check.execute({ designDir: 'content' });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(result.warnings, [
+    ...['architecture', 'comments.json', 'documents/out.md', 'ui/assets/logo', 'ui/changes/DC-009-out.md', 'ui/pages/home/out.js', 'ui/screenshots/pages/home/out.png', 'ui/styles/out.css', 'ui/tokens/themes/out.css'].map(UNREACHABLE),
+    'components/button: no screenshot yet (npm run shoot)',
+  ]);
+});
+
+test('check: a required file behind a link that cannot be reached is reported with the link, and nothing else is checked', async () => {
+  const CASES = {
+    'design.json': ['design.json'],
+    'ui': ['ui/tokens/tokens.css', 'ui/DECISIONS.md'],
+    'ui/tokens': ['ui/tokens/tokens.css'],
+    'ui/tokens/tokens.css': ['ui/tokens/tokens.css'],
+    'ui/DECISIONS.md': ['ui/DECISIONS.md'],
+  };
+  for (const [link, missing] of Object.entries(CASES)) {
+    // nothing of the design is left behind the link
+    const only = Object.fromEntries(Object.entries(validDesign()).filter(([path]) => path !== link && !path.startsWith(`${link}/`)));
+    const result = await setup({ only, links: [link] }).check.execute({ designDir: 'content' });
+    const errors = missing.map((path) => `No such file: ${path}`);
+    assert.deepEqual(result, {
+      errors,
+      warnings: [UNREACHABLE(link)],
+      lines: [`warning: ${UNREACHABLE(link)}`, ...errors.map((text) => `error: ${text}`), `\n${errors.length} error(s)`],
+      exitCode: 1,
+    });
+  }
+});
+
+test('check: a required file that is simply not there stops the check as before, even with a link elsewhere', async () => {
+  const { check } = setup({ files: { 'ui/tokens/tokens.css': null }, links: ['ui/tokens/tokens', 'ui/assets/logo'] });
+  await refusedLater(() => check.execute({ designDir: 'content' }), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css' });
+});
+
+test('check: a link to a folder of the design is not warned about, and one named like a file to read does not stop the check', async () => {
+  const folderLinks = ['ui/assets/inside', 'ui/styles/linked.css', 'documents/linked.md', 'ui/changes/DC-009-linked.md', 'ui/pages/home/linked.html'];
+  const result = await setup({ folderLinks }).check.execute({ designDir: 'content' });
+  assert.deepEqual([result.errors, result.warnings, result.exitCode], [[], ['no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design'], 0]);
+});
+
+test('check: a wireframe, a diagram or a shape that cannot be reached keeps its error besides the warning', async () => {
+  const links = ['ui/wireframes/w.json', 'architecture/diagrams/d.json', 'architecture/shapes/s.svg'];
+  const result = await setup({ links }).check.execute({ designDir: 'content' });
+  assert.deepEqual(result.warnings, [
+    ...['architecture/diagrams/d.json', 'architecture/shapes/s.svg', 'ui/wireframes/w.json'].map(UNREACHABLE),
+    'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
+  ]);
+  assert.deepEqual(result.errors, [
+    'wireframes/w.json: No such file: ui/wireframes/w.json',
+    'architecture/shapes/No such file: architecture/shapes/s.svg',
+    'architecture/diagrams/d.json: No such file: architecture/diagrams/d.json',
+  ]);
+  assert.equal(result.exitCode, 1);
+});
+
+test('check: a name with a NUL character is reported like any unusable name, the file system is not asked about it', async () => {
+  const bad = 'a\u0000b';
+  const shown = (what) => `design.json: "a\\u0000b" is not a name that can be used in a path (${what})`;
+  const CASES = {
+    'page id': { pages: [...CONFIG.pages, { id: bad, title: 'B', status: 'draft' }] },
+    'component id': { components: [...CONFIG.components, { id: bad, title: 'B', status: 'draft' }] },
+    'theme id': { themes: [{ id: bad, title: 'B' }] },
+    'language': { languages: ['en', 'fr', bad] },
+  };
+  for (const [what, change] of Object.entries(CASES)) {
+    const result = await setup({ config: { ...CONFIG, ...change } }).check.execute({ designDir: 'content' });
+    assert.deepEqual([what, result.errors.filter((text) => text.startsWith('design.json: "')), result.exitCode], [what, [shown(what)], 1]);
+  }
+});
+
+test('check: what is not the design (a toolkit, packages) is not looked at for links', async () => {
+  const result = await setup({ links: ['toolkit/out.js', 'node_modules/out'] }).check.execute({ designDir: 'content' });
+  assert.deepEqual(result.warnings.filter((text) => text.includes('cannot be read')), []);
+});
+
+test('reads: a link that is not a file is not among the files of a folder', async () => {
+  const files = new LinkedDesignFiles({ 'p/a.html': '' }, ['p/out.html'], ['p/folder.html']);
+  assert.deepEqual(await filesWith(files, ['p'], ['.html']), ['p/a.html']);
+});
+
+const BACKSLASH = (path) => `${path}: cannot be read (a backslash in its name): rename it`;
+const NO_SHOTS = 'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
+
+test('check: a file or a folder with a backslash in its name is warned about and does not stop the check', async () => {
+  const files = { 'ui/styles/a\\b.css': '', 'documents/a\\b.md': '', 'documents/c\\d/e.md': '', 'ui/changes/DC-009\\x.md': '', 'ui/changes/no\\te.txt': '' };
+  const result = await setup({ files }).check.execute({ designDir: 'content' });
+  assert.deepEqual([result.errors, result.exitCode], [[], 0]);
+  assert.deepEqual(result.warnings, [
+    ...['documents/a\\b.md', 'documents/c\\d', 'ui/changes/DC-009\\x.md', 'ui/changes/no\\te.txt', 'ui/styles/a\\b.css'].map(BACKSLASH),
+    NO_SHOTS,
+  ]);
+});
+
+test('check: a wireframe or a diagram with a backslash in its name keeps its error besides the warning, and no time is asked', async () => {
+  const result = await setup({ files: { 'ui/wireframes/a\\b.json': '{}', 'architecture/diagrams/a\\b.json': '{}' } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(result.warnings, [...['architecture/diagrams/a\\b.json', 'ui/wireframes/a\\b.json'].map(BACKSLASH), NO_SHOTS]);
+  assert.deepEqual(result.errors, [
+    'wireframes/a\\b.json: No such file: ui/wireframes/a\\b.json',
+    'architecture/diagrams/a\\b.json: No such file: architecture/diagrams/a\\b.json',
+  ]);
+  assert.equal(result.exitCode, 1);
+});
+
+test('check: git\'s folder of a repository nested in the design, or its file for a submodule, is not reported (DT-39)', async () => {
+  const { check } = setup({ files: { 'documents/vendor/.git': 'gitdir: x\n', 'documents/clone/.git/config': 'x' } });
+  const result = await check.execute({ designDir: 'content' });
+  assert.deepEqual(result.warnings.filter((text) => text.includes('.git')), []);
 });

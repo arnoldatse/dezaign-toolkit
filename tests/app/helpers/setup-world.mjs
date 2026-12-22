@@ -41,7 +41,7 @@ export const packageFiles = () => ({
  *   `owner`: what `git config user.name` says (null: git is not installed)
  */
 export function world(options = {}) {
-  const project = new MemoryProjectFiles(options.project ?? {}, 'R:/repo');
+  const project = new MemoryProjectFiles(options.project ?? {}, 'R:/repo', { followLinks: true });
   const toolkitPackage = new MemoryProjectFiles(options.package ?? packageFiles(), 'P:/pkg');
   const runner = new FakeProcessRunner(({ command, args }) => {
     if (command === 'git' && args.join(' ') === 'config user.name') return options.owner === null ? notInstalled('git') : { stdout: `${options.owner ?? 'Ada Lovelace'}\n` };

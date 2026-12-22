@@ -77,8 +77,8 @@ test('exists tells a file or a folder, readExistingBytes gives the bytes or the 
 test('withCleanup: the work, then every clean-up even after one that failed; what is thrown never hides the error of the work', async () => {
   const { withCleanup } = await import('../../dist/toolkit/tools/app/shared/cleanup.mjs');
   const events = [];
-  const step = (name, error) => async (outcome) => {
-    events.push(`${name} ${outcome.failed ? `failed:${outcome.error?.message}` : 'ok'}`);
+  const step = (name, error) => async () => {
+    events.push(name);
     if (error) throw error;
   };
   assert.equal(await withCleanup(async () => 'result', [step('a'), step('b')]), 'result');
@@ -93,5 +93,27 @@ test('withCleanup: the work, then every clean-up even after one that failed; wha
   await assert.rejects(withCleanup(async () => { throw boom; }, [step('a', one)]), (error) => error instanceof AggregateError && error.message === 'boom' && error.errors[0] === boom && error.errors[1] === one);
   // a thing that is not an Error is thrown as it is, and named by its text
   await assert.rejects(withCleanup(async () => { throw 'text'; }, [step('a', 'also text')]), (error) => error instanceof AggregateError && error.message === 'text');
-  assert.deepEqual(events, ['a ok', 'b ok', 'a failed:boom', 'a ok', 'b ok', 'a ok', 'b ok', 'a failed:boom', 'a failed:undefined']);
+  assert.deepEqual(events, ['a', 'b', 'a', 'a', 'b', 'a', 'b', 'a', 'a']);
+});
+
+test('filesAmong keeps the files: not a folder, not what is not there, in the order given', async () => {
+  const { filesAmong } = await import('../../dist/toolkit/tools/app/shared/files.mjs');
+  const files = new MemoryProjectFiles({ 'a/b.txt': '', 'c.txt': '' });
+  assert.deepEqual(await filesAmong(files, ['c.txt', 'a', 'gone.txt', 'a/b.txt']), ['c.txt', 'a/b.txt']);
+  assert.deepEqual(await filesAmong(files, []), []);
+});
+
+test('a name with a backslash is not a file to read and is not asked about; its folder stands for its content', async () => {
+  const { filesAmong, filesUnder, countFiles } = await import('../../dist/toolkit/tools/app/shared/files.mjs');
+  const files = new MemoryProjectFiles({ 'a/b\\c.txt': '', 'a/d\\e/f.txt': '', 'a/g.txt': '' });
+  assert.deepEqual(await filesAmong(files, ['a/b\\c.txt', 'a/g.txt']), ['a/g.txt']);
+  assert.deepEqual(await filesUnder(files, 'a'), ['a/b\\c.txt', 'a/d\\e', 'a/g.txt']);
+  assert.equal(await countFiles(files, 'a'), 3);
+});
+
+test('a git folder counts as one file of the folder that holds it, so that the folder is not empty (DT-39)', async () => {
+  const { countFiles, filesUnder } = await import('../../dist/toolkit/tools/app/shared/files.mjs');
+  const files = new MemoryProjectFiles({ 'a/.git/config': 'x' });
+  assert.deepEqual(await filesUnder(files, 'a'), ['a/.git']);
+  assert.equal(await countFiles(files, 'a'), 1);
 });
