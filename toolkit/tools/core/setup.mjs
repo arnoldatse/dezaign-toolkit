@@ -1,5 +1,5 @@
 // Pure rules of `dezaign init`, `adopt` and `skills`: reading the options, choosing the agent tools, turning an agent file
-// into the one of another tool. No I/O (setup.mjs does the files and the questions).
+// into the one of another tool. No I/O (app/setup does the files and the questions).
 import { DesignError } from './errors.mjs';
 import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, uiPath } from './layout.mjs';
 
@@ -60,7 +60,7 @@ export function codexAgent({ fields, body }) {
   ].join('\n');
 }
 
-// -- what init, adopt and skills decide (texts and lists; setup.mjs does the files, the git and npm calls and the questions)
+// -- what init, adopt and skills decide (texts and lists; app/setup does the files, the git and npm calls and the questions)
 
 /** The commands of the toolkit that get a script in the package.json of the project. */
 export const TOOL_SCRIPTS = Object.freeze(['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills']);

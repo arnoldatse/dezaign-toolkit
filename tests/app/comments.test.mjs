@@ -1,9 +1,11 @@
 // The use cases of the review comments, on the in-memory design (behavior of the comments store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, SetCommentStatusUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
+import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReanchorCommentUseCase, ReviewCommentsUseCase, CheckCommentAnchorsUseCase, SetCommentStatusUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
+import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../toolkit/tools/app/anchors/use-cases.mjs';
+import { FakeAnchorBrowser, FakePreviewServer } from './helpers/fake-browser.mjs';
 
 const clock = new FixedClock();
 // the owner is given by the constructor (the composition root reads design.json once, core/comments.mjs ownerOf)
@@ -112,4 +114,68 @@ test('the old done comments are deleted: done more than 30 days before the clock
   const second = setup('Ana', text);
   assert.deepEqual(await new DeleteOldDoneCommentsUseCase({ files: second.files, clock }).execute({ days: 5 }), [day30, day31, day6]);
   assert.equal(second.files.files.get('comments.json'), stored([day5, open]));
+});
+
+// the clock of these tests is 2031-03-04: done 2031-02-02 is 30 days old (kept), 2031-02-01 is 31 (old)
+const doneOnDay = (id, on) => ({ id, status: 'done', page: '/p/', body: 'x', history: [{ on, by: 'Ana', status: 'done', note: '' }] });
+
+test('the preview lists what the deletion would remove, on both sides of the age, and writes nothing', async () => {
+  const text = JSON.stringify({ comments: [doneOnDay('C-001', '2031-02-01'), doneOnDay('C-002', '2031-02-02'), { id: 'C-003', status: 'open' }] });
+  const files = new MemoryDesignFiles({ 'comments.json': text });
+  const preview = new PreviewOldDoneCommentsUseCase({ files, clock });
+  assert.deepEqual((await preview.execute()).map(({ id }) => id), ['C-001']);
+  assert.deepEqual((await preview.execute({ days: 29 })).map(({ id }) => id), ['C-001', 'C-002']);
+  assert.deepEqual(files.writes, []);
+  assert.deepEqual((await new DeleteOldDoneCommentsUseCase({ files, clock }).execute({ days: 29 })).map(({ id }) => id), ['C-001', 'C-002']);
+});
+
+test('the review gives the comments of the word asked and the advice told by the clock', async () => {
+  const files = new MemoryDesignFiles({ 'comments.json': JSON.stringify({ comments: [doneOnDay('C-001', '2031-02-01'), { id: 'C-002', status: 'open' }] }) });
+  const review = new ReviewCommentsUseCase({ files, clock });
+  const [list, told, ...more] = await Array.fromAsync(review.execute({ which: 'open' }));
+  assert.deepEqual(list.comments.map(({ id }) => id), ['C-002']);
+  assert.match(told.advice, /^1 comment\(s\) done, 1 done more than 30 days ago/);
+  assert.deepEqual([more, files.reads], [[], ['comments.json']]);
+  assert.equal((await review.execute({ which: 'all' }).next()).value.comments.length, 2);
+});
+
+test('the review gives the comments before the advice fails on a done comment with no history', async () => {
+  const files = new MemoryDesignFiles({ 'comments.json': JSON.stringify({ comments: [{ id: 'C-001', status: 'open' }, { id: 'C-002', status: 'done' }] }) });
+  const review = new ReviewCommentsUseCase({ files, clock }).execute({ which: 'open' });
+  assert.deepEqual((await review.next()).value, { comments: [{ id: 'C-001', status: 'open' }] });
+  await assert.rejects(review.next(), TypeError);
+});
+
+/** The real use cases of the comments and of the anchors on a fake browser (CR-14). */
+function anchoring(comments, pages = {}) {
+  const events = [];
+  const files = new MemoryDesignFiles({ 'comments.json': JSON.stringify({ comments }) });
+  const ports = { server: new FakePreviewServer(events), browser: new FakeAnchorBrowser(events, { pages }) };
+  const listComments = new ListCommentsUseCase({ files });
+  return {
+    events, files,
+    check: new CheckCommentAnchorsUseCase({ listComments, checkAnchors: new CheckAnchorsUseCase(ports) }),
+    reanchor: new ReanchorCommentUseCase({ listComments, computeAnchor: new ComputeAnchorUseCase(ports), moveCommentAnchor: new MoveCommentAnchorUseCase({ files, clock }) }),
+  };
+}
+const PINNED = { id: 'C-001', status: 'open', page: '/pages/home/index.html', state: 'default', lang: 'en', anchor: { id: 'a', selector: 'h1', text: 'Home' }, createdOn: '2031-01-01', history: [] };
+const PAGE = 'http://localhost:4100/pages/home/index.html?state=default&lang=en&shot=1';
+
+test('re-anchoring a comment computes the anchor on its page and moves it there', async () => {
+  const { reanchor, events, files } = anchoring([PINNED], { [PAGE]: { anchors: { '.a': ANCHOR('.a', 'New') } } });
+  const moved = await reanchor.execute({ id: 'C-001', selector: '.a', note: 'why' });
+  assert.deepEqual([moved.anchor.selector, moved.origin.selector], ['.a', 'h1']);
+  assert.equal(events.includes('anchorOf .a'), true);
+  assert.equal(JSON.parse(files.files.get('comments.json')).comments[0].history.at(-1).note, 'anchor moved: h1 ("Home") -> .a ("New"); why');
+});
+
+test('re-anchoring a comment that is not there opens no page and no server', async () => {
+  const { reanchor, events } = anchoring([PINNED]);
+  await refusedLater(() => reanchor.execute({ id: 'C-009', selector: '.a' }), 'comment-missing', 'No comment C-009', { id: 'C-009' });
+  assert.deepEqual(events, []);
+});
+
+test('the check of the anchors reads the comments and looks at them', async () => {
+  const { check } = anchoring([PINNED]);
+  assert.deepEqual((await check.execute()).map(({ problem }) => problem), ['lost']);
 });

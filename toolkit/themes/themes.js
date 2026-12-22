@@ -1,5 +1,5 @@
 // Themes (design: design/pages/themes, DC-001): see and edit the tokens of a theme, preview a page in it, duplicate a theme,
-// preview it everywhere in this browser, make it the application's. Writes go through /__themes (tools/themes-store.mjs).
+// preview it everywhere in this browser, make it the application's. Writes go through /__themes (tools/app/themes/).
 // In a space (?space=client/web, lib/spaces.js) the values shown are those its pages get; a change gives the token this
 // space's own value (in its tokens/ files), Reset removes it (the inherited value shows again).
 import { readTokens } from '/lib/tokens.js';

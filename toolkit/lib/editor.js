@@ -6,7 +6,7 @@
 // Texts: the inspector's Texts group shows the text keys of the selected element (and of what it holds) in every language
 // of the design; a change shows at once in the page (in the language shown) and is saved in i18n/<lang>.json. A key is the
 // one source of its text: a key used beyond this page (a component's, common.*) asks first, like a shared stylesheet.
-// Needs `npm run serve` (PATCH /__styles, tools/styles-store.mjs; GET and PATCH /__texts, tools/texts-store.mjs).
+// Needs `npm run serve` (PATCH /__styles, tools/app/styles/; GET and PATCH /__texts, tools/app/texts/).
 // Design: design/pages/edit-mode (DC-001).
 import { readTokens } from '/lib/tokens.js';
 import { toolkitLanguage, tt } from '/lib/toolkit-i18n.js';

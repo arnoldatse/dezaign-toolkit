@@ -16,6 +16,7 @@ export class DesignError extends Error {
 /**
  * The error of a file that must be there and is not (0.1.x let the file system error out with an absolute path).
  * @param {string} path the file that is not there
- * @param {{ to?: string }} [extra] `to`: where the file was being moved, when the error is that of a move
+ * @param {{ to?: string, file?: string }} [extra] `to`: where the file was being moved, when the error is that of a move;
+ *   `file`: the absolute path of the file, when it is not below the design folder
  */
 export const fileMissingError = (path, extra = {}) => new DesignError('file-missing', `No such file: ${path}`, { path, ...extra });

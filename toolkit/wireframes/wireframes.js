@@ -6,7 +6,7 @@
 // the corner handles to resize, arrows to nudge (Shift: 8 px), Delete, Ctrl D to duplicate, Ctrl Z / Ctrl Y, Ctrl S to save.
 // Everything snaps to an 8 px grid. The inspector edits the selected element (its text, the owner's note, its place) or,
 // with nothing selected, the wireframe (title, page, size, the note about the whole screen).
-// Saved through PUT /__wireframes (tools/wireframes-store.mjs) as content/wireframes/<id>.json and its image <id>.svg.
+// Saved through PUT /__wireframes (tools/app/wireframes/) as content/wireframes/<id>.json and its image <id>.svg.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { config, startShell } from '/lib/shell.js';

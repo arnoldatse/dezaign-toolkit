@@ -1,5 +1,5 @@
 // Pure rules of the folders of the design: the parts that have folders and where they are, what a folder name is, how a path
-// sits inside a folder, how design.json keeps the folders of pages and components. No I/O (folders-store.mjs reads and writes).
+// sits inside a folder, how design.json keeps the folders of pages and components. No I/O (app/folders reads and writes).
 import { DesignError } from './errors.mjs';
 import { LAYOUT, UI_LAYOUT } from './layout.mjs';
 import { inside } from './tree.mjs';

@@ -1,6 +1,6 @@
 // Pure rules of the themes of the design (tokens/tokens.css, tokens/themes/<id>.css): which names, ids and values are
 // acceptable, how the declarations of a stylesheet are read, how a token is set or removed in the text of a stylesheet, how a
-// new theme's stylesheet is written. No I/O (themes-store.mjs reads and writes the files).
+// new theme's stylesheet is written. No I/O (app/themes reads and writes the files).
 import { DesignError } from './errors.mjs';
 import { CSS_VALUE } from './css.mjs';
 import { unknownSpaceError } from './spaces-config.mjs';

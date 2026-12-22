@@ -1,5 +1,5 @@
 // Pure rules of `npm run status`: which changes, decisions and comments are left to carry, and the lines the report prints. No
-// I/O (status.mjs reads the journal and the comments and prints the lines).
+// I/O (app/status reads the journal and the comments and writes the lines).
 import { changesToBacklog, decisionsToMemory } from './journal.mjs';
 
 /** A change as one line. */

@@ -2,6 +2,7 @@
 // behavior of documents-store.mjs of 0.1.x): list, read, write, move, delete, and the links of the documents to their canvases
 // and pages made again when a document, a canvas or a page moves. The rules are in core/documents.mjs; a path is relative to
 // the design folder (documents/mobile/onboarding.md).
+import { renderMarkdown } from '../../../lib/core/markdown.js';
 import * as core from '../../core/documents.mjs';
 import { fileMissingError } from '../../core/errors.mjs';
 import { filesUnder, parentOf, readExisting } from '../shared/files.mjs';
@@ -154,5 +155,30 @@ export class RelinkPagesUseCase {
   /** @param {{ rename: (ref: string) => string }} input @returns {Promise<void>} */
   async execute({ rename }) {
     await relinkAll(this.files, (kind, id) => (kind === 'page' && rename(id) !== id ? rename(id) : null));
+  }
+}
+
+/**
+ * Every document of the design with the canvases it shows, root by root, as they are read (a root with no document is left out):
+ * first `{ root }`, then `{ root, document, embeds }` for each of its documents.
+ */
+export class ListEveryDocumentUseCase {
+  /** @param {{ listDocuments: ListDocumentsUseCase, readDocument: ReadDocumentUseCase }} useCases */
+  constructor({ listDocuments, readDocument }) {
+    this.listDocuments = listDocuments;
+    this.readDocument = readDocument;
+  }
+
+  /** @returns {AsyncGenerator<{ root: string, document?: DocumentRow, embeds?: { kind: string, id: string, query: string }[] }>} */
+  async *execute() {
+    for (const root of core.ROOTS) {
+      const documents = await this.listDocuments.execute({ root });
+      if (!documents.length) continue;
+      yield { root };
+      for (const document of documents) {
+        const { text } = await this.readDocument.execute({ path: document.path });
+        yield { root, document, embeds: renderMarkdown(text).embeds };
+      }
+    }
   }
 }

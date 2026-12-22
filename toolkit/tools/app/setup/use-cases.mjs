@@ -53,11 +53,11 @@ async function copyTree(from, fromPath, to, toPath, accept = () => true, below =
   }
 }
 
-// a file or a folder, whichever it is (0.1.x: rm recursive and force)
+// a file or a folder, whichever it is (0.1.x: rm recursive and force). `kind` follows links, so a broken one is "nothing there":
+// it goes through removeFile, which removes the link and does nothing when there is nothing
 async function removeAny(files, path) {
-  const kind = await files.kind(path);
-  if (kind === 'folder') await files.removeFolder(path);
-  else if (kind === 'file') await files.removeFile(path);
+  if ((await files.kind(path)) === 'folder') await files.removeFolder(path);
+  else await files.removeFile(path);
 }
 
 // a report of what was done, said at the end

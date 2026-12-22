@@ -24,7 +24,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-03 — Characterization tests assert exact literals
 
-- **Rule**: a test that pins the behavior of 0.1.x (`tests/e2e/`, `tests/legacy/`, and the tests moved from them) compares with `assert.equal` or `assert.deepEqual` against a literal value written in the test (a status, a text, an object, a list), observed from the code before it changes. It never uses `assert.ok` on an object or an array, never computes the expected value with a production function, and never uses `.catch` to hide a failure (a failure that must be tested uses `assert.rejects` or `assert.throws` with the expected error). What varies by machine or day (an absolute path, today's date, a branch name with a time) is built in the test from node's own API, or matched with a pattern that fixes everything else.
+- **Rule**: a test that pins the behavior of 0.1.x (`tests/e2e/`, and the tests moved from the former `tests/legacy/`) compares with `assert.equal` or `assert.deepEqual` against a literal value written in the test (a status, a text, an object, a list), observed from the code before it changes. It never uses `assert.ok` on an object or an array, never computes the expected value with a production function, and never uses `.catch` to hide a failure (a failure that must be tested uses `assert.rejects` or `assert.throws` with the expected error). What varies by machine or day (an absolute path, today's date, a branch name with a time) is built in the test from node's own API, or matched with a pattern that fixes everything else.
 - **Risk**: a test that checks only that something exists, or that recomputes its expectation with the code under test, still passes when the behavior changes, so the refactor loses the very safety net it was given.
 - **Scope**: every test file of `tests/`.
 - **Check**: review by the test guardian; a search for `assert.ok(`, `.catch(` and `assert.equal(…, true)` / `assert.equal(…, false)` in `tests/` finds the exceptions (a boolean is asserted only when it is the thing under test, and the test says why).
@@ -50,7 +50,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: code that calls a core rule and turns its error into a message for the user (a command, a route, a store wrapper) converts only `DesignError`; any other error is rethrown.
 - **Risk**: a defect (a TypeError) disguised as a user message hides the bug and changes the crash behavior of 0.1.x.
-- **Scope**: `toolkit/tools/*.mjs` now; `details/cli` later. Exception (decision proxy, DT-19a unit 3a, Q1): the two route shapes of `toolkit/tools/details/http/route.mjs` answer every failure of the action with its text, as 0.1.x did, while the 0.1.x API is frozen (telling a `DesignError` from a defect there joins the 0.2.0 Debt on key-based responses); `details/cli` stays under the rule. Applies to the rules of `tools/core`, which throw `DesignError`; `check.mjs` also catches the plain `Error` of `lib/core` `normalize` and a `SyntaxError` on purpose (those are the data errors it reports).
+- **Scope**: `toolkit/tools/details/cli` and `details/http` (the data errors of `lib/core` and of a text that is not JSON are caught in the app, `app/shared/files.mjs` `unreadable`). Exception (decision proxy, DT-19a unit 3a, Q1): the two route shapes of `toolkit/tools/details/http/route.mjs` answer every failure of the action with its text, as 0.1.x did, while the 0.1.x API is frozen (telling a `DesignError` from a defect there joins the 0.2.0 Debt on key-based responses); `details/cli` stays under the rule. Applies to the rules of `tools/core`, which throw `DesignError`.
 - **Check**: review; a `catch (error)` near `fail(` or `send(` starts with `if (!(error instanceof DesignError)) throw error;`.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
@@ -66,7 +66,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a store or an app use case runs every check that needs only the request, in the order 0.1.x had them, before any file read; only the checks that need stored data come after the read, except where 0.1.x ran it after a read: in a behavior-unchanged refactor the 0.1.x order wins, and each exception is listed. The exceptions (DT-19a unit 2): `SetTextUseCase` (`checkKey` and `checkValue` after design.json is read and the language checked), `SetThemeTokenUseCase` for a space (`checkValue` after design.json is read), `CreateSpaceUseCase` (`checkPlatform` after design.json is read and the folder looked at), `MoveSpaceEntryUseCase` (`checkedSpaceId(to)` after design.json is read), `UpdateSpaceUseCase` (the platform check inside `changeSpace`, after design.json is read), `DeliverDesignUseCase` and `PullDesignUseCase` (`checkRequest`, which needs the request and the `delivery` section of design.json, runs after design.json is read, as the command of 0.1.x did).
 - **Risk**: with a damaged file the user would see the read error instead of the input error, and an invalid request would cost a read.
-- **Scope**: `toolkit/tools/*-store.mjs` and the use cases of `toolkit/tools/app/`.
+- **Scope**: the use cases of `toolkit/tools/app/`.
 - **Check**: review; a check that needs only the request and runs after a read is either in the list above or a finding.
 - **Source**: the guardians' round 1 on DT-19a unit 1; scope and exceptions by the decision proxy on DT-19a unit 2 (Q1); the delivery by the conformity guardian's round 1 on DT-19a unit 2b (app) (T5).
 
@@ -98,7 +98,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a characterization test written or changed for a rule with a threshold, a clamp or geometry pins each threshold it targets on both sides (exactly on the limit, just past it), and uses at least one fixture away from the origin and the defaults. A 100 % branch coverage report is not proof that both sides of a condition run (V8 marks an `if` covered even when its false side never runs).
 - **Risk**: a condition can be loosened or removed with every test still green (`nearEdge > 0.8` became `> 0.72` or `true` in DT-19a unit 1).
-- **Scope**: `tests/core`, `tests/app`, `tests/legacy`.
+- **Scope**: `tests/core`, `tests/app`.
 - **Check**: review by the `test-guardian`, by reading; mutation testing only in the audit phase (skill `test-guardian` section 1).
 - **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.js`; `markdown.js`; `styles.mjs`).
 
@@ -130,7 +130,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a fake of a port (`tests/app/helpers/`) does exactly what the port's contract says and refuses the rest: no order where the port gives none, no folder made by a write, no move of a missing source, no path outside the grammar of the port (leading slash, empty segment, `.`, `..`, backslash: `Error('Path not allowed: <path>')`).
 - **Risk**: a use case that relies on a kindness of the fake (a sorted list, a folder made for it) passes its tests and fails on the real adapter.
-- **Scope**: `tests/app/helpers/`, later the contract suite of the adapters.
+- **Scope**: `tests/app/helpers/` and the contract suites of the adapters (`tests/details/file-ports.test.mjs`, `tests/details/browser.test.mjs`).
 - **Check**: review by the test guardian; the contract suite runs the same cases against the fake and the real adapter (unit 3a).
 - **Source**: the guardians' round 1 on DT-19a unit 2.
 
@@ -146,8 +146,8 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: the names of the folders and files of the design folder (`ui`, `pages`, `components`, `tokens/themes`, `i18n`, `screenshots`, `architecture/diagrams`, `documents`, `DECISIONS.md`, `design.json`, `.delivery`, …) are written once, in `toolkit/tools/core/layout.mjs` (`LAYOUT` for the root, `UI_LAYOUT` for the names inside `ui/`, `ARCHITECTURE_LAYOUT` for the ones inside `architecture/`, `SHOT_FOLDERS`), and read from there by the core, the app and the commands. Every entry of those objects is read somewhere. The names of the old layout that `migrate` moves are the exception: they stay literals, named `OLD_LAYOUT`. The words of a message that name `design.json` as the file the user edits are user-facing text, not layout.
 - **Risk**: a name written in several places drifts when one is renamed, and a layout entry nobody reads hides a place that still has its own copy.
-- **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, the commands of `toolkit/tools`.
-- **Check**: `tests/core/layout.test.mjs` (every entry read, and no line of a core or app file with a quote followed by `ui/`, `architecture/` or `documents/`).
+- **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, the commands of `toolkit/tools` and `toolkit/tools/details/cli`.
+- **Check**: `tests/core/layout.test.mjs` (every entry read, and no line of a core, app or `details/cli` file with a quote followed by `ui/`, `architecture/` or `documents/`).
 - **Source**: the guardians' round 1 on DT-19a unit 2b (core).
 
 ### CR-19 — A rule with a list of accepted values is tested with every accepted value and one refused value
@@ -202,7 +202,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: an external program is run through the `ProcessRunner` adapter, which gives the system an absolute path on Windows. Outside it only `process.execPath` is spawned.
 - **Risk**: on Windows a program named without a path is looked for in the working folder first, so a file of a cloned repository runs instead of the installed program.
-- **Scope**: `toolkit/tools/details`, the commands once rewired (unit 3b). Debt until then: `toolkit/tools/deliver.mjs` and `toolkit/tools/setup.mjs` still spawn by name (deleted or rewired in 3b).
+- **Scope**: `toolkit/tools/details` and the entry points of `toolkit/tools`.
 - **Check**: `grep -rn "node:child_process" toolkit/tools` finds only the runner (and calls of `process.execPath`).
 - **Source**: the reliability guardian's round 1 on DT-19a unit 3a (2026-12-22).
 
@@ -229,3 +229,43 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/**`.
 - **Check**: run the tests on a fresh clone.
 - **Source**: the test guardian's round 1 on DT-19a unit 3a (2026-12-22).
+
+### CR-29 — A command calls one use case per operation and takes no decision
+
+- **Rule**: a module of `toolkit/tools/details/cli/` reads the words, calls a use case for the operation and prints; it never chains use cases nor decides between them (independent reads for one display are allowed): no rule, no clock, no lookup, no adapter made by it (the composition gives the outputs).
+- **Risk**: a rule in a command is not tested as a rule and drifts from the use cases.
+- **Scope**: `toolkit/tools/details/cli`.
+- **Check**: review; `grep -rn "Date\.now\|oldDone(\|new ConsoleOutput" toolkit/tools/details/cli` finds nothing.
+- **Source**: the clean architecture guardian's round 1 on DT-19a unit 3b (2026-12-22).
+
+### CR-30 — A command is composed only with what it needs
+
+- **Rule**: a composition never reads a file its command does not use (the wireframes, diagrams and documents do not read design.json: `composeCanvases`).
+- **Risk**: a damaged file stops commands that do not use it.
+- **Scope**: `toolkit/tools/details/composition*.mjs`, `details/cli`.
+- **Check**: the e2e test of the commands on a design.json that is not JSON.
+- **Source**: the conformity guardian's round 1 on DT-19a unit 3b (2026-12-22).
+
+### CR-31 — A path read from design.json is cleaned where it is made
+
+- **Rule**: a folder or a path built from a value of design.json is cleaned (`cleanSegments`, `joinPath`) once, where it is made, for every port that receives it; a value that means the root of a repository is accepted or refused on purpose.
+- **Risk**: the file ports refuse what `path.join` of 0.1.x accepted, so a valid setting stops a command.
+- **Scope**: `toolkit/tools/core`, `toolkit/tools/app`.
+- **Check**: review; a core or app test with `.`, `''`, `./x` and `x//y` for each such setting.
+- **Source**: the conformity and reliability guardians' round 1 on DT-19a unit 3b (2026-12-22).
+
+### CR-32 — A fake given to a command records what it receives
+
+- **Rule**: a fake given to a command or a composition records what it receives, and the test asserts it.
+- **Risk**: a fake that ignores its input hides a wrong argument.
+- **Scope**: `tests/details`.
+- **Check**: review.
+- **Source**: the test guardian's round 1 on DT-19a unit 3b (2026-12-22).
+
+### CR-33 — An option with a default is tested with a value that gives another result
+
+- **Rule**: a test of an option that has a default uses a value that gives another result than the default.
+- **Risk**: an ignored option passes when both values select the same data.
+- **Scope**: `tests/**`.
+- **Check**: review; replacing the option by its default on a copy must fail a test.
+- **Source**: the test guardian's round 1 on DT-19a unit 3b (2026-12-22).

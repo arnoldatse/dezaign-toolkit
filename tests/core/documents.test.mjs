@@ -8,7 +8,7 @@ test('a document path is under a root, ends in .md, with plain segments; backsla
   assert.equal(d.checkPath('documents\\a\\b.md'), 'documents/a/b.md');
   assert.equal(d.checkPath('architecture/docs/x/y-1_2.md'), 'architecture/docs/x/y-1_2.md');
   const message = (path) => `Not a document path: ${path} (documents/<folders>/<name>.md or architecture/docs/<folders>/<name>.md)`;
-  for (const path of ['notes/a.md', 'documents/a.txt', 'documents/../a.md', 'documents/.hidden.md', 'documents/.md', 'documents/', 'documents/a/.md', undefined, 'documents/a b.md', 'documents/a..b.md']) {
+  for (const path of ['notes/a.md', 'documents/a.txt', 'documents/../a.md', 'documents/.hidden.md', 'documents/.md', 'documents/', 'documents/a/.md', undefined, 'documents/a b.md', 'documents/a..b.md', 'documents/-a.md', 'documents/_a.md']) {
     refused(() => d.checkPath(path), 'document-path', message(path), { path });
   }
 });

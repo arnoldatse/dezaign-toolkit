@@ -5,7 +5,7 @@
 
 ## Context
 
-The toolkit is plain JavaScript ES modules with no build step: the files of `toolkit/` are served and run as written. Until 0.1.x the code is not layered: the stores (`toolkit/tools/*-store.mjs`) mix the rules of the design folder, file access and error messages; the server (`serve.mjs`) mixes routing, the same-origin guard and the calls to the stores; the commands read their arguments and print in the same module. Four modules of `toolkit/lib/` (`spaces.js`, `wireframe.js`, `diagram.js`, `markdown.js`) are already pure and shared by the browser and Node.
+(As the toolkit was at 0.1.x, before this decision.) The toolkit is plain JavaScript ES modules with no build step: the files of `toolkit/` are served and run as written. Until 0.1.x the code is not layered: the stores (`toolkit/tools/*-store.mjs`) mix the rules of the design folder, file access and error messages; the server (`serve.mjs`) mixes routing, the same-origin guard and the calls to the stores; the commands read their arguments and print in the same module. Four modules of `toolkit/lib/` (`spaces.js`, `wireframe.js`, `diagram.js`, `markdown.js`) are already pure and shared by the browser and Node.
 
 The method asks for clean architecture (`core`, then `app`, then `details`) on each side. Two constraints shape where the layers can live:
 
@@ -41,6 +41,8 @@ _Amended on DT-19a unit 2 (2026-12-18): the shared ports file, `app/shared/` and
 **D7. Errors keep today's text and status codes.** The core and the app throw `DesignError` (a code, its parameters and a message equal to today's exact text). The HTTP routes answer `text/plain` with that message: 400 for a write that fails, 404 for a read of an id that fails, 500 `Server error` for anything unexpected. Answers built on error keys, translated by the screens, are a 0.2.0 Debt ticket (the contract is frozen by `tests/e2e/http-api.test.mjs` until then).
 
 _Amended on DT-19a unit 3a (2026-12-22): one exception to "with that message": for `file-missing` the HTTP routes give back the system text of 0.1.x, with the absolute path, and the rename text for a move (the error's `params.to`), in `toolkit/tools/details/http/error-text.mjs`; and the two route shapes answer every failure of their action with its text, a defect included, while the API is frozen (CR-06)._
+
+_Amended on DT-19a unit 3b (2026-12-22): D2 names one composition root, there are three (`composition.mjs` for the design, `composition-commands.mjs` for the delivery and the setup, `composition-browser.mjs` for the commands that drive a browser), and `details/` also holds `browser/`; the module of D7 that gives the missing file's text is `toolkit/tools/details/error-text.mjs` (the routes and the commands share it)._
 
 ## Consequences
 

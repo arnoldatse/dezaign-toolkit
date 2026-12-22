@@ -278,3 +278,47 @@ test('a design with no spaces key has no space to ask for and no space spec', as
   assert.deepEqual(await run(['spec']), { count: 1 });
   assert.deepEqual(Object.keys(pictures.texts()), ['ui/screenshots/spec/a.en.desktop.png']);
 });
+
+test('a scenario name with a `/` makes the folder of its picture first (0.1.x: the browser made it)', async () => {
+  const design = { languages: ['en'], viewports: { desktop: DESKTOP }, pages: [{ id: 'home' }], components: [] };
+  const { files, pictures, run } = setup({ 'design.json': json(design), 'ui/pages/home/screens.json': json([{ name: 'menu/open' }]) });
+  assert.deepEqual(await run(['pages/home', '--lang', 'en', '--viewport', 'desktop']), { count: 1 });
+  assert.deepEqual(Object.keys(pictures.texts()), ['ui/screenshots/pages/home/menu/open.en.desktop.png']);
+  assert.equal(await files.kind('ui/screenshots/pages/home/menu'), 'folder');
+});
+
+test('the `.` and empty segments of a page id, a space id and a scenario name are dropped where a path is made', async () => {
+  const design = { ...DESIGN, pages: [{ id: './home' }], components: [], spaces: [{ id: './web' }] };
+  const screens = [{ name: './a' }, { name: 'm//b' }];
+  const options = ['--lang', 'en', '--viewport', 'mobile'];
+  const { run, pictures, events } = setup({ 'design.json': json(design), 'ui/pages/home/screens.json': json(screens), 'ui/web/spec/screens.json': json([{ name: 'x' }]) });
+  assert.deepEqual(await run(['pages/./home', ...options]), { count: 2 });
+  assert.deepEqual(Object.keys(pictures.texts()), ['ui/screenshots/pages/home/a.en.mobile.png', 'ui/screenshots/pages/home/m/b.en.mobile.png']);
+  assert.equal(events.at(-3), 'say 2 screenshot(s) in design/ui/screenshots/ and design/architecture/screenshots/');
+  assert.deepEqual(await run(['./web', ...options]), { count: 1 });
+  assert.equal(Object.keys(pictures.texts()).at(-1), 'ui/screenshots/web/spec/x.en.mobile.png');
+});
+
+test('a `..` in an id stays refused', async () => {
+  const { run } = setup({ 'design.json': json({ ...DESIGN, pages: [{ id: 'a/../home' }] }) });
+  await assert.rejects(run(['pages/a/../home']), { message: 'Path not allowed: ui/pages/a/../home/screens.json' });
+});
+
+test('a page that cannot be closed after a failed step does not hide the failure of the step', async () => {
+  const { run, events } = setup(withHome(), { pages: {} });
+  const browser = new FakeShotBrowser(events);
+  const launch = browser.launch.bind(browser);
+  browser.launch = async () => {
+    const session = await launch();
+    return { ...session, openPage: async (request) => ({ ...(await session.openPage(request)), overflow: async () => Promise.reject(new Error('the step')), close: async () => Promise.reject(new Error('the close')) }) };
+  };
+  const files = new MemoryDesignFiles(withHome());
+  const clock = new FixedClock();
+  const toolkit = new MemoryToolkitFiles({});
+  const shoot = new ShootUseCase({
+    files, server: new FakePreviewServer([]), browser, pictures: new MemoryScreenshots(files), output: new MemoryOutput(),
+    listWireframes: new ListWireframesUseCase({ files, clock }), readWireframe: new ReadWireframeUseCase({ files, clock }),
+    listDiagrams: new ListDiagramsUseCase({ files, toolkit, clock }), readDiagram: new ReadDiagramUseCase({ files, clock }), listShapes: new ListShapesUseCase({ files, toolkit }),
+  });
+  await assert.rejects(shoot.execute({ args: ['pages/home'], designDir: 'design' }), (error) => error instanceof AggregateError && error.errors[0].message === 'the step' && error.errors[1].message === 'the close');
+});

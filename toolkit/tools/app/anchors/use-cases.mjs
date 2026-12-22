@@ -2,6 +2,7 @@
 // lost their element or whose element changed, and the full anchor of an element. Both open the pages with ?shot=1 (no toolbar)
 // through the design's own server. The rules are in core/anchors.mjs.
 import { anchorPageUrl, anchorProblem, commentsToCheck, noElementError } from '../../core/anchors.mjs';
+import { withCleanup } from '../shared/cleanup.mjs';
 import { withPreview } from '../shared/preview.mjs';
 
 /** @typedef {import('../ports.mjs').PreviewServer} PreviewServer */
@@ -11,11 +12,7 @@ import { withPreview } from '../shared/preview.mjs';
 /** Opens the page of a comment, runs `work` on it and closes the page. */
 async function onPage({ url, session }, comment, work) {
   const page = await session.openPage(anchorPageUrl(url, comment));
-  try {
-    return await work(page);
-  } finally {
-    await page.close();
-  }
+  return withCleanup(() => work(page), [() => page.close()]);
 }
 
 export class CheckAnchorsUseCase {

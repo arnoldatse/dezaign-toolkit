@@ -2,7 +2,7 @@
 // page and state shows as a numbered pin next to its element (amber: open, blue: resolved by an agent, to check; green:
 // done). A click on an element opens the composer next to it; the right panel lists this page's comments (every state) by
 // status, and a comment's thread: its text (editable while open), where it is, its history, Mark done / Reopen with a note,
-// Delete (after a confirmation). ?comment=C-003 opens that comment. Stored in comments.json (tools/comments-store.mjs).
+// Delete (after a confirmation). ?comment=C-003 opens that comment. Stored in comments.json (tools/app/comments/).
 // Each comment keeps enough to be found by an agent: a CSS path, the nearest section marker, the component and the text key.
 // Design: design/pages/comment-mode (DC-001).
 import { tt } from '/lib/toolkit-i18n.js';

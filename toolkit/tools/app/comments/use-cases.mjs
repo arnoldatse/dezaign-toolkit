@@ -16,6 +16,8 @@ async function readComments(files) {
 const save = (files, comments) => files.write(FILE, jsonText({ comments }));
 
 /** @typedef {import('../../core/comments.mjs').Comment} Comment */
+/** @typedef {import('../anchors/use-cases.mjs').CheckAnchorsUseCase} CheckAnchorsUseCase (type only: the use case is injected) */
+/** @typedef {import('../anchors/use-cases.mjs').ComputeAnchorUseCase} ComputeAnchorUseCase (type only: the use case is injected) */
 
 export class ListCommentsUseCase {
   /** @param {{ files: import('../ports.mjs').DesignFiles }} ports */
@@ -133,5 +135,69 @@ export class DeleteOldDoneCommentsUseCase {
     const removed = core.oldDone(comments, days, this.clock.now());
     await save(this.files, comments.filter((comment) => !removed.includes(comment)));
     return removed;
+  }
+}
+
+/**
+ * The comments listed by `npm run comments`, then the advice to clean the old done ones, from one read of comments.json: first
+ * `{ comments }`, then `{ advice }`. The advice is computed only after the comments were taken: a damaged done comment
+ * fails it, and the list is already said (0.1.x).
+ */
+export class ReviewCommentsUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {{ which: string }} input `all`, or a status @returns {AsyncGenerator<{ comments?: Comment[], advice?: string }>} */
+  async *execute({ which }) {
+    const all = await readComments(this.files);
+    yield { comments: core.commentsShown(all, which) };
+    yield { advice: core.cleaningAdvice(all, this.clock.now()) };
+  }
+}
+
+/** What `DeleteOldDoneCommentsUseCase` would delete (nothing is changed). */
+export class PreviewOldDoneCommentsUseCase {
+  /** @param {{ files: import('../ports.mjs').DesignFiles, clock: import('../ports.mjs').Clock }} ports */
+  constructor({ files, clock }) {
+    this.files = files;
+    this.clock = clock;
+  }
+
+  /** @param {{ days?: number }} [input] @returns {Promise<Comment[]>} */
+  async execute({ days = core.CLEAN_AFTER_DAYS } = {}) {
+    return core.oldDone(await readComments(this.files), days, this.clock.now());
+  }
+}
+
+/** The comments not done whose element is lost or changed. */
+export class CheckCommentAnchorsUseCase {
+  /** @param {{ listComments: ListCommentsUseCase, checkAnchors: CheckAnchorsUseCase }} useCases */
+  constructor({ listComments, checkAnchors }) {
+    this.listComments = listComments;
+    this.checkAnchors = checkAnchors;
+  }
+
+  async execute() {
+    return this.checkAnchors.execute({ comments: await this.listComments.execute() });
+  }
+}
+
+/** Moves a comment onto the element the selector finds on its page. A comment that is not there is refused before any page is opened. */
+export class ReanchorCommentUseCase {
+  /** @param {{ listComments: ListCommentsUseCase, computeAnchor: ComputeAnchorUseCase, moveCommentAnchor: MoveCommentAnchorUseCase }} useCases */
+  constructor({ listComments, computeAnchor, moveCommentAnchor }) {
+    this.listComments = listComments;
+    this.computeAnchor = computeAnchor;
+    this.moveCommentAnchor = moveCommentAnchor;
+  }
+
+  /** @param {{ id: string, selector: string, note?: string }} input @returns {Promise<Comment>} */
+  async execute({ id, selector, note = '' }) {
+    const comment = (await this.listComments.execute()).find((item) => item.id === id);
+    if (!comment) throw core.commentMissingError(id);
+    return this.moveCommentAnchor.execute({ id, anchor: await this.computeAnchor.execute({ comment, selector }), note });
   }
 }

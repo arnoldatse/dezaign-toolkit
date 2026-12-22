@@ -172,3 +172,57 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
     });
   });
 });
+
+describe('deliver to the root of the developers\' repository', { skip: hasGit ? false : 'git is not installed' }, () => {
+  const state = {};
+  before(() => {
+    state.work = makeTempFolder();
+    state.env = {
+      GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+      GIT_CONFIG_GLOBAL: join(state.work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+    };
+    state.git = makeGit(state.env);
+    state.bare = join(state.work.dir, 'remote.git');
+    mkdirSync(state.bare);
+    state.git(state.bare, 'init', '--bare', '--quiet', '-b', 'main');
+    const seed = join(state.work.dir, 'seed');
+    mkdirSync(seed);
+    state.git(seed, 'init', '--quiet', '-b', 'main');
+    writeFileSync(join(seed, 'README.md'), 'devs\n');
+    state.git(seed, 'add', '-A');
+    state.git(seed, 'commit', '--quiet', '-m', 'first');
+    state.git(seed, 'push', '--quiet', state.bare, 'main');
+  });
+  after(() => state.work.cleanup());
+
+  const withDelivery = (delivery, work) => {
+    const copy = makeDesignCopy();
+    try {
+      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: state.bare, base: 'main', ...delivery };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      return work(copy.dir);
+    } finally {
+      copy.cleanup();
+    }
+  };
+
+  test('with "folder": "." the design is sent to content/ at the root', () => withDelivery({ folder: '.' }, (dir) => {
+    const result = runCli(['deliver', 'ui', '--no-pr', '--yes'], { content: dir, env: state.env });
+    assert.equal(result.status, 0, result.stderr);
+    const branch = state.git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
+    const sent = state.git(state.bare, 'ls-tree', '-r', '--name-only', branch).split('\n');
+    assert.equal(sent.includes('content/design.json'), true);
+    assert.equal(sent.includes('content/ui/pages/home/index.html'), true);
+  }));
+
+  test('a part whose path is the root is refused, deliver and pull and dry run, and nothing is sent', () => withDelivery({ paths: { documents: '.' } }, (dir) => {
+    for (const args of [['documents'], ['documents', '--dry-run'], ['pull', 'documents', '--yes']]) {
+      assert.deepEqual(runCli(['deliver', ...args], { content: dir, env: state.env }), {
+        status: 1,
+        stdout: '',
+        stderr: 'deliver: documents: its path in design.json "delivery" is the root of the developers\' repository: give it a folder of its own, for example "paths": { "documents": "design-documents" }\n',
+      }, args.join(' '));
+    }
+  }));
+});

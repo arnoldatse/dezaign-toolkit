@@ -1,5 +1,5 @@
 // Pure rules of the Markdown documents of the design: which paths are documents, how a title is found, how the links of a
-// document to its canvases are written again when something moves. No I/O (documents-store.mjs reads and writes the files).
+// document to its canvases are written again when something moves. No I/O (app/documents reads and writes the files).
 import { DesignError } from './errors.mjs';
 import { EMBED_FILES, relativePath } from '../../lib/core/markdown.js';
 import { LAYOUT } from './layout.mjs';

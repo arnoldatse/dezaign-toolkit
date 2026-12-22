@@ -87,3 +87,7 @@ test('addTheme lists the theme with its title cut at 60 characters (the id when 
   assert.deepEqual(t.addTheme(empty, 'dark', undefined), { id: 'dark', title: 'dark' });
   assert.deepEqual(empty, { themes: [{ id: 'dark', title: 'dark' }] });
 });
+
+test('a declaration with no space after its colon is read', () => {
+  assert.deepEqual(t.declarations('/* --c: 3; */\n  --d:4px;'), [{ name: '--d', value: '4px' }]);
+});

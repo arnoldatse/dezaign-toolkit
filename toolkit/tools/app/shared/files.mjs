@@ -30,12 +30,12 @@ export async function readExisting(files, path) {
 
 /**
  * The bytes of a file that must be there, or the file-missing error: a use case never hands a null to `writeBytes`.
- * @param {Pick<ProjectFiles, 'readBytes'>} files
+ * @param {Pick<ProjectFiles, 'readBytes' | 'locate'>} files the error says where the file is (`params.file`, absolute)
  * @returns {Promise<Uint8Array>}
  */
 export async function readExistingBytes(files, path) {
   const bytes = await files.readBytes(path);
-  if (bytes === null) throw fileMissingError(path);
+  if (bytes === null) throw fileMissingError(path, { file: files.locate(path) });
   return bytes;
 }
 

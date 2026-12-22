@@ -273,3 +273,26 @@ describe('symbolic links', () => {
     });
   }
 });
+
+describe('broken links', () => {
+  for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]]) {
+    test(`${name}: removeFile removes a broken link, which kind does not see`, async (context) => {
+      const made = onDisk(Adapter)(CONTENT);
+      try {
+        mkdirSync(join(made.root, 'gone'));
+        try {
+          symlinkSync(join(made.root, 'gone'), join(made.root, 'link'), 'junction');
+        } catch (error) {
+          context.skip(`the system refuses to make a link: ${error.code}`);
+          return;
+        }
+        rmSync(join(made.root, 'gone'), { recursive: true });
+        assert.equal(await made.files.kind('link'), null);
+        await made.files.removeFile('link');
+        assert.equal((await made.files.list('')).some((entry) => entry.name === 'link'), false);
+      } finally {
+        made.cleanup();
+      }
+    });
+  }
+});

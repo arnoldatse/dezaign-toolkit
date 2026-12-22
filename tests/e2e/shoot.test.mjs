@@ -96,3 +96,21 @@ describe('shoot with a screens.json that is not a list of scenarios (the 0.1.x b
     }
   });
 });
+
+describe('comments check and anchor (the pages opened in a browser)', () => {
+  const state = {};
+  before(() => {
+    Object.assign(state, makeDesignCopy());
+    const comment = { id: 'C-001', status: 'open', page: '/pages/home/', state: 'default', lang: 'en', anchor: { selector: 'h1', marker: '', component: '', i18n: '', text: 'Home', tag: 'h1' }, body: 'b', createdOn: '2026-01-02', history: [] };
+    writeFileSync(join(state.dir, 'comments.json'), JSON.stringify({ comments: [comment] }));
+  });
+  after(() => state.cleanup());
+  const comments = (...args) => runCli(['comments', ...args], { content: state.dir });
+
+  test('check says the comment still points at its element, then anchor moves it onto the heading', (t) => {
+    const check = comments('check');
+    if (check.status !== 0 && check.stderr.includes('No Chrome or Edge found')) return t.skip('no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)');
+    assert.deepEqual(check, { status: 0, stdout: 'Every comment still points at its element.\n', stderr: '' });
+    assert.deepEqual(comments('anchor', 'C-001', 'main h1'), { status: 0, stdout: 'C-001 now points at body > ds-app-shell > div > main > header > h1 ("Home")\n', stderr: '' });
+  });
+});

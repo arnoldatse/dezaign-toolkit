@@ -4,11 +4,11 @@
 /** The layers of the project, lowest first: a layer is depended on by the ones after it. */
 export const ORDER = ['core', 'app', 'details'];
 /** Test folders that are not layers. */
-export const OTHER = ['e2e', 'legacy', 'tooling'];
+export const OTHER = ['e2e', 'tooling'];
 
 /**
  * The test folders to run for a layer name and its flags.
- * @param {string | undefined} layer core | app | details | e2e | legacy | tooling | all
+ * @param {string | undefined} layer core | app | details | e2e | tooling | all
  * @param {string[]} flags arguments before `--`; only `--dependents` exists
  * @returns {string[]} folder names under tests/
  * @throws {Error} on an unknown layer or flag, or `--dependents` on something that is not a layer
@@ -21,7 +21,7 @@ export function layersFor(layer, flags = []) {
     if (dependents) throw new Error('--dependents applies to a layer (core, app, details)');
     return [...ORDER, ...OTHER];
   }
-  if (ORDER.includes(layer)) return dependents ? [...ORDER.slice(ORDER.indexOf(layer)), 'legacy'] : [layer];
+  if (ORDER.includes(layer)) return dependents ? ORDER.slice(ORDER.indexOf(layer)) : [layer];
   if (OTHER.includes(layer)) {
     if (dependents) throw new Error('--dependents applies to a layer (core, app, details)');
     return [layer];

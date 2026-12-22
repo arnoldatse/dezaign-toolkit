@@ -8,7 +8,7 @@
 // Every refusal of 0.1.x (`deliver: <message>`, exit code 1) is a DesignError (./errors.mjs). 0.1.x behavior kept: a refusal that
 // ended the process inside the `try` of the clone leaves the temporary clone where it is (KEEPS_CLONE); any other failure removes it.
 import { DesignError } from '../../core/errors.mjs';
-import { LAYOUT } from '../../core/layout.mjs';
+import { LAYOUT, joinPath } from '../../core/layout.mjs';
 import {
   DELIVER_DRY_RUN_LINE, NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PULL_DRY_RUN_LINE, PULL_QUESTION, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
   baselineText, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, confirmPrompt, copyChanged, countLine, deliveryBody, deliveryTitle,
@@ -17,7 +17,7 @@ import {
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
 import { withCleanup } from '../shared/cleanup.mjs';
-import { exists, parentOf, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
+import { exists, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import {
   KEEPS_CLONE, checkFailedError, copyChangedError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
@@ -154,14 +154,14 @@ class DeliveryWork {
     const owned = [];
     const addTree = async (store, sourceDir, targetDir) => {
       owned.push(targetDir);
-      for (const file of await walkFiles(store, sourceDir)) files.set(`${targetDir}/${file.slice(sourceDir.length + 1)}`, { store, path: file });
+      for (const file of await walkFiles(store, sourceDir)) files.set(pathIn(targetDir, file.slice(sourceDir.length + 1)), { store, path: file });
     };
     if (part === 'toolkit') {
-      for (const name of TOOLKIT_FOLDERS) await addTree(this.toolkitPackage, name, `${folder}/${name}`);
-      for (const entry of (await this.toolkitPackage.list('')).sort(byName)) if (isToolkitRootFile(entry.name)) files.set(`${folder}/${entry.name}`, { store: this.toolkitPackage, path: entry.name });
+      for (const name of TOOLKIT_FOLDERS) await addTree(this.toolkitPackage, name, pathIn(folder, name));
+      for (const entry of (await this.toolkitPackage.list('')).sort(byName)) if (isToolkitRootFile(entry.name)) files.set(pathIn(folder, entry.name), { store: this.toolkitPackage, path: entry.name });
     } else {
       await addTree(this.design, part, path);
-      if (part === 'ui') for (const name of [LAYOUT.designFile, LAYOUT.commentsFile]) if (await exists(this.design, name)) files.set(`${this.designFolderOf(run, part)}/${name}`, { store: this.design, path: name });
+      if (part === 'ui') for (const name of [LAYOUT.designFile, LAYOUT.commentsFile]) if (await exists(this.design, name)) files.set(pathIn(this.designFolderOf(run, part), name), { store: this.design, path: name });
     }
     return { files, owned };
   }
@@ -286,7 +286,7 @@ export class DeliverDesignUseCase {
   // the toolkit sent with the design would be a surprise: only said when theirs differs
   async #noteOtherToolkit({ parts, target }, clone) {
     if (parts.includes('toolkit')) return;
-    const theirs = `${clone.base}/${target.folder}/toolkit/lib/runtime.js`;
+    const theirs = joinPath(clone.base, target.folder, 'toolkit/lib/runtime.js');
     if (!(await exists(clone.files, theirs))) return;
     if ((await this.work.hash(clone.files, theirs)) !== (await this.work.hash(this.work.toolkitPackage, 'toolkit/lib/runtime.js'))) this.work.output.write(OTHER_TOOLKIT_LINE);
   }
@@ -399,7 +399,7 @@ export class PullDesignUseCase {
   #localOf(run, part, ours, target) {
     if (ours.has(target)) return ours.get(target);
     const { folder, path } = this.work.targetOf(run, part);
-    if (part === 'toolkit') return { store: this.work.toolkitPackage, path: target.slice(folder.length + 1) };
+    if (part === 'toolkit') return { store: this.work.toolkitPackage, path: target.slice(folder ? folder.length + 1 : 0) };
     return { store: this.work.design, path: `${part}/${target.slice(path.length + 1)}` };
   }
 }

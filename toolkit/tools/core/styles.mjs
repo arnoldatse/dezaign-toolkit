@@ -1,5 +1,5 @@
 // Pure rules of the style edits (Edit mode): which stylesheets, selectors, properties and values are editable, and how
-// one declaration of a top-level rule is set. No I/O (toolkit/tools/styles-store.mjs reads and writes the file).
+// one declaration of a top-level rule is set. No I/O (app/styles reads and writes the file).
 import { DesignError } from './errors.mjs';
 import { CSS_VALUE } from './css.mjs';
 

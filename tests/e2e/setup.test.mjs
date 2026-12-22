@@ -146,6 +146,33 @@ describe('init', () => {
   }));
 });
 
+describe('init --dir: a folder inside the repository (0.1.x wrote wherever it was told)', () => {
+  test('--dir ../x is refused before anything is written', () => withTemp((dir) => {
+    const inner = join(dir, 'repo');
+    mkdirSync(inner);
+    assert.deepEqual(runCli(['init', '--empty', '--dir', '../x', ...ARGS], { cwd: inner }), {
+      status: 1,
+      stdout: '',
+      stderr: 'dezaign: --dir ../x: a folder inside the repository is needed (no absolute path, no drive letter, no ..)\n',
+    });
+    assert.deepEqual(readdirSync(dir), ['repo']);
+    assert.deepEqual(readdirSync(inner), []);
+  }));
+
+  test('--dir ./design is the folder design, written as given in the texts', () => withTemp((dir) => {
+    const result = runCli(['init', '--empty', '--dir', './design', ...ARGS], { cwd: dir });
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(stable(result.stdout).slice(2, 5), [
+      '  created   design  (the design, empty)',
+      '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
+      '  created   .gitignore',
+    ]);
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\n./design/*/screenshots/*\n./design/node_modules/\n');
+    assert.deepEqual(listFiles(dir).filter((path) => path === 'design/design.json'), ['design/design.json']);
+  }));
+});
+
 describe('skills', () => {
   test('puts the skills and the agents where Claude Code and Codex read them', () => withTemp((dir) => {
     const result = runCli(['skills', '--agents', 'claude,codex'], { cwd: dir });

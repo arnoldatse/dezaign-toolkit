@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layersFor, formatProblems, forbiddenPackagePaths, packedPaths, definedRequirements, citedRequirements } from '../../scripts/dev/lib/rules.mjs';
 
-test('a layer alone, or with its dependents and the legacy tests', () => {
+test('a layer alone, or with its dependents', () => {
   assert.deepEqual(layersFor('app'), ['app']);
-  assert.deepEqual(layersFor('core', ['--dependents']), ['core', 'app', 'details', 'legacy']);
-  assert.deepEqual(layersFor('details', ['--dependents']), ['details', 'legacy']);
-  assert.deepEqual(layersFor('all'), ['core', 'app', 'details', 'e2e', 'legacy', 'tooling']);
+  assert.deepEqual(layersFor('core', ['--dependents']), ['core', 'app', 'details']);
+  assert.deepEqual(layersFor('details', ['--dependents']), ['details']);
+  assert.deepEqual(layersFor('all'), ['core', 'app', 'details', 'e2e', 'tooling']);
   assert.deepEqual(layersFor('e2e'), ['e2e']);
 });
 

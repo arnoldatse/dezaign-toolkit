@@ -107,9 +107,9 @@ describe('check', () => {
           'error: pages/home: validated without validatedOn',
           'error: spec/index.html: missing (the design specification page)',
           'error: i18n/fr.json: missing home.title',
-          `error: ui${sep}styles${sep}base.css:1: raw color, use a token`,
-          `error: ui${sep}styles${sep}base.css:1: raw size, use a token`,
-          `error: ui${sep}pages${sep}home${sep}index.html: inline style, use a class`,
+          'error: ui/styles/base.css:1: raw color, use a token',
+          'error: ui/styles/base.css:1: raw size, use a token',
+          'error: ui/pages/home/index.html: inline style, use a class',
           '',
           '8 error(s)',
           '',
@@ -216,7 +216,8 @@ describe('check and status on malformed data (what 0.1.x did, and what changed o
       writeFileSync(join(copy.dir, 'comments.json'), JSON.stringify({ comments: [{ id: 'C-001', status: 'open', page: '/pages/home/', state: 'default', lang: 'en', anchor: {}, createdOn: '2000-01-01', history: [] }] }));
       const result = runCli(['status'], { content: copy.dir });
       assert.equal(result.status, 1);
-      // 0.1.x had printed its "Review comments still open: 1" title too before the error (the lines are now made, then printed)
+      // 0.1.x had printed its "Review comments still open: 1" title too before the error: the changes are written as they are read, the
+      // review lines are made first, then written
       assert.equal(result.stdout, ['', 'Design changes in progress (not finished): 0', '', 'Design changes done, NOT yet in the backlog (create or update their ticket): 0', '', 'Design changes in the backlog: 0', ''].join('\n'));
       assert.match(result.stderr, /\nTypeError: Cannot read properties of undefined \(reading 'slice'\)\r?\n/);
     } finally {
@@ -322,6 +323,30 @@ describe('status and comments', () => {
     writeFileSync(join(copy.dir, 'ui', 'changes', 'DC-002-second.md'), '---\nid: DC-002\ntitle: Second change\ndate: 2026-12-02\nstatus: done\ndesign: validated\nbacklog: synced\nticket: T-9\nsyncedOn: 2026-12-03\n---\n\nBody\n');
     writeFileSync(join(copy.dir, 'ui', 'DECISIONS.md'), '# Design decisions\n\n## D-001 · First decision\n- Date: 2026-12-01\n- Decision: a\n- Why: b\n- Memory: not synced\n\n## D-002 · Second\n- Decision: a\n- Why: b\n- Memory: synced 2026-12-02\n');
   });
+
+  // a damaged comment fails the command after the lines before it were printed (0.1.x: each line is printed as it is made)
+  const open = comment('C-001', 'open', '/pages/home/', 'First');
+  const { anchor: lostAnchor, ...noAnchor } = comment('C-002', 'open', '/pages/home/', 'Second');
+  const { body: lostBody, ...noBody } = comment('C-002', 'done', '/pages/home/', 'Second', '2000-01-02');
+  const DAMAGED = [
+    { name: 'a done comment with no history fails the advice after the list', args: ['comments'], comments: [open, { id: 'C-002', status: 'done' }], stdout: `1 open comment(s)\n\n${LINES['C-001']}\n` },
+    { name: 'a comment with no anchor fails the list at its line', args: ['comments'], comments: [open, noAnchor], stdout: `2 open comment(s)\n\n${LINES['C-001']}\n` },
+    { name: 'a comment with no anchor fails the whole list at its line', args: ['comments', 'all'], comments: [open, noAnchor], stdout: `2 comment(s)\n\n${LINES['C-001']}\n` },
+    { name: 'an old done comment with no body fails clean at its line', args: ['comments', 'clean'], comments: [comment('C-001', 'done', '/pages/settings/', 'Third', '2000-01-03'), noBody], stdout: "2 comment(s) done more than 30 days ago (add --yes to delete them, only after the design owner said yes)\n  C-001 · done 2000-01-03 · /pages/settings/ · Third\n" },
+  ];
+  for (const { name, args, comments, stdout } of DAMAGED) {
+    test(name, () => {
+      const damaged = makeDesignCopy();
+      try {
+        writeFileSync(join(damaged.dir, 'comments.json'), JSON.stringify({ comments }));
+        const result = runCli(args, { content: damaged.dir });
+        assert.deepEqual([result.status, result.stdout], [1, stdout]);
+        assert.match(result.stderr, /TypeError/);
+      } finally {
+        damaged.cleanup();
+      }
+    });
+  }
 
   test('status says what is left to carry to the backlog and the memory', () => {
     assert.deepEqual(runCli(['status'], { content: copy.dir }), {
@@ -444,6 +469,28 @@ describe('wireframes, diagrams and documents', () => {
     const result = runCli(['wireframes', 'nope'], { content: copy.dir });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /\nError: ENOENT: no such file or directory, open '.*nope\.json'\r?\n/);
+  });
+
+  test('a diagram that is not there stops the command with the file error', () => {
+    const result = runCli(['diagrams', 'nope'], { content: copy.dir });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /\nError: ENOENT: no such file or directory, open '.*nope\.json'\r?\n/);
+  });
+
+  test('wireframes, diagrams and documents work on a design.json that is not JSON; comments and status still stop', () => {
+    const broken = makeDesignCopy();
+    try {
+      for (const text of ['{ bad', 'null']) {
+        writeFileSync(join(broken.dir, 'design.json'), text);
+        for (const args of [['wireframes'], ['wireframes', 'home'], ['wireframes', 'svg'], ['diagrams'], ['diagrams', 'overview'], ['diagrams', 'shapes'], ['diagrams', 'svg'], ['documents']]) {
+          const result = runCli(args, { content: broken.dir });
+          assert.deepEqual([result.status, result.stderr, result.stdout.length > 0], [0, '', true], `${args.join(' ')} ${text}`);
+        }
+        for (const command of ['comments', 'status']) assert.equal(runCli([command], { content: broken.dir }).status, 1, `${command} ${text}`);
+      }
+    } finally {
+      broken.cleanup();
+    }
   });
 
   test('diagrams lists them, and one is told in words', () => {

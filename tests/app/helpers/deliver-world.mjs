@@ -1,6 +1,7 @@
 // The world of the delivery tests: the design folder and the package of the toolkit in memory, the developers' repositories as maps of
 // files that a fake `git clone` writes into the temporary folder, and the other ports. `events` keeps, in order, what crossed a port
 // (a question, a program run, a line said, a check), so that a test can prove the order of 0.1.x (CR-17).
+import { FakeDesignChecker } from './fake-design-checker.mjs';
 import { FakeProcessRunner, notInstalled } from './fake-process-runner.mjs';
 import { FixedClock } from './memory-design-files.mjs';
 import { MemoryProjectFiles, MemoryTempFolders } from './memory-project-files.mjs';
@@ -95,7 +96,7 @@ export function deliverWorld(options = {}) {
     events.push('say');
     originalWrite(text);
   };
-  const checker = { calls: 0, run: async () => { events.push('check'); checker.calls += 1; return options.check ?? { passed: true, output: '' }; } };
+  const checker = new FakeDesignChecker(options.check, events);
   // the use cases of the journal and of the comments, as hand fakes that keep their real answer (CR-14): the changes and the comments
   const source = (name, value) => ({ execute: async () => { events.push(name); if (value instanceof Error) throw value; return value ?? []; } });
   return {

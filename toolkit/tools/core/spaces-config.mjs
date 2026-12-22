@@ -1,7 +1,7 @@
 // Pure rules of the spaces of the UI design as design.json keeps them (lib/core/spaces.js says what a space is): making,
 // changing, renaming and deleting a space, moving a page or a component into another, planning the texts that follow a moved page.
 // (component-registry.mjs holds the lines that register a component, space-spec.mjs the spec page.) Functions that take the design change it in place, as 0.1.x did.
-// No I/O (spaces-store.mjs reads and writes the files).
+// No I/O (app/spaces reads and writes the files).
 //
 import { DesignError } from './errors.mjs';
 import { chainOf, cleanSpaceId, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';

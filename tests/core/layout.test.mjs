@@ -73,7 +73,7 @@ test('a path joins its parts with / and leaves out the empty ones (the root, the
   assert.equal(uiPath(), 'ui');
 });
 
-test('CR-18: every name of the layout is read somewhere, and no core or app file writes a folder of the design again', () => {
+test('CR-18: every name of the layout is read somewhere, and no core, app or cli file writes a folder of the design again', () => {
   const sources = sourcesOf(TOOLS).filter((file) => basename(file) !== 'layout.mjs').map((file) => ({ file, text: readFileSync(file, 'utf8') }));
   const readIn = (object, key) => sources.some(({ text }) => new RegExp(`\\b${object}\\.${key}\\b`).test(text) || new RegExp(`\\{[^}]*\\b${key}\\b[^}]*\\}\\s*=\\s*${object}\\b`).test(text));
   const unused = [];
@@ -86,6 +86,12 @@ test('CR-18: every name of the layout is read somewhere, and no core or app file
     .flatMap(({ file, text }) => text.split('\n').map((line, index) => ({ line, where: `${file.slice(TOOLS.length)}:${index + 1}` })))
     .filter(({ line }) => /['`"](ui|architecture|documents)\//.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
   assert.deepEqual(written.map(({ where }) => where), []);
+  // in a command, also after a variable of the folder (`${designDir}/ui/`); `/architecture/` alone in a text is an address
+  const inCommands = sources
+    .filter(({ file }) => /[\\/]details[\\/]cli[\\/]/.test(file))
+    .flatMap(({ file, text }) => text.split('\n').map((line, index) => ({ line, where: `${file.slice(TOOLS.length)}:${index + 1}` })))
+    .filter(({ line }) => /(['`"]|\}\/)(ui|architecture|documents)\//.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
+  assert.deepEqual(inCommands.map(({ where }) => where), []);
 });
 
 test('a path cleaned of its empty and "." segments; ".." is kept, to be refused', () => {

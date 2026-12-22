@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { ReportStatusUseCase } from '../../toolkit/tools/app/status/use-cases.mjs';
 import { ReadChangesUseCase, ReadDecisionsUseCase } from '../../toolkit/tools/app/journal/use-cases.mjs';
 import { ListCommentsUseCase } from '../../toolkit/tools/app/comments/use-cases.mjs';
+import { MemoryOutput } from './helpers/fake-browser.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { SCENARIOS } from './helpers/status-scenarios.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -13,13 +14,15 @@ import { refusedLater } from './helpers/refused.mjs';
 /** The use case on a design, with the real use cases of the journal and of the comments. */
 function setup(files, clock = new FixedClock()) {
   const design = new MemoryDesignFiles(files);
-  return { design, status: new ReportStatusUseCase({ readChanges: new ReadChangesUseCase({ files: design }), readDecisions: new ReadDecisionsUseCase({ files: design }), listComments: new ListCommentsUseCase({ files: design }), clock }) };
+  const output = new MemoryOutput();
+  return { design, output, status: new ReportStatusUseCase({ readChanges: new ReadChangesUseCase({ files: design }), readDecisions: new ReadDecisionsUseCase({ files: design }), listComments: new ListCommentsUseCase({ files: design }), clock, output }) };
 }
 
 for (const { name, files, expected } of SCENARIOS) {
   test(`status: ${name}`, async () => {
-    const { design, status } = setup(files);
-    assert.deepEqual(await status.execute(), { lines: expected, exitCode: 0 });
+    const { design, output, status } = setup(files);
+    await status.execute();
+    assert.deepEqual(output.lines, expected);
     assert.deepEqual(design.writes, []);
   });
 }
@@ -31,15 +34,23 @@ test('status: the journal is read first (changes, then decisions), the comments 
   const spy = (name, value) => ({ execute: async (...input) => (calls.push([name, input.length]), value) });
   const done = (id, on) => ({ id, status: 'done', page: '/p/', state: 'default', body: 'x', history: [{ on, by: 'Ana', status: 'done', note: '' }] });
   const clock = { today: () => assert.fail('the date is not read'), now: () => (calls.push(['now', 0]), Date.UTC(2031, 2, 4)) };
-  const status = new ReportStatusUseCase({ readChanges: spy('changes', []), readDecisions: spy('decisions', []), listComments: spy('comments', [done('C-001', '2031-02-01')]), clock });
-  const { lines } = await status.execute();
-  assert.deepEqual(calls, [['changes', 0], ['decisions', 0], ['comments', 0], ['now', 0]]);
+  const lines = [];
+  const output = { write: (line) => (lines.push(line), calls.push(['write', line.split(':')[0].trim()])) };
+  const status = new ReportStatusUseCase({ readChanges: spy('changes', []), readDecisions: spy('decisions', []), listComments: spy('comments', [done('C-001', '2031-02-01')]), clock, output });
+  await status.execute();
+  // the sections of the changes are written before the comments are read (a failure there keeps them)
+  assert.deepEqual(calls.slice(0, 7), [['changes', 0], ['decisions', 0], ['write', 'Design changes in progress (not finished)'],
+    ['write', 'Design changes done, NOT yet in the backlog (create or update their ticket)'], ['write', 'Design changes in the backlog'], ['comments', 0], ['now', 0]]);
   assert.equal(lines.at(-1), PILING);
 });
 
 test('status: a done comment is old after 30 days, not on the 30th (the day of the clock counts, not the real one)', async () => {
   const done = (on) => ({ 'ui/DECISIONS.md': '', 'comments.json': JSON.stringify({ comments: [{ id: 'C-001', status: 'done', page: '/p/', state: 'default', body: 'x', history: [{ on, by: 'Ana', status: 'done', note: '' }] }] }) });
-  const lastLine = async (on) => (await setup(done(on)).status.execute()).lines.at(-1);
+  const lastLine = async (on) => {
+    const { output, status } = setup(done(on));
+    await status.execute();
+    return output.lines.at(-1);
+  };
   assert.equal(await lastLine('2031-02-02'), '\nDecisions NOT yet in the shared memory (the project design page): 0');
   assert.equal(await lastLine('2031-02-01'), PILING);
 });

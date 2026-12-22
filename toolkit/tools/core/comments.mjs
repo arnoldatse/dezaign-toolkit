@@ -1,5 +1,5 @@
 // Pure rules of the review comments (comments.json): building a comment, changing its status, anchor or text, finding the old
-// done ones, describing one for an agent. The date and the owner come in as arguments; no I/O (comments-store.mjs reads and
+// done ones, describing one for an agent. The date and the owner come in as arguments; no I/O (app/comments reads and
 // writes the file). The functions that change a comment change the list given, as 0.1.x did.
 //
 // A comment: { id: "C-001", status: "open" | "resolved" | "done", page: "/pages/dashboard/", state: "default", lang: "en",
@@ -20,7 +20,8 @@ export const DONE_MANY = 20;
 
 const clip = (value, max) => String(value ?? '').slice(0, max);
 const cleanAnchor = (anchor) => Object.fromEntries(ANCHOR_KEYS.map((key) => [key, clip(anchor?.[key], LIMITS.field)]));
-const commentMissingError = (id) => new DesignError('comment-missing', `No comment ${id}`, { id });
+/** The error of a comment that is not there. */
+export const commentMissingError = (id) => new DesignError('comment-missing', `No comment ${id}`, { id });
 const find = (comments, id) => {
   const comment = comments.find((item) => item.id === id);
   if (!comment) throw commentMissingError(id);
@@ -152,4 +153,49 @@ export function rewriteCommentPages(file, rewritePath) {
     }
   }
   return changed;
+}
+
+/** The refusal of the command `comments done`: only the owner marks a comment done, in the browser. */
+export const doneRefusedError = () => new DesignError('comment-done-refused', 'Only the design owner marks a comment done (in the browser). An agent marks it resolved: npm run comments -- resolve C-001 "note"');
+
+/** What `comments resolve` and `comments reopen` do: the status, and who did it (undefined: the design owner). */
+export const statusChangeOf = (command) => (command === 'resolve' ? { status: 'resolved', by: 'agent' } : { status: 'open', by: undefined });
+
+/** The age asked of `comments clean [days]`, in days. */
+export const cleanDaysOf = (word) => Number(word) || CLEAN_AFTER_DAYS;
+
+/** The comments `comments` lists: every one (`all`), else the ones of the status asked. */
+export const commentsShown = (comments, which) => comments.filter((comment) => which === 'all' || comment.status === which);
+
+// -- what `npm run comments` says (the texts of 0.1.x, one string per line written)
+
+export const statusLine = (comment) => `${comment.id} is now ${comment.status}`;
+
+// The lists are generators: the command writes each line before the next one is made, so that a damaged comment keeps the
+// lines before it, as 0.1.x did.
+
+/** `shown` are the comments listed, `which` the word asked. */
+export function* listLines(shown, which) {
+  yield `${shown.length} ${which === 'all' ? '' : `${which} `}comment(s)`;
+  for (const comment of shown) yield `\n${describe(comment)}`;
+}
+
+/** The cleaning advice under the list (nothing when there is none). */
+export function* adviceLines(advice) {
+  if (advice) yield `\n${advice}`;
+}
+
+/** The problems are the ones of `anchorProblem` (core/anchors.mjs). */
+export function* anchorProblemLines(problems) {
+  yield problems.length ? `${problems.length} comment(s) to re-anchor (npm run comments -- anchor C-00x "<css selector>"):` : 'Every comment still points at its element.';
+  for (const { comment, problem, now } of problems) yield `\n${describe(comment)}\n  ${problem === 'lost' ? 'LOST: no element at this place any more' : `CHANGED: the element there now reads "${now}"`}`;
+}
+
+export const movedLine = (moved) => `${moved.id} now points at ${moved.anchor.selector}${moved.anchor.text ? ` ("${moved.anchor.text.slice(0, 60)}")` : ''}`;
+
+export const deletedLine = (removed, days) => `${removed.length} comment(s) done more than ${days} days ago deleted${removed.length ? `: ${removed.map((comment) => comment.id).join(', ')}` : ''}`;
+
+export function* oldDoneLines(old, days) {
+  yield `${old.length} comment(s) done more than ${days} days ago${old.length ? ' (add --yes to delete them, only after the design owner said yes)' : ''}`;
+  for (const comment of old) yield `  ${comment.id} · done ${doneOn(comment)} · ${comment.page} · ${comment.body.slice(0, 80)}`;
 }

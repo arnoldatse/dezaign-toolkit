@@ -136,7 +136,7 @@ plane.addEventListener('click', async (event) => {
   if (move) moveToSpace(...move.dataset.moveSpace.split('|'));
 });
 
-// -- the space shown, and a card moved into another space (its folder, its texts and its comments follow: tools/spaces-store.mjs)
+// -- the space shown, and a card moved into another space (its folder, its texts and its comments follow: tools/app/spaces/)
 document.querySelector('[data-board-space]')?.addEventListener('change', (event) => {
   spaceShown = event.target.value;
   sessionStorage.setItem('design.board-space', spaceShown);

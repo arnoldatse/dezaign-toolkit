@@ -1,6 +1,6 @@
 // Folders in the toolkit's lists, managed for themselves: create one (empty, at the root or inside another), rename or move it,
 // delete an empty one, add an item in it, drag an item (or a folder) onto a folder to move it there. The same in every
-// part: wireframes, diagrams, documents, architecture documents, pages and components (tools/folders-store.mjs, /__folders).
+// part: wireframes, diagrams, documents, architecture documents, pages and components (tools/app/folders/, /__folders).
 // An item's id (a wireframe, a diagram) or path (a document) holds its folders ("mobile/onboarding/sign-in"); a page or a
 // component has a "folder" in design.json.
 //   folderOf(id)  nameOf(id)

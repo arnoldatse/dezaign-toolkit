@@ -1,5 +1,5 @@
 // Pure rules of `npm run shoot`: reading the options, choosing the targets, which pictures a target makes (scenario, language,
-// viewport), their file names and addresses, the steps of a scenario. No I/O, no browser (shoot.mjs drives them).
+// viewport), their file names and addresses, the steps of a scenario. No I/O, no browser (app/shoot drives them).
 import { DesignError } from './errors.mjs';
 import { dirOf, spaceOf } from '../../lib/core/spaces.js';
 import { ARCHITECTURE_LAYOUT, SHOT_FOLDERS, UI_LAYOUT, uiPath } from './layout.mjs';

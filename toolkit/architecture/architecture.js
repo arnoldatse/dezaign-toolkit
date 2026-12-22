@@ -4,7 +4,7 @@
 // then a shape of the palette: drag on the board to draw it (a click gives its usual size). Select: click an element or a
 // link, drag to move (a zone takes what it holds along), the corner handles to resize, arrows to nudge (Shift: 8 px),
 // Delete, Ctrl D, Ctrl Z / Ctrl Y, Ctrl S. Everything snaps to an 8 px grid.
-// Saved through PUT /__diagrams (tools/diagrams-store.mjs) as content/architecture/diagrams/<id>.json and <id>.svg.
+// Saved through PUT /__diagrams (tools/app/diagrams/) as content/architecture/diagrams/<id>.json and <id>.svg.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { startShell } from '/lib/shell.js';

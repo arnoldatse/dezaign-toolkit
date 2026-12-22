@@ -1,6 +1,6 @@
 // Runs the unit tests of one layer, or of a layer and the layers that depend on it (development tool, not shipped).
-//   node scripts/dev/test.mjs <layer>                 core | app | details | e2e | legacy | tooling
-//   node scripts/dev/test.mjs <layer> --dependents    the layer and every layer above it, then legacy (core -> core, app, details)
+//   node scripts/dev/test.mjs <layer>                 core | app | details | e2e | tooling
+//   node scripts/dev/test.mjs <layer> --dependents    the layer and every layer above it (core -> core, app, details)
 //   node scripts/dev/test.mjs all                     every folder
 // Extra arguments after "--" go to node --test.
 import { spawnSync } from 'node:child_process';
@@ -18,7 +18,7 @@ let folders;
 try {
   folders = layersFor(layer, flags);
 } catch (error) {
-  console.error(`${error.message}\nUsage: node scripts/dev/test.mjs <core|app|details|e2e|legacy|tooling|all> [--dependents] [-- node --test args]`);
+  console.error(`${error.message}\nUsage: node scripts/dev/test.mjs <core|app|details|e2e|tooling|all> [--dependents] [-- node --test args]`);
   process.exit(2);
 }
 const files = testFiles(ROOT, folders);

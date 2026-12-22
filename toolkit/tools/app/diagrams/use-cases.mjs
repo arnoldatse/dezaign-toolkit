@@ -178,3 +178,19 @@ export class MoveDiagramUseCase {
     return moved;
   }
 }
+
+/** Makes the image of every diagram again. */
+export class RedrawDiagramsUseCase {
+  /** @param {{ listDiagrams: ListDiagramsUseCase, writeDiagramSvg: WriteDiagramSvgUseCase }} useCases */
+  constructor({ listDiagrams, writeDiagramSvg }) {
+    this.listDiagrams = listDiagrams;
+    this.writeDiagramSvg = writeDiagramSvg;
+  }
+
+  /** @returns {Promise<number>} how many images were made */
+  async execute() {
+    const all = await this.listDiagrams.execute();
+    for (const { id } of all) await this.writeDiagramSvg.execute({ id });
+    return all.length;
+  }
+}

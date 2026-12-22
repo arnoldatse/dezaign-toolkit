@@ -1,6 +1,6 @@
 // Pure rules of the anchors of the review comments, checked in the real pages: which comments are looked at, the address of the
 // page of a comment, what a lost or changed element is, the error of a selector that matches nothing. No I/O, no browser
-// (anchors.mjs drives it).
+// (app/anchors drives it).
 import { DesignError } from './errors.mjs';
 
 /**

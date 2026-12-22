@@ -1,7 +1,7 @@
 // The use cases of the Markdown documents, on the in-memory design (behavior of the documents store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
+import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, ListEveryDocumentUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -154,4 +154,23 @@ test('a page moved into a space: the links to it follow, a page whose reference 
   await new RelinkPagesUseCase({ files }).execute({ rename: (ref) => (ref === 'home' ? 'web/home' : ref) });
   assert.deepEqual(contents(files), { 'documents/a.md': `${page('web/home', '../ui/web/pages/home/index.html')}\n`, 'documents/b.md': `${page('about', '../ui/pages/about/index.html')}\n` });
   assert.deepEqual(files.writes, ['documents/a.md']);
+});
+
+test('every document with what it shows, root by root; a root with no document is left out, and each one is given as it is read', async () => {
+  const files = design({ 'documents/a.md': '# A\n\n![Home](x.svg "dezaign:wireframe/home")\n', 'documents/b.md': '# B\n' });
+  const times = new MemoryFileTimes({ 'documents/a.md': Date.UTC(2031, 0, 1), 'documents/b.md': Date.UTC(2031, 0, 2) });
+  const real = new ReadDocumentUseCase({ files });
+  // the documents asked of the real use case (the list reads them too, for their titles)
+  const read = [];
+  const readDocument = { execute: (input) => (read.push(input.path), real.execute(input)) };
+  const every = new ListEveryDocumentUseCase({ listDocuments: new ListDocumentsUseCase({ files, times }), readDocument });
+  const items = every.execute();
+  const all = [];
+  for (const expected of [[], ['documents/a.md'], ['documents/a.md', 'documents/b.md']]) {
+    const { value: item } = await items.next();
+    assert.deepEqual(read, expected);
+    all.push([item.root, item.document?.path, item.embeds?.map(({ kind, id }) => `${kind} ${id}`)]);
+  }
+  assert.equal((await items.next()).done, true);
+  assert.deepEqual(all, [['documents', undefined, undefined], ['documents', 'documents/a.md', ['wireframe home']], ['documents', 'documents/b.md', []]]);
 });

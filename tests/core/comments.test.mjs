@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../../toolkit/tools/core/comments.mjs';
-import { refused } from './helpers/refused.mjs';
+import { designError, refused } from './helpers/refused.mjs';
 
 const context = { today: '2026-12-18', owner: 'Ana' };
 const made = (extra = {}) => c.newComment([], { body: ' Fix this ', page: '/pages/home/', anchor: { selector: '.a', text: 'Hi' }, lang: 'en', ...extra }, context);
@@ -159,4 +159,35 @@ test('ownerOf: design.json "owner" trimmed and cut at 80 characters, else "owner
 test('ownerOf: a design.json that is not JSON is a SyntaxError and one that is `null` a TypeError, as in 0.1.x (only a missing file gives "owner")', () => {
   assert.throws(() => c.ownerOf('null'), TypeError);
   assert.throws(() => c.ownerOf('not json'), SyntaxError);
+});
+
+test('comments done: the refusal, what resolve and reopen do, the age asked, the comments listed', () => {
+  designError(c.doneRefusedError(), 'comment-done-refused', 'Only the design owner marks a comment done (in the browser). An agent marks it resolved: npm run comments -- resolve C-001 "note"');
+  designError(c.commentMissingError('C-9'), 'comment-missing', 'No comment C-9', { id: 'C-9' });
+  assert.deepEqual([c.statusChangeOf('resolve'), c.statusChangeOf('reopen')], [{ status: 'resolved', by: 'agent' }, { status: 'open', by: undefined }]);
+  assert.deepEqual(['7', undefined, 'x', '0'].map(c.cleanDaysOf), [7, 30, 30, 30]);
+  const list = [{ id: 'a', status: 'open' }, { id: 'b', status: 'resolved' }];
+  assert.deepEqual([c.commentsShown(list, 'all'), c.commentsShown(list, 'resolved'), c.commentsShown(list, 'x')], [list, [list[1]], []]);
+});
+
+test('the lines of `npm run comments`', () => {
+  const one = made();
+  const shown = c.describe(one);
+  assert.equal(c.statusLine({ id: 'C-001', status: 'open' }), 'C-001 is now open');
+  assert.deepEqual([...c.listLines([one], 'open')], ['1 open comment(s)', `\n${shown}`]);
+  assert.deepEqual([...c.listLines([], 'all')], ['0 comment(s)']);
+  assert.deepEqual([...c.adviceLines('careful'), ...c.adviceLines('')], ['\ncareful']);
+  assert.deepEqual([...c.anchorProblemLines([])], ['Every comment still points at its element.']);
+  assert.deepEqual([...c.anchorProblemLines([{ comment: one, problem: 'lost' }, { comment: one, problem: 'changed', now: 'New' }])], [
+    '2 comment(s) to re-anchor (npm run comments -- anchor C-00x "<css selector>"):',
+    `\n${shown}\n  LOST: no element at this place any more`,
+    `\n${shown}\n  CHANGED: the element there now reads "New"`,
+  ]);
+  assert.equal(c.movedLine({ id: 'C-001', anchor: { selector: '.a', text: 'T'.repeat(61) } }), `C-001 now points at .a ("${'T'.repeat(60)}")`);
+  assert.equal(c.movedLine({ id: 'C-001', anchor: { selector: '.a', text: '' } }), 'C-001 now points at .a');
+  assert.equal(c.deletedLine([{ id: 'C-001' }, { id: 'C-002' }], 7), '2 comment(s) done more than 7 days ago deleted: C-001, C-002');
+  assert.equal(c.deletedLine([], 30), '0 comment(s) done more than 30 days ago deleted');
+  const old = { id: 'C-003', page: '/p/', body: 'b'.repeat(81), createdOn: '2000-01-01', history: [] };
+  assert.deepEqual([...c.oldDoneLines([old], 30)], ['1 comment(s) done more than 30 days ago (add --yes to delete them, only after the design owner said yes)', `  C-003 · done 2000-01-01 · /p/ · ${'b'.repeat(80)}`]);
+  assert.deepEqual([...c.oldDoneLines([], 30)], ['0 comment(s) done more than 30 days ago']);
 });

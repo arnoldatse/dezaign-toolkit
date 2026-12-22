@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { composeDesign, readOwner } from '../../toolkit/tools/details/composition.mjs';
-import { errorText } from '../../toolkit/tools/details/http/error-text.mjs';
+import { errorText } from '../../toolkit/tools/details/error-text.mjs';
 import { routeKinds } from '../../toolkit/tools/details/http/route.mjs';
 import { makeRoutes } from '../../toolkit/tools/details/http/routes.mjs';
 import { listen } from '../../toolkit/tools/details/http/server.mjs';
@@ -113,6 +113,11 @@ describe('the text of a file that is not there', () => {
     assert.equal(await errorText(toolkit.content, rule), 'a rule');
     assert.equal(await errorText(toolkit.content, new Error('plain')), 'plain');
     assert.equal(await errorText(toolkit.content, fileMissingError('design.json')), 'No such file: design.json');
+  });
+
+  test('a missing file outside the design folder says its own absolute path (params.file)', async () => {
+    const file = join(toolkit.content, '..', 'elsewhere', 'x.md');
+    assert.equal(await errorText(toolkit.content, fileMissingError('repository-0/x.md', { file })), `ENOENT: no such file or directory, open '${file}'`);
   });
 
   test('only a missing file of a move says the rename: a missing file alone says the read', async () => {

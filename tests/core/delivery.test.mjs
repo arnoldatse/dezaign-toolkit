@@ -233,3 +233,23 @@ test('what the delivery says and asks, word for word', () => {
   assert.equal(d.branchSentLine('design/ui-1', 'main', 'gh', 'https://u:p@h.test/a.git'), 'Branch design/ui-1 sent. Open its pull request into main (gh is not installed or not signed in) on https://h.test/a.git.');
   assert.equal(d.branchSentLine('design/ui-1', 'develop', null, '../dev'), 'Branch design/ui-1 sent. Open its pull request into develop on ../dev.');
 });
+
+test('the `.` and empty segments of a folder or a path are dropped, as the join of 0.1.x did', () => {
+  const at = (extra, part = 'ui', own = {}) => d.targetOf({ repository: 'r', ...extra, ...own }, part);
+  for (const [folder, content, path] of [['.', 'content', 'content/ui'], ['', 'content', 'content/ui'], ['./design', 'design/content', 'design/content/ui'], ['design//x', 'design/x/content', 'design/x/content/ui']]) {
+    assert.equal(d.designFolder({ folder }), content, folder);
+    assert.equal(at({ folder }).path, path, folder);
+  }
+  assert.equal(d.designFolder({ folder: '.', layout: 'package' }), '');
+  assert.equal(at({ folder: '.', layout: 'package' }).path, 'ui');
+  assert.equal(at({ paths: { documents: './docs' } }, 'documents').path, 'docs');
+});
+
+test('a design part whose path is the root of the developers\' repository is refused; the toolkit goes by its folder', () => {
+  const message = (part) => `${part}: its path in design.json "delivery" is the root of the developers' repository: give it a folder of its own, for example "paths": { "${part}": "design-${part}" }`;
+  for (const path of ['.', './', '/', '']) {
+    refused(() => d.targetOf({ repository: 'r', paths: { documents: path } }, 'documents'), 'delivery-path-root', message('documents'), { part: 'documents' });
+    refused(() => d.targetOf({ repository: 'r', parts: { ui: { path } } }, 'ui'), 'delivery-path-root', message('ui'), { part: 'ui' });
+  }
+  assert.equal(d.targetOf({ repository: 'r', folder: '.', paths: { toolkit: '.' } }, 'toolkit').folder, '');
+});

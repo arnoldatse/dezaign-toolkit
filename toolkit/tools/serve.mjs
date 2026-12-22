@@ -5,8 +5,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { portAsked } from './core/server-args.mjs';
-import { composeDesign } from './details/composition.mjs';
-import { makeRoutes } from './details/http/routes.mjs';
+import { composeServer } from './details/composition.mjs';
 import { listen } from './details/http/server.mjs';
 
 import { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI } from './paths.mjs';
@@ -24,8 +23,7 @@ export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
 // content/architecture/screenshots/ (diagrams). /screenshots/pages/home/… serves content/ui/screenshots/pages/home/….
 
 // wired when this module loads, as 0.1.x read design.json then: a design.json that is not JSON stops the program
-const useCases = await composeDesign({ content: CONTENT, toolkit: TOOLKIT });
-const answer = makeRoutes(useCases, { content: CONTENT, bases: [TOOLKIT, UI, CONTENT] });
+const { answer } = await composeServer({ content: CONTENT, toolkit: TOOLKIT });
 
 export const startServer = (port = 4300) => listen(answer, port);
 

@@ -1,7 +1,7 @@
 // The two shapes of a route of the frozen HTTP API: a read answers 404 with the text of a failure, a write first passes the
 // method and same-origin guard (403), then the JSON body (400), and answers 400 with the text of a failure. Every failure of the
 // action is answered with its text, as 0.1.x did (docs/ARCHITECTURE.md, "The local HTTP API"; the exception of CR-06).
-import { errorText } from './error-text.mjs';
+import { errorText } from '../error-text.mjs';
 import { json, readJson, sameOrigin, send } from './wire.mjs';
 
 /**

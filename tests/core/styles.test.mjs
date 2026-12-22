@@ -62,3 +62,7 @@ test('editRule: a rule whose body holds a nested block is closed by its own brac
   assert.equal(editRule('.a {\n  color: red;\n  .b { color: blue; }\n}\n.c { x: 1; }\n', '.a', 'margin', '0'), '.a {\n  color: red;\n  .b { color: blue; }\n  margin: 0;\n}\n.c { x: 1; }\n');
   assert.equal(editRule('.a {\n  color: red;\n  .b { color: blue; }\n}\n', '.a', 'color', 'green'), '.a {\n  color: green;\n  .b { color: blue; }\n}\n');
 });
+
+test('a space before the colon of a declaration does not hide it', () => {
+  assert.equal(editRule('.a {\n  color : blue;\n}\n', '.a', 'color', 'red'), '.a {\n  color: red;\n}\n');
+});

@@ -1,7 +1,7 @@
 // The use cases of the wireframes, on the in-memory design (behavior of the wireframes store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../../toolkit/tools/app/wireframes/use-cases.mjs';
+import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../../toolkit/tools/app/wireframes/use-cases.mjs';
 import { RelinkEmbedsUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -147,4 +147,12 @@ test('a move checks the new id first, then refuses a taken one, then needs the o
   await move.execute({ from: 'a', to: 'c' });
   assert.deepEqual(calls, [{ kind: 'wireframe', from: 'a', to: 'c' }]);
   assert.deepEqual(Object.keys(contents(files)), ['ui/wireframes/b.json', 'ui/wireframes/c.json', 'ui/wireframes/c.svg']);
+});
+
+test('every image of the wireframes is made again, and counted', async () => {
+  const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': JSON.stringify({ id: 'a', title: 'A' }), 'ui/wireframes/m/b.json': JSON.stringify({ id: 'm/b', title: 'B' }), 'ui/wireframes/a.svg': 'stale' });
+  const redraw = new RedrawWireframesUseCase({ listWireframes: new ListWireframesUseCase({ files, clock }), writeWireframeSvg: new WriteWireframeSvgUseCase({ files, clock }) });
+  assert.equal(await redraw.execute(), 2);
+  assert.equal(files.files.get('ui/wireframes/a.svg').startsWith('<svg'), true);
+  assert.equal(files.files.has('ui/wireframes/m/b.svg'), true);
 });

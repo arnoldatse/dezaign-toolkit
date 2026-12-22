@@ -1,5 +1,5 @@
 // Pure rules of the design journal: the changes (changes/DC-*.md, with a front matter) and the decisions (DECISIONS.md), and
-// the errors they can hold. No I/O (journal.mjs reads the files, check.mjs prints the errors).
+// the errors they can hold. No I/O (app/journal reads the files, app/check prints the errors).
 import { UI_LAYOUT } from './layout.mjs';
 
 const { changes: CHANGES, decisionsFile: DECISIONS } = UI_LAYOUT;
@@ -44,7 +44,7 @@ export const changeFileNames = (names) => names.filter((name) => /^DC-.*\.md$/.t
 /** A change as the journal holds it: its path from the journal folder and its front matter (the text may have CRLF newlines). */
 export const changeOf = (name, text) => ({ file: `${CHANGES}/${name}`, ...frontMatter(text.replace(/\r\n/g, '\n')) });
 
-/** Errors of the journal (used by check.mjs). */
+/** Errors of the journal (used by app/check). */
 export function journalErrors(changes, decisions) {
   const errors = [];
   for (const change of changes) {

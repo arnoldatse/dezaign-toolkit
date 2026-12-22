@@ -71,7 +71,7 @@ test('exists tells a file or a folder, readExistingBytes gives the bytes or the 
   const files = new MemoryProjectFiles({ 'a/b.bin': new Uint8Array([1, 2]) });
   assert.deepEqual([await exists(files, 'a'), await exists(files, 'a/b.bin'), await exists(files, 'a/c')], [true, true, false]);
   assert.deepEqual([...(await readExistingBytes(files, 'a/b.bin'))], [1, 2]);
-  await refusedLater(() => readExistingBytes(files, 'a/c.bin'), 'file-missing', 'No such file: a/c.bin', { path: 'a/c.bin' });
+  await refusedLater(() => readExistingBytes(files, 'a/c.bin'), 'file-missing', 'No such file: a/c.bin', { path: 'a/c.bin', file: files.locate('a/c.bin') });
 });
 
 test('withCleanup: the work, then every clean-up even after one that failed; what is thrown never hides the error of the work', async () => {

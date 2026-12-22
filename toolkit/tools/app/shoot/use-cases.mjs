@@ -5,11 +5,12 @@
 // leave the design), and `--lang` as the last word reads no language (everything is shot).
 import { renderSvg as renderDiagram } from '../../../lib/core/diagram.js';
 import { renderSvg as renderWireframe } from '../../../lib/core/wireframe.js';
-import { ARCHITECTURE_LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
 import {
   DEMO_PAGE, allTargets, cannotFocusError, chooseTargets, imageFile, imageSize, isComponentTarget, isFullRun, overflowLine, parseShootArguments,
   pictureNames, shotFileName, shotFolder, shotJobs, shotTarget, shotUrl, stepOf, summaryLine, warningLine,
 } from '../../core/shots.mjs';
+import { withCleanup } from '../shared/cleanup.mjs';
 import { parentOf, pathIn, readDesign, readExisting } from '../shared/files.mjs';
 import { withPreview } from '../shared/preview.mjs';
 
@@ -82,7 +83,7 @@ export class ShootUseCase {
     const diagrams = (await this.listDiagrams.execute()).map(({ id }) => id);
     // a space's own spec is shot when it has one
     const specs = [];
-    for (const space of config.spaces ?? []) if ((await this.files.read(uiPath(space.id, UI_LAYOUT.spec, UI_LAYOUT.screensFile))) !== null) specs.push(space.id);
+    for (const space of config.spaces ?? []) if ((await this.files.read(cleanSegments(uiPath(space.id, UI_LAYOUT.spec, UI_LAYOUT.screensFile)))) !== null) specs.push(space.id);
     return chooseTargets(allTargets(config, specs, wireframes, diagrams), options.only, (config.spaces ?? []).map((space) => space.id));
   }
 
@@ -99,8 +100,9 @@ export class ShootUseCase {
   }
 
   async #shootTarget(run, path) {
-    const folder = shotFolder(path);
-    const scenarios = JSON.parse(await readExisting(this.files, uiPath(path, UI_LAYOUT.screensFile)));
+    // the `.` and empty segments of an id are dropped where a path is made, as the join of 0.1.x did (`..` stays refused)
+    const folder = cleanSegments(shotFolder(path));
+    const scenarios = JSON.parse(await readExisting(this.files, cleanSegments(uiPath(path, UI_LAYOUT.screensFile))));
     // A component is shot in its demo page unless the scenario names another file
     if (isComponentTarget(path)) scenarios.forEach((scenario) => (scenario.url ??= DEMO_PAGE));
     await this.files.makeFolder(folder);
@@ -120,16 +122,18 @@ export class ShootUseCase {
       language: lang,
       onWarning: (text) => this.output.write(warningLine(path, text)),
     });
-    try {
+    await withCleanup(async () => {
       for (const step of scenario.steps ?? []) await this.#runStep(page, step);
       // A page wider than its viewport scrolls sideways on a phone: say so (the PNG would hide it by growing)
       const overflow = await page.overflow();
       if (overflow > 0) this.output.write(overflowLine(path, scenario, lang, viewport, overflow));
-      await this.pictures.write(pathIn(folder, shotFileName(scenario, lang, viewport)), await page.screenshot({ fullPage: fullPageOf(scenario) }));
+      const file = cleanSegments(pathIn(folder, shotFileName(scenario, lang, viewport)));
+      const picture = await page.screenshot({ fullPage: fullPageOf(scenario) });
+      // a scenario name with a `/` makes a folder of its own (0.1.x: the browser made it)
+      if (parentOf(file) !== folder) await this.files.makeFolder(parentOf(file));
+      await this.pictures.write(file, picture);
       run.count += 1;
-    } finally {
-      await page.close();
-    }
+    }, [() => page.close()]);
   }
 
   // A step: { click }, { hover }, { focus } (keyboard focus ring), { measure } (pins the measure overlay, needs "measure": true), { fill: [selector, text] }, { press: key }, { scroll: selector }, { wait: ms }

@@ -97,3 +97,14 @@ test('a selector that matches nothing is the anchor-no-element error, after the 
   );
   assert.deepEqual(events, ['server start', 'browser launch', `open ${OPEN_URL}`, 'anchorOf .gone', `page close ${OPEN_URL}`, 'browser close', 'server stop']);
 });
+
+test('a page that cannot be closed after a failed look does not hide the failure of the look', async () => {
+  const browser = new FakeAnchorBrowser([], {});
+  const launch = browser.launch.bind(browser);
+  browser.launch = async () => {
+    const session = await launch();
+    return { ...session, openPage: async (url) => ({ ...(await session.openPage(url)), elementAt: async () => Promise.reject(new Error('the look')), close: async () => Promise.reject(new Error('the close')) }) };
+  };
+  const check = new CheckAnchorsUseCase({ server: new FakePreviewServer([]), browser });
+  await assert.rejects(check.execute({ comments: [comment('a')] }), (error) => error instanceof AggregateError && error.errors[0].message === 'the look');
+});

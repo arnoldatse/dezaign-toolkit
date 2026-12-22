@@ -584,6 +584,9 @@ test('adopt does its steps in the order of 0.1.x: it asks, moves the design, rem
     'write .gitignore',
     'write design/package.json',
     'write .gitignore',
+    // what is at a skill's place is removed first, when there is something or not (0.1.x: rm force)
+    'removeFile .agents/skills/design-prototyping',
+    'removeFile .agents/skills/design-toolkit',
     'write .agents/agents/design-guardian.md',
   ]);
 });
@@ -592,7 +595,7 @@ test('a file of the package that vanishes while it is copied is a missing file',
   const template = world();
   const readBytes = template.toolkitPackage.readBytes.bind(template.toolkitPackage);
   template.toolkitPackage.readBytes = async (path) => (path === 'content/ui/assets/logo.bin' ? null : readBytes(path));
-  await refusedLater(() => init(template, '--yes', '--no-install'), 'file-missing', 'No such file: content/ui/assets/logo.bin', { path: 'content/ui/assets/logo.bin' });
+  await refusedLater(() => init(template, '--yes', '--no-install'), 'file-missing', 'No such file: content/ui/assets/logo.bin', { path: 'content/ui/assets/logo.bin', file: template.toolkitPackage.locate('content/ui/assets/logo.bin') });
   const agent = world();
   const read = agent.toolkitPackage.read.bind(agent.toolkitPackage);
   agent.toolkitPackage.read = async (path) => (path.endsWith('design-guardian.md') ? null : read(path));

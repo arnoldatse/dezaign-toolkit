@@ -1,5 +1,5 @@
 // Pure rules of `npm run migrate`: which old folder of a design goes to which new one, and what the command says. No I/O
-// (migrate.mjs looks at the folders and moves them). Paths are from the design folder, with `/`.
+// (app/migrate looks at the folders and moves them). Paths are from the design folder, with `/`.
 import { SHOT_FOLDERS, uiPath } from './layout.mjs';
 
 /** The names of the old layout (the design before `ui/`), kept as they were whatever the current layout calls its own. */

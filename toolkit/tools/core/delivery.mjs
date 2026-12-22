@@ -1,8 +1,8 @@
 // Pure rules of `npm run deliver` / `deliver pull`: reading the arguments, checking what is asked against design.json
-// "delivery", where each part goes, which parts travel together, whether two file maps are the same. No I/O (deliver.mjs does
+// "delivery", where each part goes, which parts travel together, whether two file maps are the same. No I/O (app/deliver does
 // the files, git and the questions).
 import { DesignError } from './errors.mjs';
-import { DELIVERY_PARTS, UI_LAYOUT, uiPath } from './layout.mjs';
+import { DELIVERY_PARTS, UI_LAYOUT, cleanSegments, joinPath, uiPath } from './layout.mjs';
 
 /** The parts that can be delivered: the parts of the design, then the toolkit itself. */
 export const PARTS = Object.freeze([...DELIVERY_PARTS, 'toolkit']);
@@ -48,12 +48,16 @@ export const skippedPart = (part, pulling) => `${part}: no content/${part}/ here
 /** Whether a repository is a local path (not a URL). */
 export const isLocal = (url) => /^(\.|\/|[A-Za-z]:[\\/])/.test(url);
 
-const folderOf = (delivery, own) => (own.folder ?? delivery.folder ?? 'design').replace(/\/$/, '');
+// the `.` and empty segments of a folder of design.json are dropped, as the join of 0.1.x did ('' is the root of the repository)
+const folderOf = (delivery, own) => cleanSegments(own.folder ?? delivery.folder ?? 'design');
+
+/** The error of a part whose path is the root of the developers' repository: it would own every file there. */
+export const deliveryPathRootError = (part) => new DesignError('delivery-path-root', `${part}: its path in design.json "delivery" is the root of the developers' repository: give it a folder of its own, for example "paths": { "${part}": "design-${part}" }`, { part });
 
 /** The folder of the developers' repository that holds the design: <folder>/content, or <folder> when the toolkit is a package there. */
 export function designFolder(delivery, own = {}) {
   const folder = folderOf(delivery, own);
-  return (own.layout ?? delivery.layout) === 'package' ? folder : `${folder}/content`;
+  return (own.layout ?? delivery.layout) === 'package' ? folder : joinPath(folder, 'content');
 }
 
 /** Where a part goes: repository (with `local` telling a path to resolve), branch, folder, host and path. */
@@ -61,13 +65,16 @@ export function targetOf(delivery, part) {
   const own = delivery.parts?.[part] ?? {};
   const repository = own.repository ?? delivery.repository;
   if (!repository) throw new DesignError('delivery-no-repository', `${part}: no repository for it in design.json "delivery" (nor "parts.${part}.repository")`, { part });
+  const path = cleanSegments(own.path ?? delivery.paths?.[part] ?? joinPath(designFolder(delivery, own), part));
+  // the toolkit part goes by `folder`, not by a path of its own
+  if (!path && part !== 'toolkit') throw deliveryPathRootError(part);
   return {
     repository,
     local: isLocal(repository),
     base: own.base ?? delivery.base ?? 'main',
     folder: folderOf(delivery, own),
     host: own.host ?? delivery.host ?? null,
-    path: (own.path ?? delivery.paths?.[part] ?? `${designFolder(delivery, own)}/${part}`).replace(/\/$/, ''),
+    path,
   };
 }
 

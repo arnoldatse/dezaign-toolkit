@@ -15,7 +15,7 @@ if (!existsSync(features)) {
   process.exit(0);
 }
 const defined = definedRequirements(readFileSync(features, 'utf8'));
-const cited = new Set(testFiles(ROOT, ['core', 'app', 'details', 'e2e', 'legacy', 'tooling'])
+const cited = new Set(testFiles(ROOT, ['core', 'app', 'details', 'e2e', 'tooling'])
   .flatMap((file) => [...citedRequirements(readFileSync(join(ROOT, file), 'utf8'))]));
 const unknown = [...cited].filter((id) => !defined.has(id));
 const untested = [...defined].filter((id) => !cited.has(id));

@@ -103,10 +103,14 @@ test('reads: a path the port refuses is a file that is not there, a path it allo
   for (const path of ['', 'ui', 'ui/pages/home']) {
     assert.deepEqual([await files.read(path), await files.list(path), await files.kind(path)], ['text', [{ name: 'a', folder: false }], 'file']);
   }
-  for (const path of ['/ui', 'ui//x', 'ui/./x', 'ui/../x', 'ui\\x']) {
+  for (const path of ['ui/../x', '..', 'ui\\x']) {
     assert.deepEqual([await files.read(path), await files.list(path), await files.kind(path)], [null, [], null]);
   }
   assert.deepEqual(seen, ['', '', '', 'ui', 'ui', 'ui', 'ui/pages/home', 'ui/pages/home', 'ui/pages/home']);
+  // the `.` and empty segments of a path of design.json are dropped, as the join of 0.1.x did
+  seen.length = 0;
+  for (const path of ['/ui', 'ui//x', 'ui/./x']) await files.read(path);
+  assert.deepEqual(seen, ['ui', 'ui/x', 'ui/x']);
 });
 
 test('reads: the files with an extension below some folders, as paths from the design (a folder named like a file is not one)', async () => {
@@ -119,4 +123,10 @@ test('check: a canvas whose JSON has no time (it went away during the check) is 
   const files = { 'ui/wireframes/a.json': '{"id":"a","title":"A","screens":[]}', 'ui/wireframes/a.svg': '<svg/>' };
   const result = await setup({ files, times: { 'ui/wireframes/a.svg': 1 } }).check.execute({ designDir: 'content' });
   assert.deepEqual(result.errors.concat(result.warnings.filter((text) => text.startsWith('wireframes/'))), []);
+});
+
+test('reads: the `.` and empty segments of a folder are dropped from the paths given back, and `..` is still refused', async () => {
+  const files = lenient(new MemoryDesignFiles({ 'ui/p/a.html': 'x', 'ui/client/p/b.html': 'y' }));
+  assert.deepEqual(await filesWith(files, ['ui/./p', 'ui//p', './ui/client/p'], ['.html']), ['ui/p/a.html', 'ui/p/a.html', 'ui/client/p/b.html']);
+  assert.deepEqual(await filesWith(files, ['ui/x/../p'], ['.html']), []);
 });

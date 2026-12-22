@@ -126,3 +126,19 @@ export class MoveWireframeUseCase {
     return moved;
   }
 }
+
+/** Makes the image of every wireframe again. */
+export class RedrawWireframesUseCase {
+  /** @param {{ listWireframes: ListWireframesUseCase, writeWireframeSvg: WriteWireframeSvgUseCase }} useCases */
+  constructor({ listWireframes, writeWireframeSvg }) {
+    this.listWireframes = listWireframes;
+    this.writeWireframeSvg = writeWireframeSvg;
+  }
+
+  /** @returns {Promise<number>} how many images were made */
+  async execute() {
+    const all = await this.listWireframes.execute();
+    for (const { id } of all) await this.writeWireframeSvg.execute({ id });
+    return all.length;
+  }
+}

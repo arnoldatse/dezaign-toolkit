@@ -520,7 +520,7 @@ test('a file that disappears between the listing and the read is a missing file,
   const w = deliverWorld();
   const read = w.design.readBytes.bind(w.design);
   w.design.readBytes = async (path) => (path === 'ui/tokens/tokens.css' ? null : read(path));
-  await refusedLater(() => deliver(w, 'ui', '--yes', '--dry-run'), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css' });
+  await refusedLater(() => deliver(w, 'ui', '--yes', '--dry-run'), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css', file: 'R:/design/ui/tokens/tokens.css' });
 });
 
 test('the use case keeps every path inside the roots of its ports', async () => {
@@ -671,7 +671,7 @@ test('a failure that is not in KEEPS_CLONE removes the clone: a file that goes m
   const read = w.design.readBytes.bind(w.design);
   let reads = 0;
   w.design.readBytes = async (path) => (path === 'ui/tokens/tokens.css' && (reads += 1) > 1 ? null : read(path));
-  await refusedLater(() => deliver(w, 'ui', '--yes', '--no-pr'), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css' });
+  await refusedLater(() => deliver(w, 'ui', '--yes', '--no-pr'), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css', file: 'R:/design/ui/tokens/tokens.css' });
   assert.equal(reads, 2);
   assert.deepEqual(w.tempFolders.made.map((made) => made.removed), [true]);
   assert.equal(w.tempFolders.made[0].files.writes.includes(`repository-0/${TARGET('ui/tokens/tokens.css')}`), false);
@@ -748,4 +748,46 @@ test('the journal and the comments are read through the real use cases: what is 
   const defect = new MemoryDesignFiles();
   defect.list = async () => { throw new TypeError('a defect'); };
   await assert.rejects(() => wired(deliverWorld(), defect).execute({ args: ['ui', '--dry-run'], packaged: false }), { name: 'TypeError', message: 'a defect' });
+});
+
+const rooted = (delivery, remote) => deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', ...delivery }), ...(remote ? { remotes: { [REMOTE]: remote } } : {}) });
+const REFUSED_PATH = (part) => `${part}: its path in design.json "delivery" is the root of the developers' repository: give it a folder of its own, for example "paths": { "${part}": "design-${part}" }`;
+
+test('a part whose path is the root of the developers\' repository is refused before the check, the clone and any write (deliver, pull, dry run)', async () => {
+  for (const args of [['documents'], ['documents', '--dry-run'], ['pull', 'documents'], ['ui', 'documents']]) {
+    const w = rooted({ folder: 'design', paths: { documents: '.' } });
+    await refusedLater(() => deliver(w, ...args), 'delivery-path-root', REFUSED_PATH('documents'), { part: 'documents' });
+    assert.deepEqual([w.events, w.tempFolders.made, w.runner.calls, w.design.writes], [[], [], [], []], args.join(' '));
+  }
+});
+
+test('a design at the root of the developers\' repository ("." or "" as folder) is delivered to content/, with design.json there', async () => {
+  for (const folder of ['.', '']) {
+    // a file delivered before and no longer in the design, and one outside the delivered parts
+    const w = rooted({ folder }, { 'content/ui/old.md': '# Old\n', 'README.md': 'theirs\n' });
+    await deliver(w, 'ui', '--yes', '--no-pr');
+    const sent = w.commits[0].clone.map((path) => path.replace(/^repository-0\//, ''));
+    assert.deepEqual([sent.includes('content/ui/old.md'), sent.includes('README.md')], [false, true], folder);
+    assert.deepEqual(sent.filter((path) => path.startsWith('content/')), ['content/comments.json', 'content/design.json', 'content/ui/pages/home/page.md', 'content/ui/screenshots/home.png', 'content/ui/tokens/tokens.css'], folder);
+    assert.equal(baselineOf(w, 'ui').delivered['content/design.json'] !== undefined, true);
+  }
+});
+
+test('a pull from the root of the developers\' repository writes the files here', async () => {
+  const theirs = { 'content/ui/pages/home/page.md': '# Theirs\n', 'content/design.json': designJson({ repository: REMOTE, base: 'main', folder: '.' }), 'content/comments.json': '{\n  "comments": []\n}\n' };
+  const w = deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', folder: '.' }), remotes: { [REMOTE]: theirs } });
+  await deliver(w, 'pull', 'ui', '--yes');
+  assert.equal(w.design.text('ui/pages/home/page.md'), '# Theirs\n');
+  assert.equal(w.design.text('ui/tokens/tokens.css'), undefined);
+});
+
+test('the toolkit with an empty folder goes to the root of the developers\' repository', async () => {
+  const w = rooted({ folder: '.' });
+  await deliver(w, 'toolkit', '--yes', '--no-pr');
+  const sent = w.commits[0].clone.map((path) => path.replace(/^repository-0\//, ''));
+  assert.deepEqual(sent.filter((path) => path.startsWith('toolkit/') || path === 'package.json'), ['package.json', 'toolkit/lib/runtime.js', 'toolkit/tools/a.mjs']);
+  const theirs = deliverWorld({ design: designFiles({ repository: REMOTE, base: 'main', folder: '.' }), remotes: { [REMOTE]: { 'toolkit/tools/a.mjs': '// theirs\n', 'toolkit/tools/b.mjs': '// b\n', 'package.json': '{}\n' } } });
+  await deliver(theirs, 'pull', 'toolkit', '--yes');
+  // b.mjs is only theirs: its place here comes from the empty folder alone
+  assert.deepEqual(['toolkit/tools/a.mjs', 'toolkit/tools/b.mjs', 'package.json'].map((path) => theirs.toolkitPackage.text(path)), ['// theirs\n', '// b\n', '{}\n']);
 });

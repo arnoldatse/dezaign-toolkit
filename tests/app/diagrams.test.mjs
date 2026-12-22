@@ -2,7 +2,7 @@
 // of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, SaveDiagramUseCase, WriteDiagramSvgUseCase } from '../../toolkit/tools/app/diagrams/use-cases.mjs';
+import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase, WriteDiagramSvgUseCase } from '../../toolkit/tools/app/diagrams/use-cases.mjs';
 import { RelinkEmbedsUseCase } from '../../toolkit/tools/app/documents/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -187,4 +187,12 @@ test('a move checks the new id first, then refuses a taken one, then needs the o
   await move.execute({ from: 'a', to: 'c' });
   assert.deepEqual(calls, [{ kind: 'diagram', from: 'a', to: 'c' }]);
   assert.deepEqual(pathsOf(files), ['architecture/diagrams/b.json', 'architecture/diagrams/c.json', 'architecture/diagrams/c.svg']);
+});
+
+test('every image of the diagrams is made again, and counted', async () => {
+  const files = new MemoryDesignFiles({ 'architecture/diagrams/a.json': JSON.stringify({ id: 'a', title: 'A' }), 'architecture/diagrams/a.svg': 'stale' });
+  const toolkit = new MemoryToolkitFiles({});
+  const redraw = new RedrawDiagramsUseCase({ listDiagrams: new ListDiagramsUseCase({ files, toolkit, clock }), writeDiagramSvg: new WriteDiagramSvgUseCase({ files, toolkit, clock }) });
+  assert.equal(await redraw.execute(), 1);
+  assert.equal(files.files.get('architecture/diagrams/a.svg').startsWith('<svg'), true);
 });

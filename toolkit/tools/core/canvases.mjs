@@ -1,5 +1,5 @@
 // Pure rules of the two kinds of canvas of the design, wireframes and architecture diagrams: what an id is, what the list shows
-// of each, how a shape file's problems are worded. No I/O (wireframes-store.mjs and diagrams-store.mjs read and write the files).
+// of each, how a shape file's problems are worded. No I/O (app/wireframes and app/diagrams read and write the files).
 import { DesignError } from './errors.mjs';
 import { LAYOUT } from './layout.mjs';
 import { numbered as numberedWireframe } from '../../lib/core/wireframe.js';
