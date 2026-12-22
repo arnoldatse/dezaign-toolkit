@@ -1,4 +1,5 @@
-// Rules of the themes (toolkit/tools/core/themes.mts): exact literals observed from 0.1.x.
+// Rules of the themes (toolkit/tools/core/themes.mts): exact literals observed from 0.1.x, except the values
+// holding `$`, written as typed since DT-30.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as t from '../../dist/toolkit/tools/core/themes.mjs';
@@ -47,6 +48,26 @@ test('a non-string value is a TypeError exactly where 0.1.x trimmed it (when it 
   assert.throws(() => t.setSharedToken(':root {\n  --a: 1;\n}\n', 'base', '--a', 12), { name: 'TypeError', message: 'value.trim is not a function' });
   assert.throws(() => t.setSharedToken(":root[data-theme='d'] {\n}\n", 'd', '--a', 12), { name: 'TypeError', message: 'value.trim is not a function' });
   refused(() => t.setSharedToken(':root {\n}\n', 'base', '--b', 12), 'token-missing', 'No token --b in tokens.css: add it there first', { name: '--b' });
+});
+
+test('a value holding the patterns of String.replace is written as typed, changed or added, shared or of a space', () => {
+  for (const value of ['$&', '$`', "$'", '$1', '$$']) {
+    const sheet = ':root {\n  --a: 1;\n}\n';
+    const changed = `:root {\n  --a: ${value};\n}\n`;
+    const added = `:root {\n  --a: 1;\n  --b: ${value};\n}\n`;
+    assert.equal(t.setSharedToken(sheet, 'base', '--a', value), changed, value);
+    assert.equal(t.setSharedToken(sheet, 'd', '--b', value), added, value);
+    assert.equal(t.setSpaceToken(sheet, '--a', value), changed, value);
+    assert.equal(t.setSpaceToken(sheet, '--b', value), added, value);
+  }
+});
+
+test('only the line that starts with the token is changed or removed, its start kept as written (not a comment, not a longer name)', () => {
+  const sheet = ':root {\n  /* --a: 0; */\n  --x--a: 0;\n\t--a :1;\n  --b: 2;\n}\n';
+  const changed = ':root {\n  /* --a: 0; */\n  --x--a: 0;\n\t--a :9;\n  --b: 2;\n}\n';
+  assert.equal(t.setSharedToken(sheet, 'base', '--a', '9'), changed);
+  assert.equal(t.setSpaceToken(sheet, '--a', '9'), changed);
+  assert.equal(t.setSpaceToken(sheet, '--a', ''), ':root {\n  /* --a: 0; */\n  --x--a: 0;\n  --b: 2;\n}\n');
 });
 
 test('a space token needs a token of the chain', () => {

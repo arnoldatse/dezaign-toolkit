@@ -303,8 +303,8 @@ export interface ThemeFile {
 export interface ThemeInput {
   config: Pick<RawDesign, 'themes' | 'theme'>;
   spaces: SpaceRef[];
-  /** tokens/tokens.css */
-  baseTokens: string;
+  /** tokens/tokens.css; null when there is none: the tokens of the themes are then not compared */
+  baseTokens: string | null;
   /** the .css files of tokens/themes/ */
   themeFiles: ThemeFile[];
   /** the listed themes that have their file */
@@ -322,12 +322,13 @@ export interface ThemeInput {
 export function themeProblems({ config, spaces, baseTokens, themeFiles, themeExists, levelTokens, spaceThemeFiles }: ThemeInput): Problems {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const base = new Set(tokensOf(baseTokens));
+  const compared = baseTokens !== null;
+  const base = new Set(tokensOf(baseTokens ?? ''));
   const listed = new Set((config.themes ?? []).map((theme) => theme.id));
   for (const { id, text } of themeFiles) {
     if (!listed.has(id)) errors.push(`${THEMES}/${id}.css: theme not listed in design.json "themes"`);
     const unknown = tokensOf(text).filter((name) => !base.has(name));
-    if (unknown.length) warnings.push(`${THEMES}/${id}.css: tokens not in tokens.css (${unknown.join(', ')})`);
+    if (compared && unknown.length) warnings.push(`${THEMES}/${id}.css: tokens not in tokens.css (${unknown.join(', ')})`);
   }
   for (const id of listed) if (!themeExists.has(id)) errors.push(`design.json: theme ${id} has no ${THEMES}/${id}.css`);
   for (const space of ownSpaces(spaces)) {
@@ -336,7 +337,7 @@ export function themeProblems({ config, spaces, baseTokens, themeFiles, themeExi
     for (const { id, text } of spaceThemeFiles.get(space.id) ?? []) {
       if (!listed.has(id)) errors.push(`${space.id}/${THEMES}/${id}.css: theme not listed in design.json "themes"`);
       const unknown = tokensOf(text).filter((name) => !chain.has(name));
-      if (unknown.length) warnings.push(`${space.id}/${THEMES}/${id}.css: tokens not in the tokens of its chain (${unknown.join(', ')})`);
+      if (compared && unknown.length) warnings.push(`${space.id}/${THEMES}/${id}.css: tokens not in the tokens of its chain (${unknown.join(', ')})`);
     }
   }
   if (config.theme && config.theme !== 'base' && !listed.has(config.theme)) errors.push(`design.json: "theme" ${config.theme} is not a listed theme`);

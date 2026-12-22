@@ -45,7 +45,7 @@ export function editRule(text: string, selector: string, property: string, value
   const index = lines.findIndex((line) => new RegExp(`^\\s*${property}\\s*:`).test(line));
   if (index >= 0) {
     // `!`: `index` is the line found
-    if (value) lines[index] = lines[index]!.replace(/^(\s*)[^:]+:.*$/, `$1${property}: ${value};`);
+    if (value) lines[index] = lines[index]!.replace(/^(\s*)[^:]+:.*$/, (_line, indent: string) => `${indent}${property}: ${value};`);
     else lines.splice(index, 1);
   } else if (value) {
     const last = lines.length - 1 - [...lines].reverse().findIndex((line) => line.trim() !== '');

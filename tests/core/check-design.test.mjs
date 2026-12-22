@@ -257,6 +257,27 @@ test('themes: a space gives its own values to the tokens of its chain; an unlist
   });
 });
 
+test('themes: without tokens.css the tokens are not compared, the errors stay (an empty tokens.css is compared)', () => {
+  const input = {
+    config: { themes: [{ id: 'dark' }], theme: 'nope' },
+    spaces: [{ id: '' }, { id: 'a' }],
+    themeFiles: [{ id: 'other', text: ':root {\n  --zz: 1;\n}' }],
+    themeExists: new Set(),
+    spaceThemeFiles: new Map([['a', [{ id: 'extra', text: ':root {\n  --yy: 1;\n}' }]]]),
+  };
+  const errors = [
+    'tokens/themes/other.css: theme not listed in design.json "themes"',
+    'design.json: theme dark has no tokens/themes/dark.css',
+    'a/tokens/themes/extra.css: theme not listed in design.json "themes"',
+    'design.json: "theme" nope is not a listed theme',
+  ];
+  assert.deepEqual(themeProblems(themeInput({ ...input, baseTokens: null })), { errors, warnings: [] });
+  assert.deepEqual(themeProblems(themeInput({ ...input, baseTokens: '' })), {
+    errors,
+    warnings: ['tokens/themes/other.css: tokens not in tokens.css (--zz)', 'a/tokens/themes/extra.css: tokens not in the tokens of its chain (--yy)'],
+  });
+});
+
 test('development sections: an id written ./zz names its document as written (0.1.x joined the path: pages/zz/page.md), accepted and pinned', () => {
   const config = { pages: [{ id: './zz' }], components: [], target: { frontend: 'x' } };
   assert.deepEqual(developmentDocs(config), ['pages/./zz/page.md']);

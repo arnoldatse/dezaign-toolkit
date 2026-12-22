@@ -152,6 +152,28 @@ describe('the UI folder of the design is a link', () => {
   });
 });
 
+describe('a style write through a link', () => {
+  test('a component folder linked outside is refused, and the file there is unchanged', async () => {
+    const [copy, outside] = [makeDesignCopy(), outsideFolder()];
+    const css = '.out {\n  color: blue;\n}\n';
+    writeFileSync(join(outside.dir, 'out.css'), css);
+    link(outside.dir, join(copy.dir, 'ui', 'components', 'out'));
+    const { answer } = await composeServer({ content: copy.dir, toolkit: TOOLKIT });
+    const server = await listen(answer, 0);
+    try {
+      const body = { file: 'components/out/out.css', selector: '.out', property: 'color', value: 'red' };
+      const response = await send(server.address().port, 'PATCH', '/__styles', { body });
+      assert.deepEqual([response.status, response.text], [400, 'Path not allowed: ui/components/out/out.css']);
+      assert.equal(readFileSync(join(outside.dir, 'out.css'), 'utf8'), css);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+      copy.cleanup();
+      outside.cleanup();
+    }
+  });
+});
+
 describe('check with real links', () => {
   const UNREACHABLE = (path) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
   const checked = async (content) => (await composeDesign({ content, toolkit: TOOLKIT })).checkDesign.execute({ designDir: 'design' });

@@ -1,4 +1,5 @@
-// Rules of the style edits (toolkit/tools/core/styles.mts): exact literals observed from 0.1.x.
+// Rules of the style edits (toolkit/tools/core/styles.mts): exact literals observed from 0.1.x, except the values
+// holding `$`, written as typed since DT-30.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkDeclaration, editRule } from '../../dist/toolkit/tools/core/styles.mjs';
@@ -61,6 +62,18 @@ test('only a top-level rule is edited: not one inside @media, after a comment, a
 test('editRule: a rule whose body holds a nested block is closed by its own brace', () => {
   assert.equal(editRule('.a {\n  color: red;\n  .b { color: blue; }\n}\n.c { x: 1; }\n', '.a', 'margin', '0'), '.a {\n  color: red;\n  .b { color: blue; }\n  margin: 0;\n}\n.c { x: 1; }\n');
   assert.equal(editRule('.a {\n  color: red;\n  .b { color: blue; }\n}\n', '.a', 'color', 'green'), '.a {\n  color: green;\n  .b { color: blue; }\n}\n');
+});
+
+test('a value holding the patterns of String.replace is written as typed, in a changed, added or new declaration', () => {
+  for (const value of ['$&', '$`', "$'", '$1', '$$']) {
+    assert.equal(editRule('.a {\n  color: red;\n}\n', '.a', 'color', value), `.a {\n  color: ${value};\n}\n`, value);
+    assert.equal(editRule('.a {\n  color: red;\n}\n', '.a', 'margin', value), `.a {\n  color: red;\n  margin: ${value};\n}\n`, value);
+    assert.equal(editRule('', '.b', 'color', value), `\n.b {\n  color: ${value};\n}\n`, value);
+  }
+});
+
+test('a changed declaration keeps its indentation as written', () => {
+  assert.equal(editRule('.a {\n\tcolor: red;\n}\n', '.a', 'color', 'blue'), '.a {\n\tcolor: blue;\n}\n');
 });
 
 test('a space before the colon of a declaration does not hide it', () => {
