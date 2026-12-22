@@ -71,6 +71,17 @@ test('a design with no spaces describes the shared space only; no design.json is
   await refusedLater(() => new DescribeSpacesUseCase({ files: new MemoryDesignFiles() }).execute(), ...MISSING_DESIGN);
 });
 
+test('an id written with extra slashes or "." is looked at in its folder and given back as written; ".." and a backslash are refused', async () => {
+  const describeIds = (ids) => {
+    const files = new MemoryDesignFiles({ 'design.json': JSON.stringify({ spaces: ids.map((id) => ({ id, title: 'T' })) }), 'ui/client/tokens/tokens.css': '', 'ui/client/web/spec/index.html': '' });
+    return new DescribeSpacesUseCase({ files }).execute();
+  };
+  const spaces = await describeIds(['client/', '/client', './client', 'client//web']);
+  assert.deepEqual(spaces.slice(1).map((space) => [space.id, space.files.tokens, space.files.spec]), [['client/', true, false], ['/client', true, false], ['./client', true, false], ['client//web', false, true]]);
+  await assert.rejects(describeIds(['a/../client']), { message: 'Path not allowed: ui/a/../client/tokens/tokens.css' });
+  await assert.rejects(describeIds(['client\\web']), { message: 'Path not allowed: ui/client\\web/tokens/tokens.css' });
+});
+
 test('creating a space lists it with the missing spaces above it, sorted, and gives its empty folder a .gitkeep', async () => {
   const files = fixture();
   assert.deepEqual(await new CreateSpaceUseCase({ files }).execute({ id: ' /shop/web-app/ ', title: '', platform: 'mobile' }), { id: 'shop/web-app' });

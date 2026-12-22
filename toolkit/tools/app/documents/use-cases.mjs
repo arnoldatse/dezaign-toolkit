@@ -106,7 +106,7 @@ export class MoveDocumentUseCase {
     const [source, target] = [core.checkPath(from), core.checkPath(to)];
     if (await this.files.kind(target)) throw documentExistsError(target);
     // a missing document leaves nothing behind (0.1.x made the target folder first, then failed on the rename)
-    if (!(await this.files.kind(source))) throw fileMissingError(source);
+    if (!(await this.files.kind(source))) throw fileMissingError(source, { to: target });
     await this.files.makeFolder(parentOf(target));
     await fillFolder(this.files, parentOf(target));
     await this.files.move(source, target);

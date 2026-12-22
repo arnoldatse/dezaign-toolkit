@@ -3,7 +3,7 @@
 // is a literal observed from the code before the clean-architecture refactor; the refactor must keep them all.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
 
@@ -601,14 +601,18 @@ describe('/__wireframes, /__diagrams and /__shapes', () => {
 });
 
 describe('/__documents', () => {
-  const toolkit = server();
+  // the day a document was changed is the time of its file, which a clone sets: given here
+  const toolkit = server((dir) => {
+    const noon = new Date('2026-03-04T12:00:00.000Z');
+    for (const path of ['documents/features/home.md', 'architecture/docs/overview.md']) utimesSync(join(dir, path), noon, noon);
+  });
   const NOT_A_DOCUMENT = (path) => `Not a document path: ${path} (documents/<folders>/<name>.md or architecture/docs/<folders>/<name>.md)`;
 
   test('GET lists the documents of a root, and reads one', async () => {
-    const home = { path: 'documents/features/home.md', title: 'Home (example feature)', folder: 'features', updated: '2026-12-12' };
+    const home = { path: 'documents/features/home.md', title: 'Home (example feature)', folder: 'features', updated: '2026-03-04' };
     assert.deepEqual(answer(await toolkit.send('GET', '/__documents')), found(200, [home]));
     assert.deepEqual(answer(await toolkit.send('GET', '/__documents?root=documents')), found(200, [home]));
-    assert.deepEqual(answer(await toolkit.send('GET', '/__documents?root=architecture/docs')), found(200, [{ path: 'architecture/docs/overview.md', title: 'Architecture overview (example)', folder: '', updated: '2026-12-12' }]));
+    assert.deepEqual(answer(await toolkit.send('GET', '/__documents?root=architecture/docs')), found(200, [{ path: 'architecture/docs/overview.md', title: 'Architecture overview (example)', folder: '', updated: '2026-03-04' }]));
     const one = await toolkit.send('GET', '/__documents?path=documents/features/home.md');
     assert.deepEqual({ status: one.status, path: one.data.path, text: one.data.text === read(toolkit.dir, 'documents/features/home.md') }, { status: 200, path: 'documents/features/home.md', text: true });
   });

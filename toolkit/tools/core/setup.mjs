@@ -1,7 +1,7 @@
 // Pure rules of `dezaign init`, `adopt` and `skills`: reading the options, choosing the agent tools, turning an agent file
 // into the one of another tool. No I/O (setup.mjs does the files and the questions).
 import { DesignError } from './errors.mjs';
-import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, uiPath } from './layout.mjs';
+import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, uiPath } from './layout.mjs';
 
 /** The agent tools the toolkit installs its agent for. */
 export const AGENT_TOOLS = Object.freeze(['claude', 'codex']);
@@ -190,7 +190,7 @@ export const noToolLine = () => 'No agent tool found: --agents claude,codex puts
 export const designDirOption = (value) => (value ?? 'design').replace(/[\\/]+$/, '');
 
 /** The folder name asked by --dir as a path of the file ports: `/` for `\\`, no empty segment, no `.` ('' is the root of the repository). */
-export const designDirPath = (dir) => dir.replace(/\\/g, '/').split('/').filter((segment) => segment !== '' && segment !== '.').join('/');
+export const designDirPath = (dir) => cleanSegments(dir.replace(/\\/g, '/'));
 
 /** The refusal of a --dir that is not a folder inside the repository. */
 export const setupDirError = (dir) => new DesignError('setup-dir', `--dir ${dir}: a folder inside the repository is needed (no absolute path, no drive letter, no ..)`, { dir });

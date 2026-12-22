@@ -63,6 +63,27 @@
     "toolkit/tools/app/deliver/errors.mjs",
     "toolkit/tools/app/setup/use-cases.mjs",
     "toolkit/tools/app/shared/names.mjs",
-    "toolkit/tools/app/shared/cleanup.mjs"
+    "toolkit/tools/app/shared/cleanup.mjs",
+    "toolkit/tools/details/composition.mjs",
+    "toolkit/tools/details/config/design.mjs",
+    "toolkit/tools/details/fs/design-files.mjs",
+    "toolkit/tools/details/fs/project-files.mjs",
+    "toolkit/tools/details/fs/file-times.mjs",
+    "toolkit/tools/details/fs/temp-folders.mjs",
+    "toolkit/tools/details/system/clock.mjs",
+    "toolkit/tools/details/system/output.mjs",
+    "toolkit/tools/details/system/prompt.mjs",
+    "toolkit/tools/details/system/process-runner.mjs",
+    "toolkit/tools/details/http/wire.mjs",
+    "toolkit/tools/details/http/error-text.mjs",
+    "toolkit/tools/details/http/static.mjs",
+    "toolkit/tools/details/http/route.mjs",
+    "toolkit/tools/details/http/routes.mjs",
+    "toolkit/tools/details/http/routes/canvases.mjs",
+    "toolkit/tools/details/http/routes/comments.mjs",
+    "toolkit/tools/details/http/routes/documents.mjs",
+    "toolkit/tools/details/http/routes/edits.mjs",
+    "toolkit/tools/details/http/routes/spaces.mjs",
+    "toolkit/tools/details/http/server.mjs"
   ]
 }

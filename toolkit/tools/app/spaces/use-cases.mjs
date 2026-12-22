@@ -8,7 +8,7 @@ import * as core from '../../core/spaces-config.mjs';
 import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
-import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
+import { LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
 import { moved, sortedKeys } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { countFiles, exists, parentOf, readDesign, writeJson } from '../shared/files.mjs';
@@ -55,7 +55,8 @@ export class DescribeSpacesUseCase {
     const design = await readDesign(files);
     const all = [{ id: '', title: '' }, ...(design.spaces ?? [])];
     return Promise.all(all.map(async (space) => {
-      const base = ui(space.id);
+      // an id written by hand is cleaned as the join of 0.1.x did (`client/`, `./client`); it is given back as written
+      const base = ui(cleanSegments(space.id));
       const [tokens, themes, styles, i18n, components, spec] = await Promise.all([
         exists(files, `${base}/tokens/tokens.css`),
         namesIn(files, `${base}/tokens/themes`, (name) => name.endsWith('.css')).then((names) => names.map((name) => name.slice(0, -4))),

@@ -47,6 +47,8 @@ export const LAYOUT = Object.freeze({
   commentsFile: 'comments.json',
   /** The UI design (pages, components, tokens, texts, wireframes, changes, screenshots), and the spaces under it. */
   ui: UI,
+  /** The architecture (diagrams, shapes, documents). */
+  architecture: ARCHITECTURE,
   /** The documents of the project. */
   documents: 'documents',
   /** The wireframes of the owner, under `ui/`. */
@@ -78,6 +80,9 @@ export const FEATURE_PARTS = Object.freeze([UI, UI_LAYOUT.wireframes, ARCHITECTU
 
 /** The parts that hold folders in `design.json` (the folders of the pages and of the components), and that move into a space. */
 export const FOLDER_PARTS = Object.freeze([UI_LAYOUT.pages, UI_LAYOUT.components]);
+
+/** A path written with `/` without its empty and `.` segments (`./client//web/` is `client/web`); `..` is kept, to be refused. */
+export const cleanSegments = (path) => path.split('/').filter((segment) => segment !== '' && segment !== '.').join('/');
 
 /** Whether a path is of the form the file ports accept: `/` as separator, no leading slash, no empty segment, no `.`, no `..`, no backslash ('' is the root). */
 export const isPortPath = (path) => path === '' || (!path.includes('\\') && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'));

@@ -89,7 +89,7 @@ test('a move refuses a bad path, a taken target and a missing source (checked be
   await refusedLater(() => move.execute({ from: 'x.md', to: 'documents/c.md' }), 'document-path', BAD_PATH('x.md'), { path: 'x.md' });
   await refusedLater(() => move.execute({ from: 'documents/a.md', to: 'x.md' }), 'document-path', BAD_PATH('x.md'), { path: 'x.md' });
   await refusedLater(() => move.execute({ from: 'documents/a.md', to: 'documents/b.md' }), 'document-exists', 'documents/b.md already exists', { path: 'documents/b.md' });
-  await refusedLater(() => move.execute({ from: 'documents/nope.md', to: 'documents/new/c.md' }), 'file-missing', 'No such file: documents/nope.md', { path: 'documents/nope.md' });
+  await refusedLater(() => move.execute({ from: 'documents/nope.md', to: 'documents/new/c.md' }), 'file-missing', 'No such file: documents/nope.md', { path: 'documents/nope.md', to: 'documents/new/c.md' });
   assert.equal(await files.kind('documents/new'), null);
   assert.deepEqual(files.writes, []);
 });

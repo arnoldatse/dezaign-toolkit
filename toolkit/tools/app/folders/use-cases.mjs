@@ -109,10 +109,20 @@ export class RenameFolderUseCase {
     return { folder: target };
   }
 
+  // The files below a folder with the extension. A listing gives a link as a file: one that is broken or leads to a folder is
+  // left out, as 0.1.x left it; one that leads to a file is handled.
+  async #filesOfKind(folder, extension) {
+    const out = [];
+    for (const path of await filesUnder(this.files, folder)) {
+      if (path.endsWith(extension) && (await this.files.kind(path)) === 'file') out.push(path);
+    }
+    return out;
+  }
+
   // their JSON holds their id, and their image is made again: each one moves through its use case
   async #moveCanvases(name, base, folders, source, moved) {
     const moveOne = name === 'wireframes' ? this.moveWireframe : this.moveDiagram;
-    for (const file of (await filesUnder(this.files, `${base}/${source}`)).filter((item) => item.endsWith('.json'))) {
+    for (const file of await this.#filesOfKind(`${base}/${source}`, '.json')) {
       const id = file.slice(base.length + 1, -5);
       await moveOne.execute({ from: id, to: moved(id) });
     }
@@ -127,7 +137,7 @@ export class RenameFolderUseCase {
   async #moveDocuments(base, source, target) {
     await this.files.makeFolder(parentOf(`${base}/${target}`));
     await this.files.move(`${base}/${source}`, `${base}/${target}`);
-    for (const file of (await filesUnder(this.files, `${base}/${target}`)).filter((item) => item.endsWith('.md'))) {
+    for (const file of await this.#filesOfKind(`${base}/${target}`, '.md')) {
       await this.fixEmbedPaths.execute({ path: file });
     }
   }

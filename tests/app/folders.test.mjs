@@ -103,6 +103,33 @@ test('renaming a folder of pages moves the pages inside it and the kept folders,
   await refusedLater(() => rename.execute({ area: 'components', path: 'a', to: 'b' }), 'folder-missing', 'No folder a', { folder: 'a' });
 });
 
+/** A listing gives a link as a file (the `DesignFiles` port): here a broken one and one that leads to a folder, in two folders. */
+class LinkedDesignFiles extends MemoryDesignFiles {
+  constructor(files, linked) {
+    super(files);
+    this.linked = linked;
+  }
+
+  async list(path) {
+    const links = this.linked.includes(path) ? ['broken', 'folder'].flatMap((name) => [{ name: `${name}.json`, folder: false }, { name: `${name}.md`, folder: false }]) : [];
+    return [...await super.list(path), ...links];
+  }
+
+  async kind(path) {
+    const [, link] = /\/(broken|folder)\.(?:json|md)$/.exec(path) ?? [];
+    if (link) return link === 'folder' ? 'folder' : null;
+    return super.kind(path);
+  }
+}
+
+test('a rename of documents or wireframes leaves out a link that is broken or leads to a folder; the files follow', async () => {
+  const wireframe = (id) => json({ id, title: 'T', page: null, width: 240, height: 240, note: '', elements: [], updated: '2031-03-04' });
+  const { files, rename } = setup(new LinkedDesignFiles({ 'ui/wireframes/mobile/a.json': wireframe('mobile/a'), 'documents/notes/a.md': 'a\n' }, ['ui/wireframes/mobile', 'documents/phone']));
+  assert.deepEqual(await rename.execute({ area: 'wireframes', path: 'mobile', to: 'phone' }), { folder: 'phone' });
+  assert.deepEqual(await rename.execute({ area: 'documents', path: 'notes', to: 'phone' }), { folder: 'phone' });
+  assert.deepEqual(pathsOf(files), ['documents/phone/a.md', 'ui/wireframes/phone/a.json', 'ui/wireframes/phone/a.svg']);
+});
+
 test('renaming a folder of pages or components when design.json (or the space) has no "folders" key: the entries move, no "folders" key is added', async () => {
   // no "folders" key at the root nor in the space: the point of the test
   const { files, rename } = withDesign({}, { pages: [{ id: 'p', space: 'web', folder: 'old' }], spaces: [{ id: 'web' }] });
@@ -190,6 +217,7 @@ test('moving a page or a component into a folder: its "folder" changes and the f
   assert.deepEqual(await move.execute({ area: 'pages', id: 'web-home', to: 'kept', space: 'web' }), { id: 'web-home' });
   assert.deepEqual(designOf(files).spaces, DESIGN.spaces);
   await refusedLater(() => move.execute({ area: 'pages', id: 'web-home', to: 'x' }), 'folder-item-missing', 'No page web-home in design.json', { kind: 'page', id: 'web-home' });
+  await refusedLater(() => move.execute({ area: 'documents', id: 'documents/nope.md', to: 'x' }), 'file-missing', 'No such file: documents/nope.md', { path: 'documents/nope.md', to: 'documents/x/nope.md' });
   await refusedLater(() => move.execute({ area: 'components', id: 'nope', to: 'x' }), 'folder-item-missing', 'No component nope in design.json', { kind: 'component', id: 'nope' });
   await refusedLater(() => move.execute({ area: 'pages', id: 'home', to: 'X' }), 'folder-name', NAME('X'), { path: 'X' });
 });

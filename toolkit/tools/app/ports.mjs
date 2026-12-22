@@ -13,6 +13,8 @@
  * gives null like a missing file (0.1.x either fell back to a default or failed with the raw file system text, which a port cannot
  * carry), and `list` of a file gives [] like a missing folder (0.1.x: readdir(...).catch(() => [])). What the file system refuses stays refused: `makeFolder` over a file, `write` over a folder,
  * `removeFile` of a folder and `move` of something that is not there all reject. `list` gives no order: a caller that needs one sorts.
+ * `read` and `kind` follow symbolic links as `fs.stat` does (a link to a folder is a folder); `list` marks an entry as a folder
+ * only for a real folder, never for a symbolic link, so that a walk never loops.
  *
  * @typedef {object} DesignFiles
  * @property {(path: string) => Promise<string | null>} read the text of a file (UTF-8), or null when there is no such file
@@ -49,10 +51,9 @@
  * there). Files may be binary: the `Bytes` methods do not touch the content, the text ones read and write UTF-8 (a byte order mark
  * stays in the text, nothing is converted).
  *
- * Known limits of the port (0.1.x behavior, decided by the adapter of unit 3a): `kind`, `read` and `readBytes` follow symbolic
- * links as `fs.stat` does (a link to a folder is a folder); `list` marks an entry as a folder only for a real folder, never for a link
- * (what a link is reported as, a file or left out, and whether a link may leave the root, are the adapter's call, the 0.2.0 symlink
- * ticket); `writeBytes` does not keep the mode of the file it copies (0.1.x `fs.cp` did; no tracked file of the package is executable);
+ * Known limits of the port (0.1.x behavior): `kind`, `read` and `readBytes` follow symbolic links as `fs.stat` does (a link to a
+ * folder is a folder); `list` marks an entry as a folder only for a real folder and reports a link as a file (whether a link may
+ * leave the root is the 0.2.0 symlink ticket); `writeBytes` does not keep the mode of the file it copies (0.1.x `fs.cp` did; no tracked file of the package is executable);
  * a file whose name holds a backslash cannot be reached, the path grammar refuses it.
  *
  * @typedef {object} ProjectFiles

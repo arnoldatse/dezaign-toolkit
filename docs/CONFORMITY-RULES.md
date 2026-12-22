@@ -50,7 +50,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: code that calls a core rule and turns its error into a message for the user (a command, a route, a store wrapper) converts only `DesignError`; any other error is rethrown.
 - **Risk**: a defect (a TypeError) disguised as a user message hides the bug and changes the crash behavior of 0.1.x.
-- **Scope**: `toolkit/tools/*.mjs` now; `details/cli` and `details/http` later. Applies to the rules of `tools/core`, which throw `DesignError`; `check.mjs` also catches the plain `Error` of `lib/core` `normalize` and a `SyntaxError` on purpose (those are the data errors it reports).
+- **Scope**: `toolkit/tools/*.mjs` now; `details/cli` later. Exception (decision proxy, DT-19a unit 3a, Q1): the two route shapes of `toolkit/tools/details/http/route.mjs` answer every failure of the action with its text, as 0.1.x did, while the 0.1.x API is frozen (telling a `DesignError` from a defect there joins the 0.2.0 Debt on key-based responses); `details/cli` stays under the rule. Applies to the rules of `tools/core`, which throw `DesignError`; `check.mjs` also catches the plain `Error` of `lib/core` `normalize` and a `SyntaxError` on purpose (those are the data errors it reports).
 - **Check**: review; a `catch (error)` near `fail(` or `send(` starts with `if (!(error instanceof DesignError)) throw error;`.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
@@ -181,3 +181,51 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app/`.
 - **Check**: review; the core test of each function pins its text (CR-03).
 - **Source**: the guardians' round 1 on DT-19a unit 2b (app): clean architecture To fix 2, conformity C3; Q1 of the decision proxy.
+
+### CR-23 — A route or a command never computes again what a use case decided
+
+- **Rule**: a route or a command does not compute again a path or a value a use case decided (a target path, a validation): what it needs to word an error comes in the `params` of the `DesignError`.
+- **Risk**: two copies of one rule drift and the message names a path that was never used.
+- **Scope**: `toolkit/tools/details/http`, `toolkit/tools/details/cli`.
+- **Check**: review; `grep -rn "targetId\|checkFolder\|checkPath" toolkit/tools/details` finds nothing.
+- **Source**: the clean architecture and conformity guardians's round 1 on DT-19a unit 3a (2026-12-22).
+
+### CR-24 — An HTTP answer is started only when its content is ready
+
+- **Rule**: a route reads or computes everything before `writeHead`, and the last-resort handler checks `headersSent` before it answers.
+- **Risk**: a failure after the header makes the last-resort handler throw, and the server stops.
+- **Scope**: `toolkit/tools/details/http`.
+- **Check**: review; no `await` follows a `writeHead` (`grep -n -A2 writeHead`).
+- **Source**: the reliability guardian's round 1 on DT-19a unit 3a (2026-12-22).
+
+### CR-25 — Every external program is started through `NodeProcessRunner`
+
+- **Rule**: an external program is run through the `ProcessRunner` adapter, which gives the system an absolute path on Windows. Outside it only `process.execPath` is spawned.
+- **Risk**: on Windows a program named without a path is looked for in the working folder first, so a file of a cloned repository runs instead of the installed program.
+- **Scope**: `toolkit/tools/details`, the commands once rewired (unit 3b). Debt until then: `toolkit/tools/deliver.mjs` and `toolkit/tools/setup.mjs` still spawn by name (deleted or rewired in 3b).
+- **Check**: `grep -rn "node:child_process" toolkit/tools` finds only the runner (and calls of `process.execPath`).
+- **Source**: the reliability guardian's round 1 on DT-19a unit 3a (2026-12-22).
+
+### CR-26 — A refusal is tested with a target that exists
+
+- **Rule**: a test that a path or a request is refused uses a target that exists and would be served or written if the guard were removed.
+- **Risk**: a 404 for a file that is not there proves nothing about the guard.
+- **Scope**: `tests/**`, every confinement or access test.
+- **Check**: review; deleting the guard on a copy must fail the test.
+- **Source**: the test guardian's round 1 on DT-19a unit 3a (2026-12-22).
+
+### CR-27 — Every method of a file port that takes a path is in the refused-path table
+
+- **Rule**: the contract suite of a file port gives the refused paths to every method that takes a path.
+- **Risk**: a new method can skip the confinement unseen.
+- **Scope**: `tests/details/file-ports.test.mjs` and the adapters of `details/fs/`.
+- **Check**: review; the table names every path method of the port.
+- **Source**: the test guardian's round 1 on DT-19a unit 3a (2026-12-22).
+
+### CR-28 — A test that expects the time or the day of a file sets it itself
+
+- **Rule**: a test that expects the time or the day of a file sets it with `utimes`.
+- **Risk**: a clone or a copy changes the times, so the test passes on one machine only.
+- **Scope**: `tests/**`.
+- **Check**: run the tests on a fresh clone.
+- **Source**: the test guardian's round 1 on DT-19a unit 3a (2026-12-22).

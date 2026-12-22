@@ -12,4 +12,6 @@ test('a DesignError is an Error with a name, a code, its message and its params 
 test('fileMissingError names the path of the file that is not there', () => {
   const error = fileMissingError('ui/tokens/tokens.css');
   assert.deepEqual({ code: error.code, message: error.message, params: error.params }, { code: 'file-missing', message: 'No such file: ui/tokens/tokens.css', params: { path: 'ui/tokens/tokens.css' } });
+  const moved = fileMissingError('documents/a.md', { to: 'documents/b.md' });
+  assert.deepEqual({ code: moved.code, message: moved.message, params: moved.params }, { code: 'file-missing', message: 'No such file: documents/a.md', params: { path: 'documents/a.md', to: 'documents/b.md' } });
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, isPortPath, joinPath, uiPath } from '../../toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isPortPath, joinPath, uiPath } from '../../toolkit/tools/core/layout.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
@@ -14,6 +14,7 @@ test('the names at the root of the design folder, frozen', () => {
     designFile: 'design.json',
     commentsFile: 'comments.json',
     ui: 'ui',
+    architecture: 'architecture',
     documents: 'documents',
     wireframes: 'ui/wireframes',
     diagrams: 'architecture/diagrams',
@@ -85,6 +86,11 @@ test('CR-18: every name of the layout is read somewhere, and no core or app file
     .flatMap(({ file, text }) => text.split('\n').map((line, index) => ({ line, where: `${file.slice(TOOLS.length)}:${index + 1}` })))
     .filter(({ line }) => /['`"](ui|architecture|documents)\//.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
   assert.deepEqual(written.map(({ where }) => where), []);
+});
+
+test('a path cleaned of its empty and "." segments; ".." is kept, to be refused', () => {
+  const cases = [['client/', 'client'], ['/client', 'client'], ['./client', 'client'], ['client//web', 'client/web'], ['.', ''], ['', ''], ['a/../client', 'a/../client']];
+  for (const [path, clean] of cases) assert.equal(cleanSegments(path), clean, path);
 });
 
 test('the form of the paths the file ports accept', () => {
