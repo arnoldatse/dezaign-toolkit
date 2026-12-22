@@ -12,7 +12,7 @@ import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/mem
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { CONFIG, validDesign } from './helpers/check-design.mjs';
 import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
-import { SCENARIOS } from './helpers/check-scenarios.mjs';
+import { CHANGE, DONE, SCENARIOS } from './helpers/check-scenarios.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
 const clock = new FixedClock();
@@ -71,18 +71,66 @@ test('check: a design in the old layout (no ui/, its pages at the root) is told 
   assert.deepEqual(design.reads, []);
 });
 
-test('check: no ui/ and no old pages is not the old layout: the check goes on and stops on what it needs; old pages next to a ui/ are not the old layout either', async () => {
-  const bare = setup({ only: { 'design.json': JSON.stringify(CONFIG) } });
-  await refusedLater(() => bare.check.execute({ designDir: 'content' }), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css' });
+test('check: no ui/ and no old pages is not the old layout: the check goes on; old pages next to a ui/ are not the old layout either', async () => {
+  const bare = await setup({ only: { 'design.json': JSON.stringify(CONFIG) } }).check.execute({ designDir: 'content' });
+  assert.deepEqual([bare.errors, bare.exitCode], [[
+    'No such file: ui/tokens/tokens.css',
+    'No such file: ui/DECISIONS.md',
+    'pages/home: declared in design.json, folder missing',
+    'components/button: declared in design.json, folder missing',
+    'components/index.js: button not imported',
+    'components/components.css: button not imported',
+    'spec/index.html: missing (the design specification page)',
+    'spec/screens.json: missing (the design specification page)',
+    'i18n/en.json: missing',
+    'i18n/fr.json: missing',
+  ], 1]);
   assert.equal((await setup({ files: { 'pages/home/index.html': '<p></p>' } }).check.execute({ designDir: 'content' })).exitCode, 0);
 });
 
-test('check: what 0.1.x stopped on stops the check (a missing or damaged design.json, tokens.css or DECISIONS.md, no "pages")', async () => {
+const NO_SHOTS = 'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
+const UNREACHABLE = (path) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
+const SPEC_MISSING = 'spec/index.html: missing (the design specification page)';
+const resultWith = (errors, warnings = []) => ({ errors, warnings: [NO_SHOTS, ...warnings], lines: [...[NO_SHOTS, ...warnings].map((text) => `warning: ${text}`), ...errors.map((text) => `error: ${text}`), `\n${errors.length} error(s)`], exitCode: 1 });
+
+test('check: a missing tokens.css or DECISIONS.md is listed and the check goes on', async () => {
+  const run = (files) => setup({ files: { 'ui/spec/index.html': null, ...files } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(await run({ 'ui/tokens/tokens.css': null }), resultWith(['No such file: ui/tokens/tokens.css', SPEC_MISSING]));
+  assert.deepEqual(await run({ 'ui/DECISIONS.md': null }), resultWith(['No such file: ui/DECISIONS.md', SPEC_MISSING]));
+  assert.deepEqual(await run({ 'ui/tokens/tokens.css': null, 'ui/DECISIONS.md': null }), resultWith(['No such file: ui/tokens/tokens.css', 'No such file: ui/DECISIONS.md', SPEC_MISSING]));
+  // a folder in place of the file is not the file
+  assert.deepEqual(await run({ 'ui/tokens/tokens.css': null, 'ui/tokens/tokens.css/a.txt': '' }), resultWith(['No such file: ui/tokens/tokens.css', SPEC_MISSING]));
+});
+
+test('check: without tokens.css the token names of a theme are not compared; without DECISIONS.md the changes are still checked', async () => {
+  const theme = { 'ui/tokens/themes/dark.css': ":root[data-theme='dark'] {\n  --color-nope: #000;\n}\n" };
+  const config = { ...CONFIG, themes: [{ id: 'dark', title: 'Dark' }] };
+  const themed = await setup({ config, files: { ...theme, 'ui/tokens/tokens.css': null } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(themed, resultWith(['No such file: ui/tokens/tokens.css']));
+  const changed = await setup({ files: { 'ui/DECISIONS.md': null, 'ui/changes/DC-001-a.md': 'not a change\n' } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(changed, resultWith(['No such file: ui/DECISIONS.md', 'changes/DC-001-a.md: no front matter']));
+  const done = await setup({ files: { 'ui/DECISIONS.md': null, 'ui/changes/DC-001-first.md': `${CHANGE(DONE)}\n## What changed\n\n## Why\n` } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(done, resultWith(['No such file: ui/DECISIONS.md'], ['changes/DC-001-first.md: done but not in the backlog yet (npm run status)']));
+});
+
+test('check: without design.json the missing required files are listed and nothing else is checked', async () => {
+  const run = (files) => setup({ files: { 'ui/spec/index.html': null, ...files } }).check.execute({ designDir: 'content' });
+  const only = (errors) => ({ errors, warnings: [], lines: [...errors.map((text) => `error: ${text}`), `\n${errors.length} error(s)`], exitCode: 1 });
+  assert.deepEqual(await run({ 'design.json': null }), only(['No such file: design.json']));
+  assert.deepEqual(await run({ 'design.json': null, 'ui/DECISIONS.md': null }), only(['No such file: design.json', 'No such file: ui/DECISIONS.md']));
+  // the links that cannot be reached are still said
+  const linked = await setup({ files: { 'design.json': null }, links: ['ui/assets/logo'] }).check.execute({ designDir: 'content' });
+  assert.deepEqual(linked, {
+    errors: ['No such file: design.json'],
+    warnings: [UNREACHABLE('ui/assets/logo')],
+    lines: [`warning: ${UNREACHABLE('ui/assets/logo')}`, 'error: No such file: design.json', '\n1 error(s)'],
+    exitCode: 1,
+  });
+});
+
+test('check: what still stops the check (a damaged design.json, no "pages")', async () => {
   const run = (files, config) => setup({ files, config }).check.execute({ designDir: 'content' });
-  await refusedLater(() => run({ 'design.json': null, 'ui/pages/home/index.html': null }), 'file-missing', 'No such file: design.json', { path: 'design.json' });
   await assert.rejects(() => run({ 'design.json': '{' }), { name: 'SyntaxError', message: "Expected property name or '}' in JSON at position 1 (line 1 column 2)" });
-  await refusedLater(() => run({ 'ui/tokens/tokens.css': null }), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css' });
-  await refusedLater(() => run({ 'ui/DECISIONS.md': null }), 'file-missing', 'No such file: ui/DECISIONS.md', { path: 'ui/DECISIONS.md' });
   await assert.rejects(() => run({}, { ...CONFIG, pages: undefined }), { name: 'TypeError', message: 'config.pages is not iterable' });
 });
 
@@ -134,8 +182,6 @@ test('reads: the `.` and empty segments of a folder are dropped from the paths g
   assert.deepEqual(await filesWith(files, ['ui/x/../p'], ['.html']), []);
 });
 
-const UNREACHABLE = (path) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
-
 test('check: each listed entry that cannot be reached is one warning, in path order, and does not stop the check', async () => {
   // one of each kind the check reads: a stylesheet, a theme, a document, a change, a source of a page, a picture, a root file, a root folder
   const links = ['ui/styles/out.css', 'ui/tokens/themes/out.css', 'documents/out.md', 'ui/changes/DC-009-out.md', 'comments.json', 'architecture', 'ui/assets/logo', 'ui/pages/home/out.js', 'ui/screenshots/pages/home/out.png'];
@@ -171,9 +217,10 @@ test('check: a required file behind a link that cannot be reached is reported wi
   }
 });
 
-test('check: a required file that is simply not there stops the check as before, even with a link elsewhere', async () => {
-  const { check } = setup({ files: { 'ui/tokens/tokens.css': null }, links: ['ui/tokens/tokens', 'ui/assets/logo'] });
-  await refusedLater(() => check.execute({ designDir: 'content' }), 'file-missing', 'No such file: ui/tokens/tokens.css', { path: 'ui/tokens/tokens.css' });
+test('check: a required file that is simply not there is one error, the links elsewhere stay warnings', async () => {
+  const { check } = setup({ files: { 'ui/tokens/tokens.css': null }, links: ['ui/assets/logo'] });
+  const result = await check.execute({ designDir: 'content' });
+  assert.deepEqual([result.errors, result.warnings, result.exitCode], [['No such file: ui/tokens/tokens.css'], [UNREACHABLE('ui/assets/logo'), NO_SHOTS], 1]);
 });
 
 test('check: a link to a folder of the design is not warned about, and one named like a file to read does not stop the check', async () => {
@@ -223,7 +270,6 @@ test('reads: a link that is not a file is not among the files of a folder', asyn
 });
 
 const BACKSLASH = (path) => `${path}: cannot be read (a backslash in its name): rename it`;
-const NO_SHOTS = 'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
 
 test('check: a file or a folder with a backslash in its name is warned about and does not stop the check', async () => {
   const files = { 'ui/styles/a\\b.css': '', 'documents/a\\b.md': '', 'documents/c\\d/e.md': '', 'ui/changes/DC-009\\x.md': '', 'ui/changes/no\\te.txt': '' };

@@ -7,8 +7,8 @@ import { CONFIG, SECTIONS, validDesign } from './check-design.mjs';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const SHOT = { 'ui/screenshots/pages/home/default.png': 'png', 'ui/screenshots/components/button/default.png': 'png' };
-const CHANGE = (fields) => `---\n${Object.entries(fields).map(([key, value]) => `${key}: ${value}`).join('\n')}\n---\n# Change\n`;
-const DONE = { id: 'DC-001', title: 'First', status: 'done', design: 'validated', backlog: 'not-synced', ticket: 'none', syncedOn: 'none' };
+export const CHANGE = (fields) => `---\n${Object.entries(fields).map(([key, value]) => `${key}: ${value}`).join('\n')}\n---\n# Change\n`;
+export const DONE = { id: 'DC-001', title: 'First', status: 'done', design: 'validated', backlog: 'not-synced', ticket: 'none', syncedOn: 'none' };
 /** The same time (ms) for every path given. */
 const at = (time, paths) => Object.fromEntries(paths.map((path) => [path, time]));
 /** The base shapes of the toolkit (toolkit/shapes/), by name: the message of an unknown shape lists them. */

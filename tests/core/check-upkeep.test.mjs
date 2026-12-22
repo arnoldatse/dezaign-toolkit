@@ -1,7 +1,7 @@
 // The rules of `npm run check` about what is kept up to date, and its report (core/check-upkeep.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, templateHeadings, unreachableWarnings } from '../../dist/toolkit/tools/core/check-upkeep.mjs';
+import { blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, missingFileErrors, oldLayoutMessage, REQUIRED_FILES, screenshotWarnings, templateHeadings, unreachableWarnings } from '../../dist/toolkit/tools/core/check-upkeep.mjs';
 
 test('the message of the old layout names the design folder', () => {
   assert.equal(oldLayoutMessage('content'), 'error: the design is in the old layout (content/pages/…): run npm run migrate (it moves the UI design into content/ui/)');
@@ -72,6 +72,16 @@ test('unreachableWarnings says of each path that it cannot be read and what to d
 
 test('unreachableWarnings: a name with a backslash is there, and is to be renamed', () => {
   assert.deepEqual(unreachableWarnings(['ui/a\\b.css']), ['ui/a\\b.css: cannot be read (a backslash in its name): rename it']);
+});
+
+test('the required files are design.json, the tokens and the decisions, and the list is frozen', () => {
+  assert.deepEqual(REQUIRED_FILES, ['design.json', 'ui/tokens/tokens.css', 'ui/DECISIONS.md']);
+  assert.equal(Object.isFrozen(REQUIRED_FILES), true);
+});
+
+test('missingFileErrors: one error per path, none without a path', () => {
+  assert.deepEqual(missingFileErrors([]), []);
+  assert.deepEqual(missingFileErrors(['design.json', 'ui/tokens/tokens.css', 'ui/DECISIONS.md']), ['No such file: design.json', 'No such file: ui/tokens/tokens.css', 'No such file: ui/DECISIONS.md']);
 });
 
 test('blockedFileErrors: each required file that is unreachable or below an unreachable folder, in the order of the required files', () => {

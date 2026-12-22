@@ -336,16 +336,12 @@ describe('the folders of a space are changed in that space', () => {
   });
 });
 
-// KNOWN BUG of 0.1.x (docs/ARCHITECTURE.md): the style and theme use cases build `ui` + file with no separator, so the folders
-// they write are `uitokens/` and `uicomponents/` next to `ui/`. The ticket that fixes it changes this fixture.
 describe('the themes and styles that are written', () => {
   let toolkit;
   before(async () => {
     toolkit = await served((dir) => {
-      mkdirSync(join(dir, 'uitokens', 'themes'), { recursive: true });
-      mkdirSync(join(dir, 'uicomponents', 'button'), { recursive: true });
-      writeFileSync(join(dir, 'uitokens', 'tokens.css'), ':root {\n  --a: 1;\n}\n');
-      writeFileSync(join(dir, 'uicomponents', 'button', 'button.css'), '.button {\n  color: red;\n}\n');
+      writeFileSync(join(dir, 'ui', 'tokens', 'tokens.css'), ':root {\n  --a: 1;\n}\n');
+      writeFileSync(join(dir, 'ui', 'components', 'button', 'button.css'), '.button {\n  color: red;\n}\n');
     });
   });
   after(() => toolkit.stop());
@@ -359,6 +355,10 @@ describe('the themes and styles that are written', () => {
     assert.deepEqual(await call('POST', '/__themes', { id: 'night', title: 'Night' }), [201, { id: 'night', title: 'Night' }]);
     const style = { file: 'components/button/button.css', selector: '.button', property: 'color', value: 'blue' };
     assert.deepEqual(await call('PATCH', '/__styles', style), [200, style]);
+    const file = (...parts) => readFileSync(join(toolkit.content, 'ui', ...parts), 'utf8');
+    assert.equal(file('tokens', 'tokens.css'), ':root {\n  --a: 2;\n}\n');
+    assert.equal(file('tokens', 'themes', 'night.css'), "/* Theme \"Night\", copied from base. Edited on the themes page (/themes/). */\n:root[data-theme='night'] {\n  --a: 2;\n}\n");
+    assert.equal(file('components', 'button', 'button.css'), '.button {\n  color: blue;\n}\n');
   });
 });
 

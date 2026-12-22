@@ -26,7 +26,7 @@ export const pathIn = (folder: string, name: string) => (folder ? `${folder}/${n
 export const exists = async (files: Pick<DesignFiles, 'kind'>, path: string) => (await files.kind(path)) !== null;
 
 /** The paths that can be reached, in the order given: a listed link that is broken or leads outside the design is nothing there. */
-export async function reachable(files: Pick<DesignFiles, 'kind'>, paths: string[]) {
+export async function reachable(files: Pick<DesignFiles, 'kind'>, paths: readonly string[]) {
   const found = await Promise.all(paths.map(async (path) => ((await exists(files, path)) ? path : null)));
   return found.filter((path) => path !== null);
 }
@@ -35,7 +35,7 @@ export async function reachable(files: Pick<DesignFiles, 'kind'>, paths: string[
  * The paths that are files, in the order given: what a list of paths to be read keeps. A link is listed as a file and may be a
  * folder or nothing there. A path the file system cannot be asked about (a backslash in a name) is not one, and is not asked.
  */
-export async function filesAmong(files: Pick<DesignFiles, 'kind'>, paths: string[]) {
+export async function filesAmong(files: Pick<DesignFiles, 'kind'>, paths: readonly string[]) {
   const asked = paths.filter(isReadablePath);
   const kinds = await Promise.all(asked.map((path) => files.kind(path)));
   return asked.filter((_, index) => kinds[index] === 'file');

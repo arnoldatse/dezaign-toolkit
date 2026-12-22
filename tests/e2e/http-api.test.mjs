@@ -429,12 +429,13 @@ describe('/__styles and /__themes', () => {
     for (const [body, text] of cases) assert.deepEqual(plain(await patch('/__styles', body)), reply(400, text));
   });
 
-  // KNOWN 0.1.x BUG, kept as it is: the stylesheet path is built as UI + file without a separator (".../uicomponents/...").
-  // The Edit mode's style and the themes write nothing today(). A ticket decides whether the refactor fixes it.
-  test('KNOWN BUG: a valid style change fails on a path without separator (uicomponents/...)', async () => {
-    const response = await patch('/__styles', { file: 'components/button/button.css', selector: '.ds-button', property: 'color', value: 'red' });
-    assert.equal(response.status, 400);
-    assert.match(response.text, new RegExp(`^ENOENT: no such file or directory, open '.*${SEP}uicomponents${SEP}button${SEP}button\\.css'$`));
+  test('a valid style change writes the declaration in the component stylesheet under ui/', async () => {
+    const change = { file: 'components/button/button.css', selector: '.button', property: 'color', value: 'red' };
+    const before = read(toolkit.dir, 'ui/components/button/button.css');
+    const files = listFiles(toolkit.dir);
+    assert.deepEqual(answer(await patch('/__styles', change)), found(200, change));
+    assert.equal(read(toolkit.dir, 'ui/components/button/button.css'), before.replace('  color: var(--button-fg);', '  color: red;'));
+    assert.deepEqual(listFiles(toolkit.dir), files);
   });
 
   test('the themes: the validation errors are 400', async () => {
@@ -446,8 +447,7 @@ describe('/__styles and /__themes', () => {
       ['PATCH', { theme: 'zz', name: '--x', value: '1', space: 'client' }, 'No theme zz'],
       ['PATCH', { name: '--x', value: '1', space: 'zz' }, 'No space zz'],
       ['PATCH', { name: '--x', value: 'a;b', space: 'client' }, 'Not an acceptable value: a;b'],
-      // the tokens of the chain are read through the path without separator (known bug), so no token is ever found
-      ['PATCH', { name: '--color-text', value: '#000', space: 'client' }, 'No token --color-text in the tokens of client: add it in a tokens.css first'],
+      ['PATCH', { name: '--nope', value: '#000', space: 'client' }, 'No token --nope in the tokens of client: add it in a tokens.css first'],
       ['POST', { id: 'Dark' }, 'A theme id is lowercase letters, digits and dashes'],
       ['POST', { id: 'dark' }, 'The theme dark exists'],
       ['POST', { id: 'base' }, 'The theme base exists'],
@@ -463,12 +463,64 @@ describe('/__styles and /__themes', () => {
     assert.deepEqual(plain(await toolkit.send('GET', '/__themes')), reply(403, 'Forbidden'));
   });
 
-  test('KNOWN BUG: setting a token or creating a theme fails on a path without separator (uitokens/...)', async () => {
-    for (const [method, body] of [['PATCH', { name: '--color-text', value: '#000' }], ['POST', { id: 'night', title: 'Night' }]]) {
-      const response = await toolkit.send(method, '/__themes', { body });
-      assert.equal(response.status, 400);
-      assert.match(response.text, new RegExp(`^ENOENT: no such file or directory, open '.*${SEP}uitokens${SEP}tokens\\.css'$`));
-    }
+  test('setting a token and creating a theme write the files under ui/, and nothing beside', async () => {
+    const tokens = 'ui/tokens/tokens.css';
+    const before = read(toolkit.dir, tokens);
+    const files = listFiles(toolkit.dir);
+    const shared = { theme: 'base', name: '--color-text', value: '#000' };
+    assert.deepEqual(answer(await toolkit.send('PATCH', '/__themes', { body: { name: '--color-text', value: '#000' } })), found(200, shared));
+    assert.equal(read(toolkit.dir, tokens), before.replace('  --color-text: var(--gray-950);', '  --color-text: #000;'));
+    assert.deepEqual(answer(await toolkit.send('POST', '/__themes', { body: { id: 'night', title: 'Night' } })), found(201, { id: 'night', title: 'Night' }));
+    assert.equal(read(toolkit.dir, 'ui/tokens/themes/night.css'), [
+      "/* Theme \"Night\", copied from base. Edited on the themes page (/themes/). */",
+      ":root[data-theme='night'] {",
+      "  --gray-50: #f6f7f9;",
+      "  --gray-200: #d9dde3;",
+      "  --gray-500: #6b7280;",
+      "  --gray-800: #1f2937;",
+      "  --gray-950: #0b1020;",
+      "  --blue-500: #2f6bff;",
+      "  --blue-600: #1f56e0;",
+      "  --red-600: #d93636;",
+      "  --white: #ffffff;",
+      "  --color-bg-base: var(--gray-50);",
+      "  --color-surface: var(--white);",
+      "  --color-border: var(--gray-200);",
+      "  --color-text: #000;",
+      "  --color-text-secondary: var(--gray-500);",
+      "  --color-accent: var(--blue-500);",
+      "  --color-accent-hover: var(--blue-600);",
+      "  --color-on-accent: var(--white);",
+      "  --color-danger: var(--red-600);",
+      "  --color-focus-ring: var(--blue-500);",
+      "  --font-family-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;",
+      "  --font-size-sm: 0.875rem;",
+      "  --font-size-md: 1rem;",
+      "  --font-size-lg: 1.25rem;",
+      "  --font-size-xl: 1.75rem;",
+      "  --font-weight-regular: 400;",
+      "  --font-weight-bold: 600;",
+      "  --line-height-body: 1.5;",
+      "  --space-xs: 0.25rem;",
+      "  --space-sm: 0.5rem;",
+      "  --space-md: 1rem;",
+      "  --space-lg: 1.5rem;",
+      "  --space-xl: 2.5rem;",
+      "  --radius-sm: 8px;",
+      "  --radius-md: 12px;",
+      "  --radius-full: 999px;",
+      "  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08);",
+      "  --touch-target-min: 44px;",
+      "  --layout-sidebar-width: 240px;",
+      "  --layout-content-max-width: 1100px;",
+      "  --duration-fast: 120ms;",
+      "}",
+      "",
+    ].join('\n'));
+    const own = { theme: 'base', name: '--color-text', value: '#111', space: 'client' };
+    assert.deepEqual(answer(await toolkit.send('PATCH', '/__themes', { body: { name: '--color-text', value: '#111', space: 'client' } })), found(200, own));
+    assert.equal(read(toolkit.dir, 'ui/client/tokens/tokens.css'), '/* The values of the space client: they replace the inherited ones. Edited on the themes page. */\n:root {\n  --color-text: #111;\n}\n');
+    assert.deepEqual(listFiles(toolkit.dir), [...files, 'ui/client/tokens/tokens.css', 'ui/tokens/themes/night.css'].sort());
   });
 
   test('PUT makes a theme the theme of the application, and writes design.json', async () => {

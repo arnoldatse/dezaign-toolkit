@@ -542,3 +542,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app`.
 - **Check**: review; a test with a link that leads outside.
 - **Source**: the reliability guardian, 2026-12-22, DT-39 U3 (C2).
+
+### CR-68 — A text from outside is inserted by a replacer function
+
+- **Rule**: a text that comes from a request, a file or an option is put into a string with `replace(pattern, () => …)`, never as a replacement string.
+- **Risk**: `$&`, `$'`, `$1` or `$$` in the text is expanded and corrupts what is written, possibly after its check.
+- **Scope**: `toolkit/`.
+- **Check**: review of every `.replace(` whose second argument is not a literal or a function. Two known exceptions have tickets: `withAgentNote` in `toolkit/tools/core/setup.mts` and the draggable row of `toolkit/lib/folders.js`.
+- **Source**: the plan of DT-30 (2026-12-22).

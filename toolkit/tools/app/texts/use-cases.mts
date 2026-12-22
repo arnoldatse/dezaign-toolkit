@@ -3,9 +3,9 @@
 // sees the key, in that language only. A page sees the texts of its chain (lib/core/spaces.ts): a key of a lower space wins.
 // The rules are in core/texts.mts; the files are reached through the DesignFiles port.
 import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, serializeDictionary, usePattern } from '../../core/texts.mjs';
-import { chainOf, dirOf } from '../../../lib/core/spaces.js';
+import { chainOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
-import { LAYOUT, UI_LAYOUT } from '../../core/layout.mjs';
+import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
 import { newlineOf } from '../../core/tree.mjs';
 import { filesAmong, filesUnder, parentOf, readDesign, readExisting } from '../shared/files.mjs';
 import { textLanguageError, textNewKeyError } from './errors.mjs';
@@ -17,7 +17,7 @@ const UI = LAYOUT.ui; // the UI design's own files
 /** The space cleaned ('' for the shared one): never a path out of ui/. */
 const cleanSpace = (space: string) => (space ? checkedSpaceId(space) : '');
 
-const fileOf = (lang: string, level = '') => `${UI}/${dirOf(level)}${UI_LAYOUT.i18n}/${lang}.json`;
+const fileOf = (lang: string, level = '') => uiPath(level, UI_LAYOUT.i18n, `${lang}.json`);
 const readLevel = async (files: DesignFiles, lang: string, level = ''): Promise<Dictionary> => JSON.parse((await files.read(fileOf(lang, level))) ?? '{}');
 // the texts a page of the space sees in that language: every level of its chain merged
 const readLanguage = async (files: DesignFiles, lang: string, space = ''): Promise<Dictionary> => Object.assign({}, ...(await Promise.all(chainOf(space).map((level) => readLevel(files, lang, level)))));

@@ -10,6 +10,14 @@ import type { DesignConfig } from '../../lib/core/design-config.js';
 const ID = /^[a-z][a-z0-9-]{0,40}$/;
 const NAME = /^--[\w-]+$/;
 
+// the "--name: value;" line of a token, its start (up to the value) captured
+const tokenLine = (name: string) => new RegExp(`^(\\s*${name}\\s*:\\s*)[^;]+;`, 'm');
+
+// A value comes from a request: it is inserted by a replacer function, so that a `$` in it is written as typed.
+const changeToken = (text: string, name: string, value: string) => text.replace(tokenLine(name), (_line, start: string) => `${start}${value};`);
+
+const appendToken = (text: string, name: string, value: string, newline: string) => text.replace(/\}\s*$/, () => `  ${name}: ${value};${newline}}${newline}`);
+
 /** Every "--name: value;" of a stylesheet, in order (the base: only the :root block). */
 export function declarations(text: string) {
   // `!`: the pattern has both groups
@@ -56,11 +64,10 @@ export function checkListedSpace(config: Pick<DesignConfig, 'spaces'>, space: st
  */
 export function setSharedToken(text: string, theme: string, name: string, value: unknown) {
   const newline = newlineOf(text);
-  const line = new RegExp(`^(\\s*${name}\\s*:\\s*)[^;]+;`, 'm');
   // `as`: see `value` above
-  if (line.test(text)) return text.replace(line, `$1${(value as string).trim()};`);
+  if (tokenLine(name).test(text)) return changeToken(text, name, (value as string).trim());
   if (theme === 'base') throw new DesignError('token-missing', `No token ${name} in tokens.css: add it there first`, { name });
-  return text.replace(/\}\s*$/, `  ${name}: ${(value as string).trim()};${newline}}${newline}`);
+  return appendToken(text, name, (value as string).trim(), newline);
 }
 
 /** An error unless a token of the chain (the shared tokens or a space above) has the name. */
@@ -79,10 +86,10 @@ export function newSpaceSheet(space: string, theme: string) {
 /** The text of a space's stylesheet with its own value of a token set, or removed when the value is empty. */
 export function setSpaceToken(text: string, name: string, value: string) {
   const newline = '\n';
-  const line = new RegExp(`^\\s*${name}\\s*:\\s*[^;]+;\\r?\\n?`, 'm');
-  if (!value) return text.replace(line, '');
-  if (line.test(text)) return text.replace(new RegExp(`^(\\s*${name}\\s*:\\s*)[^;]+;`, 'm'), `$1${value};`);
-  return text.replace(/\}\s*$/, `  ${name}: ${value};${newline}}${newline}`);
+  // a removed value takes its line break with it
+  if (!value) return text.replace(new RegExp(`^\\s*${name}\\s*:\\s*[^;]+;\\r?\\n?`, 'm'), '');
+  if (tokenLine(name).test(text)) return changeToken(text, name, value);
+  return appendToken(text, name, value, newline);
 }
 
 /** A new theme as the request gave it: its title is neither checked nor cut. */

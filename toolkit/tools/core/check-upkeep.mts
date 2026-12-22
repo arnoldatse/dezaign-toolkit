@@ -79,16 +79,18 @@ function unreadableReason(path: string) {
 /** The entries of the design that are listed and cannot be reached, and what to do about each. Returns warnings. */
 export const unreachableWarnings = (paths: string[]) => paths.map((path) => `${path}: cannot be read ${unreadableReason(path)}`);
 
-/** The files without which the design cannot be checked. */
-const REQUIRED_FILES = Object.freeze([LAYOUT.designFile, uiPath(UI_LAYOUT.tokensFile), uiPath(UI_LAYOUT.decisionsFile)]);
+/** The files every design must have. */
+export const REQUIRED_FILES = Object.freeze([LAYOUT.designFile, uiPath(UI_LAYOUT.tokensFile), uiPath(UI_LAYOUT.decisionsFile)]);
+
+/** One error per file given as not there: the caller establishes the absence. */
+export const missingFileErrors = (paths: readonly string[]) => paths.map((path) => fileMissingError(path).message);
 
 /**
  * The required files that cannot be reached: listed as unreachable themselves, or below a folder that is. A required file that is
  * simply not there is not one of them. Returns errors.
  */
-export const blockedFileErrors = (unreachable: string[]) => REQUIRED_FILES
-  .filter((file) => unreachable.some((path) => `${file}/`.startsWith(`${path}/`)))
-  .map((file) => fileMissingError(file).message);
+export const blockedFileErrors = (unreachable: string[]) => missingFileErrors(REQUIRED_FILES
+  .filter((file) => unreachable.some((path) => `${file}/`.startsWith(`${path}/`))));
 
 /** What the command prints: the warnings, the errors, then the verdict; and its exit code. */
 export function checkReport(warnings: string[], errors: string[]): { lines: string[]; code: 0 | 1 } {

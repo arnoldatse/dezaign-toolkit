@@ -12,9 +12,9 @@ import { checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, 
 import { textProblems, usedKeys } from '../../core/check-texts.mjs';
 import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../core/check-styles.mjs';
 import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../core/check-canvases.mjs';
-import { blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, unreachableWarnings } from '../../core/check-upkeep.mjs';
+import { REQUIRED_FILES, blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, missingFileErrors, oldLayoutMessage, screenshotWarnings, unreachableWarnings } from '../../core/check-upkeep.mjs';
 import { fileMissingError } from '../../core/errors.mjs';
-import { exists, reachable, readDesign, readExisting, walk } from '../shared/files.mjs';
+import { exists, filesAmong, reachable, readDesign, readExisting, walk } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import { filesWith, lenient, unreachablePaths } from './reads.mjs';
 import type { Reads } from './reads.mjs';
@@ -93,8 +93,10 @@ export class CheckDesignUseCase {
   /**
    * Gives the problems, the lines the command prints (warnings, errors, the verdict; only the message of the old layout when the
    * design is in it) and its exit code. When a link that cannot be reached hides design.json, ui/tokens/tokens.css or
-   * ui/DECISIONS.md, only those links and the missing files are reported. A design.json that is missing or is not JSON, a missing ui/tokens/tokens.css or
-   * ui/DECISIONS.md, and a design.json with no `pages` or `components` stop the check with an error, as in 0.1.x.
+   * ui/DECISIONS.md, only those links and one error per file they hide are reported. A required file that is simply missing is an error:
+   * without design.json nothing else is checked; without tokens.css (the token names of the themes are then not compared) or
+   * DECISIONS.md the rest is. A design.json that is not JSON, or has no `pages` or `components`, stops the check with an
+   * error, as in 0.1.x.
    */
   async execute({ designDir }: CheckInput): Promise<CheckResult> {
     const files = lenient(this.files);
@@ -108,13 +110,17 @@ export class CheckDesignUseCase {
     // a required file behind a link that cannot be reached: said with its cause, and nothing else is checked
     const blocked = blockedFileErrors(unreachable);
     if (blocked.length) return resultOf({ errors: blocked, warnings: found.warnings });
+    const present = new Set(await filesAmong(files, REQUIRED_FILES));
+    const missing = REQUIRED_FILES.filter((file) => !present.has(file));
+    found.errors.push(...missingFileErrors(missing));
+    if (!present.has(LAYOUT.designFile)) return resultOf(found);
     const config = await readDesign(this.files);
     // the shared space first, then every space; a folder of the design in a space is under content/ui/<space>/
     const run = { files, config, spaces: checkedSpaces(config) };
     await this.#structureChecks(run, found);
     const changes = await this.#contentChecks(run, found, designDir);
     await this.#configurationChecks(run, found);
-    await this.#journalChecks(found, changes);
+    await this.#journalChecks(found, changes, present.has(uiPath(UI_LAYOUT.decisionsFile)));
     return resultOf(found);
   }
 
@@ -151,8 +157,9 @@ export class CheckDesignUseCase {
     found.add(await themeChecks(run));
   }
 
-  async #journalChecks(found: Collector, changes: Change[]) {
-    const decisions = await this.readDecisions.execute();
+  // without DECISIONS.md (already reported) the changes are still checked
+  async #journalChecks(found: Collector, changes: Change[], hasDecisions: boolean) {
+    const decisions = hasDecisions ? await this.readDecisions.execute() : [];
     found.errors.push(...journalErrors(changes, decisions));
     found.warnings.push(...journalWarnings(changes, decisions));
   }
@@ -329,7 +336,7 @@ async function developmentChecks({ files, config }: Run) {
 
 // A theme (tokens/themes/<id>.css) only gives other values to the tokens of tokens/tokens.css, and is listed in design.json
 async function themeChecks({ files, config, spaces }: Run) {
-  const baseTokens = await readExisting(files, uiPath(UI_LAYOUT.tokensFile));
+  const baseTokens = await files.read(uiPath(UI_LAYOUT.tokensFile));
   const themeFilesOf = async (folder: string) => Promise.all((await filesWith(files, [uiPath(folder)], ['.css'])).map(async (file) => ({ id: themeIdOf(file), text: await readExisting(files, file) })));
   const themeFiles = await themeFilesOf(UI_LAYOUT.themes);
   const themeExists = new Set<string>();

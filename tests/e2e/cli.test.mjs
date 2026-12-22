@@ -9,7 +9,6 @@ import { DIST, FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-f
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const today = () => new Date().toISOString().slice(0, 10);
-const SEP = '[\\\\/]';
 const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';
 const HELP = `Dezaign Toolkit ${version} (npm package dezaign-toolkit; command dezaign once installed)
 
@@ -140,29 +139,27 @@ describe('check', () => {
   });
 });
 
-describe('check on a design that lacks a file it reads (known limit: a stack trace, not an error list)', () => {
-  test('without ui/tokens/tokens.css', () => {
+describe('check on a design that lacks a file it reads', () => {
+  const lacks = (...parts) => {
     const copy = makeDesignCopy();
     try {
-      rmSync(join(copy.dir, 'ui', 'tokens', 'tokens.css'));
-      const result = runCli(['check'], { content: copy.dir });
-      assert.deepEqual({ status: result.status, stdout: result.stdout }, { status: 1, stdout: '' });
-      assert.match(result.stderr, new RegExp(`\\nError: ENOENT: no such file or directory, open '.*ui${SEP}tokens${SEP}tokens\\.css'\\r?\\n`));
+      rmSync(join(copy.dir, ...parts));
+      return runCli(['check'], { content: copy.dir });
     } finally {
       copy.cleanup();
     }
+  };
+
+  test('without design.json: nothing else is checked', () => {
+    assert.deepEqual(lacks('design.json'), { status: 1, stdout: 'error: No such file: design.json\n\n1 error(s)\n', stderr: '' });
+  });
+
+  test('without ui/tokens/tokens.css', () => {
+    assert.deepEqual(lacks('ui', 'tokens', 'tokens.css'), { status: 1, stdout: `${NO_SHOTS}error: No such file: ui/tokens/tokens.css\n\n1 error(s)\n`, stderr: '' });
   });
 
   test('without ui/DECISIONS.md', () => {
-    const copy = makeDesignCopy();
-    try {
-      rmSync(join(copy.dir, 'ui', 'DECISIONS.md'));
-      const result = runCli(['check'], { content: copy.dir });
-      assert.deepEqual({ status: result.status, stdout: result.stdout }, { status: 1, stdout: '' });
-      assert.match(result.stderr, new RegExp(`\\nError: ENOENT: no such file or directory, open '.*ui${SEP}DECISIONS\\.md'\\r?\\n`));
-    } finally {
-      copy.cleanup();
-    }
+    assert.deepEqual(lacks('ui', 'DECISIONS.md'), { status: 1, stdout: `${NO_SHOTS}error: No such file: ui/DECISIONS.md\n\n1 error(s)\n`, stderr: '' });
   });
 });
 
