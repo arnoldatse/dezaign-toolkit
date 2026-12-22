@@ -1,0 +1,431 @@
+// The use cases of `dezaign init`, `adopt` and `skills` (behavior of toolkit/tools/setup.mjs of 0.1.x): installing the design in a
+// repository when the toolkit is used as a package. The rules (the options, the scripts, the .gitignore lines, the agent files, the
+// texts) are in core/setup.mts; this orchestrates them through the ports: the repository's files (ProjectFiles, rooted at the
+// repository), the package of the toolkit (PackageFiles: its `content/` template, `.agents/skills` and `.agents/agents`), git and npm
+// (ProcessRunner), the questions (Prompt) and what it says (Output, line by line as it goes). A refusal is the DesignError of
+// core/setup.mts (the command printed its message and stopped). Where the repository is (git's top level, else the folder that holds
+// design.json's folder) is found by the composition root, which roots `project` there.
+// 0.1.x defects kept: an unknown --agents is refused after the design folder, the scripts and the .gitignore were written (the tools
+// are chosen at the end); `$&` and the like in the agent note or in the .gitignore text go through String.replace; a `scripts` of a
+// package.json that is a text, a number or true stops `init` with the TypeError of the assignment, an array is written back as it was.
+import { fileMissingError } from '../../core/errors.mjs';
+import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
+import {
+  ADOPT_DRY_RUN_LINE, ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
+  NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
+  agentFiles, agentNote, agentTargets, askPrompt, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError,
+  designNote, emptiedDesign, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, namedAgentTools, newPackageJson,
+  noToolLine, nothingToAdoptError, npmInstallLine, options, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError,
+  skillTargets, staleIgnoreLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
+} from '../../core/setup.mjs';
+import type { AgentTool } from '../../core/setup.mjs';
+import type { RawDesign } from '../../../lib/core/design-config.js';
+import type { Output, PackageFiles, ProcessRunner, ProjectFiles, Prompt } from '../ports.mjs';
+import { exists, jsonText, parentOf, pathIn, readExistingBytes } from '../shared/files.mjs';
+import { byName } from '../shared/names.mjs';
+
+/** What the install of the skills and of the agents needs. */
+export interface AgentPorts {
+  project: ProjectFiles;
+  toolkitPackage: PackageFiles;
+  output: Output;
+}
+
+/** What `init` and `adopt` need: `project` is rooted at the repository, `toolkitPackage` at the package. */
+export interface DesignPorts extends AgentPorts {
+  runner: ProcessRunner;
+  prompt: Prompt;
+  /** the version written in the project's package.json (`^<version>` or DEZAIGN_SPEC) */
+  spec: string;
+  /** the name of the repository's folder */
+  projectName: string;
+}
+
+/** The folder of the design: `dir` as --dir wrote it (every text shows it), `path` as the file ports write it. */
+interface Folder {
+  dir: string;
+  path: string;
+}
+
+/** The parts of a package.json the commands read and write, not checked. */
+interface PackageJson {
+  name?: string;
+  scripts?: Record<string, unknown>;
+  devDependencies?: Record<string, string>;
+}
+
+/** What was done, said at the end. */
+interface Report {
+  add: (verb: string, path: string, note?: string) => void;
+  say: () => void;
+}
+
+type Options = ReturnType<typeof options>;
+
+/** What the end of an install needs: where the scripts go, the options and the report. */
+interface Finish extends Options {
+  inside: boolean;
+  report: Report;
+}
+
+export interface SetupInput {
+  /** the arguments after the command */
+  args: string[];
+}
+
+export interface Installed {
+  scriptsFile: string;
+  tools: AgentTool[];
+  noted: number;
+}
+
+export interface InitResult extends Installed {
+  dir: string;
+}
+
+export interface AdoptResult {
+  /** false for a dry run and when the owner answered no */
+  adopted: boolean;
+}
+
+export interface InstallSkillsResult {
+  /** the agent tools the skills went to */
+  tools: AgentTool[];
+}
+
+const TEMPLATE = 'content';
+const SOURCE_SKILLS = '.agents/skills';
+const SOURCE_AGENTS = '.agents/agents';
+const PACKAGE_JSON = 'package.json';
+
+// a JSON file written with LF endings (a design.json or a package.json written again keeps no CRLF: 0.1.x wrote it so)
+const writeJsonLf = (files: ProjectFiles, path: string, data: unknown) => files.write(path, jsonText(data));
+// the text of a JSON file, or the fallback when there is no such file (0.1.x: a file that cannot be read gave the fallback)
+const readJson = async <T,>(files: ProjectFiles, path: string, fallback: T): Promise<T> => JSON.parse((await files.read(path)) ?? JSON.stringify(fallback));
+
+/** Copies a folder of one tree into another, bytes untouched, empty folders included; `accept` judges each path below the copied folder. */
+async function copyTree(from: ProjectFiles, fromPath: string, to: ProjectFiles, toPath: string, accept: (path: string) => boolean = () => true, below = '') {
+  await to.makeFolder(toPath);
+  for (const entry of (await from.list(fromPath)).sort(byName)) {
+    const shown = below ? `${below}/${entry.name}` : entry.name;
+    if (!accept(shown)) continue;
+    if (entry.folder) await copyTree(from, `${fromPath}/${entry.name}`, to, `${toPath}/${entry.name}`, accept, shown);
+    else await to.writeBytes(`${toPath}/${entry.name}`, await readExistingBytes(from, `${fromPath}/${entry.name}`));
+  }
+}
+
+// a file or a folder, whichever it is (0.1.x: rm recursive and force). `kind` follows links, so a broken one is "nothing there":
+// it goes through removeFile, which removes the link and does nothing when there is nothing
+async function removeAny(files: ProjectFiles, path: string) {
+  if ((await files.kind(path)) === 'folder') await files.removeFolder(path);
+  else await files.removeFile(path);
+}
+
+// a report of what was done, said at the end
+function makeReport(output: Output): Report {
+  const lines: string[] = [];
+  return {
+    add: (verb: string, path: string, note = '') => lines.push(reportLine(verb, path, note)),
+    say: () => output.write(lines.join('\n')),
+  };
+}
+
+/** The skills and the review agent, put where each agent tool reads them. */
+class AgentInstall {
+  readonly project: ProjectFiles;
+  readonly toolkitPackage: PackageFiles;
+  readonly output: Output;
+
+  constructor({ project, toolkitPackage, output }: AgentPorts) {
+    this.project = project;
+    this.toolkitPackage = toolkitPackage;
+    this.output = output;
+  }
+
+  // the agent tools: those named (--agents), else those found in the repository
+  async tools(values: Options['values']) {
+    if (values.agents) return namedAgentTools(values.agents);
+    const found = new Set<string>();
+    for (const name of Object.values(AGENT_TOOL_MARKERS).flat()) if (await exists(this.project, name)) found.add(name);
+    return foundAgentTools((name) => found.has(name));
+  }
+
+  async install(values: Options['values'], report: Report) {
+    const tools = await this.tools(values);
+    await this.#installSkills(tools, report);
+    await this.#installAgents(tools, report);
+    return tools;
+  }
+
+  async #installSkills(tools: AgentTool[], report: Report) {
+    const skills = (await this.toolkitPackage.list(SOURCE_SKILLS)).filter((entry) => entry.folder).sort(byName).map((entry) => entry.name);
+    for (const dir of skillTargets(tools)) {
+      for (const name of skills) {
+        await removeAny(this.project, `${dir}/${name}`);
+        await copyTree(this.toolkitPackage, `${SOURCE_SKILLS}/${name}`, this.project, `${dir}/${name}`);
+      }
+      report.add(REPORT_VERBS.skills, dir, skills.join(', '));
+    }
+  }
+
+  async #installAgents(tools: AgentTool[], report: Report) {
+    const agents = agentFiles((await this.toolkitPackage.list(SOURCE_AGENTS)).sort(byName).map((entry) => entry.name));
+    for (const file of agents) {
+      const text = await this.toolkitPackage.read(`${SOURCE_AGENTS}/${file}`);
+      if (text === null) throw fileMissingError(`${SOURCE_AGENTS}/${file}`);
+      const agent = parseAgent(text);
+      for (const [shown, content] of agentTargets(tools, file, text, agent)) {
+        await this.project.makeFolder(parentOf(shown));
+        await this.project.write(shown, content);
+        report.add(REPORT_VERBS.agent, shown);
+      }
+    }
+  }
+}
+
+/** The steps `init` and `adopt` share: the design, its scripts, the .gitignore, the note for the agents, the install. */
+class DesignInstall {
+  readonly project: ProjectFiles;
+  readonly toolkitPackage: PackageFiles;
+  readonly runner: ProcessRunner;
+  readonly prompt: Prompt;
+  readonly output: Output;
+  readonly spec: string;
+  readonly projectName: string;
+  readonly agents: AgentInstall;
+
+  constructor(ports: DesignPorts) {
+    this.project = ports.project;
+    this.toolkitPackage = ports.toolkitPackage;
+    this.runner = ports.runner;
+    this.prompt = ports.prompt;
+    this.output = ports.output;
+    this.spec = ports.spec;
+    this.projectName = ports.projectName;
+    this.agents = new AgentInstall(ports);
+  }
+
+  async ask(flags: Options['flags'], question: string, fallback: string) {
+    if (flags.has('yes') || !this.prompt.interactive) return fallback;
+    const answer = (await this.prompt.ask(askPrompt(question))).trim();
+    return answer || fallback;
+  }
+
+  // the design: the example design of the package, without its screenshots nor its delivery records
+  async copyTemplate(target: string, empty: boolean) {
+    await copyTree(this.toolkitPackage, TEMPLATE, this.project, target, isTemplateFile);
+    for (const dir of SCREENSHOT_FOLDERS) await this.project.makeFolder(pathIn(target, dir));
+    await writeJsonLf(this.project, pathIn(target, LAYOUT.commentsFile), { comments: [] });
+    if (empty) await this.#empty(target);
+  }
+
+  // no example: no page, component, wireframe, diagram nor document; the tokens, styles, spec and texts stay as a start
+  async #empty(target: string) {
+    for (const dir of EXAMPLE_FOLDERS) {
+      await this.project.removeFolder(pathIn(target, dir));
+      await this.project.makeFolder(pathIn(target, dir));
+      await this.project.write(pathIn(target, `${dir}/.gitkeep`), '');
+    }
+    const components = pathIn(target, uiPath(UI_LAYOUT.components));
+    await this.project.removeFile(`${components}/.gitkeep`);
+    await this.project.write(`${components}/${UI_LAYOUT.componentsIndex}`, EMPTY_COMPONENTS_INDEX);
+    await this.project.write(`${components}/${UI_LAYOUT.componentsStyles}`, EMPTY_COMPONENTS_CSS);
+    const texts = pathIn(target, uiPath(UI_LAYOUT.i18n));
+    for (const entry of (await this.project.list(texts)).sort(byName)) await writeJsonLf(this.project, `${texts}/${entry.name}`, {});
+    const designFile = pathIn(target, LAYOUT.designFile);
+    await writeJsonLf(this.project, designFile, emptiedDesign(await readJson<RawDesign>(this.project, designFile, {})));
+  }
+
+  // the application's name and the design owner, for design.json
+  async describe(target: string) {
+    const designFile = pathIn(target, LAYOUT.designFile);
+    const design = await readJson<RawDesign>(this.project, designFile, {});
+    const project = await readJson<PackageJson | null>(this.project, PACKAGE_JSON, null);
+    const owner = (await this.runner.run('git', ['config', 'user.name'], { cwd: this.project.locate('') })).stdout.trim();
+    await writeJsonLf(this.project, designFile, describedDesign(design, project?.name, this.projectName, owner));
+  }
+
+  // the scripts: in the repository's package.json (prefixed design) or in design/package.json (their plain names)
+  async addScripts({ dir, path }: Folder, inside: boolean, report: Report) {
+    const file = inside ? pathIn(path, PACKAGE_JSON) : PACKAGE_JSON;
+    const created = !(await exists(this.project, file));
+    const data = await readJson<PackageJson>(this.project, file, newPackageJson(inside, this.projectName));
+    data.scripts ??= {};
+    const { set, kept } = scriptChanges(data.scripts, wantedScripts(inside));
+    for (const [name, command] of set) data.scripts[name] = command;
+    data.devDependencies = withToolkit(data.devDependencies, this.spec);
+    await writeJsonLf(this.project, file, data);
+    report.add(created ? REPORT_VERBS.created : REPORT_VERBS.changed, file, scriptsNote(inside));
+    if (kept.length) this.output.write(keptScriptsLine(kept));
+    return { file, run: runCommand(inside, dir) };
+  }
+
+  // the .gitignore lines: the screenshots (never committed), and design/node_modules when design/ has its package.json
+  async ignoreFiles(dir: string, inside: boolean, report: Report) {
+    const text = (await this.project.read('.gitignore')) ?? '';
+    const lines = missingIgnoreLines(text, dir, inside);
+    if (!lines.length) return;
+    await this.project.write('.gitignore', withIgnoreBlock(text, lines, inside));
+    report.add(text ? REPORT_VERBS.changed : REPORT_VERBS.created, '.gitignore');
+  }
+
+  // the note for the agents, in the instructions files the repository has (between markers, replaced on each run)
+  async noteForAgents(dir: string, inside: boolean, report: Report) {
+    const note = agentNote(dir, inside);
+    const files: string[] = [];
+    for (const name of NOTE_FILES) if (await exists(this.project, name)) files.push(name);
+    for (const file of files) {
+      const text = (await this.project.read(file)) ?? '';
+      const next = withAgentNote(text, note);
+      if (next !== text) {
+        await this.project.write(file, next);
+        report.add(REPORT_VERBS.changed, file, AGENT_NOTE_REPORT);
+      }
+    }
+    return files.length;
+  }
+
+  async npmInstall(cwd: string) {
+    this.output.write(npmInstallLine(cwd));
+    const result = await this.runner.run('npm', ['install'], { cwd, show: true });
+    if (result.status !== 0) this.output.write(NPM_INSTALL_FAILED_LINE);
+  }
+
+  // where the scripts go: --root, --inside, else the question (default: the repository's package.json when it has one)
+  async placeOf(dir: string, flags: Options['flags']) {
+    if (flags.has('root')) return false;
+    if (flags.has('inside')) return true;
+    const isJs = await exists(this.project, PACKAGE_JSON);
+    return isInsideAnswer(await this.ask(flags, placeQuestion(dir, isJs), defaultPlace(isJs)));
+  }
+
+  async finish(folder: Folder, { inside, flags, values, report }: Finish): Promise<Installed> {
+    const scripts = await this.addScripts(folder, inside, report);
+    await this.ignoreFiles(folder.dir, inside, report);
+    const tools = await this.agents.install(values, report);
+    const noted = await this.noteForAgents(folder.dir, inside, report);
+    if (!flags.has('no-install')) await this.npmInstall(this.project.locate(parentOf(scripts.file)));
+    this.output.write(DONE_LINE);
+    report.say();
+    for (const line of finishLines(scripts.run, tools, noted)) this.output.write(line);
+    return { scriptsFile: scripts.file, tools, noted };
+  }
+}
+
+/** Creates design/ from the example design of the package, with the scripts, the .gitignore lines, the skills and the review agent. */
+export class InitUseCase {
+  readonly install: DesignInstall;
+
+  constructor(ports: DesignPorts) {
+    this.install = new DesignInstall(ports);
+  }
+
+  /**
+   * `args`: the arguments after `init` (--empty, --root, --inside, --dir <name>, --agents <tools>, --yes, --no-install).
+   *   A --dir that leaves the repository (an absolute path, a drive letter, a `..`) is the `setup-dir` error, before anything is read or
+   *   written; one that is the repository itself (`.`) is refused as 0.1.x did: `setup-design-exists`.
+   */
+  async execute({ args }: SetupInput): Promise<InitResult> {
+    const { flags, values } = options(args);
+    const dir = designDirOption(values.dir);
+    const path = checkedDesignDir(dir);
+    const { project, output } = this.install;
+    if ((await exists(project, pathIn(path, 'toolkit'))) && (await exists(project, pathIn(path, `content/${LAYOUT.designFile}`)))) throw clonedToolkitError(dir);
+    if (await exists(project, path)) throw designExistsError(dir);
+    const inside = await this.install.placeOf(dir, flags);
+    const report = makeReport(output);
+    await this.install.copyTemplate(path, flags.has('empty'));
+    await this.install.describe(path);
+    report.add(REPORT_VERBS.created, path, designNote(flags.has('empty')));
+    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, values, report })) };
+  }
+}
+
+/** Turns a design/ folder cloned from the toolkit (design/toolkit/ and design/content/) into this install. */
+export class AdoptUseCase {
+  readonly install: DesignInstall;
+
+  constructor(ports: DesignPorts) {
+    this.install = new DesignInstall(ports);
+  }
+
+  /**
+   * `args`: the arguments after `adopt` (--dry-run, --yes, --root, --inside, --dir <name>, --agents <tools>, --no-install).
+   * Gives `adopted: false` for a dry run and when the owner answered no. A --dir that leaves the repository, or is the repository
+   * itself, is the `setup-dir` error, before anything is read or written.
+   */
+  async execute({ args }: SetupInput): Promise<AdoptResult> {
+    const { flags, values } = options(args);
+    const { project, output } = this.install;
+    const dir = designDirOption(values.dir);
+    const path = checkedDesignDir(dir);
+    if (path === '') throw setupDirError(dir);
+    const { entries, copies } = await this.#whatMoves(dir, path);
+    output.write(adoptSummary(dir, entries, copies));
+    if (flags.has('dry-run')) {
+      output.write(ADOPT_DRY_RUN_LINE);
+      return { adopted: false };
+    }
+    if (adoptStops(await this.install.ask(flags, ADOPT_QUESTION, flags.has('yes') ? 'y' : 'n'), flags.has('yes'))) {
+      output.write(ADOPT_STOPPED_LINE);
+      return { adopted: false };
+    }
+    const inside = await this.install.placeOf(dir, flags);
+    const report = makeReport(output);
+    await this.#move(dir, path, entries, copies, report);
+    await this.#forgetClonedRule(dir);
+    await this.install.finish({ dir, path }, { inside, flags, values, report });
+    return { adopted: true };
+  }
+
+  // what moves up (the entries of content/) and what goes (the copy of the toolkit and its repository files); refuses a clash
+  async #whatMoves(dir: string, path: string) {
+    const { project } = this.install;
+    const content = `${path}/content`;
+    if (!(await exists(project, `${content}/${LAYOUT.designFile}`)) || !(await exists(project, `${path}/toolkit`))) throw nothingToAdoptError(dir);
+    const entries = (await project.list(content)).sort(byName).map((entry) => entry.name);
+    const clash: string[] = [];
+    for (const name of entries) if (await exists(project, `${path}/${name}`)) clash.push(name);
+    const clashing = adoptClash(entries, (name) => clash.includes(name));
+    if (clashing.length) throw adoptClashError(dir, clashing);
+    return { entries, copies: adoptedCopies((await project.list(path)).sort(byName).map((entry) => entry.name)) };
+  }
+
+  async #move(dir: string, path: string, entries: string[], copies: string[], report: Report) {
+    const { project } = this.install;
+    const content = `${path}/content`;
+    for (const name of entries) await project.move(`${content}/${name}`, `${path}/${name}`);
+    await project.removeFolder(content);
+    for (const name of copies) await removeAny(project, `${path}/${name}`);
+    report.add(REPORT_VERBS.moved, path, adoptedNote(dir));
+    for (const name of copies) report.add(REPORT_VERBS.removed, `${path}/${name}`);
+  }
+
+  // the rule of the cloned layout for the screenshots matches nothing anymore: it goes (finish adds the new one)
+  async #forgetClonedRule(dir: string) {
+    const { project, output } = this.install;
+    const ignore = (await project.read('.gitignore')) ?? '';
+    const { text: cleaned, changed } = withoutClonedRule(ignore, dir);
+    if (changed) await project.write('.gitignore', cleaned);
+    if (cleaned.includes(`${dir}/content/`)) output.write(staleIgnoreLine(dir));
+  }
+}
+
+/** Puts the skills and the review agent where each agent tool reads them (again, after an update). */
+export class InstallSkillsUseCase {
+  readonly agents: AgentInstall;
+
+  constructor(ports: AgentPorts) {
+    this.agents = new AgentInstall(ports);
+  }
+
+  /** `args`: the arguments after `skills` (--agents <tools>). Gives the agent tools the skills went to. */
+  async execute({ args }: SetupInput): Promise<InstallSkillsResult> {
+    const { values } = options(args);
+    const report = makeReport(this.agents.output);
+    const tools = await this.agents.install(values, report);
+    report.say();
+    if (!tools.length) this.agents.output.write(noToolLine());
+    return { tools };
+  }
+}

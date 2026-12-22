@@ -50,7 +50,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: code that calls a core rule and turns its error into a message for the user (a command, a route, a store wrapper) converts only `DesignError`; any other error is rethrown.
 - **Risk**: a defect (a TypeError) disguised as a user message hides the bug and changes the crash behavior of 0.1.x.
-- **Scope**: `toolkit/tools/details/cli` and `details/http` (the data errors of `lib/core` and of a text that is not JSON are caught in the app, `app/shared/files.mjs` `unreadable`). Exception (decision proxy, DT-19a unit 3a, Q1): the two route shapes of `toolkit/tools/details/http/route.mjs` answer every failure of the action with its text, as 0.1.x did, while the 0.1.x API is frozen (telling a `DesignError` from a defect there joins the 0.2.0 Debt on key-based responses); `details/cli` stays under the rule. Applies to the rules of `tools/core`, which throw `DesignError`.
+- **Scope**: `toolkit/tools/details/cli` and `details/http` (the data errors of `lib/core` and of a text that is not JSON are caught in the app, `app/shared/files.mts` `unreadable`). Exception (decision proxy, DT-19a unit 3a, Q1): the two route shapes of `toolkit/tools/details/http/route.mts` answer every failure of the action with its text, as 0.1.x did, while the 0.1.x API is frozen (telling a `DesignError` from a defect there joins the 0.2.0 Debt on key-based responses); `details/cli` stays under the rule. Applies to the rules of `tools/core`, which throw `DesignError`.
 - **Check**: review; a `catch (error)` near `fail(` or `send(` starts with `if (!(error instanceof DesignError)) throw error;`.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
@@ -100,11 +100,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Risk**: a condition can be loosened or removed with every test still green (`nearEdge > 0.8` became `> 0.72` or `true` in DT-19a unit 1).
 - **Scope**: `tests/core`, `tests/app`.
 - **Check**: review by the `test-guardian`, by reading; mutation testing only in the audit phase (skill `test-guardian` section 1).
-- **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.ts`; `markdown.ts`; `styles.mjs`).
+- **Source**: the test guardian's round 5 on DT-19a unit 1, narrowed by the decision proxy. Existing tests that do not meet it are the Debt tickets of that round (wireframe `strokeToElement` thresholds, `wrap`/`textBlock`/`renderElement`, `renderSvg`, `normalize`/`readingOrder`/`numbered`; `diagram.ts`; `markdown.ts`; `styles.mts`).
 
 ### CR-13 — An app helper used by several features lives in `app/shared/`
 
-- **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mjs`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
+- **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mts`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
 - **Risk**: features that import each other become one block (a change in one breaks the other), and the copies of a helper drift (one keeps the CRLF of a file, another loses it).
 - **Scope**: `toolkit/tools/app/`.
 - **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`: an app feature that imports another feature at runtime is reported; pinned in `tests/tooling/layers.test.mjs`); review for the copies.
@@ -144,7 +144,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-18 — The names of the design folder are written once, in the layout
 
-- **Rule**: the names of the folders and files of the design folder (`ui`, `pages`, `components`, `tokens/themes`, `i18n`, `screenshots`, `architecture/diagrams`, `documents`, `DECISIONS.md`, `design.json`, `.delivery`, …) are written once, in `toolkit/tools/core/layout.mjs` (`LAYOUT` for the root, `UI_LAYOUT` for the names inside `ui/`, `ARCHITECTURE_LAYOUT` for the ones inside `architecture/`, `SHOT_FOLDERS`), and read from there by the core, the app and the commands. Every entry of those objects is read somewhere. The names of the old layout that `migrate` moves are the exception: they stay literals, named `OLD_LAYOUT`. The words of a message that name `design.json` as the file the user edits are user-facing text, not layout.
+- **Rule**: the names of the folders and files of the design folder (`ui`, `pages`, `components`, `tokens/themes`, `i18n`, `screenshots`, `architecture/diagrams`, `documents`, `DECISIONS.md`, `design.json`, `.delivery`, …) are written once, in `toolkit/tools/core/layout.mts` (`LAYOUT` for the root, `UI_LAYOUT` for the names inside `ui/`, `ARCHITECTURE_LAYOUT` for the ones inside `architecture/`, `SHOT_FOLDERS`), and read from there by the core, the app and the commands. Every entry of those objects is read somewhere. The names of the old layout that `migrate` moves are the exception: they stay literals, named `OLD_LAYOUT`. The words of a message that name `design.json` as the file the user edits are user-facing text, not layout.
 - **Risk**: a name written in several places drifts when one is renamed, and a layout entry nobody reads hides a place that still has its own copy.
 - **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, the commands of `toolkit/tools` and `toolkit/tools/details/cli`.
 - **Check**: `tests/core/layout.test.mjs` (every entry read, and no line of a core, app or `details/cli` file with a quote followed by `ui/`, `architecture/` or `documents/`).
@@ -176,7 +176,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-22 — A use case holds no wording, no parsing of an answer and no choice of program by data
 
-- **Rule**: a use case of `toolkit/tools/app/` orders what the core gives it: every line it says or asks is built by a function of the core (`core/delivery.mjs`, `core/setup.mjs`, `core/shots.mjs`, …) with its exact text, an answer typed by the user is read by a function of the core (`isYesAnswer`), and which program is run from what a file says is a rule of the core. The exception, decided on DT-19a unit 2b (app) Q1: `pullRequestCommand` (gh for GitHub, glab for GitLab) stays private in `app/deliver/use-cases.mjs`, tested through the use case with the fake ProcessRunner.
+- **Rule**: a use case of `toolkit/tools/app/` orders what the core gives it: every line it says or asks is built by a function of the core (`core/delivery.mts`, `core/setup.mts`, `core/shots.mts`, …) with its exact text, an answer typed by the user is read by a function of the core (`isYesAnswer`), and which program is run from what a file says is a rule of the core. The exception, decided on DT-19a unit 2b (app) Q1: `pullRequestCommand` (gh for GitHub, glab for GitLab) stays private in `app/deliver/use-cases.mts`, tested through the use case with the fake ProcessRunner.
 - **Risk**: wording and choices written inside an orchestration are not tested as rules, are copied when a second command needs them, and change unnoticed.
 - **Scope**: `toolkit/tools/app/`.
 - **Check**: review; the core test of each function pins its text (CR-03).
@@ -242,7 +242,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a composition never reads a file its command does not use (the wireframes, diagrams and documents do not read design.json: `composeCanvases`).
 - **Risk**: a damaged file stops commands that do not use it.
-- **Scope**: `toolkit/tools/details/composition*.mjs`, `details/cli`.
+- **Scope**: `toolkit/tools/details/composition*.mts`, `details/cli`.
 - **Check**: the e2e test of the commands on a design.json that is not JSON.
 - **Source**: the conformity guardian's round 1 on DT-19a unit 3b (2026-12-22).
 
@@ -372,7 +372,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Risk**: a type that says too much makes a reader think the check useless.
 - **Scope**: the TypeScript of `bin/` and `toolkit/`.
 - **Check**: review of the `Raw*` interfaces.
-- **Exception**: `RawDesign` stays a top-level `Partial<DesignConfig>`: its comment says the content of its entries is unchecked. U2 decides whether the `check-*` rules need partial entries (plan, Discoveries); remove this line if the type changes.
+- **Exception**: `RawDesign` stays a top-level `Partial<DesignConfig>`: its comment says the content of its entries is unchecked. Decided in U2 (DT-42b): the `check-*` rules need no partial entries (their checks compile on the plain entry types, which would otherwise need casts or guards); what a rule reads without looking for it (pages, components, languages) is typed as there, and `core/check-design.mts` says that nothing is checked. `RequestBody` (`toolkit/tools/details/http/wire.mts`) gives a field the type its use case takes, never a more precise one; its comment says nothing is checked (DT-42b U4).
 - **Source**: the conformity guardian, 2026-12-22, DT-42a U1.
 
 ### CR-47 — An outside value is looked up in a table with `Object.hasOwn`, never with `in`
@@ -390,3 +390,43 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: the READMEs, the shipped skills and the messages of the commands.
 - **Check**: `git grep -n "npm update dezaign"` on these files, then review.
 - **Source**: the conformity guardian, 2026-12-22, DT-42a end of side.
+
+### CR-49 — An `as` or a `!` is kept only when it is needed
+
+- **Rule**: an `as` or a `!` is kept only if compilation fails without it, or if it replaces an `any` or makes a returned type precise.
+- **Risk**: a useless assertion hides a future type error and makes a reader think there is a risk.
+- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Check**: review; remove the assertion on a copy and run `tsc` again.
+- **Source**: the conformity guardian, 2026-12-22, DT-42b U2.
+
+### CR-50 — A type parameter is also used by the parameters, never by the return type alone
+
+- **Rule**: a type parameter of a function appears in its parameters too, not only in what it returns.
+- **Risk**: the caller names the type it wants and gets it unchecked: an assertion the searches of CR-49 do not see.
+- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Check**: review.
+- **Source**: the conformity guardian, 2026-12-22, DT-42b U3.
+
+### CR-51 — The unit that renames a file updates what names it
+
+- **Rule**: the unit that renames a file updates, in the same commit, the documents, rules, skills and comments that name it by its path.
+- **Risk**: agents follow a path to a file that is not there, or read a rule about a form the code no longer has.
+- **Scope**: the whole repository; not the import specifiers (CR-40), the mentions of the 0.1.x files, the paths given as test data, nor the past plans.
+- **Check**: `git grep` of the old names after the rename; review.
+- **Source**: the clean architecture and conformity guardians, 2026-12-22, DT-42b U3.
+
+### CR-52 — An ambient module pattern keeps the whole public address, with its star at the end
+
+- **Rule**: an ambient module declared by a pattern writes the whole public address and puts the star at the end (`'/lib/x.js*'`), never at the start.
+- **Risk**: a wide pattern lets an import of a wrong path compile.
+- **Scope**: `types/`.
+- **Check**: `grep -rn "declare module '\*" types` finds nothing.
+- **Source**: the conformity guardian, 2026-12-22, DT-42b U4.
+
+### CR-53 — A use case's result type is exported by its app feature
+
+- **Rule**: every named type in the result of an `execute` that a route calls is exported by the file of that use case, or comes from `toolkit/lib/core/`.
+- **Risk**: the front-end does not find the contract in one place, and reaches into `tools/core` for a part of it.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review, with the table of the contract types in `docs/ARCHITECTURE.md`.
+- **Source**: the conformity guardian, 2026-12-22, DT-42b end of side.

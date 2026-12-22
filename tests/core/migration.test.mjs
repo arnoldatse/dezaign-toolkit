@@ -1,4 +1,4 @@
-// Rules of `npm run migrate` (toolkit/tools/core/migration.mjs): exact literals observed from 0.1.x.
+// Rules of `npm run migrate` (toolkit/tools/core/migration.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OLD_LAYOUT, isOnlyGitkeep, migrationReport, planMigration, probedPaths } from '../../dist/toolkit/tools/core/migration.mjs';

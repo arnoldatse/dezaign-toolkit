@@ -1,4 +1,4 @@
-// Where a review comment is pinned (lib/comments.js, and tools/anchors.mjs for the agents): a CSS path from the nearest id,
+// Where a review comment is pinned (lib/comments.js, and tools/anchors.mts for the agents): a CSS path from the nearest id,
 // plus what helps a person or an agent find it again (the section marker, the component, the text key, the text, the tag).
 // Loaded in the design's pages; never part of an application.
 

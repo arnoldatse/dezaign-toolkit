@@ -1,4 +1,4 @@
-// The server and the browser that shoot and anchors share (toolkit/tools/app/shared/preview.mjs): started server first, browser
+// The server and the browser that shoot and anchors share (toolkit/tools/app/shared/preview.mts): started server first, browser
 // second, closed browser first, whatever the work does (behavior of the two commands of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

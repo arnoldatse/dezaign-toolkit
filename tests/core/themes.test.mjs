@@ -1,4 +1,4 @@
-// Rules of the themes (toolkit/tools/core/themes.mjs): exact literals observed from 0.1.x.
+// Rules of the themes (toolkit/tools/core/themes.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as t from '../../dist/toolkit/tools/core/themes.mjs';

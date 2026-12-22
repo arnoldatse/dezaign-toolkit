@@ -1,4 +1,4 @@
-// The fake of the ProcessRunner port (toolkit/tools/app/ports.mjs): it records every call and answers from a script. The port promises an
+// The fake of the ProcessRunner port (toolkit/tools/app/ports.mts): it records every call and answers from a script. The port promises an
 // array of arguments, never a shell string, and the fake refuses anything else. A call the script does not know is a defect of the
 // test (it throws), and a program that "is not installed" answers like the port says: status null and the reason in `error`.
 // The contract of the port that the fake does not enforce, and the adapter of unit 3a must (the plan lists its contract suite): without `show`

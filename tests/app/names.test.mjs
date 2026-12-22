@@ -1,4 +1,4 @@
-// The order of the names of a listing (app/shared/names.mjs): the one order every use case sorts by.
+// The order of the names of a listing (app/shared/names.mts): the one order every use case sorts by.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { byName } from '../../dist/toolkit/tools/app/shared/names.mjs';

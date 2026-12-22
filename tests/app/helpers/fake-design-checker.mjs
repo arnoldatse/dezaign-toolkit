@@ -1,4 +1,4 @@
-// The fake of the DesignChecker port (app/deliver/ports.mjs): the verdict is given, `events` gets "check" for each run.
+// The fake of the DesignChecker port (app/deliver/ports.mts): the verdict is given, `events` gets "check" for each run.
 export class FakeDesignChecker {
   constructor(result = { passed: true, output: '' }, events = []) {
     this.result = result;

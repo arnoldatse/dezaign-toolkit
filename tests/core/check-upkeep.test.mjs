@@ -1,4 +1,4 @@
-// The rules of `npm run check` about what is kept up to date, and its report (core/check-upkeep.mjs).
+// The rules of `npm run check` about what is kept up to date, and its report (core/check-upkeep.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings, templateHeadings } from '../../dist/toolkit/tools/core/check-upkeep.mjs';

@@ -426,6 +426,14 @@ DT-42 is the parent; each sub-ticket has its own PR. Order:
 - Why: `init` and `adopt` write `^<version>`, and for a 0.x version `^0.1.1` excludes 0.2.0, so `npm update dezaign-toolkit` leaves a 0.1.x user on 0.1.x with no message.
 - The range `init` writes and the message of `toolkit/tools/core/delivery.mjs` do not change here. The pull request and the release notes give this command with the Node 26 requirement: 0.1.x users still have the old skill.
 
+## A13. How the front-end imports the contract types (decision proxy, 2026-12-22)
+*Completes the fourth bullet of section 1.4.*
+- Only type-only imports: `import type` and `export type … from`, not `import { type X }`.
+- Only from the HTTP adapter folder of `toolkit/lib/details/` (the DT-19b plan names it), to `toolkit/tools/app/` and `toolkit/tools/core/`, never `toolkit/tools/details/`.
+- `toolkit/lib/app/` and `toolkit/lib/core/` import nothing from `toolkit/tools/`.
+- An imported type describes the JSON actually sent.
+- The layer rule does not allow this yet. `scripts/dev/lib/layers.mjs`, its tests, ADR-0001 and the rule in `docs/ARCHITECTURE.md` change in the first DT-19b unit that needs it. Tests: a type-only import accepted from the HTTP folder; a runtime one refused; a type-only one refused from elsewhere in `lib/details`, from `lib/app`, and to `tools/details`.
+
 ---
 
 # Discoveries
@@ -444,3 +452,18 @@ Noticed on the way and not changed (section 2.10). DT-42a U1, guardian round 1, 
 - `RawDesign` is optional at its top level only: decide whether `check-*` needs partial entries.
 
 **Other**: `strokeToElement` with no point and `recognise` on throws (the editor never gives fewer than two).
+
+**DT-42b U2** (`tools/core`, 2026-12-22):
+- Defect inherited from 0.1.x, not changed: `core/folders.mts` `areaOf` reads `AREAS[name]` with a name from the request, so a name every object has (`constructor`) is not refused (same family as H1, CR-47).
+- Decided: no partial entries for `check-*` (CR-46). Each function takes a `Pick` of the parts it reads.
+- For U3: the checks that narrow (`checkStatus`, `checkPlatform`, `checkMoveKind`, `checkCommentPage`) are assertion functions, and `changeSpace`, `editRule`, `diagramRow` and the others now have typed parameters that `tools/app` has to meet.
+- Defect inherited from 0.1.x, not changed (same family as H1): an array of one text passes the patterns of `core/canvases.mts`, `core/texts.mts`, `core/styles.mts` (`checkDeclaration`) and `core/themes.mts` (`checkName`, `checkThemeId`) and comes back as it is, typed as a text; `editRule` then never finds the rule of such a selector and adds it again. The fix (a `typeof` check before the pattern, same code and message) belongs to the Debt ticket of H1.
+- For U3: `addTheme` returns `title: unknown`, so the `title: string` of `CreateThemeUseCase` (`app/themes`) has to follow.
+
+**DT-42b U4** (`tools/details`, entries, `bin/`, 2026-12-22):
+- An ambient module cannot be named `'/lib/anchor.js'` (TypeScript treats a leading "/" as a relative name): `types/browser-modules.d.ts` declares the pattern `'/lib/anchor.js*'` (CR-52); the specifier in the code is unchanged.
+- For the DT-19b plan: `types/browser-modules.d.ts` copies the signatures of `toolkit/lib/anchor.js`, which nothing compares; remove the declaration when `anchor.js` is converted (the pattern would keep answering).
+- Inherited from 0.1.x, not changed: a write whose body is JSON but not an object (a number, a text) passes `if (!input)` in `details/http/route.mts` and reaches the use case; a `GET /__texts` or `/__folders` without `key` or `area` passes null to the use case.
+
+**DT-42b end of side** (2026-12-22):
+- For the DT-19b plan (amendment A13): name the HTTP adapter folder of `toolkit/lib/details/`; in the first unit that imports a contract type, change `layers.mjs`, its tests, ADR-0001 and the layer rule of `docs/ARCHITECTURE.md` as A13 says. The types of each route are in the table of `docs/ARCHITECTURE.md`, "The contract types".

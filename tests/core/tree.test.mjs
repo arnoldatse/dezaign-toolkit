@@ -1,4 +1,4 @@
-// Rules of the helpers of paths and keys (toolkit/tools/core/tree.mjs).
+// Rules of the helpers of paths and keys (toolkit/tools/core/tree.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inside, moved, newlineOf, sortedKeys } from '../../dist/toolkit/tools/core/tree.mjs';

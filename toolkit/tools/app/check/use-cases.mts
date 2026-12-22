@@ -1,0 +1,329 @@
+// The use case of `npm run check` (behavior of check.mjs of 0.1.x): the checks of the design folder, and the report the command
+// prints. The rules are in core/check-*.mts (data in, the problems out, in the wording and the order of 0.1.x); this reads the
+// design through the ports, calls them in the order of 0.1.x and returns what the command prints and its exit code. The
+// shapes, the documents and the journal are read through the use cases of their features, given by the constructor.
+import { chainOf, spaceOf } from '../../../lib/core/spaces.js';
+import { renderMarkdown } from '../../../lib/core/markdown.js';
+import { LAYOUT, UI_LAYOUT, joinPath, uiPath } from '../../core/layout.mjs';
+import { ROOTS as DOCUMENT_ROOTS } from '../../core/documents.mjs';
+import { OLD_LAYOUT } from '../../core/migration.mjs';
+import { journalErrors } from '../../core/journal.mjs';
+import { checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes, inSpaces, ownSpaces, registrationErrors, specErrors, specProbes, spaceFolderProbes, spaceProblems, themeIdOf, themeProblems } from '../../core/check-design.mjs';
+import { textProblems, usedKeys } from '../../core/check-texts.mjs';
+import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../core/check-styles.mjs';
+import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../core/check-canvases.mjs';
+import { changeSectionWarnings, checkReport, journalWarnings, oldLayoutMessage, screenshotWarnings } from '../../core/check-upkeep.mjs';
+import { fileMissingError } from '../../core/errors.mjs';
+import { exists, readDesign, readExisting, walk } from '../shared/files.mjs';
+import { byName } from '../shared/names.mjs';
+import { filesWith, lenient } from './reads.mjs';
+import type { Reads } from './reads.mjs';
+import type { Problems, SpaceRef, ThemeFile } from '../../core/check-design.mjs';
+import type { Read, Times } from '../../core/check-canvases.mjs';
+import type { KeyUse } from '../../core/check-texts.mjs';
+import type { ScreenshotInput } from '../../core/check-upkeep.mjs';
+import type { Change } from '../../core/journal.mjs';
+import type { FolderPart } from '../../core/layout.mjs';
+import type { ImageKind } from '../../core/shots.mjs';
+import type { DesignConfig, DesignEntry } from '../../../lib/core/design-config.js';
+import type { Embed } from '../../../lib/core/markdown.js';
+import type { Clock, DesignFiles, FileTimes } from '../ports.mjs';
+import type { ListShapesUseCase } from '../diagrams/use-cases.mjs';
+import type { ListDocumentsUseCase, ReadDocumentUseCase } from '../documents/use-cases.mjs';
+import type { ReadChangesUseCase, ReadDecisionsUseCase } from '../journal/use-cases.mjs';
+
+export interface CheckPorts {
+  files: DesignFiles;
+  times: FileTimes;
+  clock: Clock;
+  listShapes: ListShapesUseCase;
+  listDocuments: ListDocumentsUseCase;
+  readDocument: ReadDocumentUseCase;
+  readChanges: ReadChangesUseCase;
+  readDecisions: ReadDecisionsUseCase;
+}
+
+export interface CheckInput {
+  /** the design folder as the messages name it (content, design, …) */
+  designDir: string;
+}
+
+export interface CheckResult extends Problems {
+  /** what the command prints */
+  lines: string[];
+  exitCode: 0 | 1;
+}
+
+/** The design as one check reads it. */
+interface Run {
+  files: Reads;
+  config: DesignConfig;
+  spaces: SpaceRef[];
+}
+
+/** The problems found, in the order they are found. */
+interface Collector extends Problems {
+  add: (problems: Partial<Problems>) => void;
+}
+
+/** A kind of folder of the design and what design.json declares in it. */
+type DeclaredKind = [FolderPart, DesignEntry[]];
+
+export class CheckDesignUseCase {
+  readonly files: DesignFiles;
+  readonly times: FileTimes;
+  readonly clock: Clock;
+  readonly listShapes: ListShapesUseCase;
+  readonly listDocuments: ListDocumentsUseCase;
+  readonly readDocument: ReadDocumentUseCase;
+  readonly readChanges: ReadChangesUseCase;
+  readonly readDecisions: ReadDecisionsUseCase;
+
+  constructor({ files, times, clock, listShapes, listDocuments, readDocument, readChanges, readDecisions }: CheckPorts) {
+    this.files = files;
+    this.times = times;
+    this.clock = clock;
+    this.listShapes = listShapes;
+    this.listDocuments = listDocuments;
+    this.readDocument = readDocument;
+    this.readChanges = readChanges;
+    this.readDecisions = readDecisions;
+  }
+
+  /**
+   * Gives the problems, the lines the command prints (warnings, errors, the verdict; only the message of the old layout when the
+   * design is in it) and its exit code. A design.json that is missing or is not JSON, a missing ui/tokens/tokens.css or
+   * ui/DECISIONS.md, and a design.json with no `pages` or `components` stop the check with an error, as in 0.1.x.
+   */
+  async execute({ designDir }: CheckInput): Promise<CheckResult> {
+    const files = lenient(this.files);
+    // The layout before content/ui/ (pages at the root of content/): npm run migrate moves it
+    if ((await files.kind(LAYOUT.ui)) === null && (await files.kind(OLD_LAYOUT.pages)) !== null) {
+      return { errors: [], warnings: [], lines: [oldLayoutMessage(designDir)], exitCode: 1 };
+    }
+    const config = await readDesign(this.files);
+    // the shared space first, then every space; a folder of the design in a space is under content/ui/<space>/
+    const run = { files, config, spaces: checkedSpaces(config) };
+    const found = collector();
+    await this.#structureChecks(run, found);
+    const changes = await this.#contentChecks(run, found, designDir);
+    await this.#configurationChecks(run, found);
+    await this.#journalChecks(found, changes);
+    const report = checkReport(found.warnings, found.errors);
+    return { errors: found.errors, warnings: found.warnings, lines: report.lines, exitCode: report.code };
+  }
+
+  // spaces, folders, registration, spec: what design.json promises about the files
+  async #structureChecks(run: Run, found: Collector) {
+    const { files, config, spaces } = run;
+    found.add(await spaceChecks(run));
+    for (const [kind, entries] of [[UI_LAYOUT.pages, config.pages], [UI_LAYOUT.components, config.components]] satisfies DeclaredKind[]) found.errors.push(...(await folderChecks(run, kind, entries)));
+    found.errors.push(...(await registrationChecks(run)));
+    // spec.js and spec.css come from the toolkit (toolkit/spec/, served at /spec/); a space's own spec is optional
+    found.errors.push(...specErrors(spaces, await existingOf(files, specProbes(spaces))));
+  }
+
+  // what the pages, the components, the canvases and the documents hold; gives the changes of the journal
+  async #contentChecks(run: Run, found: Collector, designDir: string) {
+    found.add(await textChecks(run));
+    found.add(await styleChecks(run));
+    found.warnings.push(...(await this.#screenshotChecks(run, designDir)));
+    const changes = await this.readChanges.execute();
+    found.warnings.push(...(await changeSectionChecks(run, changes)));
+    found.warnings.push(...(await developmentChecks(run)));
+    found.add(await this.#canvasChecks(run, 'wireframes'));
+    found.add(await this.#canvasChecks(run, 'diagrams'));
+    found.warnings.push(...(await this.#documentChecks(run)));
+    return changes;
+  }
+
+  // design.json's own sections and the themes
+  async #configurationChecks(run: Run, found: Collector) {
+    found.add(featureProblems(run.config));
+    found.errors.push(...folderNameErrors(run.config));
+    found.add(deliveryProblems(run.config));
+    found.add(await themeChecks(run));
+  }
+
+  async #journalChecks(found: Collector, changes: Change[]) {
+    const decisions = await this.readDecisions.execute();
+    found.errors.push(...journalErrors(changes, decisions));
+    found.warnings.push(...journalWarnings(changes, decisions));
+  }
+
+  async #screenshotChecks({ files, config }: Run, designDir: string) {
+    const shotsDir = uiPath(UI_LAYOUT.screenshots);
+    const hasScreenshots = (await exists(files, joinPath(shotsDir, UI_LAYOUT.pages))) || (await exists(files, joinPath(shotsDir, UI_LAYOUT.components)));
+    const entries: ScreenshotInput['entries'] = [];
+    if (hasScreenshots) {
+      for (const [kind, list] of [[UI_LAYOUT.pages, config.pages], [UI_LAYOUT.components, config.components]] satisfies DeclaredKind[]) {
+        for (const entry of list) {
+          const shots = await this.#modifiedAt(await filesWith(files, [uiPath(UI_LAYOUT.screenshots, spaceOf(entry), kind, entry.id)], ['.png']));
+          const sources = shots.length ? await this.#modifiedAt(await filesWith(files, [uiPath(spaceOf(entry), kind, entry.id)], ['.html', '.css', '.js', '.json'])) : [];
+          entries.push({ kind, entry, shots, sources });
+        }
+      }
+    }
+    return screenshotWarnings({ designDir, hasScreenshots, entries });
+  }
+
+  /** The wireframes (ui/wireframes/<id>.json) and the architecture diagrams (architecture/diagrams/<id>.json): the files and their times */
+  async #canvasChecks({ files }: Run, kind: ImageKind) {
+    const extra: Problems = { errors: [], warnings: [] };
+    // `!`: only read for the diagrams, where it is set
+    let shapeIds!: Set<string>;
+    if (kind === 'diagrams') {
+      const { shapes, errors } = await this.listShapes.execute();
+      shapeIds = new Set(shapes.keys());
+      extra.errors.push(...errors);
+    }
+    const folder = kind === 'diagrams' ? LAYOUT.diagrams : LAYOUT.wireframes;
+    // every folder: an id holds its folders (mobile/onboarding)
+    const names = (await walk(files, folder)).map((entry) => entry.path);
+    const reads = new Map<string, Read>();
+    const times = new Map<string, Times>();
+    for (const name of names.filter((item) => item.endsWith('.json'))) {
+      const path = joinPath(folder, name);
+      const text = await files.read(path);
+      // a folder named x.json is read as nothing (0.1.x gave the file system's own message: the settled file-missing text stands for it)
+      reads.set(name, text === null ? { error: fileMissingError(path).message } : { text });
+      const [json, svg] = await Promise.all([this.times.modifiedAt(path), this.times.modifiedAt(joinPath(folder, `${name.slice(0, -5)}.svg`))]);
+      times.set(name, { json: json ?? undefined, svg });
+    }
+    const input = { files: names, reads, times, today: this.clock.today() };
+    const result = kind === 'diagrams' ? diagramProblems({ ...input, shapeIds }) : wireframeProblems(input);
+    return { errors: [...extra.errors, ...result.errors], warnings: result.warnings };
+  }
+
+  /** The documents (documents/, architecture/docs/): every canvas they show exists */
+  async #documentChecks({ files }: Run) {
+    const documents: { path: string; embeds: Embed[] }[] = [];
+    for (const root of DOCUMENT_ROOTS) {
+      for (const { path } of await this.listDocuments.execute({ root })) documents.push({ path, embeds: renderMarkdown((await this.readDocument.execute({ path })).text).embeds });
+    }
+    const targets = [...new Set(documents.flatMap(({ embeds }) => embeds.map(embedTarget)))];
+    const found = await Promise.all(targets.map(async (target) => ((await exists(files, target)) ? target : null)));
+    return embedWarnings(documents, new Set(found.filter((target) => target !== null)));
+  }
+
+  async #modifiedAt(paths: string[]) {
+    return Promise.all(paths.map(async (path) => {
+      const time = await this.times.modifiedAt(path);
+      if (time === null) throw fileMissingError(path);
+      return time;
+    }));
+  }
+}
+
+/** The accumulator of the problems of a check: errors and warnings in the order they are found. */
+function collector() {
+  const found: Collector = {
+    errors: [],
+    warnings: [],
+    add({ errors = [], warnings = [] }) {
+      found.errors.push(...errors);
+      found.warnings.push(...warnings);
+    },
+  };
+  return found;
+}
+
+/** The paths (relative to ui/) that exist among those given. */
+async function existingOf(files: Reads, paths: string[]) {
+  const found = await Promise.all(paths.map(async (path) => ((await exists(files, uiPath(path))) ? path : null)));
+  return new Set(found.filter((path) => path !== null));
+}
+
+async function subfolders(files: Reads, path: string) {
+  return [...(await files.list(path))].filter((entry) => entry.folder).sort(byName).map((entry) => entry.name);
+}
+
+async function folderChecks({ files, spaces }: Run, kind: FolderPart, entries: DesignEntry[]) {
+  const present = new Map<string, string[]>();
+  for (const space of spaces) present.set(space.id, await subfolders(files, uiPath(space.id, kind)));
+  return folderErrors({ kind, entries, spaces, present, existing: await existingOf(files, folderProbes(kind, entries)) });
+}
+
+async function spaceChecks({ files, config }: Run) {
+  const spaceFolders = await existingOf(files, spaceFolderProbes(config));
+  const directories = (await walk(files, LAYOUT.ui)).filter((entry) => entry.folder).map(({ name, parent }) => ({ name, parent }));
+  return spaceProblems({ config, spaceFolders, directories });
+}
+
+async function registrationChecks({ files, config, spaces }: Run) {
+  const registries = new Map<string, { scripts: string; styles: string }>();
+  for (const space of spaces) {
+    const scripts = (await files.read(uiPath(space.id, UI_LAYOUT.components, UI_LAYOUT.componentsIndex))) ?? '';
+    const styles = (await files.read(uiPath(space.id, UI_LAYOUT.components, UI_LAYOUT.componentsStyles))) ?? '';
+    registries.set(space.id, { scripts, styles });
+  }
+  return registrationErrors({ config, spaces, registries });
+}
+
+async function textChecks({ files, config, spaces }: Run) {
+  const texts = new Map<string, Map<string, string | null>>();
+  for (const space of spaces) {
+    const own = new Map<string, string | null>();
+    for (const code of config.languages) own.set(code, await files.read(uiPath(space.id, UI_LAYOUT.i18n, `${code}.json`)));
+    texts.set(space.id, own);
+  }
+  const sources: (KeyUse & { text: string })[] = [];
+  for (const { space, folders } of inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components])) {
+    for (const file of await filesWith(files, folders.map((folder) => uiPath(folder)), ['.html', '.js'])) sources.push({ file, space, text: await readExisting(files, file) });
+  }
+  return textProblems({ config, spaces, texts, used: usedKeys(sources) });
+}
+
+async function styleChecks({ files, config, spaces }: Run) {
+  const problems: Problems = { errors: [], warnings: [] };
+  const sourcesOf = async (folders: string[], extensions: string[]) => Promise.all((await filesWith(files, folders.map((folder) => uiPath(folder)), extensions)).map(async (file) => ({ file, text: await readExisting(files, file) })));
+  for (const { file, text } of await sourcesOf(inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components, UI_LAYOUT.styles]).flatMap((item) => item.folders), ['.css'])) {
+    problems.errors.push(...rawValueErrors({ label: file, text }));
+  }
+  for (const { file, text } of await sourcesOf(inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components]).flatMap((item) => item.folders), ['.html'])) {
+    problems.errors.push(...inlineStyleErrors({ label: file, text }));
+  }
+  // a page or a component uses the components of its chain only (never those of a sibling space)
+  const spaceOfComponent = spaceOfComponents(config);
+  for (const { space, folders } of inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components])) {
+    for (const { file, text } of await sourcesOf(folders, ['.html', '.js'])) problems.errors.push(...componentChainErrors({ label: file, space, text }, spaceOfComponent));
+  }
+  // a page uses the components, it does not rewrite their markup
+  const ids = config.components.map(({ id }) => id);
+  const docs = new Map<string, string>();
+  for (const id of ids) docs.set(id, (await files.read(uiPath(componentDocPath(config, id)))) ?? '');
+  const allowed = pageClassesOf(docs);
+  for (const { file, text } of await sourcesOf(inSpaces(spaces, [UI_LAYOUT.pages]).flatMap((item) => item.folders), ['.html'])) {
+    problems.warnings.push(...handWrittenMarkupWarnings({ label: file, text }, ids, allowed));
+  }
+  return problems;
+}
+
+async function changeSectionChecks({ files }: Run, changes: Change[]) {
+  const template = (await files.read(uiPath(UI_LAYOUT.changes, UI_LAYOUT.changeTemplate))) ?? '';
+  const texts = new Map<string, string>();
+  for (const change of changes) if (change.status === 'done') texts.set(change.file, await readExisting(files, uiPath(change.file)));
+  return changeSectionWarnings(template, changes, texts);
+}
+
+async function developmentChecks({ files, config }: Run) {
+  const texts = new Map<string, string | null>();
+  for (const doc of developmentDocs(config)) texts.set(doc, await files.read(uiPath(doc)));
+  return developmentWarnings(config, texts);
+}
+
+// A theme (tokens/themes/<id>.css) only gives other values to the tokens of tokens/tokens.css, and is listed in design.json
+async function themeChecks({ files, config, spaces }: Run) {
+  const baseTokens = await readExisting(files, uiPath(UI_LAYOUT.tokensFile));
+  const themeFilesOf = async (folder: string) => Promise.all((await filesWith(files, [uiPath(folder)], ['.css'])).map(async (file) => ({ id: themeIdOf(file), text: await readExisting(files, file) })));
+  const themeFiles = await themeFilesOf(UI_LAYOUT.themes);
+  const themeExists = new Set<string>();
+  for (const theme of config.themes ?? []) if (await exists(files, uiPath(UI_LAYOUT.themes, `${theme.id}.css`))) themeExists.add(theme.id);
+  const levelTokens = new Map<string, string>();
+  const spaceThemeFiles = new Map<string, ThemeFile[]>();
+  for (const space of ownSpaces(spaces)) {
+    for (const level of chainOf(space.id)) levelTokens.set(level, (await files.read(uiPath(level, UI_LAYOUT.tokensFile))) ?? '');
+    spaceThemeFiles.set(space.id, await themeFilesOf(joinPath(space.id, UI_LAYOUT.themes)));
+  }
+  return themeProblems({ config, spaces, baseTokens, themeFiles, themeExists, levelTokens, spaceThemeFiles });
+}

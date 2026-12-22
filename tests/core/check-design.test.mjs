@@ -1,4 +1,4 @@
-// The rules of `npm run check` about the structure of design.json and the files it promises (core/check-design.mjs): exact
+// The rules of `npm run check` about the structure of design.json and the files it promises (core/check-design.mts): exact
 // texts and order of 0.1.x, one pinned problem per branch; data built here, never the design folder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

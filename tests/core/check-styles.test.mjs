@@ -1,4 +1,4 @@
-// The rules of `npm run check` about the styles and the markup (core/check-styles.mjs): exact texts and order of 0.1.x.
+// The rules of `npm run check` about the styles and the markup (core/check-styles.mts): exact texts and order of 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../dist/toolkit/tools/core/check-styles.mjs';

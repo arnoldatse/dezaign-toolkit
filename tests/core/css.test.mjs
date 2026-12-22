@@ -1,4 +1,4 @@
-// The CSS value that edits accept (toolkit/tools/core/css.mjs): one to 300 characters, none of ; { } < > \
+// The CSS value that edits accept (toolkit/tools/core/css.mts): one to 300 characters, none of ; { } < > \
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CSS_VALUE } from '../../dist/toolkit/tools/core/css.mjs';

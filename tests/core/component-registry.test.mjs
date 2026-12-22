@@ -1,4 +1,4 @@
-// The registry files of a space's components (toolkit/tools/core/component-registry.mjs): exact literals observed from 0.1.x.
+// The registry files of a space's components (toolkit/tools/core/component-registry.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as r from '../../dist/toolkit/tools/core/component-registry.mjs';

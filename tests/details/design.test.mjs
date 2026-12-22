@@ -1,4 +1,4 @@
-// Where the design is (details/config/design.mjs), on throw-away folders.
+// Where the design is (details/config/design.mts), on throw-away folders.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

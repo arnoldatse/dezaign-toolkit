@@ -1,4 +1,4 @@
-// The rules of `npm run check` about the texts (core/check-texts.mjs): exact texts and order of 0.1.x.
+// The rules of `npm run check` about the texts (core/check-texts.mts): exact texts and order of 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keysIn, textProblems, usedKeys } from '../../dist/toolkit/tools/core/check-texts.mjs';

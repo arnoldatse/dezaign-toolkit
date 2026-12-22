@@ -1,4 +1,4 @@
-// Rules of the server arguments (toolkit/tools/core/server-args.mjs): exact literals observed from 0.1.x.
+// Rules of the server arguments (toolkit/tools/core/server-args.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { portAsked } from '../../dist/toolkit/tools/core/server-args.mjs';

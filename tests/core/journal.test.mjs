@@ -1,4 +1,4 @@
-// Rules of the design journal (toolkit/tools/core/journal.mjs): exact literals observed from 0.1.x.
+// Rules of the design journal (toolkit/tools/core/journal.mts): exact literals observed from 0.1.x.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CHANGE_FIELDS, parseDecisions, frontMatter, journalErrors, changeFileNames, changeOf, changesToBacklog, decisionsToMemory } from '../../dist/toolkit/tools/core/journal.mjs';
