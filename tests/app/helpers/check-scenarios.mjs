@@ -14,6 +14,8 @@ const at = (time, paths) => Object.fromEntries(paths.map((path) => [path, time])
 /** The base shapes of the toolkit (toolkit/shapes/), by name: the message of an unknown shape lists them. */
 const BASE_SHAPES = ['browser', 'circle', 'cloud', 'database', 'diamond', 'document', 'mobile', 'note', 'queue', 'rect', 'rounded', 'server', 'text', 'user', 'zone'];
 const shapesNamed = (names) => Object.fromEntries(names.map((name) => [`shapes/${name}.svg`, '<svg viewBox="0 0 160 80"><rect/></svg>']));
+/** The designs keep their texts in JSON: the line every one of them gets. */
+const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts';
 const WIREFRAME = (id) => json({ id, title: 'Home', screens: [] });
 
 /** @type {{ name: string, config?: object, files?: Record<string, string | null>, times?: Record<string, number>, shapes?: Record<string, string>, expected: string[], exitCode: 0 | 1 }[]} */
@@ -21,6 +23,7 @@ export const SCENARIOS = [
   {
     name: 'a valid design with no screenshots yet',
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       '\nDesign check: OK',
     ],
@@ -31,6 +34,7 @@ export const SCENARIOS = [
     files: SHOT,
     times: { ...at(900, ['ui/pages/home/screens.json', 'ui/components/button/button.js', 'ui/components/button/button.css', 'ui/components/button/demo.html', 'ui/components/button/screens.json']), 'ui/screenshots/pages/home/default.png': 1000, 'ui/screenshots/components/button/default.png': 1000, 'ui/pages/home/index.html': 1000, 'ui/pages/home/page.md': 5000 },
     expected: [
+      JSON_TEXTS,
       '\nDesign check: OK',
     ],
     exitCode: 0,
@@ -41,6 +45,7 @@ export const SCENARIOS = [
     files: { 'ui/screenshots/components/button/default.png': 'png' },
     times: { ...at(500, ['ui/components/button/button.js', 'ui/components/button/demo.html', 'ui/components/button/screens.json']), 'ui/components/button/button.css': 2000, 'ui/screenshots/components/button/default.png': 1000 },
     expected: [
+      JSON_TEXTS,
       'warning: pages/home: no screenshot yet (npm run shoot)',
       'warning: components/button: screenshots older than the design (npm run shoot)',
       '\nDesign check: OK',
@@ -51,6 +56,7 @@ export const SCENARIOS = [
     name: 'canvases: a folder named like a diagram file is read as nothing',
     files: { 'architecture/diagrams/odd.json/inner.txt': 'x' },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: architecture/diagrams/odd.json: No such file: architecture/diagrams/odd.json',
       '\n1 error(s)',
@@ -62,6 +68,7 @@ export const SCENARIOS = [
     files: { 'ui/screenshots/pages/home/default.png': 'png', 'ui/screenshots/pages/home/other.png': 'png', 'ui/screenshots/components/other/x.png': 'png' },
     times: { 'ui/screenshots/pages/home/default.png': 999, 'ui/screenshots/pages/home/other.png': 2000, 'ui/pages/home/index.html': 1000, 'ui/pages/home/screens.json': 500 },
     expected: [
+      JSON_TEXTS,
       'warning: pages/home: screenshots older than the design (npm run shoot)',
       'warning: components/button: no screenshot yet (npm run shoot)',
       '\nDesign check: OK',
@@ -72,6 +79,7 @@ export const SCENARIOS = [
     name: 'files and registration missing',
     files: { 'ui/pages/home/page.md': null, 'ui/pages/home/screens.json': null, 'ui/components/button/demo.html': null, 'ui/components/index.js': '', 'ui/components/components.css': null, 'ui/spec/index.html': null, 'ui/spec/screens.json': null },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: pages/home/page.md: missing',
       'error: pages/home/screens.json: missing',
@@ -92,6 +100,7 @@ export const SCENARIOS = [
       'ui/pages/home/index.html': '<h1 data-i18n="home.title">Home</h1><p data-i18n="home.nope">x</p>\n',
     },
     expected: [
+      JSON_TEXTS,
       'warning: i18n: home.unused is not used',
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: i18n/fr.json: missing home.title',
@@ -111,6 +120,7 @@ export const SCENARIOS = [
       'ui/components/button/button.md': `${SECTIONS}\n\`\`\`html\n<button class="button">Go</button>\n\`\`\`\n`,
     },
     expected: [
+      JSON_TEXTS,
       'warning: ui/pages/home/index.html: component markup written by hand (button), use the ds- element',
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: ui/components/button/button.css:1: raw color, use a token',
@@ -134,6 +144,7 @@ export const SCENARIOS = [
       'ui/pages/home/home.css': 'a { color: #eee; }\n',
     },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: ui/pages/home/home.css:1: raw color, use a token',
       'error: ui/pages/about/about.css:1: raw color, use a token',
@@ -146,6 +157,7 @@ export const SCENARIOS = [
     name: 'canvases: a folder named like a wireframe file is read as nothing',
     files: { 'ui/wireframes/x.json/y.txt': '' },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: wireframes/x.json: No such file: ui/wireframes/x.json',
       '\n1 error(s)',
@@ -156,6 +168,7 @@ export const SCENARIOS = [
     name: 'design.json: delivery, features, folders, status, no target',
     config: { ...CONFIG, target: undefined, delivery: { paths: { ui: true, mystery: true } }, features: { ui: 'yes', odd: true }, folders: { pages: ['a//b'], components: 'x', stray: [] }, pages: [{ id: 'home', title: 'Home', status: 'validated', folder: 'Bad Folder' }], components: [{ id: 'button', title: 'Button', status: 'odd' }] },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       "warning: design.json: no \"target\" (how the application's front end is built; see references/structure.md)",
       'warning: design.json: "features" has an unknown part odd (ui, wireframes, architecture, documents)',
@@ -176,6 +189,7 @@ export const SCENARIOS = [
     name: 'development documents without their sections, and a finished change without its sections',
     files: { 'ui/pages/home/page.md': '# Home\n', 'ui/components/button/button.md': '# Button\n\n## Implementing it\n', 'ui/changes/DC-001-first.md': CHANGE(DONE) },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'warning: changes/DC-001-first.md: sections missing (What changed, Why)',
       'warning: pages/home/page.md: sections missing (How the design builds it, Implementing it)',
@@ -196,6 +210,7 @@ export const SCENARIOS = [
       'ui/DECISIONS.md': '## D-001 · One\n- Decision: x\n- Why: y\n- Memory: not synced\n\n## D-001 · Same id\n- Decision: x\n\n## bad · Odd\n- Decision: a\n- Why: b\n- Memory: synced 2026-01-01\n',
     },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'warning: changes/DC-001-first.md: done but not in the backlog yet (npm run status)',
       'warning: DECISIONS.md: 2 decision(s) not in the shared memory yet (npm run status)',
@@ -229,6 +244,7 @@ export const SCENARIOS = [
     },
     expected: [
       'warning: ghost/deep/: declared in design.json "spaces", folder missing',
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: design.json: the "platform" of the space client/web is web, mobile or desktop',
       'error: design.json: space Bad Id: A space is kebab-case names separated by / (client, client/web): Bad Id',
@@ -252,6 +268,7 @@ export const SCENARIOS = [
     config: { ...CONFIG, themes: [{ id: 'dark', title: 'Dark' }, { id: 'ghost', title: 'Ghost' }] },
     files: { 'ui/tokens/themes/dark.css': ':root { --color-zz: #000000; }\n', 'ui/tokens/themes/other.css': ':root { --color-ink: #000000; }\n' },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: tokens/themes/other.css: theme not listed in design.json "themes"',
       'error: design.json: theme ghost has no tokens/themes/ghost.css',
@@ -297,6 +314,7 @@ export const SCENARIOS = [
     },
     shapes: shapesNamed(BASE_SHAPES),
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'warning: wireframes/other.svg: missing (npm run wireframes -- svg makes it)',
       'warning: wireframes/stale.svg: older than its JSON (npm run wireframes -- svg makes it again)',
@@ -326,6 +344,7 @@ export const SCENARIOS = [
     },
     times: { 'ui/wireframes/home.json': 1000, 'ui/wireframes/home.svg': 1000 },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'warning: documents/embed.md: shows wireframe none, which does not exist (renamed, moved or deleted?)',
       'warning: documents/embed.md: shows diagram gone, which does not exist (renamed, moved or deleted?)',
@@ -339,6 +358,7 @@ export const SCENARIOS = [
     name: 'a page and a component named after a path that the port refuses',
     config: { ...CONFIG, pages: [{ id: '../home', title: 'Home', status: 'draft' }], components: [{ id: 'a//b', title: 'B', status: 'draft' }], languages: ['en', '../fr'] },
     expected: [
+      JSON_TEXTS,
       'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
       'error: pages/../home: declared in design.json, folder missing',
       'error: pages/home: folder not declared in design.json',

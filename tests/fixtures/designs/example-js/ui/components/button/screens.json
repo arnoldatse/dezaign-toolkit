@@ -1,0 +1,4 @@
+[
+  { "name": "variants", "url": "demo.html", "viewports": ["desktop"] },
+  { "name": "hover", "url": "demo.html", "viewports": ["desktop"], "steps": [{ "hover": ".button--primary" }] }
+]

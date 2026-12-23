@@ -9,8 +9,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
-export const EXAMPLE = join(ROOT, 'content');
 export const FIXTURES = join(ROOT, 'tests', 'fixtures', 'designs');
+/** The example design as 0.1.x shipped it, in JavaScript and JSON: what the characterization tests run on. */
+export const EXAMPLE = join(FIXTURES, 'example-js');
+/** The example design as it ships now, typed. */
+export const TYPED_EXAMPLE = join(ROOT, 'content');
 /** The built package (npm run build): the tests run what ships. */
 export const DIST = join(ROOT, 'dist');
 const BIN = join(DIST, 'bin', 'dezaign.mjs');
@@ -177,6 +180,8 @@ export function makeGit(env = {}) {
 
 /** Whether git is installed. */
 export const hasGit = spawnSync('git', ['--version'], { encoding: 'utf8', env: childEnvironment() }).status === 0;
+// the tests that need it are skipped without it, never in the CI
+if (!hasGit && process.env.CI) throw new Error('the CI has no git');
 
 /**
  * Runs `node dist/toolkit/tools/serve.mjs <args>` until it stops (a server that cannot start).

@@ -336,6 +336,7 @@ const jsonDesign = (extra = {}) => new MemoryDesignFiles({
   ...extra,
 });
 const jsonTexts = { 'design.json': ENGLISH_FRENCH, 'ui/i18n/en.json': '{"home.title":"Home"}', 'ui/i18n/fr.json': '{"home.title":"Accueil"}' };
+const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
 const CONVERTED = ['ui/i18n/en.json', 'ui/i18n/fr.json'];
 const migrate = (files, dryRun = false) => new MigrateDesignUseCase({ files }).execute({ dryRun });
 const TYPED_PATHS = ['design.json', 'ui/i18n/en.ts', 'ui/i18n/fr.ts', 'ui/i18n/keys.ts'];
@@ -344,7 +345,7 @@ test('migrate converts the texts, read where they are before the move; a second 
   const files = jsonDesign();
   const before = contentsOf(files);
   const preview = await migrate(files, true);
-  assert.deepEqual([preview.converted, preview.failed, preview.lines], [CONVERTED, false, ['Would move: i18n', `Would convert to typed texts (keys.ts and <lang>.ts beside them): ${CONVERTED.join(', ')}`, 'Dry run: nothing changed.']]);
+  assert.deepEqual([preview.converted, preview.failed, preview.lines], [CONVERTED, false, ['Would move: i18n', `Would convert to typed texts (keys.ts and <lang>.ts beside them): ${CONVERTED.join(', ')}`, TSCONFIG_LINE, 'Dry run: nothing changed.']]);
   assert.deepEqual([files.writes, contentsOf(files)], [[], before]);
   const run = await migrate(files);
   assert.deepEqual([run.converted, run.problems, run.failed], [CONVERTED, [], false]);

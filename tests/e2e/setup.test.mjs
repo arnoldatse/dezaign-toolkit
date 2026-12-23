@@ -9,6 +9,8 @@ import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/desi
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const ARGS = ['--yes', '--no-install'];
+// the example as 0.1.x shipped it keeps its texts in JSON
+const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
 
 // the report without the lines that name the agent files, and the lists of skills cut off
 const stable = (stdout) => stdout.split('\n').filter((line) => !line.startsWith('  agent ')).map((line) => line.replace(/^(  skills    \S+)  \(.*\)$/, '$1'));
@@ -48,12 +50,14 @@ describe('init', () => {
       'design/design.json',
       'design/documents/.gitkeep',
       'design/package.json',
+      'design/tsconfig.json',
       'design/ui/DECISIONS.md',
       'design/ui/changes/_TEMPLATE.md',
       'design/ui/components/components.css',
       'design/ui/components/index.js',
-      'design/ui/i18n/en.json',
-      'design/ui/i18n/fr.json',
+      'design/ui/i18n/en.ts',
+      'design/ui/i18n/fr.ts',
+      'design/ui/i18n/keys.ts',
       'design/ui/pages/.gitkeep',
       'design/ui/spec/index.html',
       'design/ui/spec/screens.json',
@@ -77,7 +81,9 @@ describe('init', () => {
     assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n');
     const design = JSON.parse(readFileSync(join(dir, 'design', 'design.json'), 'utf8'));
     assert.deepEqual({ name: design.name, pages: design.pages, components: design.components, languages: design.languages }, { name: basename(dir), pages: [], components: [], languages: ['en', 'fr'] });
-    assert.equal(readFileSync(join(dir, 'design', 'ui', 'i18n', 'en.json'), 'utf8'), '{}\n');
+    // empty typed texts: no key, and each language typed by the list
+    assert.equal(readFileSync(join(dir, 'design', 'ui', 'i18n', 'keys.ts'), 'utf8'), 'export const StringKeys = {\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n');
+    assert.equal(readFileSync(join(dir, 'design', 'ui', 'i18n', 'en.ts'), 'utf8'), "import type { StringsType } from './keys.js';\nconst en: StringsType = {\n};\nexport default en;\n");
   }));
 
   test('the new design is found from the folder and passes the check', () => withTemp((dir) => {
@@ -130,6 +136,16 @@ describe('init', () => {
     assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'node_modules/\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed\ndz/*/screenshots/*\n');
     assert.deepEqual(listFiles(dir).filter((path) => path === '.claude/agents/design-guardian.md' || path === '.claude/skills/design-prototyping/SKILL.md'), ['.claude/agents/design-guardian.md', '.claude/skills/design-prototyping/SKILL.md']);
     assert.deepEqual(readdirSync(join(dir, 'dz', 'ui', 'pages')).sort(), ['home', 'settings']);
+    assert.deepEqual(listFiles(join(dir, 'dz')).filter((path) => /\.(js|ts)$/.test(path) || path === 'tsconfig.json'), [
+      'tsconfig.json',
+      'ui/components/app-shell/app-shell.ts',
+      'ui/components/button/button.ts',
+      'ui/components/index.js',
+      'ui/i18n/en.ts',
+      'ui/i18n/fr.ts',
+      'ui/i18n/keys.ts',
+      'ui/pages/home/page.ts',
+    ]);
   }));
 
   test('refuses an existing folder, conflicting options, unknown arguments and unknown agent tools', () => withTemp((dir) => {
@@ -143,6 +159,20 @@ describe('init', () => {
     for (const [args, stderr] of cases) assert.deepEqual([args, runCli(args, { cwd: dir })], [args, { status: 1, stdout: '', stderr }]);
     // known limit: the agent tools are checked after the design folder was written, so a refused --agents leaves it behind
     assert.deepEqual(listFiles(join(dir, 'other')).filter((path) => path === 'design.json'), ['design.json']);
+  }));
+
+  test('in a repository with a tsconfig.json it says to exclude the design folder, and leaves the file as it was', () => withTemp((dir) => {
+    // a comment: the file is not JSON, and is not parsed
+    const tsconfig = '{\n  // mine\n  "compilerOptions": {}\n}\n';
+    writeFileSync(join(dir, 'tsconfig.json'), tsconfig);
+    const result = runCli(['init', '--empty', ...ARGS], { cwd: dir });
+    assert.equal(result.status, 0);
+    assert.deepEqual(stable(result.stdout).slice(-3), [
+      'This project has a tsconfig.json: if it covers design/, add "design" to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.',
+      'Nothing was committed: look at the change (git status), then commit it.',
+      '',
+    ]);
+    assert.equal(readFileSync(join(dir, 'tsconfig.json'), 'utf8'), tsconfig);
   }));
 });
 
@@ -242,7 +272,7 @@ describe('adopt', () => {
     assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'foo\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n');
     assert.deepEqual(runCli(['check'], { cwd: dir }), {
       status: 0,
-      stdout: 'warning: no design/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n\nDesign check: OK\n',
+      stdout: `${JSON_TEXTS}warning: no design/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n\nDesign check: OK\n`,
       stderr: '',
     });
   }));

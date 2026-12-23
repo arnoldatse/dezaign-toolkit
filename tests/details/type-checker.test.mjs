@@ -172,6 +172,23 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
     assert.deepEqual(await problemsOf(design, shippedLibrary()), [['ui/a.ts', 4, 18048], ['ui/a.ts', 5, 18048], ['ui/a.ts', 6, 2344], ['ui/a.ts', 7, 2322], ['ui/a.ts', 8, 2322]]);
   });
 
+  test('dom.ts: element gives an HTMLElement, or the kind asked, and copy keeps the type of what it copies', async () => {
+    const design = (lines) => ({ 'ui/a.ts': ["import { copy, element } from '/lib/dom.js';", ...lines, ''].join('\n') });
+    assert.deepEqual(await problemsOf(design([
+      "const row = element('.row');",
+      "export const found: HTMLElement = element('.row__name', row);",
+      "export const value: string = element('.field', document, HTMLInputElement).value;",
+      "export const href: string = copy(element('a', row, HTMLAnchorElement)).href;",
+      'export const rows: HTMLElement[] = [copy(row), copy(row, false)];',
+    ]), shippedLibrary()), []);
+    assert.deepEqual(await problemsOf(design([
+      "export const value = element('.field').value;",
+      "export const input: HTMLInputElement = element('.field');",
+      "export const href = copy(element('.row')).href;",
+      "export const kind = element('.field', document, Text);",
+    ]), shippedLibrary()), [['ui/a.ts', 2, 2339], ['ui/a.ts', 3, 2740], ['ui/a.ts', 4, 2339], ['ui/a.ts', 5, 2345]]);
+  });
+
   test('a space has the keys of its own dictionary: its parent has another one', async () => {
     const component = (from) => `import type { StringKeys } from '${from}';\nexport const key: StringKeys = 'shared.title';\n`;
     const design = {

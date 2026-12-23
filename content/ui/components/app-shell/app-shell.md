@@ -14,7 +14,7 @@ The frame of every signed-in page: the brand, the navigation to every page, the 
 |---|---|---|
 | `current` | a page id of `design.json` | The navigation entry marked `aria-current="page"` |
 
-A new page adds its entry to `NAVIGATION` in `app-shell.js` and its `nav.*` text key.
+A new page adds its entry to `NAVIGATION` in `app-shell.ts` and its `nav.*` key in `i18n/keys.ts` and every `i18n/<lang>.ts`.
 
 ## Rendered markup
 ```html

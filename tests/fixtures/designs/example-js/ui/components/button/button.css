@@ -1,0 +1,37 @@
+.button {
+  --button-bg: var(--color-accent);
+  --button-bg-hover: var(--color-accent-hover);
+  --button-fg: var(--color-on-accent);
+  --button-border: transparent;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-md);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  color: var(--button-fg);
+  text-decoration: none;
+  background: var(--button-bg);
+  border: 1px solid var(--button-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--duration-fast);
+}
+
+.button:hover {
+  background: var(--button-bg-hover);
+}
+
+.button--ghost {
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-bg-base);
+  --button-fg: var(--color-text);
+  --button-border: var(--color-border);
+}
+
+.button--danger {
+  --button-bg: var(--color-danger);
+  --button-bg-hover: var(--color-danger);
+}

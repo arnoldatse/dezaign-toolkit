@@ -6,6 +6,7 @@ import { MigrateDesignUseCase } from '../../dist/toolkit/tools/app/migrate/use-c
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 
 const pathsOf = (files) => [...files.files.keys()].sort();
+const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
 const MOVED_LINE = 'Then: npm run check, and commit the move (git sees it as renames).';
 const CHANGE_LINE = 'Then: run the check command, and commit the change.';
 /** What a result says of the texts when there is nothing to convert. */
@@ -49,6 +50,7 @@ test('the old layout moves into ui/, kind by kind, and the old screenshots folde
     lines: [
       'Moved: pages, components, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/wireframes → ui/screenshots/wireframes, screenshots/diagrams → architecture/screenshots/diagrams',
       'Converted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json',
+      TSCONFIG_LINE,
       CHANGE_LINE,
     ],
   });

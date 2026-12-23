@@ -1,0 +1,183 @@
+{
+  "id": "overview",
+  "title": "System overview (example)",
+  "note": "Example diagram of the starter kit: how the application is deployed. Replace it with yours.",
+  "width": 1120,
+  "height": 660,
+  "nodes": [
+    {
+      "id": "n1",
+      "shape": "user",
+      "x": 40,
+      "y": 240,
+      "w": 80,
+      "h": 120,
+      "label": "Customer",
+      "note": "",
+      "color": "default"
+    },
+    {
+      "id": "n2",
+      "shape": "browser",
+      "x": 200,
+      "y": 160,
+      "w": 160,
+      "h": 110,
+      "label": "Web app",
+      "note": "",
+      "color": "blue"
+    },
+    {
+      "id": "n3",
+      "shape": "mobile",
+      "x": 232,
+      "y": 340,
+      "w": 96,
+      "h": 140,
+      "label": "Mobile app",
+      "note": "",
+      "color": "blue"
+    },
+    {
+      "id": "n4",
+      "shape": "zone",
+      "x": 420,
+      "y": 60,
+      "w": 520,
+      "h": 560,
+      "label": "Cloud (one region)",
+      "note": "",
+      "color": "gray"
+    },
+    {
+      "id": "n5",
+      "shape": "rounded",
+      "x": 460,
+      "y": 260,
+      "w": 160,
+      "h": 80,
+      "label": "API",
+      "note": "REST, JSON; the only entry point.",
+      "color": "green"
+    },
+    {
+      "id": "n6",
+      "shape": "database",
+      "x": 760,
+      "y": 140,
+      "w": 120,
+      "h": 140,
+      "label": "Orders DB",
+      "note": "",
+      "color": "orange"
+    },
+    {
+      "id": "n7",
+      "shape": "queue",
+      "x": 660,
+      "y": 380,
+      "w": 200,
+      "h": 64,
+      "label": "Events",
+      "note": "",
+      "color": "default"
+    },
+    {
+      "id": "n8",
+      "shape": "server",
+      "x": 800,
+      "y": 488,
+      "w": 96,
+      "h": 110,
+      "label": "Worker",
+      "note": "",
+      "color": "default"
+    },
+    {
+      "id": "n9",
+      "shape": "cloud",
+      "x": 970,
+      "y": 250,
+      "w": 140,
+      "h": 96,
+      "label": "Payment provider",
+      "note": "",
+      "color": "purple"
+    }
+  ],
+  "links": [
+    {
+      "id": "l1",
+      "from": "n1",
+      "to": "n2",
+      "label": "uses",
+      "note": "",
+      "style": "solid",
+      "arrow": "end"
+    },
+    {
+      "id": "l2",
+      "from": "n1",
+      "to": "n3",
+      "label": "uses",
+      "note": "",
+      "style": "solid",
+      "arrow": "end"
+    },
+    {
+      "id": "l3",
+      "from": "n2",
+      "to": "n5",
+      "label": "HTTPS",
+      "note": "",
+      "style": "solid",
+      "arrow": "end"
+    },
+    {
+      "id": "l4",
+      "from": "n3",
+      "to": "n5",
+      "label": "HTTPS",
+      "note": "",
+      "style": "solid",
+      "arrow": "end"
+    },
+    {
+      "id": "l5",
+      "from": "n5",
+      "to": "n6",
+      "label": "SQL",
+      "note": "",
+      "style": "solid",
+      "arrow": "end"
+    },
+    {
+      "id": "l6",
+      "from": "n5",
+      "to": "n7",
+      "label": "publishes",
+      "note": "",
+      "style": "dashed",
+      "arrow": "end"
+    },
+    {
+      "id": "l7",
+      "from": "n7",
+      "to": "n8",
+      "label": "consumes",
+      "note": "",
+      "style": "dashed",
+      "arrow": "end"
+    },
+    {
+      "id": "l8",
+      "from": "n5",
+      "to": "n9",
+      "label": "charges",
+      "note": "Card data never reaches our servers.",
+      "style": "solid",
+      "arrow": "end"
+    }
+  ],
+  "updated": "2026-12-12"
+}

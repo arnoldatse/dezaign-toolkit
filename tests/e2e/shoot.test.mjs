@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listFiles, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
+import { skipWithoutBrowser } from './helpers/browser.mjs';
 
 const PNG = '89504e470d0a1a0a';
 const SUMMARY = '1 screenshot(s) in content/ui/screenshots/ and content/architecture/screenshots/\n';
@@ -19,7 +20,7 @@ describe('shoot', () => {
 
   test('a wireframe is one picture in ui/screenshots/wireframes/', (t) => {
     const result = shoot('wireframes/home');
-    if (result.status !== 0 && result.stderr.includes('No Chrome or Edge found')) return t.skip('no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)');
+    if (result.status !== 0 && result.stderr.includes('No Chrome or Edge found')) return skipWithoutBrowser(t);
     assert.deepEqual(result, { status: 0, stdout: SUMMARY, stderr: '' });
     assert.deepEqual(listFiles(join(state.dir, 'ui', 'screenshots')), ['wireframes/home.png']);
     assert.equal(signature(join(state.dir, 'ui', 'screenshots', 'wireframes', 'home.png')), PNG);
@@ -27,7 +28,7 @@ describe('shoot', () => {
 
   test('a diagram is one picture in architecture/screenshots/diagrams/', (t) => {
     const result = shoot('diagrams/overview');
-    if (result.status !== 0 && result.stderr.includes('No Chrome or Edge found')) return t.skip('no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)');
+    if (result.status !== 0 && result.stderr.includes('No Chrome or Edge found')) return skipWithoutBrowser(t);
     assert.deepEqual(result, { status: 0, stdout: SUMMARY, stderr: '' });
     assert.deepEqual(listFiles(join(state.dir, 'architecture', 'screenshots')), ['diagrams/overview.png']);
     assert.equal(signature(join(state.dir, 'architecture', 'screenshots', 'diagrams', 'overview.png')), PNG);
@@ -35,7 +36,7 @@ describe('shoot', () => {
 
   test('a page with --lang and --viewport is one picture per scenario, named scenario.lang.viewport.png', (t) => {
     const result = shoot('pages/home', '--lang', 'en', '--viewport', 'mobile');
-    if (result.status !== 0 && result.stderr.includes('No Chrome or Edge found')) return t.skip('no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)');
+    if (result.status !== 0 && result.stderr.includes('No Chrome or Edge found')) return skipWithoutBrowser(t);
     assert.deepEqual(result, { status: 0, stdout: '3 screenshot(s) in content/ui/screenshots/ and content/architecture/screenshots/\n', stderr: '' });
     assert.deepEqual(listFiles(join(state.dir, 'ui', 'screenshots', 'pages')), ['home/default.en.mobile.png', 'home/empty.en.mobile.png', 'home/measure-card.en.mobile.png']);
     assert.equal(signature(join(state.dir, 'ui', 'screenshots', 'pages', 'home', 'default.en.mobile.png')), PNG);
@@ -43,7 +44,7 @@ describe('shoot', () => {
 
   test('a target that does not exist stops the command with the list of targets', (t) => {
     const result = shoot('nope/zz');
-    if (result.stderr.includes('No Chrome or Edge found')) return t.skip('no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)');
+    if (result.stderr.includes('No Chrome or Edge found')) return skipWithoutBrowser(t);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /\nError: Unknown target nope\/zz: use \[<space>\/\]pages\/<id>, \[<space>\/\]components\/<id>, \[<space>\/\]spec, a space, wireframes, wireframes\/<id>, diagrams or diagrams\/<id>\r?\n/);
@@ -52,13 +53,12 @@ describe('shoot', () => {
 });
 
 describe('shoot with a screens.json that is not a list of scenarios (the 0.1.x behavior, kept)', () => {
-  const NO_BROWSER = 'no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)';
   const shootWith = (t, target, screens, ...args) => {
     const copy = makeDesignCopy();
     try {
       writeFileSync(join(copy.dir, 'ui', target, 'screens.json'), screens);
       const result = runCli(['shoot', target, ...args], { content: copy.dir });
-      if (result.stderr.includes('No Chrome or Edge found')) return t.skip(NO_BROWSER) ?? null;
+      if (result.stderr.includes('No Chrome or Edge found')) return skipWithoutBrowser(t) ?? null;
       const folder = join(copy.dir, 'ui', 'screenshots');
       return { result, pictures: existsSync(folder) ? listFiles(folder).filter((path) => path.startsWith(target)) : [] };
     } finally {
@@ -109,7 +109,7 @@ describe('comments check and anchor (the pages opened in a browser)', () => {
 
   test('check says the comment still points at its element, then anchor moves it onto the heading', (t) => {
     const check = comments('check');
-    if (check.status !== 0 && check.stderr.includes('No Chrome or Edge found')) return t.skip('no Chrome or Edge on this machine (set DESIGN_BROWSER to a Chromium-based browser)');
+    if (check.status !== 0 && check.stderr.includes('No Chrome or Edge found')) return skipWithoutBrowser(t);
     assert.deepEqual(check, { status: 0, stdout: 'Every comment still points at its element.\n', stderr: '' });
     assert.deepEqual(comments('anchor', 'C-001', 'main h1'), { status: 0, stdout: 'C-001 now points at body > ds-app-shell > div > main > header > h1 ("Home")\n', stderr: '' });
   });

@@ -16,7 +16,7 @@ import {
   agentFiles, agentNote, agentTargets, askPrompt, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError,
   designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, namedAgentTools, newPackageJson,
   noToolLine, nothingToAdoptError, npmInstallLine, options, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError,
-  skillTargets, staleIgnoreLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
+  skillTargets, staleIgnoreLine, typescriptProjectLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
 } from '../../core/setup.mjs';
 import type { AgentTool } from '../../core/setup.mjs';
 import type { RawDesign } from '../../../lib/core/design-config.js';
@@ -97,6 +97,8 @@ const TEMPLATE = 'content';
 const SOURCE_SKILLS = '.agents/skills';
 const SOURCE_AGENTS = '.agents/agents';
 const PACKAGE_JSON = 'package.json';
+// the repository's own, only looked for: never read nor written
+const TSCONFIG_JSON = 'tsconfig.json';
 
 // a JSON file written with LF endings (a design.json or a package.json written again keeps no CRLF: 0.1.x wrote it so)
 const writeJsonLf = (files: ProjectFiles, path: string, data: unknown) => files.write(path, jsonText(data));
@@ -311,7 +313,8 @@ class DesignInstall {
     if (!flags.has('no-install')) await this.npmInstall(this.project.locate(parentOf(scripts.file)));
     this.output.write(DONE_LINE);
     report.say();
-    for (const line of finishLines(scripts.run, tools, noted)) this.output.write(line);
+    const typescriptLine = (await exists(this.project, TSCONFIG_JSON)) ? typescriptProjectLine(folder.path) : undefined;
+    for (const line of finishLines(scripts.run, tools, noted, typescriptLine)) this.output.write(line);
     return { scriptsFile: scripts.file, tools, noted };
   }
 }

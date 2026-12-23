@@ -120,15 +120,17 @@ describe('check, status, migrate', () => {
     assert.equal(existsSync(join(dir, 'ui', 'pages', 'home', 'page.md')), true);
   }, join(FIXTURES, 'old-layout')));
 
+  const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
+
   const stayed = (dir) => [existsSync(join(dir, 'pages', 'home', 'page.md')), existsSync(join(dir, 'ui'))];
 
   test('migrate --dry-run, or npm\'s own option, says what would move and moves nothing', () => withDesign(async (dir, output) => {
     assert.equal(await runMigrate({ content: dir, toolkit, output, args: ['--dry-run'] }), 0);
     const converted = 'Would convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json';
-    assert.deepEqual(output.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', converted, 'Dry run: nothing changed.']);
+    assert.deepEqual(output.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', converted, TSCONFIG_LINE, 'Dry run: nothing changed.']);
     const fromNpm = new MemoryOutput();
     assert.equal(await runMigrate({ content: dir, toolkit, output: fromNpm, args: [], npmDryRun: 'true' }), 0);
-    assert.deepEqual(fromNpm.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', converted, "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)"]);
+    assert.deepEqual(fromNpm.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', converted, TSCONFIG_LINE, "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)"]);
     assert.deepEqual(stayed(dir), [true, false]);
   }, join(FIXTURES, 'old-layout')));
 

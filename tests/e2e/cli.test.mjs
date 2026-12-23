@@ -9,6 +9,8 @@ import { DIST, FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-f
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const today = () => new Date().toISOString().slice(0, 10);
+const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
+const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
 const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';
 const HELP = `Dezaign Toolkit ${version} (npm package dezaign-toolkit; command dezaign once installed)
 
@@ -71,7 +73,7 @@ describe('the command line itself', () => {
     const copy = makeDesignCopy();
     try {
       const result = runCli(['--content', copy.dir, 'check'], { cwd: copy.dir });
-      assert.deepEqual(result, { status: 0, stdout: `${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
+      assert.deepEqual(result, { status: 0, stdout: `${JSON_TEXTS}${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
     } finally {
       copy.cleanup();
     }
@@ -89,10 +91,10 @@ describe('the command line itself', () => {
 });
 
 describe('check', () => {
-  test('the example design is OK: exit 0, one warning', () => {
+  test('the example design of 0.1.x (JavaScript, JSON) is OK: exit 0, two warnings (its texts in JSON, no screenshots)', () => {
     const copy = makeDesignCopy();
     try {
-      assert.deepEqual(runCli(['check'], { content: copy.dir }), { status: 0, stdout: `${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
+      assert.deepEqual(runCli(['check'], { content: copy.dir }), { status: 0, stdout: `${JSON_TEXTS}${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
     } finally {
       copy.cleanup();
     }
@@ -105,6 +107,7 @@ describe('check', () => {
       assert.deepEqual(result, {
         status: 1,
         stdout: [
+          JSON_TEXTS.trimEnd(),
           NO_SHOTS.trimEnd(),
           'warning: design.json: no "target" (how the application\'s front end is built; see references/structure.md)',
           'error: pages/home/page.md: missing',
@@ -156,11 +159,11 @@ describe('check on a design that lacks a file it reads', () => {
   });
 
   test('without ui/tokens/tokens.css', () => {
-    assert.deepEqual(lacks('ui', 'tokens', 'tokens.css'), { status: 1, stdout: `${NO_SHOTS}error: No such file: ui/tokens/tokens.css\n\n1 error(s)\n`, stderr: '' });
+    assert.deepEqual(lacks('ui', 'tokens', 'tokens.css'), { status: 1, stdout: `${JSON_TEXTS}${NO_SHOTS}error: No such file: ui/tokens/tokens.css\n\n1 error(s)\n`, stderr: '' });
   });
 
   test('without ui/DECISIONS.md', () => {
-    assert.deepEqual(lacks('ui', 'DECISIONS.md'), { status: 1, stdout: `${NO_SHOTS}error: No such file: ui/DECISIONS.md\n\n1 error(s)\n`, stderr: '' });
+    assert.deepEqual(lacks('ui', 'DECISIONS.md'), { status: 1, stdout: `${JSON_TEXTS}${NO_SHOTS}error: No such file: ui/DECISIONS.md\n\n1 error(s)\n`, stderr: '' });
   });
 });
 
@@ -181,13 +184,13 @@ describe('check and status on malformed data (what 0.1.x did, and what changed o
 
   test('a page with no id: 0.1.x stopped on a stack trace (TypeError, exit 1), now an error list (exit 1)', () => {
     withConfig((config) => config.pages.push({ status: 'draft' }), (dir) => {
-      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${NOT_SHOWN}\nerror: pages/undefined: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
+      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${JSON_TEXTS}${NOT_SHOWN}\nerror: pages/undefined: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
     });
   });
 
   test('a page with a number as its id: the same, the id is written as it is', () => {
     withConfig((config) => config.pages.push({ id: 5, status: 'draft' }), (dir) => {
-      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${NOT_SHOWN}\nerror: pages/5: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
+      assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${JSON_TEXTS}${NOT_SHOWN}\nerror: pages/5: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
     });
   });
 
@@ -195,7 +198,7 @@ describe('check and status on malformed data (what 0.1.x did, and what changed o
     withConfig((config) => config.components.push({ status: 'draft' }), (dir) => {
       assert.deepEqual(runCli(['check'], { content: dir }), {
         status: 1,
-        stdout: `${NOT_SHOWN}\nerror: components/undefined: declared in design.json, folder missing\nerror: components/index.js: undefined not imported\nerror: components/components.css: undefined not imported\n\n3 error(s)\n`,
+        stdout: `${JSON_TEXTS}${NOT_SHOWN}\nerror: components/undefined: declared in design.json, folder missing\nerror: components/index.js: undefined not imported\nerror: components/components.css: undefined not imported\n\n3 error(s)\n`,
         stderr: '',
       });
     });
@@ -207,7 +210,7 @@ describe('check and status on malformed data (what 0.1.x did, and what changed o
       writeFileSync(join(dir, 'ui', 'pages', 'zz', 'page.md'), '# zz\n');
       assert.deepEqual(runCli(['check'], { content: dir }), {
         status: 1,
-        stdout: `${NOT_SHOWN}\nwarning: pages/./zz/page.md: sections missing (How the design builds it, Implementing it)\nerror: pages/./zz: declared in design.json, folder missing\nerror: pages/zz: folder not declared in design.json\n\n2 error(s)\n`,
+        stdout: `${JSON_TEXTS}${NOT_SHOWN}\nwarning: pages/./zz/page.md: sections missing (How the design builds it, Implementing it)\nerror: pages/./zz: declared in design.json, folder missing\nerror: pages/zz: folder not declared in design.json\n\n2 error(s)\n`,
         stderr: '',
       });
     });
@@ -240,7 +243,7 @@ describe('migrate', () => {
       writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
         status: 0,
-        stdout: 'Moved: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\nThen: run the check command, and commit the change.\n',
+        stdout: 'Moved: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\n' + `${TSCONFIG_LINE}\nThen: run the check command, and commit the change.\n`,
         stderr: '',
       });
       assert.deepEqual(readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).filter((path) => !/^(ui|architecture|screenshots)$/.test(path)).sort(), [
@@ -278,7 +281,7 @@ describe('migrate', () => {
       writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
       const files = () => readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).sort();
       const before = files();
-      const would = 'Would move: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages\nWould remove: screenshots (nothing left in it)\nWould convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\n';
+      const would = 'Would move: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages\nWould remove: screenshots (nothing left in it)\nWould convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\n' + `${TSCONFIG_LINE}\n`;
       const dry = { status: 0, stdout: `${would}Dry run: nothing changed.\n`, stderr: '' };
       assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), dry);
       assert.deepEqual(runCli(['migrate', '--dry-run', '--content', copy.dir]), dry);
@@ -360,7 +363,7 @@ describe('migrate', () => {
     try {
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
         status: 0,
-        stdout: 'Nothing to move: the design is already in the current layout.\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json, ui/i18n/fr.json\nThen: run the check command, and commit the change.\n',
+        stdout: 'Nothing to move: the design is already in the current layout.\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json, ui/i18n/fr.json\n' + `${TSCONFIG_LINE}\nThen: run the check command, and commit the change.\n`,
         stderr: '',
       });
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), { status: 0, stdout: 'Nothing to move: the design is already in the current layout.\n', stderr: '' });
@@ -491,7 +494,7 @@ describe('status and comments', () => {
   test('check names the journal problems as warnings and still passes', () => {
     assert.deepEqual(runCli(['check'], { content: copy.dir }), {
       status: 0,
-      stdout: `${NO_SHOTS}warning: changes/DC-002-second.md: sections missing (Why, What changed, Visual impact, Functional impact, Decisions, For the development session, Ticket)\nwarning: DECISIONS.md: 1 decision(s) not in the shared memory yet (npm run status)\n\nDesign check: OK\n`,
+      stdout: `${JSON_TEXTS}${NO_SHOTS}warning: changes/DC-002-second.md: sections missing (Why, What changed, Visual impact, Functional impact, Decisions, For the development session, Ticket)\nwarning: DECISIONS.md: 1 decision(s) not in the shared memory yet (npm run status)\n\nDesign check: OK\n`,
       stderr: '',
     });
   });

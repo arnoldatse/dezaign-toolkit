@@ -41,10 +41,12 @@ test('the uses of a key are listed with their file and space, in the order of th
 const texts = (entries) => new Map(Object.entries(entries).map(([space, langs]) => [space, { format: 'json', keys: null, files: new Map(Object.entries(langs)) }]));
 const json = (value) => JSON.stringify(value);
 const config = { languages: ['en', 'fr'], defaultLanguage: 'en' };
+/** The one warning that names the folders with texts in JSON. */
+const inJsonWarning = (folders) => `${folders}: texts in JSON, still read; the migrate command converts them to typed texts`;
 
 test('texts: complete languages and every key used are fine', () => {
   const used = new Map([['a', [{ file: 'p.html', space: '' }]], ['n', [{ file: 'p.html', space: '' }]]]);
-  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: texts({ '': { en: json({ a: 'A', 'n.one': '1', 'n.other': '2' }), fr: json({ a: 'A', 'n.one': '1', 'n.other': '2' }) } }), used }), { errors: [], warnings: [] });
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: texts({ '': { en: json({ a: 'A', 'n.one': '1', 'n.other': '2' }), fr: json({ a: 'A', 'n.one': '1', 'n.other': '2' }) } }), used }), { errors: [], warnings: [inJsonWarning('i18n/')] });
 });
 
 test('texts: a language file missing in the shared space, one that is not JSON, a key missing, a key not in the default language', () => {
@@ -65,7 +67,7 @@ test('texts: a space with texts has them in every language; a space with none is
     used: new Map([['k', [{ file: 'a/p.html', space: 'a' }]]]),
   });
   assert.deepEqual(result.errors, ['a/i18n/: fr.json missing (a space with texts has them in every language)', 'a/i18n/fr.json: missing k']);
-  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.warnings, [inJsonWarning('i18n/, a/i18n/')]);
 });
 
 test('texts: a key used must be in the chain of its space (the shared texts, the spaces above it, its own)', () => {
@@ -87,7 +89,7 @@ test('texts: a key used must be in the chain of its space (the shared texts, the
     'x8: text key zip not in the en.json of i18n/',
   ]);
   // top is used from below, mid from its own space and below, other from its own space: nothing to say; low is defined in a/b and only a, above it, uses it
-  assert.deepEqual(result.warnings, ['a/b/i18n: low is not used']);
+  assert.deepEqual(result.warnings, [inJsonWarning('i18n/, a/i18n/, a/b/i18n/, c/i18n/'), 'a/b/i18n: low is not used']);
 });
 
 test('texts: a plural key is defined by its .one and .other; a key nothing below uses is a warning', () => {
@@ -101,7 +103,7 @@ test('texts: a plural key is defined by its .one and .other; a key nothing below
   ]);
   const result = textProblems({ config, spaces, texts: texts(all), used });
   assert.deepEqual(result.errors, ['f2: text key m not in the en.json of i18n/', 'f4: text key p not in the en.json of its chain (i18n, a/i18n)']);
-  assert.deepEqual(result.warnings, ['i18n: unused.few is not used', 'i18n: only-shared is not used', 'a/i18n: own is not used']);
+  assert.deepEqual(result.warnings, [inJsonWarning('i18n/, a/i18n/'), 'i18n: unused.few is not used', 'i18n: only-shared is not used', 'a/i18n: own is not used']);
 });
 
 test('texts: every plural form of a used key counts as used, a plural key nothing uses is reported (CR-19)', () => {
@@ -109,10 +111,10 @@ test('texts: every plural form of a used key counts as used, a plural key nothin
   const dictionary = json({ ...forms('q'), 'r.few': 'f' });
   const used = new Map([['q', [{ file: 'f1', space: '' }]]]);
   const result = textProblems({ config, spaces: [{ id: '' }], texts: texts({ '': { en: dictionary, fr: dictionary } }), used });
-  assert.deepEqual(result, { errors: [], warnings: ['i18n: r.few is not used'] });
+  assert.deepEqual(result, { errors: [], warnings: [inJsonWarning('i18n/'), 'i18n: r.few is not used'] });
   // the exact key counts as used too, and a use from a space that is not below it does not
   const other = textProblems({ config, spaces: [{ id: '' }, { id: 'a' }], texts: texts({ '': { en: json({}), fr: json({}) }, a: { en: json({ k: 'K' }), fr: json({ k: 'K' }) } }), used: new Map([['k', [{ file: 'f2', space: '' }]]]) });
-  assert.deepEqual(other, { errors: ['f2: text key k not in the en.json of i18n/'], warnings: ['a/i18n: k is not used'] });
+  assert.deepEqual(other, { errors: ['f2: text key k not in the en.json of i18n/'], warnings: [inJsonWarning('i18n/, a/i18n/'), 'a/i18n: k is not used'] });
 });
 
 test('texts: a space the reading knows nothing about is as a space with no language file', () => {
@@ -122,7 +124,7 @@ test('texts: a space the reading knows nothing about is as a space with no langu
 test('keys: an option with no key part gives none; a use from a space nothing defines sees only what is above it', () => {
   assert.deepEqual(keysIn('<ds-seg options="alone; v|a.b|i"></ds-seg>'), ['a.b']);
   const result = textProblems({ config, spaces: [{ id: '' }], texts: texts({ '': { en: json({ top: 'T' }), fr: json({ top: 'T' }) } }), used: new Map([['top', [{ file: 'f', space: 'zz' }]], ['gone', [{ file: 'g', space: 'zz' }]]]) });
-  assert.deepEqual(result, { errors: ['g: text key gone not in the en.json of its chain (i18n, zz/i18n)'], warnings: [] });
+  assert.deepEqual(result, { errors: ['g: text key gone not in the en.json of its chain (i18n, zz/i18n)'], warnings: [inJsonWarning('i18n/')] });
 });
 
 test('texts: a design that lists no language still gives the errors of the keys used, never a crash (0.1.x kept `?? {}`)', () => {
@@ -250,14 +252,14 @@ test('in a .ts file a key written in markup and not defined is an error; a liter
   const config = { languages: ['en'], defaultLanguage: 'en' };
   const texts = new Map([['', { format: 'json', keys: null, files: new Map([['en', '{"a.used":"A","b.count.one":"1","b.count.other":"n","c.unused":"C"}']]) }]]);
   const used = usedKeys([{ file: 'components/x/x.ts', space: '', text: "const k = ['a.used', 'b.count', 'z.absent'];\nrender(`<p data-i18n=\"y.absent\"></p>`);" }]);
-  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts, used }), { errors: ['components/x/x.ts: text key y.absent not in the en.json of i18n/'], warnings: ['i18n: c.unused is not used'] });
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts, used }), { errors: ['components/x/x.ts: text key y.absent not in the en.json of i18n/'], warnings: [inJsonWarning('i18n/'), 'i18n: c.unused is not used'] });
 });
 
 test('a literal of a .ts keeps its key used in its chain only', () => {
   const config = { languages: ['en'], defaultLanguage: 'en' };
   const one = { format: 'json', keys: null, files: new Map([['en', '{"k.same":"K"}']]) };
   const used = usedKeys([{ file: 'a/components/x/x.ts', space: 'a', text: "const k = 'k.same';" }]);
-  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }, { id: 'a' }, { id: 'b' }], texts: new Map([['', one], ['a', one], ['b', one]]), used }), { errors: [], warnings: ['b/i18n: k.same is not used'] });
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }, { id: 'a' }, { id: 'b' }], texts: new Map([['', one], ['a', one], ['b', one]]), used }), { errors: [], warnings: [inJsonWarning('i18n/, a/i18n/, b/i18n/'), 'b/i18n: k.same is not used'] });
 });
 
 test('a literal of a .ts does not silence the error of a .js that uses the same key, in either order', () => {
@@ -267,4 +269,28 @@ test('a literal of a .ts does not silence the error of a .js that uses the same 
   for (const list of [sources, [...sources].reverse()]) {
     assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts, used: usedKeys(list) }).errors, ['x.js: text key z.absent not in the en.json of i18n/']);
   }
+});
+
+test('texts in JSON: one warning names each space that has some, in the order of the spaces, before the unused keys', () => {
+  const inJson = { format: 'json', keys: null, files: new Map([['en', '{}'], ['fr', '{}']]) };
+  const none = { format: 'json', keys: null, files: new Map([['en', null], ['fr', null]]) };
+  const inTyped = typed(keysTs(), { en: langTs(), fr: langTs() });
+  const warningsOf = (spaces) => textProblems({ config, spaces: Object.keys(spaces).map((id) => ({ id })), texts: new Map(Object.entries(spaces)), used: new Map() }).warnings;
+  assert.deepEqual(warningsOf({ '': inJson }), [inJsonWarning('i18n/')]);
+  // two spaces whose answers differ: only the one with files in JSON is named, whichever it is
+  assert.deepEqual(warningsOf({ '': inTyped, s: inJson }), [inJsonWarning('s/i18n/')]);
+  assert.deepEqual(warningsOf({ '': inJson, s: inTyped, 's/t': none, u: inJson }), [inJsonWarning('i18n/, u/i18n/')]);
+  assert.deepEqual(warningsOf({ '': inTyped, s: inTyped }), []);
+  assert.deepEqual(warningsOf({ '': none, s: none }), []);
+  // the order of design.json, neither the one of the names nor the one of the texts read
+  const spaces = [{ id: '' }, { id: 'z' }, { id: 'a' }];
+  const read = new Map([['a', inJson], ['z', inJson], ['', inJson]]);
+  assert.deepEqual(textProblems({ config, spaces, texts: read, used: new Map() }).warnings, [inJsonWarning('i18n/, z/i18n/, a/i18n/')]);
+  // one language file is enough to have texts
+  const other = { format: 'json', keys: null, files: new Map([['en', null], ['fr', '{}']]) };
+  assert.deepEqual(warningsOf({ '': inTyped, s: other }), [inJsonWarning('s/i18n/')]);
+  const one = { format: 'json', keys: null, files: new Map([['en', '{}'], ['fr', null]]) };
+  assert.deepEqual(warningsOf({ '': inTyped, s: one }), [inJsonWarning('s/i18n/')]);
+  const unused = { format: 'json', keys: null, files: new Map([['en', '{"a.b":"A"}'], ['fr', '{"a.b":"A"}']]) };
+  assert.deepEqual(warningsOf({ '': { ...inTyped, leftover: ['en.json'] }, s: unused }), [inJsonWarning('s/i18n/'), 'i18n/en.json: not used (this space has typed texts), delete it', 's/i18n: a.b is not used']);
 });
