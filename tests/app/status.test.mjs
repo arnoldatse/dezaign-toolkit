@@ -9,7 +9,7 @@ import { ListCommentsUseCase } from '../../dist/toolkit/tools/app/comments/use-c
 import { MemoryOutput } from './helpers/fake-browser.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { SCENARIOS } from './helpers/status-scenarios.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 
 /** The use case on a design, with the real use cases of the journal and of the comments. */
 function setup(files, clock = new FixedClock()) {
@@ -57,6 +57,6 @@ test('status: a done comment is old after 30 days, not on the 30th (the day of t
 
 test('status: what 0.1.x stopped on stops the report (no DECISIONS.md, a comments.json that is not JSON, a comment with no body)', async () => {
   await refusedLater(() => setup({}).status.execute(), 'file-missing', 'No such file: ui/DECISIONS.md', { path: 'ui/DECISIONS.md' });
-  await assert.rejects(() => setup({ 'ui/DECISIONS.md': '', 'comments.json': '{' }).status.execute(), { name: 'SyntaxError', message: "Expected property name or '}' in JSON at position 1 (line 1 column 2)" });
+  await refusedNotJson(() => setup({ 'ui/DECISIONS.md': '', 'comments.json': '{' }).status.execute(), 'comments.json');
   await assert.rejects(() => setup({ 'ui/DECISIONS.md': '', 'comments.json': JSON.stringify({ comments: [{ id: 'C-001', status: 'open' }] }) }).status.execute(), { name: 'TypeError', message: "Cannot read properties of undefined (reading 'slice')" });
 });

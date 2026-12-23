@@ -59,8 +59,9 @@ describe('the owner of the comments', () => {
     writeFileSync(join(dir, 'design.json'), '{ "owner": " Ana " }');
     assert.equal(await readOwner(dir), 'Ana');
     writeFileSync(join(dir, 'design.json'), 'oops');
-    await assert.rejects(readOwner(dir), SyntaxError);
-    await assert.rejects(composeDesign({ content: dir, toolkit: TOOLKIT }), SyntaxError);
+    const damaged = { code: 'file-not-json', message: 'design.json is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.', params: { path: 'design.json' } };
+    await assert.rejects(readOwner(dir), damaged);
+    await assert.rejects(composeDesign({ content: dir, toolkit: TOOLKIT }), damaged);
   });
 
   test('is read once: a later change does not change it', async () => {

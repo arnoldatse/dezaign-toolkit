@@ -449,7 +449,8 @@ test('the wireframes, diagrams and documents do not need design.json: one being 
     'design/architecture/docs/',
     '  overview.md                              "Architecture overview (example)"  shows: diagram overview  (2026-03-04)',
   ];
-  for (const [text, reason] of [['{ bad', SyntaxError], ['null', TypeError]]) {
+  const damaged = { code: 'file-not-json', message: 'design.json is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.', params: { path: 'design.json' } };
+  for (const [text, reason] of [['{ bad', damaged], ['null', TypeError]]) {
     writeFileSync(join(dir, 'design.json'), text);
     const said = async (run, args) => {
       const output = new MemoryOutput();

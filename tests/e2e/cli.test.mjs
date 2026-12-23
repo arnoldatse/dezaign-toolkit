@@ -169,6 +169,35 @@ describe('check', () => {
   });
 });
 
+describe('a damaged config or comments file is never shown (DT-113)', () => {
+  const copy = design();
+  const hidden = (file) => `Error: ${file} is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.`;
+  const stopsUnquoted = (args, file) => {
+    const { status, stdout, stderr } = runCli(args, { content: copy.dir });
+    const shown = `${stdout}${stderr}`;
+    assert.deepEqual([args.join(' '), status, shown.match(/s3cr3t|ana:/g)], [args.join(' '), 1, null]);
+    assert.ok(shown.split(/\r?\n/).includes(hidden(file)), `${args.join(' ')}: ${shown}`);
+  };
+  const address = 'https://ana:s3cr3t@git.example.test/app.git';
+  const DAMAGES = {
+    'cut inside the address': `{\n  "delivery": { "repository": "${address.slice(0, address.indexOf('@') + 1)}`,
+    'on one line behind a byte order mark': `\uFEFF{"delivery":{"repository":"${address}"}}`,
+  };
+
+  for (const [damage, text] of Object.entries(DAMAGES)) {
+    test(`design.json ${damage}`, () => {
+      writeFileSync(join(copy.dir, 'design.json'), text);
+      for (const args of [['check'], ['comments'], ['status'], ['shoot'], ['deliver', 'ui', '--dry-run'], ['deliver', 'pull', 'ui']]) stopsUnquoted(args, 'design.json');
+    });
+  }
+
+  test('comments.json cut inside a comment', () => {
+    writeFileSync(join(copy.dir, 'design.json'), readFileSync(join(FIXTURES, 'example-js', 'design.json')));
+    writeFileSync(join(copy.dir, 'comments.json'), `{"comments":[{"id":"C-001","body":"${address}`);
+    stopsUnquoted(['comments'], 'comments.json');
+  });
+});
+
 describe('check on a design that lacks a file it reads', () => {
   const lacks = (...parts) => {
     const copy = makeDesignCopy();
@@ -657,7 +686,7 @@ describe('wireframes, diagrams and documents', () => {
         [['diagrams'], DIAGRAMS], [['diagrams', 'overview'], DIAGRAM_OVERVIEW], [['diagrams', 'shapes'], DIAGRAM_SHAPES], [['diagrams', 'svg'], DIAGRAMS_SVG],
         [['documents'], DOCUMENTS],
       ];
-      for (const [text, reason] of [['{ bad', /\nSyntaxError: /], ['null', /\nTypeError: /]]) {
+      for (const [text, reason] of [['{ bad', /\nError: design\.json is not valid JSON: correct it, or restore it from git\. Its text is not shown: it may hold private data, such as a password or a token\.\r?\n/], ['null', /\nTypeError: /]]) {
         writeFileSync(join(broken.dir, 'design.json'), text);
         for (const [args, stdout] of commands) {
           assert.deepEqual(runCli(args, { content: broken.dir }), { status: 0, stdout, stderr: '' }, `${args.join(' ')} ${text}`);

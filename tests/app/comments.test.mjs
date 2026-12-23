@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReanchorCommentUseCase, ReviewCommentsUseCase, CheckCommentAnchorsUseCase, SetCommentStatusUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 import { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../dist/toolkit/tools/app/anchors/use-cases.mjs';
 import { FakeAnchorBrowser, FakePreviewServer } from './helpers/fake-browser.mjs';
 
@@ -39,7 +39,7 @@ test('adding a comment writes comments.json with the next id, the owner given (n
 });
 
 test('a bad body or page is refused before anything is read or written', async () => {
-  // a damaged comments.json: a read before the checks would give its SyntaxError instead
+  // a damaged comments.json: a read before the checks would give file-not-json instead
   const { files, add } = setup('Ana', 'not json');
   await refusedLater(() => add.execute({ ...NEW, body: ' ' }), 'comment-text', 'A comment needs a text', {});
   await refusedLater(() => add.execute({ ...NEW, page: 'x' }), 'comment-page', 'A comment needs the page path', {});
@@ -190,5 +190,13 @@ test('re-anchoring a comment whose page leads to another site opens no page and 
   const { reanchor, events, files } = anchoring([{ ...PINNED, page: '//host/x' }]);
   await refusedLater(() => reanchor.execute({ id: 'C-001', selector: '.a' }), 'page-outside', 'Not a page of this design: //host/x', { path: '//host/x' });
   assert.deepEqual(events.filter((event) => event.startsWith('open ')), []);
+  assert.deepEqual(files.writes, []);
+});
+
+test('a comments.json that is not JSON is file-not-json, for the list and for a change, nothing of its text quoted and nothing written', async () => {
+  const text = '{"comments":[{"id":"C-001","body":s3cr3t}]}';
+  const { files, add } = setup('Ana', text);
+  await refusedNotJson(() => new ListCommentsUseCase({ files }).execute(), 'comments.json');
+  await refusedNotJson(() => add.execute(NEW), 'comments.json');
   assert.deepEqual(files.writes, []);
 });

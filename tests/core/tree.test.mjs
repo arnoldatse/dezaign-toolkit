@@ -1,7 +1,8 @@
 // Rules of the helpers of paths and keys (toolkit/tools/core/tree.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inside, moved, newlineOf, sortedKeys, withoutMarkupComments } from '../../dist/toolkit/tools/core/tree.mjs';
+import { designError } from './helpers/refused.mjs';
+import { inside, moved, newlineOf, parsedJson, sortedKeys, withoutMarkupComments } from '../../dist/toolkit/tools/core/tree.mjs';
 
 test('inside: the folder itself or under it, not a sibling that starts with the same letters', () => {
   assert.deepEqual([inside('a', 'a'), inside('a/b', 'a'), inside('a/b/c', 'a/b'), inside('ab', 'a'), inside('b', 'a'), inside('a', 'a/b')], [true, true, true, false, false, false]);
@@ -28,4 +29,31 @@ test('withoutMarkupComments: each closed comment goes, one that is not closed st
   const start = performance.now();
   assert.equal(withoutMarkupComments(open), open);
   assert.equal(performance.now() - start < 1000, true);
+});
+
+test('parsedJson: the value of a JSON text', () => {
+  assert.deepEqual(parsedJson('a.json', '{"a":[1,"b"],"c":null}'), { a: [1, 'b'], c: null });
+  assert.equal(parsedJson('a.json', 'null'), null);
+});
+
+test('parsedJson: a text that is not JSON is `file-not-json`, with the path given and nothing of the text', () => {
+  const damaged = [
+    ['design.json', '{"delivery":{"repository":"https://ana:s3cr3t@git.exa'],
+    ['package.json', '{"repository": s3cr3t@git.example.test}'],
+  ];
+  assert.equal(damaged.length, 2);
+  for (const [path, text] of damaged) {
+    assert.throws(() => parsedJson(path, text), (error) => {
+      designError(error, 'file-not-json', `${path} is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.`, { path });
+      assert.equal(`${error.message} ${JSON.stringify(error.params)}`.includes('s3cr3t'), false);
+      assert.equal(error.cause instanceof SyntaxError, true);
+      return true;
+    });
+  }
+});
+
+test('parsedJson: a failure that is not a SyntaxError is thrown as it is', () => {
+  const failure = new RangeError('no text');
+  const text = { toString: () => { throw failure; } };
+  assert.throws(() => parsedJson('a.json', text), (error) => error === failure);
 });

@@ -18,6 +18,9 @@ const reply = (status, text) => ({ status, type: PLAIN, cache: undefined, text }
 const answer = (response) => ({ status: response.status, type: response.type, cache: response.cache, data: response.data });
 const found = (status, data) => ({ status, type: JSON_TYPE, cache: 'no-store', data });
 const read = (dir, path) => readFileSync(join(dir, path), 'utf8');
+// an unquoted value: the parser's own message quotes what follows it, so a cause that is printed shows the secret
+const UNQUOTED_CONFIG = '{\n  "delivery": { "repository": s3cr3t@git.example.test }\n}\n';
+const NOT_JSON = 'design.json is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.';
 const readJson = (dir, path) => JSON.parse(read(dir, path));
 // every file and folder, so that an empty folder made before a refusal is seen
 const entriesOf = (dir) => readdirSync(dir, { recursive: true }).sort();
@@ -149,6 +152,29 @@ describe('starting the server', () => {
     } finally {
       await toolkit.stop();
     }
+  });
+});
+
+describe('starting the server on a design.json that is not JSON (DT-113)', () => {
+  const copy = makeDesignCopy();
+  after(() => copy.cleanup());
+
+  test('stops with the file\'s name, never its text', async () => {
+    writeFileSync(join(copy.dir, 'design.json'), UNQUOTED_CONFIG);
+    const { status, stdout, stderr } = runServe(copy.dir, ['--port', String(await freePort())]);
+    assert.deepEqual([status, stdout, `${stdout}${stderr}`.match(/s3cr3t/g)], [1, '', null]);
+    assert.ok(stderr.split(/\r?\n/).includes(`Error: ${NOT_JSON}`), stderr);
+  });
+});
+
+describe('a design.json damaged while the server runs (DT-113)', () => {
+  const toolkit = server();
+
+  test('a write answers 400 with the file\'s name, never its text', async () => {
+    writeFileSync(join(toolkit.dir, 'design.json'), UNQUOTED_CONFIG);
+    const entries = entriesOf(toolkit.dir);
+    assert.deepEqual(plain(await toolkit.send('POST', '/__spaces', { body: { action: 'create', id: 'client' } })), reply(400, NOT_JSON));
+    assert.deepEqual([entriesOf(toolkit.dir), read(toolkit.dir, 'design.json')], [entries, UNQUOTED_CONFIG]);
   });
 });
 

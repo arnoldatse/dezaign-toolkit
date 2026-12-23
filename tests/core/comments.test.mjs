@@ -163,9 +163,9 @@ test('ownerOf: a damaged name (design.json is not UTF-8 there) is "owner"; an AS
   assert.equal(c.ownerOf('{"owner":"Atsé"}'), 'Atsé');
 });
 
-test('ownerOf: a design.json that is not JSON is a SyntaxError and one that is `null` a TypeError, as in 0.1.x (only a missing file gives "owner")', () => {
+test('ownerOf: a design.json that is not JSON is `file-not-json`, which quotes nothing of it, and one that is `null` a TypeError (only a missing file gives "owner")', () => {
   assert.throws(() => c.ownerOf('null'), TypeError);
-  assert.throws(() => c.ownerOf('not json'), SyntaxError);
+  refused(() => c.ownerOf('not json'), 'file-not-json', 'design.json is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.', { path: 'design.json' });
 });
 
 test('comments done: the refusal, what resolve and reopen do, the age asked, the comments listed', () => {

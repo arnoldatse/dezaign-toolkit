@@ -9,9 +9,9 @@ import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
 import { LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
-import { moved } from '../../core/tree.mjs';
+import { moved, parsedJson } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
-import { countFiles, exists, isNotUtf8, namesIn, parentOf, reachable, readDesign, readDesignToEdit, readScriptRegistry, SCRIPT_REGISTRIES, writeJson } from '../shared/files.mjs';
+import { countFiles, exists, isNotJson, isNotUtf8, namesIn, parentOf, reachable, readDesign, readDesignToEdit, readScriptRegistry, SCRIPT_REGISTRIES, writeJson } from '../shared/files.mjs';
 import { moveTexts, planTextsMove, textLanguages } from '../shared/texts.mjs';
 import type { CommentsFile } from '../../core/comments.mjs';
 import type { DesignConfig, Space } from '../../../lib/core/design-config.js';
@@ -78,12 +78,12 @@ function writeDesign(files: DesignFiles, design: DesignConfig) {
 }
 
 // what the file holds is not checked
-const readCommentsToEdit = async (files: DesignFiles): Promise<CommentsFile> => JSON.parse((await files.readToEdit(COMMENTS)) ?? '{"comments":[]}');
+const readCommentsToEdit = async (files: DesignFiles): Promise<CommentsFile> => parsedJson(COMMENTS, (await files.readToEdit(COMMENTS)) ?? '{"comments":[]}');
 
 // A page's URL and its reference in documents carry its space: they follow a renamed space or a moved page. `planFollow` refuses
 // what cannot follow, before the first move, and gives the documents to rewrite; `applyFollow` reads comments.json and those
-// documents again, so that what changed meanwhile is kept. A file that is not UTF-8 any more is then left as it is, the other
-// writes are made, and it is refused.
+// documents again, so that what changed meanwhile is kept. A file that is not UTF-8 any more, or a comments.json that is not
+// JSON any more, is then left as it is, the other writes are made, and it is refused.
 async function planFollow(files: DesignFiles, relinkPages: RelinkPages, rewriteRef: (ref: string) => string) {
   await readCommentsToEdit(files);
   return relinkPages.plan({ rename: rewriteRef });
@@ -95,7 +95,7 @@ async function applyFollow(files: DesignFiles, relinkPages: RelinkPages, rewrite
     const comments = await readCommentsToEdit(files);
     if (rewriteCommentPages(comments, rewritePath)) await writeJson(files, COMMENTS, comments);
   } catch (error) {
-    if (!isNotUtf8(error)) throw error;
+    if (!isNotUtf8(error) && !isNotJson(error)) throw error;
     refused.push(error);
   }
   await relinkPages.execute({ writes });

@@ -4,6 +4,7 @@
 // root reads it once (core/comments.mts ownerOf) and gives it to the use cases that write it.
 import * as core from '../../core/comments.mjs';
 import { LAYOUT } from '../../core/layout.mjs';
+import { parsedJson } from '../../core/tree.mjs';
 import { jsonText } from '../shared/files.mjs';
 import type { AnchorProblem, Comment, CommentInput, CommentsFile } from '../../core/comments.mjs';
 import type { Clock, ClockPorts, DesignFiles, FilesPorts } from '../ports.mjs';
@@ -14,7 +15,10 @@ export type { Comment };
 const FILE = LAYOUT.commentsFile;
 
 // what the file holds is not checked
-const commentsIn = (text: string | null): Comment[] => (JSON.parse(text ?? '{"comments":[]}') as CommentsFile).comments ?? [];
+const commentsIn = (text: string | null): Comment[] => {
+  const file: CommentsFile = parsedJson(FILE, text ?? '{"comments":[]}');
+  return file.comments ?? [];
+};
 
 /** The comments of the design, [] when there is no comments.json. */
 const readComments = async (files: DesignFiles) => commentsIn(await files.read(FILE));
