@@ -731,6 +731,13 @@ test('the user name and the token of a repository address are left out of what i
   assert.equal(noTool.output.lines.at(-1), `Branch design/ui-${STAMP} sent. Open its pull request into main on ${clean}.`);
   const failing = deliverWorld({ design: designFiles(delivery), remotes: {} });
   await refusedLater(() => deliver(failing, 'ui', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${clean} T:/tmp/dezaign-deliver-1 failed:\nfatal: repository '${clean}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', clean, 'T:/tmp/dezaign-deliver-1'], output: `fatal: repository '${clean}' does not exist\n` });
+  // neither what a delivery keeps nor what a pull keeps holds them; git still gets the whole address
+  const pull = deliverWorld({ design: designFiles(delivery), remotes: { [secret]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
+  await deliver(pull, 'pull', 'ui', '--yes');
+  for (const w of [ok, pull]) {
+    const kept = w.design.text('.delivery/ui.json');
+    assert.deepEqual([JSON.parse(kept).repository, kept.match(/s3cr3t|\bana\b/g), w.runner.calls[0].args.at(-2)], [clean, null, secret]);
+  }
 });
 
 test('the journal and the comments are read through the real use cases: what is in progress and open is asked about; no changes folder and a damaged comments.json count for none', async () => {
@@ -1179,5 +1186,166 @@ test('a dry run of a pull with nothing to change writes no baseline', async () =
     await deliverWithNpm(w, npm, 'pull', 'ui', ...args);
     assert.deepEqual(w.output.lines.slice(1), ["ui: already the same as the developers' version.", last]);
     assert.deepEqual(w.design.writes, []);
+  }
+});
+
+// -- the baselines an earlier version wrote with the credentials of the repository address
+const SECRET = 'https://ana:s3cr3t@git.example.test/devs/app.git';
+const SECRET_DELIVERY = { repository: SECRET, base: 'main', folder: 'design' };
+const keptText = (repository) => `${JSON.stringify({ repository, base: 'main', branch: null, updated: '2030-01-02T00:00:00.000Z', before: {}, delivered: {} }, null, 2)}\n`;
+const removed = (part) => `${part}: the user name, password or token of the repository address was removed from .delivery/${part}.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.`;
+const oldWorld = (kept, options = {}) => deliverWorld({ design: { ...designFiles(SECRET_DELIVERY), ...kept }, remotes: { [SECRET]: {} }, ...options });
+
+test('an old baseline is cleaned even when the delivery waits for its merge: the rest of the file is as it was, the line is said first, no branch is sent', async () => {
+  const first = deliverWorld({ design: designFiles(SECRET_DELIVERY), remotes: { [SECRET]: {} } });
+  await deliver(first, 'ui', '--yes', '--no-pr');
+  const clean = first.design.text('.delivery/ui.json');
+  const old = clean.replace(REMOTE, SECRET);
+  assert.equal(old.includes('s3cr3t'), true); // the fixture holds the credentials
+  const waiting = deliverWorld({ design: { ...Object.fromEntries(first.design.files), '.delivery/ui.json': old }, remotes: { [SECRET]: {} } });
+  assert.deepEqual(await deliver(waiting, 'ui', '--yes'), { branches: [] });
+  assert.equal(waiting.design.text('.delivery/ui.json'), clean);
+  assert.deepEqual(waiting.output.lines, [removed('ui'), `Reading ${REMOTE} (main) for ui…`, `ui: already delivered (branch design/ui-${STAMP}), waiting for its merge.`]);
+  assert.deepEqual(gitCalls(waiting).map((call) => call.split(' ')[0]), ['clone']);
+});
+
+test('an old baseline is cleaned when there is nothing to deliver, and when it is the one of a part that is not asked', async () => {
+  const merged = oldWorld({ '.delivery/ui.json': keptText(SECRET) }, { remotes: { [SECRET]: { ...UI_FILES, [TARGET('design.json')]: designJson(SECRET_DELIVERY) } }, interactive: true });
+  // their copy is the one this repository delivered
+  const kept = JSON.parse(merged.design.text('.delivery/ui.json'));
+  kept.delivered = hashes({ ...UI_FILES, [TARGET('design.json')]: designJson(SECRET_DELIVERY) });
+  await merged.design.write('.delivery/ui.json', `${JSON.stringify(kept, null, 2)}\n`);
+  await deliver(merged, 'ui', '--yes');
+  assert.deepEqual(merged.output.lines, [removed('ui'), `Reading ${REMOTE} (main) for ui…`, 'ui: 0 added, 0 changed, 0 removed', 'Nothing to deliver: the developers already have this version.']);
+  assert.equal(merged.design.text('.delivery/ui.json').includes('s3cr3t'), false);
+  const other = oldWorld({ '.delivery/documents.json': keptText(SECRET) });
+  await deliver(other, 'ui', '--yes', '--no-pr');
+  assert.equal(other.design.text('.delivery/documents.json'), keptText(REMOTE));
+  assert.deepEqual(other.output.lines.slice(0, 2), [removed('documents'), `Reading ${REMOTE} (main) for ui…`]);
+});
+
+test('each old baseline is written once and said once, in the order of the parts, before the check; a clean one is not written', async () => {
+  const w = oldWorld({ '.delivery/toolkit.json': keptText(SECRET), '.delivery/ui.json': keptText(SECRET), '.delivery/documents.json': keptText(REMOTE) }, { check: { passed: false, output: 'error a.json: broken' } });
+  await assert.rejects(() => deliver(w, 'ui'), { code: 'delivery-check-failed' });
+  assert.deepEqual(w.events, ['write:.delivery/ui.json', 'say', 'write:.delivery/toolkit.json', 'say', 'check']);
+  assert.deepEqual(w.output.lines, [removed('ui'), removed('toolkit')]);
+  assert.deepEqual([w.design.text('.delivery/ui.json'), w.design.text('.delivery/toolkit.json')], [keptText(REMOTE), keptText(REMOTE)]);
+});
+
+test('a pull cleans the old baseline of a part it does not pull', async () => {
+  const w = oldWorld({ '.delivery/documents.json': keptText(SECRET) }, { remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
+  await deliver(w, 'pull', 'ui', '--yes');
+  assert.equal(w.design.text('.delivery/documents.json'), keptText(REMOTE));
+  assert.equal(w.output.lines[0], removed('documents'));
+});
+
+test('a dry run of deliver and of pull leaves an old baseline as it is and says nothing of it', async () => {
+  for (const [args, npm] of [[['ui', '--dry-run'], undefined], [['ui'], { dryRun: 'true' }], [['pull', 'ui', '--dry-run'], undefined], [['pull', 'ui'], { dryRun: 'true' }]]) {
+    const w = oldWorld({ '.delivery/documents.json': keptText(SECRET) });
+    await deliverWithNpm(w, npm, ...args);
+    assert.deepEqual([w.design.writes, w.design.text('.delivery/documents.json'), w.output.lines.includes(removed('documents'))], [[], keptText(SECRET), false], args.join(' '));
+  }
+});
+
+test('an old baseline that is not UTF-8 stops the run before anything is written or cloned, another old one included', async () => {
+  const latin1 = Uint8Array.from(Buffer.from(keptText(SECRET).replace('"main"', '"mé"'), 'latin1'));
+  // the part that holds it asked or not
+  for (const args of [['documents'], ['pull', 'documents'], ['ui'], ['pull', 'ui']]) {
+    // ui comes first in the parts: it is not written although it could be
+    const w = oldWorld({ '.delivery/ui.json': keptText(SECRET), '.delivery/documents.json': latin1 });
+    await assert.rejects(() => deliver(w, ...args), { code: 'file-not-utf8' });
+    assert.deepEqual([w.design.writes, w.design.text('.delivery/ui.json'), w.design.files.get('.delivery/documents.json'), w.tempFolders.made], [[], keptText(SECRET), latin1, []], args.join(' '));
+  }
+});
+
+test('a refused request reads and writes no baseline', async () => {
+  const w = oldWorld({ '.delivery/ui.json': keptText(SECRET) });
+  await assert.rejects(() => deliver(w, 'zap'), { code: 'delivery-unknown-part' });
+  const none = deliverWorld({ design: { ...designFiles(null), '.delivery/ui.json': keptText(SECRET) } });
+  await assert.rejects(() => deliver(none, 'ui'), { code: 'delivery-config' });
+  assert.deepEqual([w.design.reads, w.design.writes, none.design.reads, none.design.writes], [['design.json'], [], ['design.json'], []]);
+  // a part with nothing here is refused before any record is touched
+  const { 'documents/readme.md': _readme, ...withoutDocuments } = designFiles(SECRET_DELIVERY);
+  for (const args of [['documents'], ['pull', 'documents']]) {
+    const absent = deliverWorld({ design: { ...withoutDocuments, '.delivery/ui.json': keptText(SECRET) } });
+    await assert.rejects(() => deliver(absent, ...args), { code: 'delivery-no-local-part' });
+    assert.deepEqual([absent.design.writes, absent.design.text('.delivery/ui.json')], [[], keptText(SECRET)], args.join(' '));
+  }
+});
+
+test('a record that is not UTF-8 and holds no credential stops nothing and is left as it is', async () => {
+  const latin1 = Uint8Array.from(Buffer.from(keptText(REMOTE).replace('"main"', '"mé"'), 'latin1'));
+  for (const args of [['ui', '--yes', '--no-pr'], ['pull', 'ui', '--yes']]) {
+    const w = oldWorld({ '.delivery/documents.json': latin1 }, { remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } }, interactive: true, answers: ['y'] });
+    if (args[0] === 'ui') w.design.files.set('.delivery/ui.json', Buffer.from(`${JSON.stringify({ delivered: hashes({ [TARGET('ui/pages/home/page.md')]: '# Theirs\n' }) })}\n`));
+    await deliver(w, ...args);
+    assert.deepEqual([w.design.files.get('.delivery/documents.json'), w.design.writes.includes('.delivery/documents.json'), w.output.lines.includes(removed('documents'))], [latin1, false, false], args.join(' '));
+  }
+});
+
+const systemError = (code) => Object.assign(new Error(`${code}: refused`), { code });
+const refusing = (w, method, path, error) => {
+  const real = w.design[method].bind(w.design);
+  w.design[method] = async (asked, ...rest) => {
+    if (asked === path) throw error;
+    return real(asked, ...rest);
+  };
+  return w;
+};
+
+test('the record of a part not asked that the system refuses is said and does not stop a delivery nor a pull; the other records are cleaned', async () => {
+  const kept = { '.delivery/documents.json': keptText(SECRET), '.delivery/toolkit.json': keptText(SECRET) };
+  const refusals = [
+    ['write', 'EPERM', 'documents: .delivery/documents.json still holds the user name, password or token of the repository address and could not be written (EPERM): remove it by hand.'],
+    ['read', 'EACCES', 'documents: .delivery/documents.json could not be read (EACCES), so it was not checked for a user name, password or token of the repository address.'],
+  ];
+  for (const [method, code, line] of refusals) {
+    for (const [args, branches] of [[['ui', '--yes', '--no-pr'], 1], [['pull', 'ui', '--yes'], 0]]) {
+      const w = refusing(oldWorld(kept, { remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } }, interactive: true, answers: ['y'] }), method, '.delivery/documents.json', systemError(code));
+      if (args[0] === 'ui') await w.design.write('.delivery/ui.json', `${JSON.stringify({ delivered: hashes({ [TARGET('ui/pages/home/page.md')]: '# Theirs\n' }) })}\n`);
+      assert.equal((await deliver(w, ...args)).branches.length, branches, args.join(' '));
+      assert.deepEqual(w.output.lines.slice(0, 2), [line, removed('toolkit')], args.join(' '));
+      assert.equal(w.design.text('.delivery/toolkit.json'), keptText(REMOTE));
+    }
+  }
+});
+
+test('the record of an asked part that the system refuses stops a delivery and a pull before the clone, and a defect is never swallowed', async () => {
+  for (const method of ['read', 'write']) {
+    for (const args of [['documents', '--yes', '--no-pr'], ['pull', 'documents', '--yes']]) {
+      const asked = refusing(oldWorld({ '.delivery/documents.json': keptText(SECRET) }), method, '.delivery/documents.json', systemError('EPERM'));
+      await assert.rejects(() => deliver(asked, ...args), { code: 'EPERM' });
+      assert.deepEqual([asked.tempFolders.made, asked.output.lines], [[], []], `${method} ${args.join(' ')}`);
+    }
+    const defect = refusing(oldWorld({ '.delivery/documents.json': keptText(SECRET) }), method, '.delivery/documents.json', new TypeError('a defect'));
+    await assert.rejects(() => deliver(defect, 'ui', '--yes', '--no-pr'), { name: 'TypeError', message: 'a defect' });
+  }
+});
+
+test('a record that is not JSON stops the delivery without quoting it, and is left as it is', async () => {
+  const cut = `{\n  "repository": "${SECRET}`;
+  const quoted = keptText(SECRET).replace('s3cr3t', 's3"cr3t');
+  for (const text of [cut, quoted]) {
+    for (const args of [['ui', '--yes', '--no-pr'], ['ui', '--dry-run']]) {
+      const w = oldWorld({ '.delivery/ui.json': text });
+      await assert.rejects(() => deliver(w, ...args), (error) => {
+        assert.deepEqual([error.code, error.message, error.params, error.cause.name], ['delivery-baseline-damaged', '.delivery/ui.json is not valid JSON: restore it from git, or remove it. It may hold a user name, password or token of the repository address.', { part: 'ui' }, 'SyntaxError']);
+        return true;
+      });
+      assert.deepEqual([w.design.writes, w.design.text('.delivery/ui.json')], [[], text], args.join(' '));
+    }
+  }
+});
+
+test('the password of an ssh address that git repeats without its scheme is left out of a failed clone and a failed push', async () => {
+  const ssh = 'ssh://ana:s3cr%23t@git.example.test/devs/app.git';
+  const delivery = { repository: ssh, base: 'main', folder: 'design' };
+  const refusal = 'ana:s3cr#t@git.example.test: Permission denied (publickey).\n';
+  for (const verb of ['clone', 'push']) {
+    const w = deliverWorld({ design: designFiles(delivery), remotes: { [ssh]: {} }, git: (call) => (call.args[0] === verb ? { status: 128, stderr: refusal } : undefined) });
+    await assert.rejects(() => deliver(w, 'ui', '--yes', '--no-pr'), (error) => {
+      assert.deepEqual([error.code, error.params.output, error.message.split('\n').slice(1)], ['delivery-git-failed', 'git.example.test: Permission denied (publickey).\n', ['git.example.test: Permission denied (publickey).', '']]);
+      return true;
+    });
   }
 });

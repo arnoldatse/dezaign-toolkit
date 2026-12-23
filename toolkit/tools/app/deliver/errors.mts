@@ -2,7 +2,8 @@
 // `deliver: ` before it stopped with exit code 1. The errors of the request (no "delivery" in design.json, an unknown part, ...) are
 // the ones of core/delivery.mts.
 import { DesignError } from '../../core/errors.mjs';
-import { noLocalPart, withoutCredentials } from '../../core/delivery.mjs';
+import { noLocalPart, withoutCredentials, withoutSecretsOf } from '../../core/delivery.mjs';
+import { LAYOUT } from '../../core/layout.mjs';
 
 export const noLocalPartError = (part: string, pulling: boolean) => new DesignError('delivery-no-local-part', noLocalPart(part, pulling), { part, pulling });
 export const nothingToDoError = (action: 'pull' | 'deliver') => new DesignError('delivery-nothing-to-do', `nothing to ${action}.`, { action });
@@ -20,8 +21,17 @@ export const stoppedReplaceError = () => new DesignError('delivery-stopped-repla
 export const needsYesError = (question: string) => new DesignError('delivery-needs-yes', `${question}\nRun again with --yes to go on (an agent asks the owner first).`, { question });
 /** `reason`: why git did not start. */
 export const gitMissingError = (reason: string) => new DesignError('delivery-git-missing', `git is needed (${reason})`, { reason });
-/** The arguments given to git and what git said (the user name and token of a repository URL are left out of both). */
-export const gitFailedError = (command: string[], output: string) => new DesignError('delivery-git-failed', `git ${command.map(withoutCredentials).join(' ')} failed:\n${withoutCredentials(output)}`, { command: command.map(withoutCredentials), output: withoutCredentials(output) });
+/**
+ * The arguments given to git and what git said (the user name and token of a repository URL are left out of both; `address`: the one
+ * of the repository, whose password a program may repeat without its scheme).
+ */
+export const gitFailedError = (command: string[], output: string, address: string) => {
+  const args = command.map(withoutCredentials);
+  const said = withoutSecretsOf(output, address);
+  return new DesignError('delivery-git-failed', `git ${args.join(' ')} failed:\n${said}`, { command: args, output: said });
+};
+/** The record of a part is not JSON. Neither its text nor the parser's message, which quotes it, is said: it may hold a password. */
+export const baselineDamagedError = (part: string, cause: SyntaxError) => new DesignError('delivery-baseline-damaged', `${LAYOUT.delivery}/${part}.json is not valid JSON: restore it from git, or remove it. It may hold a user name, password or token of the repository address.`, { part }, { cause });
 /** `touched`: the targets that changed in the developers' copy. */
 export const copyChangedError = (part: string, touched: string[]) => new DesignError('delivery-copy-changed', `${part}: the developers' copy changed since the last delivery or pull (${touched.length} file(s)):\n${touched.slice(0, 30).map((target) => `  ${target}`).join('\n')}\nBring it here first: npm run deliver -- pull ${part}`, { part, touched });
 /**

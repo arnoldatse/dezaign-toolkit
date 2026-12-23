@@ -822,3 +822,27 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app`.
 - **Check**: review; a test of the order; e2e of a file renamed by its case, of a folder become a file and of a folder renamed by its case, with a second run that finds no difference.
 - **Source**: the reliability, clean architecture and conformity guardians' reviews of DT-62 (2026-12-23).
+
+### CR-103 — A pattern that removes a secret is linear and does not stop at `\s`
+
+- **Rule**: a pattern that removes a secret from a text does not use `\s` as its limit (it names the characters that stop it: ASCII space, tab, line breaks, the separators of the format) and stays linear (no run, such as a URL scheme, that is scanned again from every position).
+- **Risk**: `\s` also stops at a Unicode space, so a secret that holds one is shown or kept; a quadratic pattern freezes the command on a long output.
+- **Scope**: `toolkit/tools/`.
+- **Check**: core tests with U+00A0 in the secret and with a long run before it, exact results; review.
+- **Source**: the conformity and reliability guardians' round 1 on DT-60 (2026-12-23).
+
+### CR-104 — A JSON file that may hold a secret never fails with the parser's own error
+
+- **Rule**: the failure to read as JSON a file that may hold a secret (`design.json`, `.delivery/*.json`) never leaves a command as it is: it becomes an error that quotes neither the file nor the parser's message.
+- **Risk**: Node shows the source line of an uncaught `SyntaxError`, the secret with it.
+- **Scope**: `toolkit/tools/` (`design.json` is not converted yet: see "Known limits" in `docs/ARCHITECTURE.md`).
+- **Check**: review of each `JSON.parse` of these files; an e2e test with a file cut inside the address.
+- **Source**: the reliability guardian's round 1 on DT-60 unit app (2026-12-23).
+
+### CR-105 — What a program says of an address with credentials is cleaned of the known secret
+
+- **Rule**: the output of a program that was given an address with credentials is cleaned of that secret as it is known, not only of the `://…@` form.
+- **Risk**: ssh repeats `user:password@host` without a scheme.
+- **Scope**: `toolkit/tools/app/deliver`.
+- **Check**: tests with an output `user:password@host`.
+- **Source**: the reliability guardian's round 1 on DT-60 unit app (2026-12-23).

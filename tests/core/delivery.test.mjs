@@ -220,6 +220,38 @@ test('the baseline file: fixed key order, two spaces, a closing newline', () => 
   );
 });
 
+test('the baseline file keeps the repository address without its user name, password or token', () => {
+  assert.equal(
+    d.baselineText({ repository: 'https://ana:s3cr3t@h.test/x.git', base: 'main', branch: 'design/ui-1', updated: '2026-12-18T09:05:42.123Z', before: {}, delivered: {} }),
+    '{\n  "repository": "https://h.test/x.git",\n  "base": "main",\n  "branch": "design/ui-1",\n  "updated": "2026-12-18T09:05:42.123Z",\n  "before": {},\n  "delivered": {}\n}\n',
+  );
+  assert.equal(
+    d.baselineText({ repository: 'https://ana:s3\u00A0cr3t@h.test/x.git', base: 'main', branch: null, updated: '2026-12-18T09:05:42.123Z', before: {}, delivered: {} }),
+    '{\n  "repository": "https://h.test/x.git",\n  "base": "main",\n  "branch": null,\n  "updated": "2026-12-18T09:05:42.123Z",\n  "before": {},\n  "delivered": {}\n}\n',
+  );
+});
+
+test('an old baseline loses the credentials of its repository address, the rest of the text stays as it is', () => {
+  for (const [kept, cleaned] of [
+    ['{\n  "repository": "https://ana:s3cr3t@h.test/x.git",\n  "base": "main"\n}\n', '{\n  "repository": "https://h.test/x.git",\n  "base": "main"\n}\n'],
+    ['{"repository":"https://ana:s3\u00A0cr3t@h.test/x.git"}', '{"repository":"https://h.test/x.git"}'],
+    ['{"repository":"https:///ana:s3cr3t@h.test/x.git"}', '{"repository":"https:///h.test/x.git"}'],
+    ['{"repository":"https://s3cr3t@h.test/x.git"}', '{"repository":"https://h.test/x.git"}'],
+    ['{\n  "repository": "https://ana:s3\\"cr3t@h.test/x.git",\n  "base": "main"\n}\n', '{\n  "repository": "https://h.test/x.git",\n  "base": "main"\n}\n'],
+    ['{\r\n  "repository" : "https://ana:s3@cr3t@h.test/x.git",\r\n  "base": "main"\r\n}\r\n', '{\r\n  "repository" : "https://h.test/x.git",\r\n  "base": "main"\r\n}\r\n'],
+    ['{"repository":"https://ana:s3cr3t@h.test/x.git","before":{"https://ana@h.test/a@b.md":"1"}}', '{"repository":"https://h.test/x.git","before":{"https://ana@h.test/a@b.md":"1"}}'],
+    ['<<<<<<< HEAD\n  "repository": "https://ana:s3cr3t@h.test/x.git",\n=======\n  "repository": "https://ana:s3cr3t@h.test/y.git",\n>>>>>>> other\n', '<<<<<<< HEAD\n  "repository": "https://h.test/x.git",\n=======\n  "repository": "https://h.test/y.git",\n>>>>>>> other\n'],
+  ]) assert.equal(d.cleanedBaseline(kept), cleaned);
+  for (const text of ['{"repository":"https://h.test","x":"a@b"}', '{"repository":"https://h.test/x.git"}', '{"repository":"../dev"}', '{"repository":"git@h:a.git"}', '']) assert.equal(d.cleanedBaseline(text), text);
+});
+
+test('the line of a baseline cleaned of credentials, word for word', () => {
+  assert.equal(
+    d.credentialsRemovedLine('ui'),
+    "ui: the user name, password or token of the repository address was removed from .delivery/ui.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.",
+  );
+});
+
 test('a yes is y, yes, o or oui, in any case and with spaces around; anything else is a no', () => {
   for (const answer of ['y', 'Y', ' yes ', 'YES', 'o', 'Oui', '\toui\n']) assert.equal(d.isYesAnswer(answer), true, answer);
   for (const answer of ['', 'n', 'no', 'non', 'yep', 'y y', 'yess']) assert.equal(d.isYesAnswer(answer), false, answer);
@@ -232,8 +264,21 @@ test('a question is asked with its choice and a space after it', () => {
 test('the user name and the token of a repository URL are never shown, in a URL or in a text that holds one', () => {
   assert.equal(d.withoutCredentials('https://user:tok3n@github.com/a/b.git'), 'https://github.com/a/b.git');
   assert.equal(d.withoutCredentials('https://tok3n@github.com/a/b.git'), 'https://github.com/a/b.git');
+  assert.equal(d.withoutCredentials('https://ana:s3@cr3t@h.test/x.git'), 'https://h.test/x.git');
+  assert.equal(d.withoutCredentials('HTTPS://ana:s3cr3t@h.test/x.git'), 'HTTPS://h.test/x.git');
+  assert.equal(d.withoutCredentials('https://ana:s3\u00A0cr3t@h.test/x.git'), 'https://h.test/x.git');
+  assert.equal(d.withoutCredentials('https:///ana:s3cr3t@h.test/x.git'), 'https:///h.test/x.git');
+  assert.equal(d.withoutCredentials('file://ana:s3cr3t@h/x'), 'file://h/x');
+  assert.equal(d.withoutCredentials('xfile:///ana:s3cr3t@h/x'), 'xfile:///h/x');
   assert.equal(d.withoutCredentials("fatal: unable to access 'https://u:p@h.test/x.git/' and 'ssh://git@h.test/y.git'"), "fatal: unable to access 'https://h.test/x.git/' and 'ssh://h.test/y.git'");
-  for (const text of ['https://github.com/a/b.git', 'git@github.com:a/b.git', '../dev', 'C:/dev/app', 'https://h.test/a@b', '']) assert.equal(d.withoutCredentials(text), text);
+  for (const text of ['https://github.com/a/b.git', 'git@github.com:a/b.git', '../dev', 'C:/dev/app', 'https://h.test/a@b', 'https://h.test and ana@example.test', 'https://h.test\nana@example.test', 'https://h.test\tana@example.test', 'https://h.test\rana@example.test', 'file:///d@x/y', 'FILE:///d@x/y', '']) assert.equal(d.withoutCredentials(text), text);
+});
+
+test('a long run before an address with credentials is read in one pass', () => {
+  const runs = ['a-'.repeat(100000), 'a.'.repeat(100000)];
+  const started = performance.now();
+  for (const run of runs) assert.equal(d.withoutCredentials(`${run} https://ana:s3cr3t@h.test/x.git`), `${run} https://h.test/x.git`);
+  assert.equal(performance.now() - started < 1000, true);
 });
 
 test('the error lines of the check are the ones that start with error', () => {
@@ -307,4 +352,26 @@ test('git\'s own folder and the temporary file of a write are not files of the d
 test('names that a system without letter case takes for one: case and accent forms only (DT-39)', () => {
   for (const [first, second] of [['docs', 'Docs'], ['docs', 'DOCS'], ['\u00e9t\u00e9', 'E\u0301TE\u0301'], ['a', 'a']]) assert.equal(d.mayBeSameName(first, second), true, `${first} ${second}`);
   for (const [first, second] of [['docs', 'doc'], ['docs', 'docs '], ['ete', '\u00e9t\u00e9'], ['a.md', 'a-md']]) assert.equal(d.mayBeSameName(first, second), false, `${first} ${second}`);
+});
+
+test('what a program said of an address: the password it repeats without a scheme is removed too, as written and decoded', () => {
+  const address = 'ssh://ana:s3cr%23t@h.test:1/x.git';
+  assert.equal(d.withoutSecretsOf('ana:s3cr%23t@h.test: Permission denied\nana:s3cr#t@h.test: again, ana:s3cr#t@h.test', address), 'h.test: Permission denied\nh.test: again, h.test');
+  assert.equal(d.withoutSecretsOf('fatal: https://u:p@h.test/x.git', address), 'fatal: https://h.test/x.git');
+  // a %xx that cannot be read: the written form is removed
+  assert.equal(d.withoutSecretsOf('ana:s3%ZZ@h.test: no', 'ssh://ana:s3%ZZ@h.test/x'), 'h.test: no');
+  // a user name alone stays, and an address without a scheme or without credentials removes nothing
+  assert.equal(d.withoutSecretsOf('git@github.com: Permission denied', 'ssh://git@github.com/a/b.git'), 'git@github.com: Permission denied');
+  assert.equal(d.withoutSecretsOf('ana:s3cr3t@h.test: no', 'ana:s3cr3t@h.test:x.git'), 'ana:s3cr3t@h.test: no');
+  assert.equal(d.withoutSecretsOf('a:b@h.test', 'https://h.test/a:b@c'), 'a:b@h.test');
+});
+
+test('the address of a pull request is said without the credentials a tool put in it', () => {
+  assert.equal(d.pullRequestOpenedLine(' https://ana:s3cr3t@h.test/x/pull/1\n'), 'Pull request opened: https://h.test/x/pull/1');
+  assert.equal(d.pullRequestOpenedLine('https://h.test/x/pull/1\n'), 'Pull request opened: https://h.test/x/pull/1');
+});
+
+test('the lines of a record that the system refuses, word for word', () => {
+  assert.equal(d.credentialsKeptLine('documents', 'EPERM'), 'documents: .delivery/documents.json still holds the user name, password or token of the repository address and could not be written (EPERM): remove it by hand.');
+  assert.equal(d.baselineUnreadLine('documents', 'EACCES'), 'documents: .delivery/documents.json could not be read (EACCES), so it was not checked for a user name, password or token of the repository address.');
 });
