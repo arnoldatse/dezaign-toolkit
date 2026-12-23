@@ -1,5 +1,5 @@
-// The rendered document back to Markdown: what is typed in the visual editor of a document (lib/documents-panel.js) is
-// written to its Markdown file. Covers what lib/markdown.js renders: headings, paragraphs, **bold**, *italic*, ~~struck~~,
+// The rendered document back to Markdown: what is typed in the visual editor of a document (lib/documents-panel.ts) is
+// written to its Markdown file. Covers what lib/markdown.ts renders: headings, paragraphs, **bold**, *italic*, ~~struck~~,
 // `code`, links, images, lists (bullets, numbers, tasks, nested), quotes, code blocks, tables, rules, and the canvases
 // (an element with data-md gives its own Markdown line). Browser only (it reads the DOM).
 //   htmlToMarkdown(element)   the Markdown of the element's content, ending with a new line

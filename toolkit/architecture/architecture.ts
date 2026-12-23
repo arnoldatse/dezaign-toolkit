@@ -5,50 +5,66 @@
 // link, drag to move (a zone takes what it holds along), the corner handles to resize, arrows to nudge (Shift: 8 px),
 // Delete, Ctrl D, Ctrl Z / Ctrl Y, Ctrl S. Everything snaps to an 8 px grid.
 // Saved through PUT /__diagrams (tools/app/diagrams/) as content/architecture/diagrams/<id>.json and <id>.svg.
+// The `!`: an element asked for is in the markup of index.html or in what was just drawn (the board, the fields); a
+// diagram is open where its own controls act, and the selection names one of its elements or links; a data-* attribute
+// read is the one just matched; a shape of the palette is in the catalog (an element of a read diagram may name one that
+// is not); a gesture has its element or link as long as no key removes it during the gesture, which the code does not check.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { startShell } from '/lib/shell.js';
 import { COLORS, DEFS, STYLE, layers, markerPlace, normalize, numbered, renderLink, renderNode } from '/lib/diagram.js';
 import { startDocuments } from '/lib/documents-panel.js';
 import { askTitleAndFolder, cleanId, folderHeadHtml, folderOf, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
+import type { Color, Diagram, DiagramLink, DiagramNode, Position, RawDiagram, Shape } from '/lib/core/diagram.js';
+import type { DiagramId, DiagramRow, ListedShape, MoveDiagramInput } from '../tools/app/diagrams/use-cases.mjs';
+
+type Selection = { kind: 'node' | 'link'; id: string };
+/** What the pointer is doing on the board since it was pressed. */
+type Gesture = { moved?: boolean } & (
+  | { kind: 'draw'; shape: string; from: Position; to: Position }
+  | { kind: 'link'; from: string }
+  | { kind: 'resize'; corner: string; start: Position; origin: DiagramNode; before: string }
+  | { kind: 'move'; start: Position; origins: { id: string; x: number; y: number }[]; before: string }
+);
 
 const GRID = 8;
-const $ = (selector) => document.querySelector(selector);
-const snap = (value) => Math.round(value / GRID) * GRID;
+const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
+const snap = (value: number) => Math.round(value / GRID) * GRID;
 const params = new URLSearchParams(location.search);
-const shapes = new Map((await fetch('/__shapes').then((response) => response.json())).map((shape) => [shape.id, shape]));
+const shapes = new Map((await fetch('/__shapes').then((response): Promise<ListedShape[]> => response.json())).map((shape): [string, ListedShape] => [shape.id, shape]));
 const PALETTE = [...shapes.keys()];
 
-let list = await fetch('/__diagrams').then((response) => (response.ok ? response.json() : []), () => []);
+let list = await fetch('/__diagrams').then((response): Promise<DiagramRow[]> | DiagramRow[] => (response.ok ? response.json() : []), (): DiagramRow[] => []);
 let folders = await listFolders('diagrams');
-let diagram = null;
+let diagram: Diagram | null = null;
 let saved = '';
-let selected = null; // { kind: 'node' | 'link', id }
+let selected: Selection | null = null;
 let tool = 'select';
 let zoom = 1;
 let fitted = true;
-const undo = [];
-const redo = [];
-let documents = null; // the architecture documents (lib/documents-panel.js), set at the end
+const undo: string[] = [];
+const redo: string[] = [];
+let documents: Awaited<ReturnType<typeof startDocuments>> | null = null; // the architecture documents (lib/documents-panel.ts), set at the end
 
 const dirty = () => diagram && JSON.stringify(diagram) !== saved;
-const node = (id) => diagram?.nodes.find((item) => item.id === id) ?? null;
-const link = (id) => diagram?.links.find((item) => item.id === id) ?? null;
+const node = (id: string) => diagram?.nodes.find((item) => item.id === id) ?? null;
+const link = (id: string) => diagram?.links.find((item) => item.id === id) ?? null;
 const current = () => (selected?.kind === 'node' ? node(selected.id) : selected?.kind === 'link' ? link(selected.id) : null);
-const nextId = (prefix, items) => `${prefix}${Math.max(0, ...items.map((item) => Number(item.id.slice(1)))) + 1}`;
-const sizeOf = (shapeId) => {
-  const shape = shapes.get(shapeId);
-  const [, , width, height] = shape.viewBox.split(/[\s,]+/).map(Number);
+const nextId = (prefix: string, items: { id: string }[]) => `${prefix}${Math.max(0, ...items.map((item) => Number(item.id.slice(1)))) + 1}`;
+const sizeOf = (shapeId: string): [number, number] => {
+  const shape = shapes.get(shapeId)!;
+  // parseShape checked that the viewBox has four parts, not that they are numbers nor that no space surrounds them
+  const [, , width, height] = shape.viewBox.split(/[\s,]+/).map(Number) as [number, number, number, number];
   const scale = Math.max(width, height) > 200 ? 1 : 1;
   return [snap(width * scale), snap(height * scale + (shape.text === 'below' ? 32 : 0))];
 };
-const nameOf = (item) => item.label || shapes.get(item.shape)?.label || item.id;
+const nameOf = (item: DiagramNode) => item.label || shapes.get(item.shape)?.label || item.id;
 
 // -- loading and saving
-async function open(id) {
+async function open(id: string | null) {
   if (dirty() && !(await confirmDialog({ heading: tt('wireframes.leave.heading'), body: `<p>${esc(tt('arch.leave.body'))}</p>`, action: tt('wireframes.leave.confirm') }))) return false;
   if (documents?.dirty() && !(await confirmDialog({ heading: tt('wireframes.leave.heading'), body: `<p>${esc(tt('docs.leave.body'))}</p>`, action: tt('wireframes.leave.confirm') }))) return false;
-  diagram = id ? await fetch(`/__diagrams?id=${encodeURIComponent(id)}`).then((response) => (response.ok ? response.json() : null)) : null;
+  diagram = id ? await fetch(`/__diagrams?id=${encodeURIComponent(id)}`).then((response): Promise<Diagram> | null => (response.ok ? response.json() : null)) : null;
   saved = JSON.stringify(diagram);
   selected = null;
   undo.length = 0;
@@ -66,22 +82,23 @@ async function open(id) {
 
 async function save() {
   if (!diagram) return;
-  const response = await fetch('/__diagrams', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ diagram }) });
+  const response = await fetch('/__diagrams', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ diagram } satisfies { diagram: Diagram }) });
   if (!response.ok) return toast(tt('arch.not-saved', { error: await response.text() }), { tone: 'danger' });
-  diagram = await response.json();
+  diagram = await (response.json() as Promise<Diagram>);
   saved = JSON.stringify(diagram);
-  list = await fetch('/__diagrams').then((answer) => answer.json());
-  const typing = document.activeElement?.closest?.('.tk-arch__inspector [data-field], .tk-arch__inspector [data-dg]');
-  const again = typing && `[data-${typing.dataset.dg ? 'dg' : 'field'}="${typing.dataset.dg ?? typing.dataset.field}"]`;
-  const caret = typing && 'selectionStart' in typing ? [typing.selectionStart, typing.selectionEnd] : null;
+  list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
+  const typing = document.activeElement?.closest?.<HTMLInputElement | HTMLTextAreaElement>('.tk-arch__inspector [data-field], .tk-arch__inspector [data-dg]');
+  const again = typing && `[data-${typing.dataset.dg ? 'dg' : 'field'}="${typing.dataset.dg ?? typing.dataset.field}"]` as const;
+  const caret = typing && 'selectionStart' in typing ? [typing.selectionStart, typing.selectionEnd] as const : null;
   renderAll();
-  const field = again && $(`.tk-arch__inspector ${again}`);
+  // a select has no setSelectionRange: tested below
+  const field = again && $(`.tk-arch__inspector ${again}`) as HTMLInputElement | null;
   field?.focus();
   if (field && caret && field.setSelectionRange) field.setSelectionRange(...caret);
   toast(tt('arch.saved', { files: `architecture/diagrams/${diagram.id}.json, .svg` }));
 }
 
-function change(apply) {
+function change(apply: () => unknown) {
   undo.push(JSON.stringify(diagram));
   if (undo.length > 100) undo.shift();
   redo.length = 0;
@@ -93,55 +110,55 @@ function change(apply) {
   renderBar();
 }
 
-function step(from, to) {
+function step(from: string[], to: string[]) {
   if (!from.length) return;
   to.push(JSON.stringify(diagram));
-  diagram = JSON.parse(from.pop());
+  diagram = JSON.parse(from.pop()!) as Diagram;
   if (selected && !current()) selected = null;
   renderAll();
 }
 
-const slug = (title) => title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'diagram';
+const slug = (title: string) => title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'diagram';
 
-async function create(inFolder) {
+async function create(inFolder?: string) {
   const asked = await askTitleAndFolder({ heading: tt('arch.new'), action: tt('wireframes.create'), folders, folder: inFolder ?? (diagram ? folderOf(diagram.id) : '') });
   if (!asked) return;
   const { title } = asked;
   const base = `${asked.folder ? `${asked.folder}/` : ''}${asked.slug}`;
   let id = base;
   for (let n = 2; list.some((item) => item.id === id); n += 1) id = `${base}-${n}`;
-  const response = await fetch('/__diagrams', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ diagram: { id, title, width: 1280, height: 800, note: '', nodes: [], links: [] } }) });
+  const response = await fetch('/__diagrams', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ diagram: { id, title, width: 1280, height: 800, note: '', nodes: [], links: [] } } satisfies { diagram: RawDiagram }) });
   if (!response.ok) return toast(tt('arch.not-saved', { error: await response.text() }), { tone: 'danger' });
-  list = await fetch('/__diagrams').then((answer) => answer.json());
+  list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
   saved = JSON.stringify(diagram);
   await open(id);
 }
 
 // Moves or renames the diagram: its id holds its folders (backend/payments)
 async function move() {
-  const to = cleanId($('[data-place]').value);
-  if (!to || to === diagram.id) return;
+  const to = cleanId(($('[data-place]') as HTMLInputElement).value);
+  if (!to || to === diagram!.id) return;
   if (dirty()) await save();
-  const response = await fetch('/__diagrams', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: diagram.id, to }) });
+  const response = await fetch('/__diagrams', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: diagram!.id, to } satisfies MoveDiagramInput) });
   if (!response.ok) return toast(tt('arch.not-saved', { error: await response.text() }), { tone: 'danger' });
-  list = await fetch('/__diagrams').then((answer) => answer.json());
+  list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
   saved = JSON.stringify(diagram);
   await open(to);
   toast(tt('docs.moved', { path: `architecture/diagrams/${to}` }), { tone: 'info' });
 }
 
 async function remove() {
-  if (!(await confirmDialog({ heading: tt('arch.delete.heading'), body: `<p>${esc(tt('arch.delete.body', { id: diagram.id }))}</p>`, action: tt('wireframes.delete.confirm'), tone: 'danger' }))) return;
-  await fetch('/__diagrams', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: diagram.id }) });
-  list = await fetch('/__diagrams').then((answer) => answer.json());
+  if (!(await confirmDialog({ heading: tt('arch.delete.heading'), body: `<p>${esc(tt('arch.delete.body', { id: diagram!.id }))}</p>`, action: tt('wireframes.delete.confirm'), tone: 'danger' }))) return;
+  await fetch('/__diagrams', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: diagram!.id } satisfies DiagramId) });
+  list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
   saved = JSON.stringify(diagram);
   await open(list[0]?.id ?? null);
   toast(tt('arch.deleted'), { tone: 'info' });
 }
 
-// -- the sidebar: the diagrams (and, below, the architecture documents: lib/documents-panel.js)
+// -- the sidebar: the diagrams (and, below, the architecture documents: lib/documents-panel.ts)
 function renderSide() {
-  const side = $('.tk-arch__diagrams');
+  const side = $('.tk-arch__diagrams')!;
   side.innerHTML = `
     ${folderHeadHtml({ area: 'diagrams', title: tt('arch.diagrams'), newItem: tt('arch.new') })}
     ${list.length || folders.length ? folderTreeHtml({ area: 'diagrams', items: list, folders, idOf: (item) => item.id, listClass: 'tk-arch__list', newItem: tt('arch.new'), row: (item) => `<li><a class="tk-arch__item" href="?diagram=${esc(item.id)}" data-open="${esc(item.id)}"${item.id === diagram?.id ? ' aria-current="true"' : ''}>${icon('diagram', 'sm')}<span class="tk-arch__item-name">${esc(item.title)}</span>${item.notes ? `<span class="tk-arch__count" title="${esc(tt('wireframes.notes-count', { n: item.notes }))}">${item.notes}</span>` : ''}</a></li>` }) : `<p class="tk-text-muted tk-arch__none">${esc(tt('arch.none'))}</p>`}
@@ -156,18 +173,18 @@ function renderSide() {
 
 
 // A shape drawn small for the palette and the inspector
-const shapeIcon = (shape) => `<svg class="tk-arch__shape-icon" viewBox="${shape.viewBox}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g class="dz-default">${shape.inner}</g></svg>`;
+const shapeIcon = (shape: Shape) => `<svg class="tk-arch__shape-icon" viewBox="${shape.viewBox}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g class="dz-default">${shape.inner}</g></svg>`;
 
 function renderBar() {
   if (documents?.isOpen()) return;
-  const bar = $('.tk-arch__bar');
+  const bar = $('.tk-arch__bar')!;
   if (!diagram) return (bar.innerHTML = '');
   bar.innerHTML = `
     <div class="tk-arch__tools" role="toolbar" aria-label="${esc(tt('wireframes.tools'))}">
       <button type="button" class="tk-arch__tool" data-tool="select" aria-pressed="${tool === 'select'}" title="${esc(tt('wireframes.tool.select'))} (V)" aria-label="${esc(tt('wireframes.tool.select'))}">${icon('cursor')}</button>
       <button type="button" class="tk-arch__tool" data-tool="link" aria-pressed="${tool === 'link'}" title="${esc(tt('arch.tool.link'))} (K)" aria-label="${esc(tt('arch.tool.link'))}">${icon('link')}</button>
       <span class="tk-divider"></span>
-      ${PALETTE.map((id) => `<button type="button" class="tk-arch__tool tk-arch__tool--shape" data-tool="shape:${id}" aria-pressed="${tool === `shape:${id}`}" title="${esc(shapes.get(id).title)}" aria-label="${esc(shapes.get(id).title)}">${shapeIcon(shapes.get(id))}</button>`).join('')}
+      ${PALETTE.map((id) => `<button type="button" class="tk-arch__tool tk-arch__tool--shape" data-tool="shape:${id}" aria-pressed="${tool === `shape:${id}`}" title="${esc(shapes.get(id)!.title)}" aria-label="${esc(shapes.get(id)!.title)}">${shapeIcon(shapes.get(id)!)}</button>`).join('')}
     </div>
     <div class="tk-arch__actions">
       ${button({ label: tt('wireframes.undo'), icon: 'undo', variant: 'ghost', size: 'sm', iconOnly: true, attrs: `data-undo${undo.length ? '' : ' disabled'}` })}
@@ -182,13 +199,13 @@ function renderBar() {
 }
 
 function fitZoom() {
-  const area = $('.tk-tool-shell__main').getBoundingClientRect();
-  return Math.max(0.1, Math.min(1.25, (area.width - 64) / diagram.width, (area.height - 64) / diagram.height));
+  const area = $('.tk-tool-shell__main')!.getBoundingClientRect();
+  return Math.max(0.1, Math.min(1.25, (area.width - 64) / diagram!.width, (area.height - 64) / diagram!.height));
 }
 
 // -- the board: zones, links, the other elements, the notes' numbers, the selection
 function renderCanvas() {
-  const canvas = $('.tk-arch__canvas');
+  const canvas = $('.tk-arch__canvas')!;
   if (documents?.isOpen()) return;
   if (!diagram) {
     canvas.innerHTML = `<div class="tk-empty-state tk-arch__empty"><span class="tk-empty-state__icon">${icon('diagram', 'lg')}</span><h2>${esc(tt('arch.empty.title'))}</h2><p class="tk-text-secondary">${esc(tt('arch.empty.hint'))}</p>${button({ label: tt('arch.new'), icon: 'plus', variant: 'primary', attrs: 'data-new' })}</div>`;
@@ -198,8 +215,9 @@ function renderCanvas() {
   const { width, height } = diagram;
   const byId = new Map(diagram.nodes.map((item) => [item.id, item]));
   const { zones, others } = layers(diagram, shapes);
-  const item = current();
-  const nodeGroup = (entry) => `<g class="tk-arch__node" data-node="${entry.id}">${renderNode(entry, shapes.get(entry.shape))}<rect class="tk-arch__hit" x="${entry.x}" y="${entry.y}" width="${entry.w}" height="${entry.h}"/></g>`;
+  // the handles and the frame are drawn for a node only
+  const item = current() as DiagramNode | null;
+  const nodeGroup = (entry: DiagramNode) => `<g class="tk-arch__node" data-node="${entry.id}">${renderNode(entry, shapes.get(entry.shape))}<rect class="tk-arch__hit" x="${entry.x}" y="${entry.y}" width="${entry.w}" height="${entry.h}"/></g>`;
   const handles = selected?.kind === 'node' && item ? ['nw', 'ne', 'sw', 'se'].map((corner) => {
     const x = corner.includes('w') ? item.x : item.x + item.w;
     const y = corner.includes('n') ? item.y : item.y + item.h;
@@ -212,8 +230,9 @@ function renderCanvas() {
       <rect width="${width}" height="${height}" fill="#ffffff"/><rect width="${width}" height="${height}" fill="url(#tk-dg-grid)"/>
       ${zones.map(nodeGroup).join('')}
       ${diagram.links.map((entry) => `<g class="tk-arch__link${selected?.kind === 'link' && selected.id === entry.id ? ' tk-arch__link--selected' : ''}" data-link="${entry.id}">${renderLink(entry, byId)}<line class="tk-arch__link-hit" ${(() => {
-        const from = byId.get(entry.from);
-        const to = byId.get(entry.to);
+        // the links of a diagram join its nodes (normalize drops the others)
+        const from = byId.get(entry.from)!;
+        const to = byId.get(entry.to)!;
         return `x1="${from.x + from.w / 2}" y1="${from.y + from.h / 2}" x2="${to.x + to.w / 2}" y2="${to.y + to.h / 2}"`;
       })()} stroke-width="${14 / zoom}"/></g>`).join('')}
       ${others.map(nodeGroup).join('')}
@@ -229,19 +248,20 @@ function renderCanvas() {
 
 // -- the inspector: the element, the link, or the diagram
 function renderInspector() {
-  const panel = $('.tk-arch__inspector');
+  const panel = $('.tk-arch__inspector')!;
   if (documents?.isOpen()) return;
   if (!diagram) return (panel.innerHTML = '');
-  const item = current();
-  const number = (name, value, label, attr = 'field') => `<label class="tk-field tk-arch__number"><span class="tk-field__label">${esc(label)}</span><input class="tk-input tk-input--sm tk-mono" type="number" step="${GRID}" data-${attr}="${name}" value="${value}"></label>`;
-  const textarea = (name, value, label, placeholder = '', rows = 2, attr = 'field') => `<label class="tk-field"><span class="tk-field__label">${esc(label)}</span><textarea class="tk-input tk-arch__textarea" rows="${rows}" data-${attr}="${name}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}>${esc(value)}</textarea></label>`;
-  const select = (name, value, options, label) => `<label class="tk-field"><span class="tk-field__label">${esc(label)}</span><select class="tk-input tk-input--sm" data-field="${name}">${options.map(([key, text]) => `<option value="${esc(key)}"${key === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
+  // each branch below reads the fields of what the selection's kind says it is
+  const item = current() as (DiagramNode & DiagramLink) | null;
+  const number = (name: string, value: number, label: string, attr = 'field') => `<label class="tk-field tk-arch__number"><span class="tk-field__label">${esc(label)}</span><input class="tk-input tk-input--sm tk-mono" type="number" step="${GRID}" data-${attr}="${name}" value="${value}"></label>`;
+  const textarea = (name: string, value: string, label: string, placeholder = '', rows = 2, attr = 'field') => `<label class="tk-field"><span class="tk-field__label">${esc(label)}</span><textarea class="tk-input tk-arch__textarea" rows="${rows}" data-${attr}="${name}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}>${esc(value)}</textarea></label>`;
+  const select = (name: string, value: string, options: [key: string, text: string][], label: string) => `<label class="tk-field"><span class="tk-field__label">${esc(label)}</span><select class="tk-input tk-input--sm" data-field="${name}">${options.map(([key, text]) => `<option value="${esc(key)}"${key === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
   if (selected?.kind === 'node' && item) {
     const shape = shapes.get(item.shape);
     panel.innerHTML = `<section class="tk-panel" aria-label="${esc(tt('arch.element'))}">
       <header class="tk-panel__header"><div class="tk-panel__titles"><p class="tk-eyebrow">${esc(tt('arch.element'))}</p><h2 class="tk-panel__heading">${esc(shape?.label ?? item.shape)} <span class="tk-mono tk-text-muted">${item.id}</span></h2></div></header>
       <div class="tk-panel__body tk-arch__form">
-        ${select('shape', item.shape, PALETTE.map((id) => [id, `${shapes.get(id).label}${shapes.get(id).source === 'project' ? ` · ${tt('arch.project-shape')}` : ''}`]), tt('arch.shape'))}
+        ${select('shape', item.shape, PALETTE.map((id) => [id, `${shapes.get(id)!.label}${shapes.get(id)!.source === 'project' ? ` · ${tt('arch.project-shape')}` : ''}`]), tt('arch.shape'))}
         ${textarea('label', item.label, shape?.note ? tt('wireframes.note-text') : tt('arch.label'))}
         ${shape?.note ? '' : textarea('note', item.note, tt('arch.note'), tt('arch.note-placeholder'), 3)}
         <div class="tk-field"><span class="tk-field__label">${esc(tt('arch.color'))}</span><div class="tk-arch__colors" role="group" aria-label="${esc(tt('arch.color'))}">${Object.entries(COLORS).map(([name, [ink, fill]]) => `<button type="button" class="tk-arch__color" data-color="${name}" aria-pressed="${item.color === name}" title="${esc(tt(`arch.color.${name}`))}" aria-label="${esc(tt(`arch.color.${name}`))}" style="--tk-arch-ink:${ink};--tk-arch-fill:${fill}"></button>`).join('')}</div></div>
@@ -255,7 +275,7 @@ function renderInspector() {
       </div></section>`;
   } else if (selected?.kind === 'link' && item) {
     panel.innerHTML = `<section class="tk-panel" aria-label="${esc(tt('arch.link'))}">
-      <header class="tk-panel__header"><div class="tk-panel__titles"><p class="tk-eyebrow">${esc(tt('arch.link'))}</p><h2 class="tk-panel__heading">${esc(nameOf(node(item.from)))} → ${esc(nameOf(node(item.to)))}</h2></div></header>
+      <header class="tk-panel__header"><div class="tk-panel__titles"><p class="tk-eyebrow">${esc(tt('arch.link'))}</p><h2 class="tk-panel__heading">${esc(nameOf(node(item.from)!))} → ${esc(nameOf(node(item.to)!))}</h2></div></header>
       <div class="tk-panel__body tk-arch__form">
         ${textarea('label', item.label, tt('arch.label'), tt('arch.link-label-placeholder'), 1)}
         ${textarea('note', item.note, tt('arch.note'), tt('arch.note-placeholder'), 3)}
@@ -299,15 +319,15 @@ function renderAll() {
 }
 
 // -- pointer: draw a shape, link two elements, select, move (a zone with what it holds), resize
-let gesture = null;
-const pointOf = (event) => {
-  const box = $('.tk-arch__board').getBoundingClientRect();
+let gesture: Gesture | null = null;
+const pointOf = (event: PointerEvent) => {
+  const box = $('.tk-arch__board')!.getBoundingClientRect();
   return { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
 };
-const nodeAt = (target) => target.closest?.('[data-node]')?.dataset.node ?? null;
+const nodeAt = (target: Element) => target.closest?.<HTMLElement>('[data-node]')?.dataset.node ?? null;
 
-$('.tk-arch__canvas').addEventListener('pointerdown', (event) => {
-  const board = event.target.closest('.tk-arch__board');
+$('.tk-arch__canvas')!.addEventListener('pointerdown', (event) => {
+  const board = (event.target as Element).closest('.tk-arch__board');
   if (!board || event.button !== 0) return;
   event.preventDefault();
   try {
@@ -321,23 +341,23 @@ $('.tk-arch__canvas').addEventListener('pointerdown', (event) => {
     return;
   }
   if (tool === 'link') {
-    const from = nodeAt(event.target);
+    const from = nodeAt(event.target as Element);
     if (from) gesture = { kind: 'link', from };
     return;
   }
-  const handle = event.target.closest('[data-handle]');
+  const handle = (event.target as Element).closest<HTMLElement>('[data-handle]');
   const item = current();
   if (handle && selected?.kind === 'node') {
-    gesture = { kind: 'resize', corner: handle.dataset.handle, start: point, origin: { ...item }, before: JSON.stringify(diagram) };
+    gesture = { kind: 'resize', corner: handle.dataset.handle!, start: point, origin: { ...item as DiagramNode }, before: JSON.stringify(diagram) };
     return;
   }
-  const hitLink = event.target.closest('[data-link]')?.dataset.link;
-  const hitNode = nodeAt(event.target);
+  const hitLink = (event.target as Element).closest<HTMLElement>('[data-link]')?.dataset.link;
+  const hitNode = nodeAt(event.target as Element);
   if (hitNode) {
     selected = { kind: 'node', id: hitNode };
-    const moving = node(hitNode);
+    const moving = node(hitNode)!;
     // a zone takes along what it holds
-    const held = shapes.get(moving.shape)?.zone ? diagram.nodes.filter((other) => other !== moving && other.x >= moving.x && other.y >= moving.y && other.x + other.w <= moving.x + moving.w && other.y + other.h <= moving.y + moving.h) : [];
+    const held = shapes.get(moving.shape)?.zone ? diagram!.nodes.filter((other) => other !== moving && other.x >= moving.x && other.y >= moving.y && other.x + other.w <= moving.x + moving.w && other.y + other.h <= moving.y + moving.h) : [];
     gesture = { kind: 'move', start: point, origins: [moving, ...held].map((entry) => ({ id: entry.id, x: entry.x, y: entry.y })), before: JSON.stringify(diagram) };
   } else if (hitLink) selected = { kind: 'link', id: hitLink };
   else selected = null;
@@ -345,20 +365,21 @@ $('.tk-arch__canvas').addEventListener('pointerdown', (event) => {
   renderInspector();
 });
 
-$('.tk-arch__canvas').addEventListener('pointermove', (event) => {
+$('.tk-arch__canvas')!.addEventListener('pointermove', (event) => {
   if (!gesture) return;
   const point = pointOf(event);
   if (gesture.kind === 'draw') {
     gesture.to = point;
-    const draft = $('.tk-arch__draft');
-    Object.entries({ x: Math.min(gesture.from.x, snap(point.x)), y: Math.min(gesture.from.y, snap(point.y)), width: Math.abs(snap(point.x) - gesture.from.x), height: Math.abs(snap(point.y) - gesture.from.y) }).forEach(([name, value]) => draft.setAttribute(name, value));
+    // an SVG element has no `hidden` property: set as before. setAttribute writes a number as its text
+    const draft = $('.tk-arch__draft') as object as SVGElement & { hidden: boolean };
+    Object.entries({ x: Math.min(gesture.from.x, snap(point.x)), y: Math.min(gesture.from.y, snap(point.y)), width: Math.abs(snap(point.x) - gesture.from.x), height: Math.abs(snap(point.y) - gesture.from.y) }).forEach(([name, value]) => draft.setAttribute(name, value as unknown as string));
     draft.hidden = false;
     return;
   }
   if (gesture.kind === 'link') {
-    const from = node(gesture.from);
-    const ink = $('.tk-arch__ink');
-    Object.entries({ x1: from.x + from.w / 2, y1: from.y + from.h / 2, x2: point.x, y2: point.y }).forEach(([name, value]) => ink.setAttribute(name, value));
+    const from = node(gesture.from)!;
+    const ink = $('.tk-arch__ink') as object as SVGElement & { hidden: boolean };
+    Object.entries({ x1: from.x + from.w / 2, y1: from.y + from.h / 2, x2: point.x, y2: point.y }).forEach(([name, value]) => ink.setAttribute(name, value as unknown as string));
     ink.hidden = false;
     return;
   }
@@ -366,17 +387,17 @@ $('.tk-arch__canvas').addEventListener('pointermove', (event) => {
   const dy = point.y - gesture.start.y;
   if (gesture.kind === 'move') {
     for (const origin of gesture.origins) {
-      const entry = node(origin.id);
-      entry.x = Math.min(diagram.width - entry.w, Math.max(0, snap(origin.x + dx)));
-      entry.y = Math.min(diagram.height - entry.h, Math.max(0, snap(origin.y + dy)));
+      const entry = node(origin.id)!;
+      entry.x = Math.min(diagram!.width - entry.w, Math.max(0, snap(origin.x + dx)));
+      entry.y = Math.min(diagram!.height - entry.h, Math.max(0, snap(origin.y + dy)));
     }
   } else {
-    const item = current();
+    const item = current() as DiagramNode;
     const { origin, corner } = gesture;
     const left = corner.includes('w') ? Math.min(origin.x + origin.w - GRID, Math.max(0, snap(origin.x + dx))) : origin.x;
     const top = corner.includes('n') ? Math.min(origin.y + origin.h - GRID, Math.max(0, snap(origin.y + dy))) : origin.y;
-    const right = corner.includes('e') ? Math.max(origin.x + GRID, Math.min(diagram.width, snap(origin.x + origin.w + dx))) : origin.x + origin.w;
-    const bottom = corner.includes('s') ? Math.max(origin.y + GRID, Math.min(diagram.height, snap(origin.y + origin.h + dy))) : origin.y + origin.h;
+    const right = corner.includes('e') ? Math.max(origin.x + GRID, Math.min(diagram!.width, snap(origin.x + origin.w + dx))) : origin.x + origin.w;
+    const bottom = corner.includes('s') ? Math.max(origin.y + GRID, Math.min(diagram!.height, snap(origin.y + origin.h + dy))) : origin.y + origin.h;
     Object.assign(item, { x: left, y: top, w: right - left, h: bottom - top });
   }
   gesture.moved = true;
@@ -391,8 +412,8 @@ addEventListener('pointerup', (event) => {
     const [x1, y1, x2, y2] = [done.from.x, done.from.y, snap(done.to.x), snap(done.to.y)];
     const small = Math.abs(x2 - x1) < GRID * 2 && Math.abs(y2 - y1) < GRID * 2;
     const [w, h] = small ? sizeOf(done.shape) : [Math.max(GRID * 2, Math.abs(x2 - x1)), Math.max(GRID * 2, Math.abs(y2 - y1))];
-    const id = nextId('n', diagram.nodes);
-    change(() => diagram.nodes.push({ id, shape: done.shape, x: Math.min(x1, x2), y: Math.min(y1, y2), w, h, label: '', note: '', color: 'default' }));
+    const id = nextId('n', diagram!.nodes);
+    change(() => diagram!.nodes.push({ id, shape: done.shape, x: Math.min(x1, x2), y: Math.min(y1, y2), w, h, label: '', note: '', color: 'default' }));
     selected = { kind: 'node', id };
     tool = 'select';
     renderAll();
@@ -403,8 +424,8 @@ addEventListener('pointerup', (event) => {
     const target = document.elementFromPoint(event.clientX, event.clientY);
     const to = target && nodeAt(target);
     if (to && to !== done.from) {
-      const id = nextId('l', diagram.links);
-      change(() => diagram.links.push({ id, from: done.from, to, label: '', note: '', style: 'solid', arrow: 'end' }));
+      const id = nextId('l', diagram!.links);
+      change(() => diagram!.links.push({ id, from: done.from, to, label: '', note: '', style: 'solid', arrow: 'end' }));
       selected = { kind: 'link', id };
       renderAll();
       $('.tk-arch__inspector [data-field="label"]')?.focus();
@@ -421,11 +442,11 @@ addEventListener('pointerup', (event) => {
 
 // -- clicks
 document.addEventListener('click', async (event) => {
-  const target = event.target;
-  const opener = target.closest('[data-open]');
+  const target = event.target as Element;
+  const opener = target.closest<HTMLElement>('[data-open]');
   if (opener) {
     event.preventDefault();
-    return open(opener.dataset.open);
+    return open(opener.dataset.open!);
   }
   if (target.closest('[data-new]')) return create();
   if (target.closest('[data-save]')) return save();
@@ -434,16 +455,16 @@ document.addEventListener('click', async (event) => {
   if (target.closest('[data-delete]')) return remove();
   if (target.closest('[data-move]')) return move();
   if (target.closest('[data-copy-embed]')) {
-    await navigator.clipboard?.writeText($('[data-embed]').textContent).catch(() => null);
+    await navigator.clipboard?.writeText($('[data-embed]')!.textContent).catch(() => null);
     return toast(tt('arch.copied'), { tone: 'info' });
   }
-  const pick = target.closest('[data-tool]');
+  const pick = target.closest<HTMLElement>('[data-tool]');
   if (pick && pick.matches('button')) {
-    tool = pick.dataset.tool;
+    tool = pick.dataset.tool!;
     renderBar();
     return renderCanvas();
   }
-  const zoomButton = target.closest('[data-zoom]');
+  const zoomButton = target.closest<HTMLElement>('[data-zoom]');
   if (zoomButton) {
     const direction = Number(zoomButton.dataset.zoom);
     fitted = direction === 0;
@@ -451,45 +472,46 @@ document.addEventListener('click', async (event) => {
     renderBar();
     return renderCanvas();
   }
-  const item = current();
+  // Reverse is a link's button, the colors and the order a node's
+  const item = current() as (DiagramNode & DiagramLink) | null;
   if (!item) return;
   if (target.closest('[data-delete-selected]')) return deleteSelected();
   if (target.closest('[data-duplicate]')) return duplicate();
   if (target.closest('[data-reverse]')) return change(() => ([item.from, item.to] = [item.to, item.from]));
-  const color = target.closest('[data-color]')?.dataset.color;
-  if (color) return change(() => (item.color = color));
-  const order = target.closest('[data-order]')?.dataset.order;
+  const color = target.closest<HTMLElement>('[data-color]')?.dataset.color;
+  if (color) return change(() => (item.color = color as Color));
+  const order = target.closest<HTMLElement>('[data-order]')?.dataset.order;
   if (order) change(() => {
-    const others = diagram.nodes.filter((entry) => entry.id !== item.id);
-    diagram.nodes = order === 'front' ? [...others, item] : [item, ...others];
+    const others = diagram!.nodes.filter((entry) => entry.id !== item.id);
+    diagram!.nodes = order === 'front' ? [...others, item] : [item, ...others];
   });
 });
 
 function deleteSelected() {
-  const { kind, id } = selected;
+  const { kind, id } = selected!;
   selected = null;
   change(() => {
-    if (kind === 'link') diagram.links = diagram.links.filter((entry) => entry.id !== id);
+    if (kind === 'link') diagram!.links = diagram!.links.filter((entry) => entry.id !== id);
     else {
-      diagram.nodes = diagram.nodes.filter((entry) => entry.id !== id);
-      diagram.links = diagram.links.filter((entry) => entry.from !== id && entry.to !== id);
+      diagram!.nodes = diagram!.nodes.filter((entry) => entry.id !== id);
+      diagram!.links = diagram!.links.filter((entry) => entry.from !== id && entry.to !== id);
     }
   });
 }
 
 function duplicate() {
   if (selected?.kind !== 'node') return;
-  const item = current();
-  const id = nextId('n', diagram.nodes);
-  change(() => diagram.nodes.push({ ...item, id, x: item.x + GRID * 3, y: item.y + GRID * 3 }));
+  const item = current() as DiagramNode;
+  const id = nextId('n', diagram!.nodes);
+  change(() => diagram!.nodes.push({ ...item, id, x: item.x + GRID * 3, y: item.y + GRID * 3 }));
   selected = { kind: 'node', id };
   renderCanvas();
   renderInspector();
 }
 
 // -- the inspector's fields: a text changes as it is typed, the rest when set
-$('.tk-arch__inspector').addEventListener('input', (event) => {
-  const field = event.target;
+$('.tk-arch__inspector')!.addEventListener('input', (event) => {
+  const field = event.target as HTMLInputElement | HTMLTextAreaElement;
   if (!field.matches('textarea, input[data-dg="title"]')) return;
   const key = field.dataset.field ?? field.dataset.dg;
   const owner = field.dataset.field ? current() : diagram;
@@ -499,17 +521,18 @@ $('.tk-arch__inspector').addEventListener('input', (event) => {
     undo.push(JSON.stringify(diagram));
     redo.length = 0;
   }
-  owner[key] = field.value;
+  // data-field and data-dg name a text of what they edit
+  (owner as object as Record<string, unknown>)[key!] = field.value;
   renderCanvas();
   renderBar();
 });
-$('.tk-arch__inspector').addEventListener('change', (event) => {
-  const field = event.target;
+$('.tk-arch__inspector')!.addEventListener('change', (event) => {
+  const field = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   delete field.dataset.typing;
   const item = current();
-  if (field.matches('select[data-field]') && item) return change(() => (item[field.dataset.field] = field.value));
-  if (field.matches('input[type="number"][data-field]') && item) return change(() => (item[field.dataset.field] = Number(field.value)));
-  if (field.matches('input[type="number"][data-dg]')) return change(() => (diagram[field.dataset.dg] = Number(field.value)));
+  if (field.matches('select[data-field]') && item) return change(() => ((item as object as Record<string, unknown>)[field.dataset.field!] = field.value));
+  if (field.matches('input[type="number"][data-field]') && item) return change(() => ((item as object as Record<string, unknown>)[field.dataset.field!] = Number(field.value)));
+  if (field.matches('input[type="number"][data-dg]')) return change(() => ((diagram as object as Record<string, unknown>)[field.dataset.dg!] = Number(field.value)));
   // a typed text is already in its field: the inspector is not drawn again (it may be leaving the page)
   if (field.matches('textarea, input[data-dg="title"]')) {
     diagram = normalize(diagram, null, new Date().toISOString().slice(0, 10));
@@ -528,7 +551,7 @@ addEventListener('keydown', (event) => {
     event.preventDefault();
     return dirty() && save();
   }
-  if (event.target.closest?.('input, textarea, select')) return;
+  if ((event.target as Element).closest?.('input, textarea, select')) return;
   if (command && key === 'z') {
     event.preventDefault();
     return event.shiftKey ? step(redo, undo) : step(undo, redo);
@@ -557,11 +580,12 @@ addEventListener('keydown', (event) => {
     event.preventDefault();
     return deleteSelected();
   }
-  const move = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
+  // another key gives none
+  const move = ({ arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] } as Record<string, [number, number] | undefined>)[key];
   if (move && selected.kind === 'node') {
     event.preventDefault();
     const distance = event.shiftKey ? GRID : 1;
-    const item = current();
+    const item = current() as DiagramNode;
     change(() => {
       item.x += move[0] * distance;
       item.y += move[1] * distance;
@@ -572,24 +596,25 @@ addEventListener('keydown', (event) => {
 addEventListener('beforeunload', (event) => (dirty() || documents?.dirty()) && event.preventDefault());
 let lastArea = '';
 new ResizeObserver(([entry]) => {
-  const area = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
+  // an observer of one element is told of one entry
+  const area = `${Math.round(entry!.contentRect.width)}x${Math.round(entry!.contentRect.height)}`;
   if (area === lastArea) return;
   lastArea = area;
   if (diagram && fitted && !documents?.isOpen()) {
     renderCanvas();
     renderBar();
   }
-}).observe($('.tk-tool-shell__main'));
+}).observe($('.tk-tool-shell__main')!);
 
 // The sidebar holds two lists: the diagrams, then the architecture documents (opened in the same main area)
-$('.tk-arch__side').innerHTML = '<div class="tk-arch__diagrams"></div><div class="tk-arch__documents"></div>';
-// The folders of the list: New folder, rename, delete, drag a diagram or a folder onto a folder (lib/folders.js)
-startFolders($('.tk-arch__diagrams'), {
+$('.tk-arch__side')!.innerHTML = '<div class="tk-arch__diagrams"></div><div class="tk-arch__documents"></div>';
+// The folders of the list: New folder, rename, delete, drag a diagram or a folder onto a folder (lib/folders.ts)
+startFolders($('.tk-arch__diagrams')!, {
   area: 'diagrams',
   onNew: (folder) => create(folder),
   beforeMove: async (id) => id === diagram?.id && dirty() && save(),
   onChanged: async ({ from, to, folder }) => {
-    list = await fetch('/__diagrams').then((answer) => answer.json());
+    list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
     folders = await listFolders('diagrams');
     const openId = diagram?.id;
     const followed = openId && from && (folder ? openId.startsWith(`${from}/`) : openId === from) ? (folder ? to + openId.slice(from.length) : to) : null;
@@ -600,10 +625,10 @@ startFolders($('.tk-arch__diagrams'), {
 });
 documents = await startDocuments({
   root: 'architecture/docs',
-  list: $('.tk-arch__documents'),
-  main: $('.tk-arch__canvas'),
-  bar: $('.tk-arch__bar'),
-  inspector: $('.tk-arch__inspector'),
+  list: $('.tk-arch__documents')!,
+  main: $('.tk-arch__canvas')!,
+  bar: $('.tk-arch__bar')!,
+  inspector: $('.tk-arch__inspector')!,
   title: tt('arch.documents'),
   onOpen: async () => {
     if (dirty() && !(await confirmDialog({ heading: tt('wireframes.leave.heading'), body: `<p>${esc(tt('arch.leave.body'))}</p>`, action: tt('wireframes.leave.confirm') }))) return false;
@@ -619,5 +644,5 @@ documents = await startDocuments({
 
 startShell();
 translateTooling();
-if (params.get('doc')) await documents.open(params.get('doc'));
+if (params.get('doc')) await documents.open(params.get('doc')!);
 else await open(params.get('diagram') ?? list[0]?.id ?? null);
