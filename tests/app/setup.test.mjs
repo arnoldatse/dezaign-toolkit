@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AdoptUseCase, InitUseCase, InstallSkillsUseCase } from '../../dist/toolkit/tools/app/setup/use-cases.mjs';
-import { AGENT, BINARY, world, packageFiles } from './helpers/setup-world.mjs';
-import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
+import { AGENT, BINARY, world, packageFiles } from './helpers/setup-world.mts';
+import { refusedLater, refusedNotJson } from './helpers/refused.mts';
 import { AGENT_TOOL_MARKERS } from '../../dist/toolkit/tools/core/setup.mjs';
 
 const init = (w, ...args) => new InitUseCase(w).execute({ args });

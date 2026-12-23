@@ -11,7 +11,7 @@ import { END_GRACE } from '../../dist/toolkit/tools/details/typescript/session.m
 import { composeServer } from '../../dist/toolkit/tools/details/composition.mjs';
 import { HttpPreviewServer } from '../../dist/toolkit/tools/details/http/preview-server.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
-import { compilerContract } from '../app/helpers/compiler-contract.mjs';
+import { compilerContract } from '../app/helpers/compiler-contract.mts';
 import { alive, running, watched } from './helpers/typescript-package.mjs';
 import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
 

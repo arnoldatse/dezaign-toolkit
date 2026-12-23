@@ -8,9 +8,9 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, write
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
-import { MemoryFileTimes } from '../app/helpers/memory-file-times.mjs';
-import { MemoryTempFolders } from '../app/helpers/memory-project-files.mjs';
-import { RecordingOutput, ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
+import { MemoryFileTimes } from '../app/helpers/memory-file-times.mts';
+import { MemoryTempFolders } from '../app/helpers/memory-project-files.mts';
+import { RecordingOutput, ScriptedPrompt } from '../app/helpers/scripted-prompt.mts';
 import { FsFileTimes } from '../../dist/toolkit/tools/details/fs/file-times.mjs';
 import { FsTempFolders } from '../../dist/toolkit/tools/details/fs/temp-folders.mjs';
 import { SystemClock } from '../../dist/toolkit/tools/details/system/clock.mjs';

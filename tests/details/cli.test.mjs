@@ -20,11 +20,11 @@ import { runStatus } from '../../dist/toolkit/tools/details/cli/status.mjs';
 import { runWireframes } from '../../dist/toolkit/tools/details/cli/wireframes.mjs';
 import { composeAnchors } from '../../dist/toolkit/tools/details/composition-browser.mjs';
 import { repositoryRoot } from '../../dist/toolkit/tools/details/composition-commands.mjs';
-import { MemoryOutput } from '../app/helpers/fake-browser.mjs';
+import { MemoryOutput } from '../app/helpers/fake-browser.mts';
 import { CheckCommentAnchorsUseCase, ReanchorCommentUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { withCleanup } from '../../dist/toolkit/tools/app/shared/cleanup.mjs';
 import { composeDesign } from '../../dist/toolkit/tools/details/composition.mjs';
-import { ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
+import { ScriptedPrompt } from '../app/helpers/scripted-prompt.mts';
 import { makeDesignCopy, makeGit, hasGit, childEnvironment, FIXTURES } from '../e2e/helpers/design-fixture.mts';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));

@@ -4,13 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
-import { BINARY, REMOTE, deliverWorld, designFiles, designJson } from './helpers/deliver-world.mjs';
-import { notInstalled } from './helpers/fake-process-runner.mjs';
-import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
-import { sha1 } from './helpers/sha1.mjs';
+import { BINARY, REMOTE, deliverWorld, designFiles, designJson } from './helpers/deliver-world.mts';
+import { notInstalled } from './helpers/fake-process-runner.mts';
+import { refusedLater, refusedNotJson } from './helpers/refused.mts';
+import { sha1 } from './helpers/sha1.mts';
 import { ReadChangesUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
 import { ListCommentsUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
-import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
+import { MemoryDesignFiles } from './helpers/memory-design-files.mts';
 
 // the command picks the use case by the `pull` word (parseArguments)
 const useCaseFor = (w, args) => (args[0] === 'pull' ? new PullDesignUseCase(w) : new DeliverDesignUseCase(w));

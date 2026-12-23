@@ -12,9 +12,9 @@ import { FsScreenshots } from '../../dist/toolkit/tools/details/fs/screenshots.m
 import { HttpPreviewServer } from '../../dist/toolkit/tools/details/http/preview-server.mjs';
 import { ProcessDesignChecker } from '../../dist/toolkit/tools/details/system/design-checker.mjs';
 import { sha1Fingerprint } from '../../dist/toolkit/tools/details/system/fingerprint.mjs';
-import { FakeAnchorBrowser, FakePreviewServer, FakeShotBrowser, MemoryScreenshots } from '../app/helpers/fake-browser.mjs';
-import { FakeDesignChecker } from '../app/helpers/fake-design-checker.mjs';
-import { MemoryDesignFiles } from '../app/helpers/memory-design-files.mjs';
+import { FakeAnchorBrowser, FakePreviewServer, FakeShotBrowser, MemoryScreenshots } from '../app/helpers/fake-browser.mts';
+import { FakeDesignChecker } from '../app/helpers/fake-design-checker.mts';
+import { MemoryDesignFiles } from '../app/helpers/memory-design-files.mts';
 
 // the module the pages import for the anchors is served by the design's server; here it is a fake
 const ANCHOR_MODULE = 'export const elementOf = ({ anchor }) => globalThis.fakeElementOf(anchor); export const anchorOf = (element) => ({ selector: element.selector });';
