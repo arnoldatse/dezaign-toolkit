@@ -6,6 +6,8 @@ import { ReadDictionaryUseCase, ReadTextUseCase, SetTextUseCase } from '../../di
 import { DescribeSpacesUseCase, MoveSpaceEntryUseCase } from '../../dist/toolkit/tools/app/spaces/use-cases.mjs';
 import { MigrateDesignUseCase } from '../../dist/toolkit/tools/app/migrate/use-cases.mjs';
 import { readSpaceTexts, writeTexts } from '../../dist/toolkit/tools/app/shared/texts.mjs';
+import { readTextsToConvert } from '../../dist/toolkit/tools/app/shared/texts.mjs';
+import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -561,4 +563,12 @@ test('a dictionary whose files are too long for the port is not a typed one', as
   assert.deepEqual(await new ReadDictionaryUseCase({ files: longer }).execute({ space: `${space}a`, lang: 'en' }), { typed: false });
   assert.deepEqual(await read.execute({ lang: 'a'.repeat(4085) }), { typed: true, dictionary: null });
   assert.deepEqual(await read.execute({ lang: 'a'.repeat(4086) }), { typed: false });
+});
+
+test('a migration stops on a refusal of a read that is not a matter of encoding', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{"languages":["en"]}', 'ui/i18n/en.json': '{}' });
+  files.readToEdit = async (path) => {
+    throw fileMissingError(path);
+  };
+  await assert.rejects(readTextsToConvert(files, '', ['en'], (path) => path), { code: 'file-missing' });
 });

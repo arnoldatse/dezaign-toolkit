@@ -1,4 +1,4 @@
-// Static server of the design folder, on the loopback only. No dependency.
+// Local server of the design folder, on the loopback only; typescript is loaded at the first .ts asked.
 //   npm run serve [-- --port 4400]      (default 4300) then open http://localhost:4300/
 //   The port: --port 4400, --port=4400, -p 4400 or a bare 4400; else the PORT environment variable; else 4300.
 // The server and its routes are in details/http/, the use cases they call are wired by details/composition.mts.
@@ -20,7 +20,9 @@ import { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI } from './paths.mjs
 export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
 
 // wired when this module loads, as 0.1.x read design.json then: a design.json that is not JSON stops the program
-const { answer } = await composeServer({ content: CONTENT, toolkit: TOOLKIT });
+const { openAnswer } = await composeServer({ content: CONTENT, toolkit: TOOLKIT });
+// one session, never closed: the compiler ends with the process
+const { answer } = openAnswer();
 
 export const startServer = (port = 4300) => listen(answer, port);
 

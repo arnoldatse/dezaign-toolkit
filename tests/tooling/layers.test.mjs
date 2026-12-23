@@ -358,3 +358,13 @@ test('a slash after the non-null ! of TypeScript is a division, and does not hid
   }
   assert.deepEqual(importsOf("const e = !/x'/.test(f); import('./g.js');"), { specifiers: ['./g.js'], computed: false });
 });
+
+test('the typescript package is imported by toolkit/tools/details/typescript/ only, in a layer or not', () => {
+  const source = "const a = () => import('typescript/async');\nimport 'typescript';\nimport b from 'typescript/fs';\nimport c from 'typescript-like';\n";
+  assert.deepEqual(layerProblems('toolkit/tools/details/typescript/compiler.mts', source), []);
+  const refused = (path, specifier) => `${path}: imports "${specifier}": the typescript package is imported by toolkit/tools/details/typescript/ only`;
+  for (const path of ['toolkit/tools/details/http/routes.mts', 'toolkit/tools/serve.mts', 'toolkit/lib/runtime.js']) {
+    assert.deepEqual(layerProblems(path, source).filter((problem) => problem.includes('typescript package')), [refused(path, 'typescript'), refused(path, 'typescript/fs'), refused(path, 'typescript/async')], path);
+  }
+  assert.deepEqual(layerProblems('toolkit/tools/details/typescript-other/a.mts', "import type { API } from 'typescript/sync';\n"), [refused('toolkit/tools/details/typescript-other/a.mts', 'typescript/sync')]);
+});

@@ -169,7 +169,7 @@ npx dezaign skills                # skills와 리뷰 에이전트를 다시 설�
 | 위치 | 내용 |
 |---|---|
 | `design/` | **여러분의 디자인**: `design.json`(레지스트리), `ui/`(`tokens/`, `styles/`, `components/`, `pages/`, `i18n/`, `spec/`, `DECISIONS.md`, `changes/`, `wireframes/`, 그리고 공간들), `architecture/`(다이어그램, 도형, 문서), `documents/`, `comments.json`; `screenshots/` 폴더는 생성물이며 커밋하지 않습니다 |
-| `node_modules/dezaign-toolkit/` | 툴킷: board, 편집기와 화면, 런타임(툴바, 편집·측정·댓글 모드), 도구(Node; 유일한 의존성 `playwright-core`); 저장소나 애플리케이션에 복사되지 않습니다 |
+| `node_modules/dezaign-toolkit/` | 툴킷: board, 편집기와 화면, 런타임(툴바, 편집·측정·댓글 모드), 도구(Node; 의존성 `playwright-core`와 `typescript`); 저장소나 애플리케이션에 복사되지 않습니다 |
 | `.agents/`, `.claude/`, `.codex/` | 에이전트 도구용 skills와 리뷰 에이전트 |
 
 **디자인 공유**는 `design/`을 복사하면 됩니다.

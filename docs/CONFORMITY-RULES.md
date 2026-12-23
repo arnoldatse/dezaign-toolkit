@@ -200,10 +200,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-25 — Every external program is started through `NodeProcessRunner`
 
-- **Rule**: an external program is run through the `ProcessRunner` adapter, which gives the system an absolute path on Windows. Outside it only `process.execPath` is spawned.
+- **Rule**: an external program is run through the `ProcessRunner` adapter, which gives the system an absolute path on Windows. Outside it only `process.execPath` is spawned. One written exception (DT-42c, decision Q4): `toolkit/tools/details/typescript/` imports `typescript/async` (later `typescript/fs`), whose API starts the package's own `tsc` by its absolute path; no user argument, never `tsserverPath`, `cwd` is the toolkit folder, a time limit and `close` are mandatory, and `close` ends the program by force when it does not end by itself (CR-85). No other shipped file imports `typescript`.
 - **Risk**: on Windows a program named without a path is looked for in the working folder first, so a file of a cloned repository runs instead of the installed program.
 - **Scope**: `toolkit/tools/details` and the entry points of `toolkit/tools`.
-- **Check**: `grep -rn "node:child_process" toolkit/tools` finds only the runner (and calls of `process.execPath`).
+- **Check**: `grep -rn "node:child_process" toolkit/tools` finds only the runner (and calls of `process.execPath`); `grep -rnE "(from|import\()\s*['\"]typescript" toolkit bin` finds only `details/typescript/` (the layer check of L1 refuses another import).
 - **Source**: the reliability guardian's round 1 on DT-19a unit 3a (2026-12-22).
 
 ### CR-26 — A refusal is tested with a target that exists
@@ -443,9 +443,9 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a value is validated as it will be used, never while it still holds a placeholder replaced later, and no later replacement changes it.
 - **Risk**: what is put back afterwards escapes the check.
-- **Scope**: `toolkit/lib/core/markdown.ts` and every rendering that keeps parts aside.
-- **Check**: review; a test with a code span in each part of a link.
-- **Source**: the reliability guardian, 2026-12-22, DT-39 U1.
+- **Scope**: `toolkit/lib/core/markdown.ts` and every rendering that keeps parts aside; a path built from a checked one (`uiPath`, `joinPath` after `isReadablePath`) is checked again as built, since a prefix can pass the limit of the ports.
+- **Check**: review; a test with a code span in each part of a link; a length tested on both sides of the limit with its prefix.
+- **Source**: the reliability guardian, 2026-12-22, DT-39 U1; the test and reliability guardians' round 1 on DT-42c-2 unit 2.core.
 
 ### CR-56 — A refused case has one reason to be refused
 
@@ -646,3 +646,75 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app/check`.
 - **Check**: review and a test (`tests/app/check.test.mjs`, typed texts). JSON texts keep the reading of 0.1.x (DT-72).
 - **Source**: the feature guardian's end-of-side review of DT-42c part 1 (2026-12-22).
+
+### CR-81 — A fake of the DOM finds an element by the argument it receives
+
+- **Rule**: a fake `getElementById` or `querySelector` of a test looks for what it is asked among what was added, never returns a fixed value.
+- **Risk**: a wrong id or selector passes every test.
+- **Scope**: `tests/**`.
+- **Check**: review of the fake `getElementById` and `querySelector`.
+- **Source**: the test guardian's round 1 on DT-42c-2 unit 2.core.
+
+### CR-82 — A pattern applied to a file of a design has a linear cost
+
+- **Rule**: a pattern or a scan of a text from a design never starts again from each position of a run: no `\s+` before a searched word without an anchor, no `^\s*` with the `m` flag, no `[\s\S]*?` whose end may be missing.
+- **Risk**: one file blocks the server or a command for seconds.
+- **Scope**: `toolkit/tools/core`, `toolkit/lib/core`.
+- **Check**: review; a test with a long input, or a measure at N and 2N.
+- **Source**: the reliability guardian's round 1 on DT-42c-2 unit 2.core.
+
+### CR-83 — A check that leaves files to another check leaves exactly the files that one reads
+
+- **Rule**: a check that leaves out files because another check reads them leaves out exactly the list that one reads (built by the same function), never their folder or their kind.
+- **Risk**: a file of the folder that nobody reads passes for sound.
+- **Scope**: `toolkit/tools/app/check`, `toolkit/tools/core/check-*.mts`.
+- **Check**: review; a test with a file of the folder that the other check does not read.
+- **Source**: the clean architecture, conformity, reliability and test guardians' round 1 on DT-42c-2 unit 2.app (2026-12-22).
+
+### CR-84 — A read that tells a missing file from an empty one is tested with an empty file
+
+- **Rule**: a rule that tells a file that is not there (`null`) from an empty one (`''`) has a test with the empty file.
+- **Risk**: `!text` instead of `=== null` passes unnoticed, and an empty file counts as none.
+- **Scope**: `toolkit/tools/app/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-42c-2 unit 2.app (2026-12-22).
+
+### CR-85 — A program driven over time is killed when it does not end, and its end is awaited
+
+- **Rule**: an adapter that keeps a program running waits for its end when it stops it, and kills it (`SIGKILL`) when it does not end in a bounded time; the polite close of a library is only a request. Every program it gave up on is waited for too.
+- **Risk**: a stuck program stays, and keeps Node from ending.
+- **Scope**: `toolkit/tools/details`.
+- **Check**: a test with a program that ignores the close.
+- **Source**: the reliability guardian's round 1 on DT-42c 2.details (2026-12-22).
+
+### CR-86 — What releases a resource started on demand is final
+
+- **Rule**: once an on-demand resource is released, a late request is refused and starts nothing (the retry after a failure is another thing).
+- **Risk**: an answer still in flight during a stop starts the resource again, and nobody stops it.
+- **Scope**: the adapters of `toolkit/tools/details` and their ports.
+- **Check**: the port suite (a call after `close` is refused); a test counts no start.
+- **Source**: the reliability guardian's round 1 on DT-42c 2.details (2026-12-22).
+
+### CR-87 — A test that kills an external program uses `SIGKILL`
+
+- **Rule**: a test kills a program it did not write with `kill('SIGKILL')`.
+- **Risk**: outside Windows a program may catch `SIGTERM` and the test hangs, while Windows always kills.
+- **Scope**: `tests/**`.
+- **Check**: `grep -rn "\.kill()" tests`: each case on an external program is justified.
+- **Source**: the test guardian's round 1 on DT-42c 2.details (2026-12-22).
+
+### CR-88 — A default time limit is proven through the adapter, on both sides
+
+- **Rule**: a default delay is tested with mocked timers on the adapter made without the option, just before and on the limit (with CR-12 and CR-33), never by the constant alone.
+- **Risk**: the constant is no longer used and every test stays green.
+- **Scope**: `tests/details`.
+- **Check**: review.
+- **Source**: the test guardian's round 1 on DT-42c 2.details (2026-12-22).
+
+### CR-89 — A failure turned into a `DesignError` keeps it as the cause, never shown
+
+- **Rule**: an adapter that converts a failure into a `DesignError` passes the original in `cause`; no route, command or page shows the cause.
+- **Risk**: a defect disguised as an expected failure cannot be diagnosed.
+- **Scope**: `toolkit/tools/details`.
+- **Check**: review of each `catch` that throws a `DesignError`; a test asserts `error.cause`.
+- **Source**: the conformity guardian's round 1 on DT-42c 2.details (2026-12-22).

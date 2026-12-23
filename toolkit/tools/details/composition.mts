@@ -13,6 +13,7 @@ import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, List
 import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../app/folders/use-cases.mjs';
 import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../app/spaces/use-cases.mjs';
 import { ReadChangesUseCase, ReadDecisionsUseCase } from '../app/journal/use-cases.mjs';
+import { CompileScriptUseCase } from '../app/scripts/use-cases.mjs';
 import { MigrateDesignUseCase } from '../app/migrate/use-cases.mjs';
 import { ReportStatusUseCase } from '../app/status/use-cases.mjs';
 import { SetStyleDeclarationUseCase } from '../app/styles/use-cases.mjs';
@@ -24,6 +25,7 @@ import { FsFileTimes } from './fs/file-times.mjs';
 import { makeRoutes } from './http/routes.mjs';
 import { SystemClock } from './system/clock.mjs';
 import { ConsoleOutput } from './system/output.mjs';
+import { TypeScriptCompiler } from './typescript/compiler.mjs';
 import type { Output } from '../app/ports.mjs';
 
 /** The absolute design folder and toolkit folder. */
@@ -47,6 +49,9 @@ export type CanvasUseCases = ReturnType<typeof composeCanvases>;
 
 /** The use cases of `composeDesign`. */
 export type UseCases = Awaited<ReturnType<typeof composeDesign>>;
+
+/** What the routes of the server call. */
+export type ServerUseCases = UseCases & { compileScript: CompileScriptUseCase };
 
 /** The owner of the comments: design.json "owner", read once. */
 export async function readOwner(content: string): Promise<string> {
@@ -163,10 +168,17 @@ export function composeMigration({ content, toolkit, output = new ConsoleOutput(
 }
 
 /**
- * The design's server: its use cases and the answer of its routes (the files of toolkit/, ui/ and the design are served).
+ * The design's server: its use cases, and `openAnswer`, which gives each server session the answer of its routes (the files of
+ * toolkit/, ui/ and the design are served, and the TypeScript scripts of the design compiled) with a compiler of its own, and
+ * `close`, which stops that compiler for good (nothing to stop when no script was asked).
  */
 export async function composeServer({ content, toolkit }: DesignFolders) {
   const useCases = await composeDesign({ content, toolkit });
-  const answer = makeRoutes(useCases, { content, toolkit, bases: [toolkit, join(content, LAYOUT.ui), content], roots: [toolkit, content] });
-  return { useCases, answer };
+  const folders = { content, toolkit, bases: [toolkit, join(content, LAYOUT.ui), content], roots: [toolkit, content] };
+  const openAnswer = () => {
+    const compiler = new TypeScriptCompiler({ cwd: toolkit });
+    const compileScript = new CompileScriptUseCase({ files: new FsDesignFiles(content), compiler });
+    return { answer: makeRoutes({ ...useCases, compileScript }, folders), close: () => compiler.close() };
+  };
+  return { useCases, openAnswer };
 }

@@ -169,7 +169,7 @@ npx dezaign skills                # 重新安装 skills 和评审智能体（更
 | 位置 | 内容 |
 |---|---|
 | `design/` | **你的设计**：`design.json`（注册表）、`ui/`（`tokens/`、`styles/`、`components/`、`pages/`、`i18n/`、`spec/`、`DECISIONS.md`、`changes/`、`wireframes/` 以及你的空间）、`architecture/`（图表、形状、文档）、`documents/`、`comments.json`；`screenshots/` 文件夹是生成的，从不提交 |
-| `node_modules/dezaign-toolkit/` | 工具包：board、编辑器和各界面、运行时（工具栏、编辑、测量和评论模式）、工具（Node；唯一依赖 `playwright-core`）；从不复制到你的仓库或应用中 |
+| `node_modules/dezaign-toolkit/` | 工具包：board、编辑器和各界面、运行时（工具栏、编辑、测量和评论模式）、工具（Node；依赖 `playwright-core` 和 `typescript`）；从不复制到你的仓库或应用中 |
 | `.agents/`、`.claude/`、`.codex/` | 供智能体工具使用的 skills 和评审智能体 |
 
 **分享设计**：复制 `design/`。

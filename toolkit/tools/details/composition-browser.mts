@@ -31,11 +31,11 @@ export interface AnchorUseCases {
 }
 
 export async function composeShoot({ content, toolkit, output = new ConsoleOutput(), environment = process.env, chromium = playwright }: ShootWiring): Promise<ShootUseCase> {
-  const { useCases, answer } = await composeServer({ content, toolkit });
+  const { useCases, openAnswer } = await composeServer({ content, toolkit });
   return new ShootUseCase({
     ...useCases,
     files: new FsDesignFiles(content),
-    server: new HttpPreviewServer(answer),
+    server: new HttpPreviewServer(openAnswer),
     browser: new PlaywrightShotBrowser({ chromium, environment }),
     pictures: new FsScreenshots(content),
     output,
@@ -43,8 +43,8 @@ export async function composeShoot({ content, toolkit, output = new ConsoleOutpu
 }
 
 export async function composeAnchors({ content, toolkit, environment = process.env, chromium = playwright }: AnchorsWiring): Promise<AnchorUseCases> {
-  const { useCases: { listComments, moveCommentAnchor }, answer } = await composeServer({ content, toolkit });
-  const ports = { server: new HttpPreviewServer(answer), browser: new PlaywrightAnchorBrowser({ chromium, environment }) };
+  const { useCases: { listComments, moveCommentAnchor }, openAnswer } = await composeServer({ content, toolkit });
+  const ports = { server: new HttpPreviewServer(openAnswer), browser: new PlaywrightAnchorBrowser({ chromium, environment }) };
   const checkAnchors = new CheckAnchorsUseCase(ports);
   const computeAnchor = new ComputeAnchorUseCase(ports);
   return {

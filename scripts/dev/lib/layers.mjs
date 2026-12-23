@@ -3,7 +3,8 @@
 // layers.test.mjs tests the rules.
 //
 // A layer is a folder `core`, `app` or `details` directly under toolkit/tools/ (the Node side) or toolkit/lib/ (the browser
-// side and the core shared with Node). Every other file is in no layer: the rules only judge the files that are in one.
+// side and the core shared with Node). Every other file is in no layer: the rules only judge the files that are in one, except
+// for the import of the typescript package (below).
 //   tools/core     imports tools/core, lib/core
 //   tools/app      imports tools/app, tools/core, lib/core
 //   tools/details  imports tools/details, tools/app, tools/core, lib/core, and files in no layer of toolkit/
@@ -14,6 +15,8 @@
 // of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
 // And in tools/app, a feature (a folder toolkit/tools/app/<feature>/) imports no other feature: only its own folder, app/shared/
 // and the files at the top of app/ (ports.mts); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
+// The `typescript` package (which drives a program of its own, the written exception to CR-25) is imported by
+// toolkit/tools/details/typescript/ only, in any file the check reads, in a layer or not.
 // A type-only import (`import type`, `export type … from`, `import('…').Name` in a type) is erased by the compiler: it may
 // cross two app features, and follows every other rule. `import { type X }` stays an import at runtime.
 
@@ -30,6 +33,9 @@ const ALLOWED = {
   'lib/app': ['lib/app', 'lib/core'],
   'lib/details': ['lib/details', 'lib/app', 'lib/core'],
 };
+/** The one folder that imports the typescript package. */
+const TYPESCRIPT_FOLDER = 'toolkit/tools/details/typescript/';
+const TYPESCRIPT = /^typescript(\/|$)/;
 /** The layers that may also import the files of toolkit/ that are in no layer. */
 const MAY_IMPORT_UNLAYERED = new Set(['tools/details', 'lib/details']);
 /** The clock and randomness, which a core or an app never reads (ADR-0001 D6: the clock is a port; the date comes in as a parameter). */
@@ -232,19 +238,22 @@ export function resolveRelative(from, specifier) {
 }
 
 /**
- * The problems of one file against the rules of its layer. A file in no layer has none.
+ * The problems of one file against the rules of its layer. A file in no layer is judged for the typescript package only.
  * @param {string} path relative to the root (with `/`)
  * @param {string} source
  * @returns {string[]} one message per problem, each starting with the path
  */
 export function layerProblems(path, source) {
   const layer = layerOf(path);
-  if (!layer) return [];
   const problems = [];
   const report = (message) => problems.push(`${path}: ${message}`);
+  const { imports, computed } = readImports(source);
+  if (!path.startsWith(TYPESCRIPT_FOLDER)) {
+    for (const { specifier } of imports.filter((found) => TYPESCRIPT.test(found.specifier))) report(`imports "${specifier}": the typescript package is imported by ${TYPESCRIPT_FOLDER} only`);
+  }
+  if (!layer) return problems;
   const isCore = layer.endsWith('/core');
   const pure = isCore || layer.endsWith('/app');
-  const { imports, computed } = readImports(source);
   if (computed) report('an import() with a computed specifier cannot be checked: give it a literal one');
   for (const { specifier, typeOnly } of imports) {
     if (specifier.startsWith('./') || specifier.startsWith('../')) {

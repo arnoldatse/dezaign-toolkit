@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes,
   inSpaces, ownSpaces, registrationErrors, requiredFiles, spaceFolderProbes, spaceProblems, specErrors, specProbes, themeIdOf, themeProblems, tokensOf,
-  unsafeNameErrors,
+  unsafeNameErrors, shadowedScriptWarnings,
 } from '../../dist/toolkit/tools/core/check-design.mjs';
 
 const base = { pages: [], components: [], languages: ['en'], defaultLanguage: 'en' };
@@ -305,4 +305,33 @@ test('the bounds of the control characters, and entries that are not there (DT-3
   const at = (code) => `a${String.fromCharCode(code)}`;
   assert.deepEqual(unsafeNameErrors({ languages: [at(0x1f), at(0x20), at(0x7e), at(0x7f), at(0x9f), at(0xa0)] }), [error('a\\u001f'), error('a\\u007f'), error('a\\u009f')]);
   assert.deepEqual(unsafeNameErrors({ components: [null], themes: [null] }), []);
+});
+
+test("folders: a component's script is <id>.js or <id>.ts; a page's files have no such twin", () => {
+  const entries = [okPage('btn'), okPage('in', { space: 'a' })];
+  assert.deepEqual(folderProbes('pages', [entries[0]]), ['pages/btn/index.html', 'pages/btn/page.md', 'pages/btn/screens.json']);
+  assert.deepEqual(folderProbes('components', [entries[1]]), ['a/components/in/in.js', 'a/components/in/in.ts', 'a/components/in/in.css', 'a/components/in/in.md', 'a/components/in/demo.html', 'a/components/in/screens.json']);
+  const present = new Map([['', ['btn']], ['a', ['in']]]);
+  const existing = files('components', entries);
+  existing.delete('components/btn/btn.js');
+  existing.delete('a/components/in/in.ts');
+  assert.deepEqual(folderErrors({ kind: 'components', entries, spaces, present, existing }), []);
+  existing.delete('components/btn/btn.ts');
+  assert.deepEqual(folderErrors({ kind: 'components', entries, spaces, present, existing }), ['components/btn/btn.js: missing']);
+});
+
+test('registration: a space whose scripts are index.ts is named by it, the imports still by .js', () => {
+  const config = { components: [{ id: 'btn' }, { id: 'in', space: 'a' }] };
+  const registries = new Map([
+    ['', { scripts: "import './btn/btn.ts';\n", styles: "@import url('/components/btn/btn.css');\n", typedScripts: true }],
+    ['a', { scripts: "import './in/in.js';\n", styles: "@import url('/a/components/in/in.css');\n", typedScripts: true }],
+  ]);
+  assert.deepEqual(registrationErrors({ config, spaces, registries }), ['components/index.ts: btn not imported']);
+});
+
+test('a .js beside a .ts is served in its place: a warning each, none for a declaration or for one of the two alone', () => {
+  assert.deepEqual(shadowedScriptWarnings(['components/btn/btn.ts', 'components/btn/btn.js', 'a/pages/p/data.js', 'a/pages/p/data.ts', 'x.ts', 'y.js', 'z.d.ts', 'z.d.js', 'w.D.ts', 'w.D.js']), [
+    'components/btn/btn.js: served instead of components/btn/btn.ts (delete one of the two)',
+    'a/pages/p/data.js: served instead of a/pages/p/data.ts (delete one of the two)',
+  ]);
 });

@@ -2,14 +2,14 @@
 // and typed: i18n/keys.ts and one <lang>.ts per language). A space is typed when its keys.ts is there. JSON is read as in 0.1.x;
 // a typed file is read with `readToEdit`. A change is planned (everything read, nothing written) and then applied, so that a use
 // case refuses before its first write or move.
-import { UI_LAYOUT, textFile, uiPath } from '../../core/layout.mjs';
+import { UI_LAYOUT, cleanSegments, textFile, uiPath } from '../../core/layout.mjs';
 import { dictionaryOf, languageOf, readKeysFile, readTextsFile, textChangedError, textFileTakenError, textFileUnreadableError, textsFile, withText } from '../../core/text-files.mjs';
 import { textMovePlan } from '../../core/text-move.mjs';
 import { isConverted } from '../../core/migration.mjs';
 import { serializeDictionary } from '../../core/texts.mjs';
-import { DesignError, fileNotUtf8Error } from '../../core/errors.mjs';
+import { fileNotUtf8Error } from '../../core/errors.mjs';
 import { newlineOf } from '../../core/tree.mjs';
-import { filesUnder, namesIn, parentOf, readExistingToEdit } from './files.mjs';
+import { filesUnder, isNotUtf8, namesIn, parentOf, readExistingToEdit } from './files.mjs';
 
 import type { Dictionary } from '../../core/tree.mjs';
 import type { TextFormat } from '../../core/layout.mjs';
@@ -61,12 +61,21 @@ async function readTypedTexts(files: Pick<DesignFiles, 'readToEdit'>, space: str
     try {
       texts.push(await files.readToEdit(textPath(space, name)));
     } catch (error) {
-      if (!(error instanceof DesignError) || error.code !== 'file-not-utf8') throw error;
+      if (!isNotUtf8(error)) throw error;
       texts.push('');
       notUtf8.push(name);
     }
   }
   return { texts, notUtf8 };
+}
+
+// the typed files of a space the check reads: keys.ts, then one per language
+const typedTextNames = (languages: readonly string[]) => [UI_LAYOUT.textKeys, ...languages.map((code) => textFile(code, 'typed'))];
+
+/** The paths of the files `readSpaceTexts` reads decoded as the server does: none for a space whose texts are JSON. */
+export async function typedTextPaths(files: Pick<DesignFiles, 'kind'>, space: string, languages: readonly string[]) {
+  if ((await formatOf(files, space)) === 'json') return [];
+  return typedTextNames(languages).map((name) => cleanSegments(textPath(space, name)));
 }
 
 /** The texts of a space as the check looks at them: the text of each file, not parsed. */
@@ -77,7 +86,7 @@ export async function readSpaceTexts(files: Pick<DesignFiles, 'kind' | 'read' | 
     for (const code of languages) own.set(code, await files.read(textPath(space, textFile(code, format))));
     return { format, keys: null, files: own };
   }
-  const { texts, notUtf8 } = await readTypedTexts(files, space, [UI_LAYOUT.textKeys, ...languages.map((code) => textFile(code, format))]);
+  const { texts, notUtf8 } = await readTypedTexts(files, space, typedTextNames(languages));
   // `!`: one text per name, in their order
   languages.forEach((code, at) => own.set(code, texts[at + 1]!));
   const leftover = await namesIn(files, textFolder(space), (name) => name.endsWith('.json'));
@@ -250,7 +259,7 @@ export async function readTextsToConvert(files: DesignFiles, id: string, languag
       texts.set(code, text);
       if (text !== null) sources.set(path, text);
     } catch (error) {
-      if (!(error instanceof DesignError) || error.code !== 'file-not-utf8') throw error;
+      if (!isNotUtf8(error)) throw error;
       unreadable.push(fileNotUtf8Error(path).message);
     }
   }

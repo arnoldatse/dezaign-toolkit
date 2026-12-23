@@ -8,15 +8,16 @@ import { LAYOUT, UI_LAYOUT, isReadablePath, joinPath, uiPath } from '../../core/
 import { ROOTS as DOCUMENT_ROOTS } from '../../core/documents.mjs';
 import { OLD_LAYOUT } from '../../core/migration.mjs';
 import { journalErrors } from '../../core/journal.mjs';
-import { checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes, inSpaces, ownSpaces, registrationErrors, specErrors, specProbes, spaceFolderProbes, spaceProblems, themeIdOf, themeProblems, unsafeNameErrors } from '../../core/check-design.mjs';
+import { checkedSpaces, deliveryProblems, developmentDocs, developmentWarnings, featureProblems, folderErrors, folderNameErrors, folderProbes, inSpaces, ownSpaces, registrationErrors, shadowedScriptWarnings, specErrors, specProbes, spaceFolderProbes, spaceProblems, themeIdOf, themeProblems, unsafeNameErrors } from '../../core/check-design.mjs';
 import { textProblems, usedKeys } from '../../core/check-texts.mjs';
 import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../core/check-styles.mjs';
 import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../core/check-canvases.mjs';
 import { REQUIRED_FILES, blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, missingFileErrors, oldLayoutMessage, screenshotWarnings, unreachableWarnings } from '../../core/check-upkeep.mjs';
-import { fileMissingError } from '../../core/errors.mjs';
-import { exists, filesAmong, reachable, readDesign, readExisting, walk } from '../shared/files.mjs';
+import { fileMissingError, fileNotUtf8Error } from '../../core/errors.mjs';
+import { isDeclaration } from '../../core/scripts.mjs';
+import { exists, filesAmong, isNotUtf8, reachable, readDesign, readExisting, readScriptRegistry, walk } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
-import { readSpaceTexts } from '../shared/texts.mjs';
+import { readSpaceTexts, typedTextPaths } from '../shared/texts.mjs';
 import { filesWith, lenient, unreachablePaths } from './reads.mjs';
 import type { Reads } from './reads.mjs';
 import type { Problems, SpaceRef, ThemeFile } from '../../core/check-design.mjs';
@@ -131,6 +132,7 @@ export class CheckDesignUseCase {
     found.add(await spaceChecks(run));
     for (const [kind, entries] of [[UI_LAYOUT.pages, config.pages], [UI_LAYOUT.components, config.components]] satisfies DeclaredKind[]) found.errors.push(...(await folderChecks(run, kind, entries)));
     found.errors.push(...(await registrationChecks(run)));
+    found.add(await scriptChecks(run));
     // spec.js and spec.css come from the toolkit (toolkit/spec/, served at /spec/); a space's own spec is optional
     found.errors.push(...specErrors(spaces, await existingOf(files, specProbes(spaces))));
   }
@@ -173,7 +175,7 @@ export class CheckDesignUseCase {
       for (const [kind, list] of [[UI_LAYOUT.pages, config.pages], [UI_LAYOUT.components, config.components]] satisfies DeclaredKind[]) {
         for (const entry of list) {
           const shots = await this.#modifiedAt(await filesWith(files, [uiPath(UI_LAYOUT.screenshots, spaceOf(entry), kind, entry.id)], ['.png']));
-          const sources = shots.length ? await this.#modifiedAt(await filesWith(files, [uiPath(spaceOf(entry), kind, entry.id)], ['.html', '.css', '.js', '.json'])) : [];
+          const sources = shots.length ? await this.#modifiedAt(withoutDeclarations(await filesWith(files, [uiPath(spaceOf(entry), kind, entry.id)], ['.html', '.css', '.js', '.ts', '.json']))) : [];
           entries.push({ kind, entry, shots, sources });
         }
       }
@@ -274,13 +276,39 @@ async function spaceChecks({ files, config }: Run) {
 }
 
 async function registrationChecks({ files, config, spaces }: Run) {
-  const registries = new Map<string, { scripts: string; styles: string }>();
+  const registries = new Map<string, { scripts: string; styles: string; typedScripts: boolean }>();
   for (const space of spaces) {
-    const scripts = (await files.read(uiPath(space.id, UI_LAYOUT.components, UI_LAYOUT.componentsIndex))) ?? '';
-    const styles = (await files.read(uiPath(space.id, UI_LAYOUT.components, UI_LAYOUT.componentsStyles))) ?? '';
-    registries.set(space.id, { scripts, styles });
+    const read = (file: string) => files.read(uiPath(space.id, UI_LAYOUT.components, file));
+    const { name, text } = await readScriptRegistry(read);
+    const styles = (await read(UI_LAYOUT.componentsStyles)) ?? '';
+    registries.set(space.id, { scripts: text ?? '', styles, typedScripts: name === UI_LAYOUT.componentsIndexTyped });
   }
   return registrationErrors({ config, spaces, registries });
+}
+
+// a declaration (.d.ts) is no script of the design: the server never serves it
+const withoutDeclarations = (paths: string[]) => paths.filter((path) => !(path.endsWith('.ts') && isDeclaration(path)));
+
+// the scripts of ui/: a .ts that the .js beside it hides, and one the server refuses because it is not UTF-8 (CR-80)
+async function scriptChecks({ files, config, spaces }: Run): Promise<Problems> {
+  const scripts = await filesWith(files, [uiPath()], ['.js', '.ts']);
+  // as shown: relative to ui/
+  const shown = (path: string) => path.slice(uiPath().length + 1);
+  // not read here: the typed texts the text checks read, a declaration, and a .ts its .js hides (never read by the server)
+  const there = new Set(scripts);
+  const texts = new Set<string>();
+  for (const space of spaces) for (const path of await typedTextPaths(files, space.id, config.languages)) texts.add(path);
+  const served = withoutDeclarations(scripts).filter((file) => file.endsWith('.ts') && !texts.has(file) && !there.has(`${file.slice(0, -'.ts'.length)}.js`));
+  const errors: string[] = [];
+  for (const path of served) {
+    try {
+      await files.readToEdit(path);
+    } catch (error) {
+      if (!isNotUtf8(error)) throw error;
+      errors.push(fileNotUtf8Error(shown(path)).message);
+    }
+  }
+  return { errors, warnings: shadowedScriptWarnings(scripts.map(shown)) };
 }
 
 async function textChecks({ files, config, spaces }: Run) {
@@ -290,14 +318,14 @@ async function textChecks({ files, config, spaces }: Run) {
   }
   const sources: (KeyUse & { text: string })[] = [];
   for (const { space, folders } of inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components])) {
-    for (const file of await filesWith(files, folders.map((folder) => uiPath(folder)), ['.html', '.js'])) sources.push({ file, space, text: await readExisting(files, file) });
+    for (const file of withoutDeclarations(await filesWith(files, folders.map((folder) => uiPath(folder)), ['.html', '.js', '.ts']))) sources.push({ file, space, text: await readExisting(files, file) });
   }
   return textProblems({ config, spaces, texts, used: usedKeys(sources) });
 }
 
 async function styleChecks({ files, config, spaces }: Run) {
   const problems: Problems = { errors: [], warnings: [] };
-  const sourcesOf = async (folders: string[], extensions: string[]) => Promise.all((await filesWith(files, folders.map((folder) => uiPath(folder)), extensions)).map(async (file) => ({ file, text: await readExisting(files, file) })));
+  const sourcesOf = async (folders: string[], extensions: string[]) => Promise.all(withoutDeclarations(await filesWith(files, folders.map((folder) => uiPath(folder)), extensions)).map(async (file) => ({ file, text: await readExisting(files, file) })));
   for (const { file, text } of await sourcesOf(inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components, UI_LAYOUT.styles]).flatMap((item) => item.folders), ['.css'])) {
     problems.errors.push(...rawValueErrors({ label: file, text }));
   }
@@ -307,7 +335,7 @@ async function styleChecks({ files, config, spaces }: Run) {
   // a page or a component uses the components of its chain only (never those of a sibling space)
   const spaceOfComponent = spaceOfComponents(config);
   for (const { space, folders } of inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components])) {
-    for (const { file, text } of await sourcesOf(folders, ['.html', '.js'])) problems.errors.push(...componentChainErrors({ label: file, space, text }, spaceOfComponent));
+    for (const { file, text } of await sourcesOf(folders, ['.html', '.js', '.ts'])) problems.errors.push(...componentChainErrors({ label: file, space, text }, spaceOfComponent));
   }
   // a page uses the components, it does not rewrite their markup
   const ids = config.components.map(({ id }) => id);

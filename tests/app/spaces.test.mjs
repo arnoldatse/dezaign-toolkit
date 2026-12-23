@@ -285,9 +285,10 @@ test('a component moved into a space below is unregistered from the old space an
   assert.deepEqual(await new MoveSpaceEntryUseCase({ files, relinkPages }).execute({ kind: 'components', id: 'button', to: 'client' }), { id: 'button', space: 'client', texts: 0, kept: [] });
   assert.equal(files.files.get('ui/client/components/button/button.js'), '');
   assert.equal(files.files.get('ui/components/index.js'), "// Registers every component of this space (shared). A new component adds its import here and its stylesheet in components.css.\nimport './card/card.js';\n");
+  // an existing stylesheet keeps the header it has
   assert.equal(files.files.get('ui/components/components.css'), '/* Every component stylesheet of this space (shared). A new component adds its line here and its import in index.js. */\n');
   assert.equal(files.files.get('ui/client/components/index.js'), "// Registers every component of this space (client). A new component adds its import here and its stylesheet in components.css.\nimport './button/button.js';\n");
-  assert.equal(files.files.get('ui/client/components/components.css'), "/* Every component stylesheet of this space (client). A new component adds its line here and its import in index.js. */\n@import url('/client/components/button/button.css');\n");
+  assert.equal(files.files.get('ui/client/components/components.css'), "/* Every component stylesheet of this space (client). A new component adds its line here and its import in the index file beside it. */\n@import url('/client/components/button/button.css');\n");
   assert.deepEqual(design(files).components, [{ id: 'button', space: 'client' }, { id: 'card', space: 'client' }]);
   assert.deepEqual(pagesOf(files), ['/pages/home/', '/client/web/pages/login/', '/client/components/button/demo.html']);
   assert.deepEqual(relinkPages.calls, [['home', 'client/web/login', 'client/webs/login', 'client']]);
@@ -388,4 +389,51 @@ test('in a JSON space every .json file counts, as in 0.1.x; a folder named keys.
   const files = fixture({ 'ui/client/i18n/a.b.json': '{}', 'ui/client/i18n/notes.md': '', 'ui/client/web/i18n/keys.ts/x.md': '' });
   const spaces = await new DescribeSpacesUseCase({ files }).execute();
   assert.deepEqual(spaces.map((space) => space.files.i18n), [['en', 'fr'], ['a.b'], ['en', 'fr']]);
+});
+
+// -- the registry in TypeScript (index.ts, read when there is no index.js)
+
+const TYPED_SCRIPTS = "import './button/button.js';\n";
+const typedRegistry = (extra = {}) => new MemoryDesignFiles({
+  'design.json': json({ languages: ['en'], spaces: [{ id: 'client', title: 'Client' }, { id: 'other', title: 'Other' }], pages: [], components: [{ id: 'button' }] }),
+  'ui/components/index.ts': TYPED_SCRIPTS,
+  'ui/components/components.css': SHARED_STYLES,
+  'ui/components/button/button.ts': '',
+  ...extra,
+});
+const moveButton = (files, from, to) => new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'components', id: 'button', from, to });
+const START = (space) => `// Registers every component of this space (${space}). A new component adds its import here and its stylesheet in components.css.\n`;
+
+test('describing: a space with an index.ts only has components', async () => {
+  const spaces = await new DescribeSpacesUseCase({ files: typedRegistry({ 'ui/other/components/index.js': '' }) }).execute();
+  assert.deepEqual(spaces.map((space) => [space.id, space.files.components]), [['', true], ['client', false], ['other', true]]);
+});
+
+test('a component leaves and joins an index.ts, which keeps its name; a space with neither gets an index.js', async () => {
+  const files = typedRegistry();
+  await moveButton(files, '', 'client');
+  assert.equal(files.files.get('ui/components/index.ts'), '');
+  assert.equal(files.files.has('ui/components/index.js'), false);
+  assert.equal(files.files.get('ui/client/components/index.js'), `${START('client')}${TYPED_SCRIPTS}`);
+  assert.equal(files.files.has('ui/client/components/index.ts'), false);
+  await moveButton(files, 'client', '');
+  // the line comes back into the emptied file as into any file without a final line
+  assert.equal(files.files.get('ui/components/index.ts'), `\n${TYPED_SCRIPTS}`);
+  assert.equal(files.files.has('ui/components/index.js'), false);
+});
+
+test('with both, index.js is the registry and index.ts is left as it is', async () => {
+  const files = typedRegistry({ 'ui/components/index.js': TYPED_SCRIPTS });
+  await moveButton(files, '', 'other');
+  assert.deepEqual([files.files.get('ui/components/index.js'), files.files.get('ui/components/index.ts')], ['', TYPED_SCRIPTS]);
+  // emptied, index.js is still the registry
+  await moveButton(files, 'other', '');
+  assert.deepEqual([files.files.get('ui/components/index.js'), files.files.get('ui/components/index.ts')], [`\n${TYPED_SCRIPTS}`, TYPED_SCRIPTS]);
+});
+
+test('an index.ts that is not UTF-8 refuses the move before anything changes', async () => {
+  const files = typedRegistry({ 'ui/components/index.ts': Buffer.from('// \u00e9\n', 'latin1') });
+  const before = [...files.files.keys()];
+  await refusedLater(() => moveButton(files, '', 'client'), 'file-not-utf8', 'ui/components/index.ts is not UTF-8 text: save it as UTF-8 first', { path: 'ui/components/index.ts' });
+  assert.deepEqual([[...files.files.keys()], files.writes], [before, []]);
 });

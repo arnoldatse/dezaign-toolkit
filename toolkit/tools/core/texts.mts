@@ -5,6 +5,7 @@ import { DesignError } from './errors.mjs';
 import { sortedKeys } from './tree.mjs';
 import type { Dictionary } from './tree.mjs';
 import { FOLDER_PARTS, UI_LAYOUT } from './layout.mjs';
+import { isDeclaration } from './scripts.mjs';
 
 const KEY = /^[\w-]+(\.[\w-]+)+$/;
 const PLURAL = Object.freeze(['zero', 'one', 'two', 'few', 'many', 'other']);
@@ -65,5 +66,5 @@ export function usePattern(key: string) {
 
 /** Whether a design file (path relative to content/ui/) can use text keys: a page or component script or markup. */
 export function mayUseTexts(path: string) {
-  return /\.(html|js)$/.test(path) && new RegExp(`(^|/)(${FOLDER_PARTS.join('|')})/`).test(path) && !path.startsWith(`${UI_LAYOUT.screenshots}/`);
+  return /\.(html|js|ts)$/.test(path) && !isDeclaration(path) && new RegExp(`(^|/)(${FOLDER_PARTS.join('|')})/`).test(path) && !path.startsWith(`${UI_LAYOUT.screenshots}/`);
 }

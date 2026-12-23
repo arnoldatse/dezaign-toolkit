@@ -31,6 +31,8 @@ export const UI_LAYOUT = Object.freeze({
   indexPage: 'index.html',
   /** The registry of a space's components: the scripts that import them and the stylesheet that imports theirs. */
   componentsIndex: 'index.js',
+  /** The same registry in TypeScript, read when there is no index.js; its imports still name the .js files. */
+  componentsIndexTyped: 'index.ts',
   componentsStyles: 'components.css',
 });
 

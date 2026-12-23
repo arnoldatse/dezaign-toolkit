@@ -44,6 +44,7 @@ test('the names inside ui/ and inside architecture/, frozen', () => {
     screensFile: 'screens.json',
     indexPage: 'index.html',
     componentsIndex: 'index.js',
+    componentsIndexTyped: 'index.ts',
     componentsStyles: 'components.css',
   });
   assert.deepEqual({ ...ARCHITECTURE_LAYOUT }, { diagrams: 'diagrams', screenshots: 'screenshots' });

@@ -3,7 +3,7 @@
 // design.json, the JSON written with the line endings of the file it replaces. A feature imports these, never another feature.
 import { DesignError, fileMissingError } from '../../core/errors.mjs';
 import { jsonText, newlineOf } from '../../core/tree.mjs';
-import { LAYOUT, isGitFolder, isReadablePath, joinPath } from '../../core/layout.mjs';
+import { LAYOUT, UI_LAYOUT, isGitFolder, isReadablePath, joinPath } from '../../core/layout.mjs';
 import { byName, byPath } from './names.mjs';
 import type { DesignFiles, ListedEntry, ProjectFiles } from '../ports.mjs';
 import type { DesignConfig } from '../../../lib/core/design-config.js';
@@ -55,6 +55,23 @@ function present(text: string | null, path: string) {
 /** `readExisting` for a file whose text is written back or copied into a written file: it must also be UTF-8 (`readToEdit`). */
 export async function readExistingToEdit(files: Pick<DesignFiles, 'readToEdit'>, path: string) {
   return present(await files.readToEdit(path), path);
+}
+
+/** Whether an error is the refusal of `readToEdit`: the file is not UTF-8. */
+export const isNotUtf8 = (error: unknown): error is DesignError => error instanceof DesignError && error.code === 'file-not-utf8';
+
+/** The names the registry of a space's component scripts may have, in the order they are looked for. */
+export const SCRIPT_REGISTRIES = Object.freeze([UI_LAYOUT.componentsIndex, UI_LAYOUT.componentsIndexTyped] as const);
+
+/**
+ * The registry of a space's component scripts, read by `read` from its file name: index.js, else index.ts. `name` is the file
+ * read, index.js when neither is there (`text` null).
+ */
+export async function readScriptRegistry(read: (file: string) => Promise<string | null>) {
+  const [name, typedName] = SCRIPT_REGISTRIES;
+  const text = await read(name);
+  const typed = text === null ? await read(typedName) : null;
+  return typed === null ? { name, text } : { name: typedName, text: typed };
 }
 
 /**

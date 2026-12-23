@@ -169,7 +169,7 @@ npx dezaign skills                # the skills and the review agent, again (afte
 | Where | What |
 |---|---|
 | `design/` | **your design**: `design.json` (the registry), `ui/` (`tokens/`, `styles/`, `components/`, `pages/`, `i18n/`, `spec/`, `DECISIONS.md`, `changes/`, `wireframes/`, and your spaces), `architecture/` (diagrams, shapes, docs), `documents/`, `comments.json`; the `screenshots/` folders are generated, never committed |
-| `node_modules/dezaign-toolkit/` | the toolkit: the board, the editors and screens, the runtime (toolbar, Edit, Measure and Comment modes), the tools (Node; its only dependency is `playwright-core`); never copied into your repository nor into the application |
+| `node_modules/dezaign-toolkit/` | the toolkit: the board, the editors and screens, the runtime (toolbar, Edit, Measure and Comment modes), the tools (Node; its dependencies are `playwright-core` and `typescript`); never copied into your repository nor into the application |
 | `.agents/`, `.claude/`, `.codex/` | the skills and the review agent, for your agent tools |
 
 **Share a design** by copying `design/`.
