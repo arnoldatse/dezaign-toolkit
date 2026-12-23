@@ -2,6 +2,7 @@
   "include": [
     "dist/toolkit/lib/core/spaces.js",
     "dist/toolkit/lib/core/cut.js",
+    "dist/toolkit/lib/core/tokens.js",
     "dist/toolkit/lib/core/diagram.js",
     "dist/toolkit/lib/core/shape-content.js",
     "dist/toolkit/lib/core/markdown.js",
