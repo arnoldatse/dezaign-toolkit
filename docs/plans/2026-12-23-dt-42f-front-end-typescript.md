@@ -187,7 +187,7 @@ Units only. `planner` writes the detailed guide of each ticket on the code phase
 |---|---|
 | **P0** safety net | Browser characterization tests of today's screens: board, shell and spaces, folders, frame, preferences, comments, documents, both canvases, toolbar, Edit, Measure, Comment. May be written in its own worktree during phase 1 if it slows nothing: it touches only `tests/e2e/` |
 | **P1** back-end rest (DT-40) | `core`: user-facing wording out, keyed. `app`: repeated and unbounded reads. `details`: wording, failure diagnosis. Tooling: `process.getBuiltinModule` seen by the layer check. I did not check which points are still open: do it first |
-| **P2** front-end foundation | A13 in `layers.mts`, its tests, ADR-0001 and ARCHITECTURE. `core`: one `slug` (today written four times), folders, tree. `app`: design session, preferences. `details`: HTTP client, storage, then `ui`, `shell`, `folders` |
+| **P2** front-end foundation | A13 in `layers.mts`, its tests, ADR-0001 and ARCHITECTURE. `core`: one `slug` (today written five times: `folders.ts`, `shell.ts`, `themes.ts`, `architecture.ts`, `wireframes.ts`), folders, tree. `app`: design session, preferences. `details`: HTTP client, storage, then `ui`, `shell`, `folders` |
 | **P3** DT-19b-1 | board, frame, preferences, runtime, toolbar, Edit, Measure, Comment |
 | **P4** DT-19b-2 | wireframes and architecture: shared grid, history, selection and gesture rules in `core`/`app` |
 | **P5** DT-19b-3 | documents, comments, themes, spec |
