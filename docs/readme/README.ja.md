@@ -164,6 +164,8 @@ npx dezaign migrate               # 古いバージョンで作ったデザイ�
 npx dezaign skills                # skills とレビューエージェントを再インストール（更新後）
 ```
 
+デザインが `design/` 以外のフォルダーにある場合は、`init` が追加したスクリプトか `npx dezaign --content <folder> <command>` を使ってください。
+
 ## フォルダー構成
 
 | 場所 | 内容 |

@@ -164,6 +164,8 @@ npx dezaign migrate               # um design feito com uma versão anterior: at
 npx dezaign skills                # as skills e o agente de revisão, de novo (após uma atualização)
 ```
 
+Para um design em outra pasta que não `design/`, use os scripts que o `init` adicionou ou `npx dezaign --content <folder> <command>`.
+
 ## A pasta
 
 | Onde | O quê |

@@ -9,7 +9,11 @@
 //           skills in .agents/skills/ (Codex and the tools of the .agents/ convention) and .claude/skills/ (Claude Code);
 //           the agent in .claude/agents/<name>.md (Claude Code) and .codex/agents/<name>.toml (Codex), or .agents/agents/
 //           when no such tool is found. The skills and agents of the toolkit are replaced; nothing else is touched.
-import { PACKAGE } from './paths.mjs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setupCommands } from './details/cli/setup.mjs';
+
+// the package, found without paths.mts: it looks for a design, and there is none before init
+const PACKAGE = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 export const { init, adopt, skills } = setupCommands({ packageFolder: PACKAGE });

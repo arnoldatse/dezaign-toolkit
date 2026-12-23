@@ -40,6 +40,28 @@ describe('discoverDesign', () => {
     assert.equal(discover('app/src/deep', { DEZAIGN_CONTENT: '' }).content, join(base, 'app', 'design'));
   });
 
+  // a toolkit under node_modules/, with the example design of its package beside it
+  const installed = (project, environment = {}) => discoverDesign({ toolkit: join(base, project, 'node_modules', 'dezaign-toolkit', 'toolkit'), environment, current: join(base, project, 'src') });
+
+  test('an installed toolkit with no design is refused: the example of its package is not used', () => {
+    mkdirSync(join(base, 'empty', 'node_modules', 'dezaign-toolkit', 'content'), { recursive: true });
+    writeFileSync(join(base, 'empty', 'node_modules', 'dezaign-toolkit', 'content', 'design.json'), '{}');
+    mkdirSync(join(base, 'empty', 'src'));
+    assert.throws(() => installed('empty'), {
+      name: 'DesignError',
+      code: 'design-not-found',
+      message: 'no design found in this folder nor in the ones above: name its folder with dezaign --content <folder> <command> (in the scripts of package.json too), or create a design with dezaign init',
+      params: {},
+    });
+  });
+
+  test('an installed toolkit finds the design/ above, and the one DEZAIGN_CONTENT names', () => {
+    for (const path of ['project/design', 'project/src']) mkdirSync(join(base, path), { recursive: true });
+    writeFileSync(join(base, 'project', 'design', 'design.json'), '{}');
+    assert.deepEqual(shape(installed('project')), { content: join(base, 'project', 'design'), root: join(base, 'project'), packaged: true, designDir: 'design' });
+    assert.equal(installed('empty', { DEZAIGN_CONTENT: join(base, 'bare') }).content, join(base, 'bare'));
+  });
+
   test('DEZAIGN_CONTENT wins, and the parts of the design are under it', () => {
     const design = discover('app', { DEZAIGN_CONTENT: join(base, 'bare') });
     const content = join(base, 'bare');

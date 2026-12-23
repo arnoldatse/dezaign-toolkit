@@ -164,6 +164,8 @@ npx dezaign migrate               # 이전 버전으로 만든 디자인을 최�
 npx dezaign skills                # skills와 리뷰 에이전트를 다시 설치(업데이트 후)
 ```
 
+디자인이 `design/`이 아닌 다른 폴더에 있으면 `init`이 추가한 스크립트나 `npx dezaign --content <folder> <command>`를 사용하세요.
+
 ## 폴더 구성
 
 | 위치 | 내용 |

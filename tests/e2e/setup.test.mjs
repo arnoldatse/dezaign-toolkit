@@ -101,7 +101,7 @@ describe('init', () => {
     writeFileSync(join(dir, '.gitignore'), 'node_modules/');
     const result = runCli(['init', '--agents', 'claude', '--dir', 'dz', ...ARGS], { cwd: dir });
     assert.deepEqual(stable(result.stdout), [
-      "Kept the project's own scripts design:check (dezaign <command> does the same).",
+      'Kept the project\'s own scripts design:check (dezaign --content "dz" <command> does the same).',
       '',
       'Done:',
       '  created   dz  (the design, with its example pages: delete them once you have yours)',
@@ -119,16 +119,16 @@ describe('init', () => {
       name: 'app',
       scripts: {
         'design:check': 'mine',
-        design: 'dezaign serve',
-        'design:shoot': 'dezaign shoot',
-        'design:status': 'dezaign status',
-        'design:comments': 'dezaign comments',
-        'design:wireframes': 'dezaign wireframes',
-        'design:diagrams': 'dezaign diagrams',
-        'design:documents': 'dezaign documents',
-        'design:deliver': 'dezaign deliver',
-        'design:migrate': 'dezaign migrate',
-        'design:skills': 'dezaign skills',
+        design: 'dezaign --content "dz" serve',
+        'design:shoot': 'dezaign --content "dz" shoot',
+        'design:status': 'dezaign --content "dz" status',
+        'design:comments': 'dezaign --content "dz" comments',
+        'design:wireframes': 'dezaign --content "dz" wireframes',
+        'design:diagrams': 'dezaign --content "dz" diagrams',
+        'design:documents': 'dezaign --content "dz" documents',
+        'design:deliver': 'dezaign --content "dz" deliver',
+        'design:migrate': 'dezaign --content "dz" migrate',
+        'design:skills': 'dezaign --content "dz" skills',
       },
       devDependencies: { 'dezaign-toolkit': `^${version}` },
     });

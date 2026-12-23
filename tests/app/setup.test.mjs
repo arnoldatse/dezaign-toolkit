@@ -15,7 +15,8 @@ const SCRIPT_NAMES = ['check', 'shoot', 'status', 'comments', 'wireframes', 'dia
 const plainScripts = Object.fromEntries(SCRIPT_NAMES.map((name) => [name, `dezaign ${name}`]));
 const prefixedScripts = Object.fromEntries(SCRIPT_NAMES.map((name) => [`design:${name}`, `dezaign ${name}`]));
 const NO_AGENT_TOOL = 'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.';
-const NO_NOTE_FILE = 'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.';
+const noNoteFile = (dir) => `No AGENTS.md nor CLAUDE.md here: tell your agents the design is in ${dir}/ and to read the skills design-toolkit and design-prototyping.`;
+const NO_NOTE_FILE = noNoteFile('design');
 const COMMIT_LINE = 'Nothing was committed: look at the change (git status), then commit it.';
 const typescriptLine = (dir) => `This project has a tsconfig.json: if it covers ${dir}/, add "${dir}" to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.`;
 const NEXT_INSIDE = '\nNext: cd design && npm run serve, then open http://localhost:4300/';
@@ -608,7 +609,7 @@ test('init and adopt mention the tsconfig.json of the repository before the last
   for (const tsconfig of ['// not JSON {\n', '{"exclude":["design","dz"]}\n']) {
     const w = world({ project: { 'tsconfig.json': tsconfig } });
     await init(w, '--yes', '--no-install', '--dir', 'dz');
-    assert.deepEqual(w.output.lines.slice(-4), [NO_AGENT_TOOL, NO_NOTE_FILE, typescriptLine('dz'), COMMIT_LINE]);
+    assert.deepEqual(w.output.lines.slice(-4), [NO_AGENT_TOOL, noNoteFile('dz'), typescriptLine('dz'), COMMIT_LINE]);
     assert.equal(w.project.text('tsconfig.json'), tsconfig);
     assert.deepEqual([w.project.reads, w.project.writes].map((paths) => paths.includes('tsconfig.json')), [false, false]);
   }
@@ -710,7 +711,7 @@ test('the report names the folder by its normalised path, as 0.1.x did, while th
     ].join('\n'),
     '\nNext: npm run design, then open http://localhost:4300/',
     NO_AGENT_TOOL,
-    NO_NOTE_FILE,
+    noNoteFile('ui/design'),
     COMMIT_LINE,
   ]);
 });
@@ -721,4 +722,74 @@ test('an empty answer to the question of the scripts takes the default: design/p
   assert.deepEqual(w.prompt.questions, [PLACE_QUESTION('root/INSIDE')]);
   assert.equal(w.project.paths().includes('design/package.json'), true);
   assert.equal(w.project.paths().includes('package.json'), false);
+});
+
+// -- a design outside design/: the scripts of the repository name its folder
+
+const namedScripts = (dir) => ({ design: `dezaign --content "${dir}" serve`, ...Object.fromEntries(SCRIPT_NAMES.map((name) => [`design:${name}`, `dezaign --content "${dir}" ${name}`])) });
+const scriptsOf = (w, file) => JSON.parse(w.project.text(file)).scripts;
+const scriptDirMessage = (dir) => `--dir ${dir}: the scripts of the repository's package.json cannot name this folder (only letters, digits, spaces and . _ - + @ ( ) , & ' /): choose another name, or --inside`;
+
+test('init and adopt name another folder of the design in every script of the repository, by its path with `/`', async () => {
+  const custom = world();
+  await init(custom, '--yes', '--no-install', '--root', '--dir', 'dz');
+  assert.deepEqual(scriptsOf(custom, 'package.json'), namedScripts('dz'));
+  const dotted = world();
+  await init(dotted, '--yes', '--no-install', '--root', '--dir', '.\\ui//./design/');
+  assert.deepEqual(scriptsOf(dotted, 'package.json'), namedScripts('ui/design'));
+  const adopted = world({ project: { 'mock/toolkit/a': '', 'mock/content/design.json': '{}' } });
+  await adopt(adopted, '--yes', '--no-install', '--root', '--dir', 'mock');
+  assert.deepEqual(scriptsOf(adopted, 'package.json'), namedScripts('mock'));
+});
+
+test('the folder design, however written, and the scripts inside the folder name no folder', async () => {
+  const dotted = world();
+  await init(dotted, '--yes', '--no-install', '--root', '--dir', './design');
+  assert.deepEqual(scriptsOf(dotted, 'package.json'), { design: 'dezaign serve', ...prefixedScripts });
+  const inside = world();
+  await init(inside, '--yes', '--no-install', '--inside', '--dir', 'dz');
+  assert.deepEqual(scriptsOf(inside, 'dz/package.json'), { serve: 'dezaign serve', ...plainScripts });
+});
+
+test('init refuses a folder the scripts of the repository cannot name before it writes anything, however the place was chosen', async () => {
+  const forced = world();
+  const asked = world({ project: { 'package.json': '{"name":"shop"}\n' }, interactive: true, answers: ['root'] });
+  const byDefault = world({ project: { 'package.json': '{"name":"shop"}\n' } });
+  // the message and the params show the folder as --dir wrote it
+  for (const [w, args, dir] of [[forced, ['--yes', '--root'], '.\\a$b'], [asked, [], 'a$b'], [byDefault, ['--yes'], 'a$b']]) {
+    await refusedLater(() => init(w, ...args, '--dir', dir), 'setup-script-dir', scriptDirMessage(dir), { dir });
+    assert.deepEqual([w.project.writes, w.runner.calls, w.output.lines], [[], [], []]);
+  }
+  assert.deepEqual(forced.project.paths(), []);
+});
+
+test('adopt refuses a folder the scripts of the repository cannot name after its summary, before it moves or writes anything', async () => {
+  const files = { 'a$b/toolkit/a': '', 'a$b/content/design.json': '{}' };
+  const w = world({ project: files });
+  await refusedLater(() => adopt(w, '--yes', '--no-install', '--root', '--dir', 'a$b'), 'setup-script-dir', scriptDirMessage('a$b'), { dir: 'a$b' });
+  assert.deepEqual(w.output.lines, ['a$b/content/ (design.json) moves to a$b/;\nremoved from a$b/: toolkit (the toolkit comes from the package from now on).']);
+  assertUntouched(w, files);
+});
+
+test('the line of the kept scripts names the folder of the design', async () => {
+  const w = world({ project: { 'package.json': json({ name: 'shop', scripts: { 'design:check': 'my check' } }) } });
+  await init(w, '--yes', '--no-install', '--dir', 'dz');
+  assert.equal(w.output.lines[0], 'Kept the project\'s own scripts design:check (dezaign --content "dz" <command> does the same).');
+});
+
+test('the line of the kept scripts inside the folder of the design names no folder', async () => {
+  const w = world({ project: { 'mock/toolkit/a': '', 'mock/content/design.json': '{}', 'mock/content/package.json': json({ scripts: { check: 'my check' } }) } });
+  await adopt(w, '--yes', '--no-install', '--inside', '--dir', 'mock');
+  assert.deepEqual(w.output.lines.filter((line) => line.startsWith('Kept')), ['Kept the project\'s own scripts check (dezaign <command> does the same).']);
+  assert.equal(scriptsOf(w, 'mock/package.json').check, 'my check');
+});
+
+test('the line for a repository with no instructions file names the folder of the design, by its path', async () => {
+  const line = noNoteFile('dz');
+  const initialised = world();
+  await init(initialised, '--yes', '--no-install', '--dir', './dz');
+  assert.deepEqual(initialised.output.lines.filter((each) => each.startsWith('No AGENTS.md')), [line]);
+  const adopted = world({ project: { 'dz/toolkit/a': '', 'dz/content/design.json': '{}' } });
+  await adopt(adopted, '--yes', '--no-install', '--dir', './dz');
+  assert.deepEqual(adopted.output.lines.filter((each) => each.startsWith('No AGENTS.md')), [line]);
 });

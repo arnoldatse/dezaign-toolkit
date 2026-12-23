@@ -53,11 +53,11 @@ test('parseAgent: a line of the body shaped like a field is not a field, an empt
 test('the scripts: the commands of the toolkit, the wanted ones inside design/ or in the repository package.json', () => {
   assert.deepEqual([...s.TOOL_SCRIPTS], ['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills']);
   assert.equal(Object.isFrozen(s.TOOL_SCRIPTS), true);
-  assert.deepEqual(s.wantedScripts(true), {
+  assert.deepEqual(s.wantedScripts(true, 'design'), {
     serve: 'dezaign serve', check: 'dezaign check', shoot: 'dezaign shoot', status: 'dezaign status', comments: 'dezaign comments', wireframes: 'dezaign wireframes',
     diagrams: 'dezaign diagrams', documents: 'dezaign documents', deliver: 'dezaign deliver', migrate: 'dezaign migrate', skills: 'dezaign skills',
   });
-  assert.deepEqual(s.wantedScripts(false), {
+  assert.deepEqual(s.wantedScripts(false, 'design'), {
     design: 'dezaign serve', 'design:check': 'dezaign check', 'design:shoot': 'dezaign shoot', 'design:status': 'dezaign status', 'design:comments': 'dezaign comments',
     'design:wireframes': 'dezaign wireframes', 'design:diagrams': 'dezaign diagrams', 'design:documents': 'dezaign documents', 'design:deliver': 'dezaign deliver',
     'design:migrate': 'dezaign migrate', 'design:skills': 'dezaign skills',
@@ -73,7 +73,7 @@ test('script changes: the same command or a missing one is set, another command 
   // 0.1.x read `scripts` as it came: a text, a number or an array has no script of that name, so everything is to set (the command's assignment then stops on a text)
   assert.deepEqual(s.scriptChanges('text', { a: 'x' }), { set: [['a', 'x']], kept: [] });
   assert.deepEqual(s.scriptChanges([], { a: 'x' }), { set: [['a', 'x']], kept: [] });
-  assert.equal(s.keptScriptsLine(['a', 'b']), "Kept the project's own scripts a, b (dezaign <command> does the same).");
+  assert.equal(s.keptScriptsLine(['a', 'b'], 'dezaign'), "Kept the project's own scripts a, b (dezaign <command> does the same).");
 });
 
 test('the package.json: new one, the toolkit as devDependency, the note and the command to start', () => {
@@ -167,19 +167,19 @@ test('where the scripts go: the question and its default, the answer starting wi
 });
 
 test('what init says at the end: the next command, what is missing, the last line', () => {
-  assert.deepEqual(s.finishLines('npm run design', ['claude'], 2), ['\nNext: npm run design, then open http://localhost:4300/', 'Nothing was committed: look at the change (git status), then commit it.']);
-  assert.deepEqual(s.finishLines('cd dz && npm run serve', [], 0), [
+  assert.deepEqual(s.finishLines('design', 'npm run design', ['claude'], 2), ['\nNext: npm run design, then open http://localhost:4300/', 'Nothing was committed: look at the change (git status), then commit it.']);
+  assert.deepEqual(s.finishLines('design', 'cd dz && npm run serve', [], 0), [
     '\nNext: cd dz && npm run serve, then open http://localhost:4300/',
     'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
     'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.',
     'Nothing was committed: look at the change (git status), then commit it.',
   ]);
-  assert.deepEqual(s.finishLines('x', ['codex'], 0), [
+  assert.deepEqual(s.finishLines('design', 'x', ['codex'], 0), [
     '\nNext: x, then open http://localhost:4300/',
     'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.',
     'Nothing was committed: look at the change (git status), then commit it.',
   ]);
-  assert.deepEqual(s.finishLines('x', [], 1), [
+  assert.deepEqual(s.finishLines('design', 'x', [], 1), [
     '\nNext: x, then open http://localhost:4300/',
     'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
     'Nothing was committed: look at the change (git status), then commit it.',
@@ -187,11 +187,17 @@ test('what init says at the end: the next command, what is missing, the last lin
   // a repository with a tsconfig.json: its line comes after the others and before the last one
   const typescriptLine = 'This project has a tsconfig.json: if it covers dz/, add "dz" to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
   assert.equal(s.typescriptProjectLine('dz'), typescriptLine);
-  assert.deepEqual(s.finishLines('x', [], 0, typescriptLine), [
+  assert.deepEqual(s.finishLines('design', 'x', [], 0, typescriptLine), [
     '\nNext: x, then open http://localhost:4300/',
     'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
     'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.',
     typescriptLine,
+    'Nothing was committed: look at the change (git status), then commit it.',
+  ]);
+  // the line names the folder given
+  assert.deepEqual(s.finishLines('dz', 'x', ['codex'], 0), [
+    '\nNext: x, then open http://localhost:4300/',
+    'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in dz/ and to read the skills design-toolkit and design-prototyping.',
     'Nothing was committed: look at the change (git status), then commit it.',
   ]);
   assert.equal(s.noToolLine(), 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.');
@@ -256,4 +262,50 @@ test('the text files of an empty design: empty, and no other file', () => {
   assert.equal(s.emptiedTextFile('pt-BR.ts'), "import type { StringsType } from './keys.js';\nconst ptBR: StringsType = {\n};\nexport default ptBR;\n");
   assert.equal(s.emptiedTextFile('en.json'), '{}\n');
   assert.deepEqual(['x.d.ts', 'notes.md', '.gitkeep'].map(s.emptiedTextFile), [null, null, null]);
+});
+
+test('the command of a script: it names the folder of the design for the scripts of the repository, unless it is design', () => {
+  const cases = [[false, 'design', 'dezaign'], [false, 'dz', 'dezaign --content "dz"'], [false, 'apps/web/design', 'dezaign --content "apps/web/design"'], [true, 'dz', 'dezaign'], [true, 'design', 'dezaign']];
+  for (const [inside, path, command] of cases) assert.equal(s.dezaignCommand(inside, path), command, `${inside} ${path}`);
+});
+
+test('the wanted scripts of another folder: every one of the repository names it, those inside the folder do not', () => {
+  const run = 'dezaign --content "apps/web/design"';
+  assert.deepEqual(s.wantedScripts(false, 'apps/web/design'), {
+    design: `${run} serve`, 'design:check': `${run} check`, 'design:shoot': `${run} shoot`, 'design:status': `${run} status`, 'design:comments': `${run} comments`,
+    'design:wireframes': `${run} wireframes`, 'design:diagrams': `${run} diagrams`, 'design:documents': `${run} documents`, 'design:deliver': `${run} deliver`,
+    'design:migrate': `${run} migrate`, 'design:skills': `${run} skills`,
+  });
+  assert.deepEqual(s.wantedScripts(true, 'dz'), {
+    serve: 'dezaign serve', check: 'dezaign check', shoot: 'dezaign shoot', status: 'dezaign status', comments: 'dezaign comments', wireframes: 'dezaign wireframes',
+    diagrams: 'dezaign diagrams', documents: 'dezaign documents', deliver: 'dezaign deliver', migrate: 'dezaign migrate', skills: 'dezaign skills',
+  });
+});
+
+test('the line of the kept scripts names the command of the scripts', () => {
+  assert.equal(s.keptScriptsLine(['design:check'], 'dezaign --content "dz"'), 'Kept the project\'s own scripts design:check (dezaign --content "dz" <command> does the same).');
+});
+
+const scriptDirMessage = (dir) => `--dir ${dir}: the scripts of the repository's package.json cannot name this folder (only letters, digits, spaces and . _ - + @ ( ) , & ' /): choose another name, or --inside`;
+
+test('the refusal of a folder the scripts cannot name', () => {
+  refused(() => { throw s.scriptDirError('a$b'); }, 'setup-script-dir', scriptDirMessage('a$b'), { dir: 'a$b' });
+});
+
+test('the scripts of the repository accept letters with their accents, digits, spaces and . _ - + @ ( ) , & \' /', () => {
+  // the two forms of é: one character, and e followed by its combining accent
+  const accepted = ['abcXYZ', '\u00e9t\u00e9', 'e\u0301te\u0301', '\u65e5\u672c', '0129', 'a b', 'a.b', 'a_b', 'a-b', 'a+b', 'a@b', 'a(b)', 'a,b', 'a&b', "l'app", 'apps/web/design'];
+  assert.equal(accepted.length, 16);
+  for (const path of accepted) assert.equal(s.checkScriptDir(path, path, false), undefined, path);
+});
+
+test('the scripts of the repository refuse any other character; design/package.json takes it', () => {
+  const refusedNames = ['a"b', 'a$b', 'a`b', 'a%b', 'a!b', 'a;b', 'a\nb'];
+  assert.equal(refusedNames.length, 7);
+  for (const name of refusedNames) {
+    refused(() => s.checkScriptDir(name, name, false), 'setup-script-dir', scriptDirMessage(name), { dir: name });
+    assert.equal(s.checkScriptDir(name, name, true), undefined, name);
+  }
+  // the message shows the folder as --dir wrote it, the check reads its path
+  refused(() => s.checkScriptDir('.\\a$b', 'a$b', false), 'setup-script-dir', scriptDirMessage('.\\a$b'), { dir: '.\\a$b' });
 });
