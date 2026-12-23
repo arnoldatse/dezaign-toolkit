@@ -1,4 +1,4 @@
-/* Documents (lib/documents-panel.js): the list in folders, the bar, a document read or edited, the canvases shown in it.
+/* Documents (lib/documents-panel.ts): the list in folders, the bar, a document read or edited, the canvases shown in it.
    Used by the Documents and the Architecture screens. Toolkit tokens only. */
 .tk-docs__side,
 .tk-arch__side {
@@ -190,7 +190,7 @@
   outline: none;
 }
 
-/* The visual editor (lib/documents-panel.js): the rendered document, editable; the + at the left of the block under the
+/* The visual editor (lib/documents-panel.ts): the rendered document, editable; the + at the left of the block under the
    pointer and its menu of blocks */
 .tk-docs__visual-host {
   position: relative;
@@ -586,7 +586,7 @@
   background: #ffffff;
 }
 
-/* Insert a canvas: a list to filter as you type (lib/documents-panel.js) */
+/* Insert a canvas: a list to filter as you type (lib/documents-panel.ts) */
 .tk-docs__pick {
   display: grid;
   gap: var(--tk-space-xs);

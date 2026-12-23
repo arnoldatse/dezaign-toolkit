@@ -3,11 +3,14 @@
 // rendered document is editable, the toolbar formats the selection, the + at the left of a block or / in an empty line
 // adds a heading, a list, a table, a canvas… after it) or in its Markdown (the Markdown at the left, the same editable
 // result at the right), its outline and its canvases in the inspector. Saved through /__documents; what is typed in the
-// visual side is written back as Markdown (lib/markdown-dom.js).
+// visual side is written back as Markdown (lib/markdown-dom.ts).
 //   const documents = await startDocuments({ root, list, main, bar, inspector, title, onOpen })
 //   documents.open(path)   documents.close()   documents.isOpen()   documents.dirty()
-// Embeds (lib/markdown.js): a diagram or a wireframe is shown as its image, zoomed with − Fit + (or Ctrl + wheel) and moved
+// Embeds (lib/markdown.ts): a diagram or a wireframe is shown as its image, zoomed with − Fit + (or Ctrl + wheel) and moved
 // by dragging, with a link to its editor; a page of the design is shown live in a frame.
+// The `!`: an element read is in the markup written here (or is the one just matched), and its data-* attributes with it;
+// the document is open where its own controls act (their callbacks lose what was tested before); the page has a selection
+// (getSelection()) and the Markdown field is there where they are used; a drop or a paste has its data.
 import { tt } from '/lib/toolkit-i18n.js';
 import { button, confirmDialog, dialogField, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { htmlToMarkdown } from '/lib/markdown-dom.js';
@@ -15,38 +18,54 @@ import { config } from '/lib/shell.js';
 import { EMBED_FILES, embedSyntax, renderMarkdown, slugOf } from '/lib/markdown.js';
 import { folderHeadHtml, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
 import { refOf, spaceOf } from '/lib/spaces.js';
-// a page's reference holds its space (client/web/home): its URL
-const pageUrlOf = (ref) => `/${EMBED_FILES.page(ref).replace(/^ui\//, '').replace(/index\.html$/, '')}`;
+import type { Embed, EmbedKind, RenderedMarkdown } from '/lib/core/markdown.js';
+import type { DiagramRow } from '../tools/app/diagrams/use-cases.mjs';
+import type { DocumentPath, DocumentRow, DocumentText, MoveDocumentInput, WriteDocumentInput } from '../tools/app/documents/use-cases.mjs';
+import type { WireframeRow } from '../tools/app/wireframes/use-cases.mjs';
 
-const BLOCKS = {
+export interface DocumentsOptions {
+  /** 'documents' or 'architecture/docs' */
+  root: string;
+  list: HTMLElement;
+  main: HTMLElement;
+  bar: HTMLElement;
+  inspector: HTMLElement;
+  title: string;
+  /** asked before the first document is opened in the main area: false keeps what is there */
+  onOpen?: () => Promise<boolean>;
+}
+// a page's reference holds its space (client/web/home): its URL
+const pageUrlOf = (ref: string) => `/${EMBED_FILES.page(ref).replace(/^ui\//, '').replace(/index\.html$/, '')}`;
+
+const BLOCKS: Record<string, [mark: string, kind: 'line' | 'wrap']> = {
   h1: ['# ', 'line'], h2: ['## ', 'line'], h3: ['### ', 'line'],
   bold: ['**', 'wrap'], italic: ['*', 'wrap'], code: ['`', 'wrap'], strike: ['~~', 'wrap'],
   bullet: ['- ', 'line'], numbered: ['1. ', 'line'], task: ['- [ ] ', 'line'], quote: ['> ', 'line'],
 };
 // what the + of a block (or / in an empty line) adds after it
 const ADD = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'task', 'quote', 'codeblock', 'table', 'rule', 'canvas'];
-const ADD_ICON = { text: '¶', h1: 'H1', h2: 'H2', h3: 'H3', bullet: '•', numbered: '1.', task: '☐', quote: '❝', codeblock: '{ }', table: '▦', rule: '—', canvas: '◫' };
+const ADD_ICON: Record<string, string> = { text: '¶', h1: 'H1', h2: 'H2', h3: 'H3', bullet: '•', numbered: '1.', task: '☐', quote: '❝', codeblock: '{ }', table: '▦', rule: '—', canvas: '◫' };
 const MODES = { read: 'eye', visual: 'edit', edit: 'spec' };
 const TOOLBAR = [['h1', 'H1'], ['h2', 'H2'], ['h3', 'H3'], ['bold', 'B'], ['italic', 'I'], ['strike', 'S'], ['code', '</>'], ['link', 'link'], ['bullet', '•'], ['numbered', '1.'], ['task', '☐'], ['quote', '❝'], ['codeblock', '{ }'], ['table', '▦'], ['rule', '—']];
 
-export async function startDocuments({ root, list, main, bar, inspector, title, onOpen = async () => true }) {
-  let documents = [];
-  let folders = [];
+export async function startDocuments({ root, list, main, bar, inspector, title, onOpen = async () => true }: DocumentsOptions) {
+  let documents: DocumentRow[] = [];
+  let folders: string[] = [];
   const area = root === 'documents' ? 'documents' : 'architecture-docs';
-  let doc = null; // { path, text, saved }
+  let doc: { path: string; text: string; saved: string } | null = null;
   let mode = 'read';
-  let previewTimer = null;
+  let previewTimer: ReturnType<typeof setTimeout> | null = null;
   const isOpen = () => Boolean(doc);
-  const dirty = () => Boolean(doc) && doc.text !== doc.saved;
+  const dirty = () => Boolean(doc) && doc!.text !== doc!.saved;
 
   async function refresh() {
-    [documents, folders] = await Promise.all([fetch(`/__documents?root=${encodeURIComponent(root)}`).then((response) => (response.ok ? response.json() : []), () => []), listFolders(area)]);
+    [documents, folders] = await Promise.all([fetch(`/__documents?root=${encodeURIComponent(root)}`).then((response): Promise<DocumentRow[]> | DocumentRow[] => (response.ok ? response.json() : []), (): DocumentRow[] => []), listFolders(area)]);
     renderList();
   }
 
   // -- the list: the folders (made, renamed, deleted here; a document or a folder dragged onto one moves there), the documents
   function renderList() {
-    const row = (item) => `<li><a class="tk-docs__item" href="?doc=${encodeURIComponent(item.path)}" data-doc="${esc(item.path)}"${item.path === doc?.path ? ' aria-current="true"' : ''}>${icon('document', 'sm')}<span class="tk-docs__item-name">${esc(item.title)}</span></a></li>`;
+    const row = (item: DocumentRow) => `<li><a class="tk-docs__item" href="?doc=${encodeURIComponent(item.path)}" data-doc="${esc(item.path)}"${item.path === doc?.path ? ' aria-current="true"' : ''}>${icon('document', 'sm')}<span class="tk-docs__item-name">${esc(item.title)}</span></a></li>`;
     list.innerHTML = `
       ${folderHeadHtml({ area, title, newItem: tt('docs.new') })}
       ${documents.length || folders.length ? folderTreeHtml({ area, items: documents, folders, folderOf: (item) => item.folder, idOf: (item) => item.path, row, listClass: 'tk-docs__list', newItem: tt('docs.new') }) : `<p class="tk-text-muted tk-docs__none">${esc(tt('docs.none'))}</p>`}
@@ -60,8 +79,9 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       await refresh();
       if (!doc || !from) return;
       const [fromPath, toPath] = folder ? [`${root}/${from}/`, `${root}/${to}/`] : [from, to];
+      // `!`: a move has both its ends
       if (folder ? doc.path.startsWith(fromPath) : doc.path === fromPath) {
-        doc.path = folder ? toPath + doc.path.slice(fromPath.length) : toPath;
+        doc.path = folder ? toPath + doc.path.slice(fromPath.length) : toPath!;
         const url = new URL(location.href);
         url.searchParams.set('doc', doc.path);
         history.replaceState(null, '', url);
@@ -72,7 +92,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   });
 
 
-  async function open(path) {
+  async function open(path: string) {
     if (dirty() && !(await confirmDialog({ heading: tt('wireframes.leave.heading'), body: `<p>${esc(tt('docs.leave.body'))}</p>`, action: tt('wireframes.leave.confirm') }))) return false;
     if (!doc && !(await onOpen())) return false;
     const response = await fetch(`/__documents?path=${encodeURIComponent(path)}`);
@@ -80,7 +100,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       toast(tt('docs.missing', { path }), { tone: 'danger' });
       return false;
     }
-    const { text } = await response.json();
+    const { text }: DocumentText = await response.json();
     doc = { path, text, saved: text };
     mode = 'read';
     const url = new URL(location.href);
@@ -101,7 +121,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   async function save() {
     if (!doc) return;
     if (visualTimer) syncVisual();
-    const response = await fetch('/__documents', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: doc.path, text: doc.text }) });
+    const response = await fetch('/__documents', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: doc.path, text: doc.text } satisfies WriteDocumentInput) });
     if (!response.ok) return toast(tt('docs.not-saved', { error: await response.text() }), { tone: 'danger' });
     doc.saved = doc.text;
     await refresh();
@@ -113,7 +133,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   function renderBar() {
     if (!doc) return;
     bar.innerHTML = `<div class="tk-docs__bar">
-      <div class="tk-segmented tk-segmented--sm" role="group" aria-label="${esc(tt('docs.mode'))}">${Object.keys(MODES).map((name) => `<button type="button" class="tk-segmented__option" data-doc-mode="${name}" aria-pressed="${mode === name}" title="${esc(tt(`docs.mode.${name}.hint`))}">${icon(MODES[name])}<span>${esc(tt(`docs.mode.${name}`))}</span></button>`).join('')}</div>
+      <div class="tk-segmented tk-segmented--sm" role="group" aria-label="${esc(tt('docs.mode'))}">${Object.keys(MODES).map((name) => `<button type="button" class="tk-segmented__option" data-doc-mode="${name}" aria-pressed="${mode === name}" title="${esc(tt(`docs.mode.${name}.hint`))}">${icon(MODES[name as keyof typeof MODES])}<span>${esc(tt(`docs.mode.${name}`))}</span></button>`).join('')}</div>
       ${mode !== 'read' ? `<div class="tk-docs__format" role="toolbar" aria-label="${esc(tt('docs.format'))}">${TOOLBAR.map(([name, label]) => `<button type="button" class="tk-docs__format-button" data-format="${name}" title="${esc(tt(`docs.format.${name}`))}" aria-label="${esc(tt(`docs.format.${name}`))}">${name === 'link' ? icon('link', 'sm') : `<span>${esc(label)}</span>`}</button>`).join('')}
         ${button({ label: tt('docs.insert'), icon: 'diagram', variant: 'ghost', size: 'sm', attrs: 'data-doc-insert' })}</div>` : ''}
       <div class="tk-docs__actions">
@@ -142,12 +162,12 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     document.title = `${rendered.headings[0]?.text ?? doc.path} · ${title}`;
   }
 
-  function renderInspector(rendered = renderMarkdown(doc.text)) {
-    const folder = doc.path.slice(root.length + 1);
+  function renderInspector(rendered: RenderedMarkdown = renderMarkdown(doc!.text)) {
+    const folder = doc!.path.slice(root.length + 1);
     inspector.innerHTML = `<section class="tk-panel" aria-label="${esc(tt('docs.about'))}">
-      <header class="tk-panel__header"><div class="tk-panel__titles"><p class="tk-eyebrow">${esc(tt('docs.about'))}</p><h2 class="tk-panel__heading">${esc(rendered.headings[0]?.text ?? doc.path.split('/').pop())}</h2></div></header>
+      <header class="tk-panel__header"><div class="tk-panel__titles"><p class="tk-eyebrow">${esc(tt('docs.about'))}</p><h2 class="tk-panel__heading">${esc(rendered.headings[0]?.text ?? doc!.path.split('/').pop())}</h2></div></header>
       <div class="tk-panel__body tk-docs__about">
-        <p class="tk-mono tk-docs__path">content/${esc(doc.path)}</p>
+        <p class="tk-mono tk-docs__path">content/${esc(doc!.path)}</p>
         ${rendered.headings.length > 1 ? `<nav class="tk-docs__outline" aria-label="${esc(tt('docs.outline'))}"><p class="tk-eyebrow">${esc(tt('docs.outline'))}</p>${rendered.headings.map((heading) => `<a href="#${heading.id}" data-heading="${heading.id}" class="tk-docs__outline-item tk-docs__outline-item--h${Math.min(heading.level, 4)}">${esc(heading.text)}</a>`).join('')}</nav>` : ''}
         ${rendered.embeds.length ? `<div class="tk-docs__embeds"><p class="tk-eyebrow">${esc(tt('docs.shows'))}</p>${rendered.embeds.map((embed) => `<a class="tk-docs__embed-link" href="${esc(editorOf(embed))}">${icon(embed.kind === 'page' ? 'page' : embed.kind === 'diagram' ? 'diagram' : 'wireframe', 'sm')}<span>${esc(embed.alt || `${embed.kind} ${embed.id}`)}</span></a>`).join('')}</div>` : ''}
         <label class="tk-field"><span class="tk-field__label">${esc(tt('docs.place'))}</span><input class="tk-input tk-input--sm tk-mono" data-doc-place value="${esc(folder)}"><span class="tk-text-muted tk-docs__hint">${esc(tt('docs.place-hint'))}</span></label>
@@ -155,14 +175,15 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       </div></section>`;
   }
 
-  const editorOf = (embed) => (embed.kind === 'diagram' ? `/architecture/?diagram=${encodeURIComponent(embed.id)}` : embed.kind === 'wireframe' ? `/wireframes/?id=${encodeURIComponent(embed.id)}` : `${pageUrlOf(embed.id)}${embed.query}`);
+  const editorOf = (embed: Embed) => (embed.kind === 'diagram' ? `/architecture/?diagram=${encodeURIComponent(embed.id)}` : embed.kind === 'wireframe' ? `/wireframes/?id=${encodeURIComponent(embed.id)}` : `${pageUrlOf(embed.id)}${embed.query}`);
 
   // -- the canvases shown in a document
-  function hydrate(article) {
-    article?.querySelectorAll('.tk-md-embed').forEach((slot) => {
-      const [kind, ...rest] = slot.dataset.embed.split('/');
-      const [id, query = ''] = rest.join('/').split('?');
-      const embed = { kind, id, query: query ? `?${query}` : '', alt: slot.dataset.alt };
+  function hydrate(article: Element | null) {
+    article?.querySelectorAll<HTMLElement>('.tk-md-embed').forEach((slot) => {
+      // renderMarkdown writes "<kind>/<id>?<query>"
+      const [kind, ...rest] = slot.dataset.embed!.split('/') as [EmbedKind, ...string[]];
+      const [id, query = ''] = rest.join('/').split('?') as [string, string?];
+      const embed = { kind, id, query: query ? `?${query}` : '', alt: slot.dataset.alt! };
       const figure = document.createElement('figure');
       figure.className = `tk-embed tk-embed--${kind}`;
       // in the visual editor a canvas is one block: kept as its Markdown line, never edited as text
@@ -184,9 +205,9 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   // A read-only canvas: fitted at first, zoomed by the buttons or Ctrl + wheel, moved by dragging
-  function startViewer(figure) {
-    const view = figure.querySelector('.tk-embed__view');
-    const image = view.querySelector('img');
+  function startViewer(figure: HTMLElement) {
+    const view = figure.querySelector<HTMLElement>('.tk-embed__view')!;
+    const image = view.querySelector('img')!;
     const state = { zoom: 1, x: 0, y: 0, fitted: true };
     const apply = () => (image.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`);
     const fit = () => {
@@ -201,7 +222,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     image.addEventListener('load', fit);
     image.addEventListener('error', () => (view.innerHTML = `<p class="tk-text-muted tk-embed__missing">${esc(tt('docs.canvas-missing'))}</p>`));
     new ResizeObserver(() => state.fitted && fit()).observe(view);
-    const zoomAt = (factor, cx = view.clientWidth / 2, cy = view.clientHeight / 2) => {
+    const zoomAt = (factor: number, cx = view.clientWidth / 2, cy = view.clientHeight / 2) => {
       const next = Math.min(4, Math.max(0.1, state.zoom * factor));
       state.x = cx - ((cx - state.x) * next) / state.zoom;
       state.y = cy - ((cy - state.y) * next) / state.zoom;
@@ -210,7 +231,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       apply();
     };
     figure.addEventListener('click', (event) => {
-      const zoom = event.target.closest('[data-embed-zoom]');
+      const zoom = (event.target as Element).closest<HTMLElement>('[data-embed-zoom]');
       if (!zoom) return;
       const direction = Number(zoom.dataset.embedZoom);
       if (direction === 0) fit();
@@ -222,7 +243,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       const box = view.getBoundingClientRect();
       zoomAt(event.deltaY < 0 ? 1.1 : 0.9, event.clientX - box.left, event.clientY - box.top);
     }, { passive: false });
-    let drag = null;
+    let drag: { x: number; y: number } | null = null;
     view.addEventListener('pointerdown', (event) => {
       drag = { x: event.clientX - state.x, y: event.clientY - state.y };
       view.classList.add('tk-embed__view--dragging');
@@ -239,7 +260,8 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       view.classList.remove('tk-embed__view--dragging');
     });
     view.addEventListener('keydown', (event) => {
-      const move = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[event.key];
+      // another key gives none
+      const move = ({ ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, [number, number] | undefined>)[event.key];
       if (move) {
         event.preventDefault();
         state.x += move[0];
@@ -253,9 +275,9 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   // -- editing: the toolbar works on the selection of the Markdown
-  const source = () => main.querySelector('.tk-docs__source');
-  function edit(transform) {
-    const field = source();
+  const source = () => main.querySelector<HTMLTextAreaElement>('.tk-docs__source');
+  function edit(transform: (text: string, start: number, end: number) => { text: string; selection: [number, number] }) {
+    const field = source()!;
     const [start, end] = [field.selectionStart, field.selectionEnd];
     const { text, selection } = transform(field.value, start, end);
     field.value = text;
@@ -263,7 +285,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     field.setSelectionRange(...selection);
     changed();
   }
-  function format(name) {
+  function format(name: string) {
     if (lastSide === 'preview' || !source()) return formatVisual(name);
     if (name === 'link') return edit((text, start, end) => {
       const label = text.slice(start, end) || tt('docs.link-text');
@@ -273,7 +295,8 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     if (name === 'codeblock') return insertBlock('```\n\n```', 4);
     if (name === 'table') return insertBlock(`| ${tt('docs.column')} | ${tt('docs.column')} |\n| --- | --- |\n|  |  |`, 2);
     if (name === 'rule') return insertBlock('---', 3);
-    const [mark, kind] = BLOCKS[name];
+    // `!`: the toolbar's other names are the marks
+    const [mark, kind] = BLOCKS[name]!;
     if (kind === 'wrap') return edit((text, start, end) => {
       const inner = text.slice(start, end) || tt('docs.text');
       return { text: `${text.slice(0, start)}${mark}${inner}${mark}${text.slice(end)}`, selection: [start + mark.length, start + mark.length + inner.length] };
@@ -287,7 +310,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       return { text: text.slice(0, lineStart) + block + text.slice(lineEnd), selection: [lineStart + block.length, lineStart + block.length] };
     });
   }
-  function insertBlock(block, caret) {
+  function insertBlock(block: string, caret: number) {
     edit((text, start) => {
       const before = text.slice(0, start);
       const lead = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
@@ -296,14 +319,14 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     });
   }
   function changed() {
-    doc.text = source().value;
+    doc!.text = source()!.value;
     renderBar();
-    clearTimeout(previewTimer);
+    clearTimeout(previewTimer!);
     previewTimer = setTimeout(() => {
-      const preview = main.querySelector('.tk-docs__preview');
+      const preview = main.querySelector<HTMLElement>('.tk-docs__preview');
       if (!preview) return;
       const scroll = preview.scrollTop;
-      const rendered = renderMarkdown(doc.text);
+      const rendered = renderMarkdown(doc!.text);
       preview.innerHTML = rendered.html || '<p><br></p>';
       hydrate(preview);
       prepareVisual(preview);
@@ -313,16 +336,17 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   // Insert a canvas: a diagram, a wireframe or a page of the design (with a state), at the caret
-  async function insertCanvas(after = null) {
+  async function insertCanvas(after: Element | null = null) {
     const range = savedRange();
-    const [diagrams, wireframes] = await Promise.all([fetch('/__diagrams').then((response) => (response.ok ? response.json() : [])), fetch('/__wireframes').then((response) => (response.ok ? response.json() : []))]);
-    const options = [
-      ...diagrams.map((item) => ['diagram', item.id, item.title]),
-      ...wireframes.map((item) => ['wireframe', item.id, item.title]),
-      ...config.pages.map((item) => ['page', refOf(item), spaceOf(item) ? `${item.title} (${spaceOf(item)})` : item.title]),
+    const [diagrams, wireframes]: [DiagramRow[], WireframeRow[]] = await Promise.all([fetch('/__diagrams').then((response) => (response.ok ? response.json() : [])), fetch('/__wireframes').then((response) => (response.ok ? response.json() : []))]);
+    const options: [kind: EmbedKind, id: string, name: string][] = [
+      ...diagrams.map((item): [EmbedKind, string, string] => ['diagram', item.id, item.title]),
+      ...wireframes.map((item): [EmbedKind, string, string] => ['wireframe', item.id, item.title]),
+      // a page of a valid design has a title (not checked here)
+      ...config.pages.map((item): [EmbedKind, string, string] => ['page', refOf(item), spaceOf(item) ? `${item.title} (${spaceOf(item)})` : item.title!]),
     ];
     if (!options.length) return toast(tt('docs.insert-none'), { tone: 'info' });
-    let choice = options[0];
+    let choice = options[0]!;
     let state = '';
     // a list to filter as you type (name or id), grouped by kind; arrows move the choice, Enter inserts it
     const groups = ['diagram', 'wireframe', 'page'].filter((kind) => options.some(([candidate]) => candidate === kind));
@@ -334,37 +358,38 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     const pending = confirmDialog({ heading: tt('docs.insert'), body, action: tt('docs.insert-action'), tone: 'default' });
     const filter = dialogField();
     const dialog = filter?.closest('.tk-dialog') ?? filter?.parentElement?.parentElement;
-    const choices = () => [...dialog.querySelectorAll('[data-insert-option]:not([hidden])')];
-    const select = (option) => {
+    const choices = () => [...dialog!.querySelectorAll<HTMLElement>('[data-insert-option]:not([hidden])')];
+    const select = (option: HTMLElement | null | undefined) => {
       if (!option) return;
-      dialog.querySelectorAll('[data-insert-option]').forEach((item) => item.setAttribute('aria-selected', String(item === option)));
-      const [kind, id] = option.dataset.insertOption.split('|');
-      choice = options.find(([candidate, candidateId]) => candidate === kind && candidateId === id);
+      dialog!.querySelectorAll('[data-insert-option]').forEach((item) => item.setAttribute('aria-selected', String(item === option)));
+      const [kind, id] = option.dataset.insertOption!.split('|');
+      choice = options.find(([candidate, candidateId]) => candidate === kind && candidateId === id)!;
       option.scrollIntoView({ block: 'nearest' });
     };
     filter?.addEventListener('input', () => {
       const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-      dialog.querySelectorAll('[data-insert-option]').forEach((option) => (option.hidden = !words.every((word) => option.dataset.name.includes(word))));
-      dialog.querySelectorAll('.tk-docs__pick-group').forEach((group) => (group.hidden = !group.querySelector('[data-insert-option]:not([hidden])')));
-      dialog.querySelector('.tk-docs__pick-none').hidden = choices().length > 0;
+      dialog!.querySelectorAll<HTMLElement>('[data-insert-option]').forEach((option) => (option.hidden = !words.every((word) => option.dataset.name!.includes(word))));
+      dialog!.querySelectorAll<HTMLElement>('.tk-docs__pick-group').forEach((group) => (group.hidden = !group.querySelector('[data-insert-option]:not([hidden])')));
+      dialog!.querySelector<HTMLElement>('.tk-docs__pick-none')!.hidden = choices().length > 0;
       if (!choices().some((option) => option.getAttribute('aria-selected') === 'true')) select(choices()[0]);
     });
     filter?.addEventListener('keydown', (event) => {
       const list = choices();
       const index = list.findIndex((option) => option.getAttribute('aria-selected') === 'true');
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // `as`: a keydown's event, which the two field types together do not tell
+      if ((event as KeyboardEvent).key === 'ArrowDown' || (event as KeyboardEvent).key === 'ArrowUp') {
         event.preventDefault();
-        select(list[(index + (event.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]);
+        select(list[(index + ((event as KeyboardEvent).key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]);
       }
     });
-    dialog?.addEventListener('click', (event) => select(event.target.closest('[data-insert-option]')));
-    dialog?.addEventListener('dblclick', (event) => event.target.closest('[data-insert-option]') && dialog.querySelector('.tk-button--primary')?.click());
-    dialog?.querySelector('[data-insert-state]')?.addEventListener('input', (event) => (state = event.target.value.trim()));
+    dialog?.addEventListener('click', (event) => select((event.target as Element).closest<HTMLElement>('[data-insert-option]')));
+    dialog?.addEventListener('dblclick', (event) => (event.target as Element).closest('[data-insert-option]') && dialog.querySelector<HTMLElement>('.tk-button--primary')?.click());
+    dialog?.querySelector('[data-insert-state]')?.addEventListener('input', (event) => (state = (event.target as HTMLInputElement).value.trim()));
     filter?.focus();
     const sure = await pending;
     if (!sure || !choice) return;
     const [kind, id, name] = choice;
-    const folder = doc.path.split('/').slice(0, -1).join('/');
+    const folder = doc!.path.split('/').slice(0, -1).join('/');
     const line = embedSyntax(kind, id, name, folder, kind === 'page' && state ? `?state=${encodeURIComponent(state)}` : '');
     if (lastSide === 'preview' || !source()) {
       restoreRange(range);
@@ -373,25 +398,25 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     insertBlock(line, 0);
   }
 
-  // -- the visual editor: the rendered document, editable; what is typed goes back to the Markdown (lib/markdown-dom.js)
+  // -- the visual editor: the rendered document, editable; what is typed goes back to the Markdown (lib/markdown-dom.ts)
   let lastSide = 'source';
-  let visualTimer = null;
-  let adderBlock = null;
-  const visual = () => main.querySelector('.tk-docs__preview');
-  const visualHost = () => main.querySelector('.tk-docs__visual-host');
+  let visualTimer: ReturnType<typeof setTimeout> | null = null;
+  let adderBlock: Element | null = null;
+  const visual = () => main.querySelector<HTMLElement>('.tk-docs__preview');
+  const visualHost = () => main.querySelector<HTMLElement>('.tk-docs__visual-host');
 
   // the task boxes can be ticked; a canvas is one block
-  function prepareVisual(preview) {
+  function prepareVisual(preview: HTMLElement | null) {
     if (!preview) return;
     preview.querySelectorAll('input[type="checkbox"]').forEach((box) => box.removeAttribute('disabled'));
-    preview.querySelectorAll('.tk-embed').forEach((figure) => (figure.contentEditable = 'false'));
+    preview.querySelectorAll<HTMLElement>('.tk-embed').forEach((figure) => (figure.contentEditable = 'false'));
   }
   function visualChanged() {
-    clearTimeout(visualTimer);
+    clearTimeout(visualTimer!);
     visualTimer = setTimeout(syncVisual, 200);
   }
   function syncVisual() {
-    clearTimeout(visualTimer);
+    clearTimeout(visualTimer!);
     visualTimer = null;
     const preview = visual();
     if (!preview || !doc) return;
@@ -403,38 +428,39 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   // the block of the visual document that holds the caret (a direct child of the document)
-  function blockOf(node) {
+  function blockOf(node: Node | null | undefined) {
     const preview = visual();
     let current = node?.nodeType === 3 ? node.parentNode : node;
     while (current && current.parentNode !== preview) current = current.parentNode;
-    return current && preview?.contains(current) ? current : null;
+    // a child of the document that is no text: an element
+    return current && preview?.contains(current) ? current as HTMLElement : null;
   }
-  const currentBlock = () => blockOf(getSelection().anchorNode);
+  const currentBlock = () => blockOf(getSelection()!.anchorNode);
   const savedRange = () => {
-    const selection = getSelection();
+    const selection = getSelection()!;
     return selection.rangeCount && visual()?.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
   };
-  function restoreRange(range) {
+  function restoreRange(range: Range | null) {
     const preview = visual();
     if (!preview) return;
     if (!preview.contains(document.activeElement)) preview.focus({ preventScroll: true });
     if (!range) return;
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
   }
   // the caret at the end of the document when it is elsewhere (a click on the toolbar before any in the document)
   function ensureCaret() {
-    const preview = visual();
-    if (preview.contains(getSelection().anchorNode)) return;
+    const preview = visual()!;
+    if (preview.contains(getSelection()!.anchorNode)) return;
     preview.focus({ preventScroll: true });
     const range = document.createRange();
     range.selectNodeContents(preview.lastElementChild ?? preview);
     range.collapse(false);
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
   }
   // a new block's text selected, so that typing replaces it
-  function selectIn(element) {
+  function selectIn(element: Element | null | undefined) {
     if (!element) return;
     const target = element.matches('ul, ol, table, .tk-md-table, blockquote, pre') ? element.querySelector('th, li, p, code') ?? element : element;
     const range = document.createRange();
@@ -443,11 +469,11 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       range.setStartAfter(box);
       range.setEnd(target, target.childNodes.length);
     } else range.selectNodeContents(target);
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
   }
 
-  const blockHtml = (name) => {
+  const blockHtml = (name: string) => {
     const text = esc(tt('docs.text'));
     return {
       text: '<p><br></p>',
@@ -465,8 +491,8 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   };
 
   // Adds a block after another one (an empty paragraph is replaced), its text selected
-  function insertVisualBlock(html, after) {
-    const preview = visual();
+  function insertVisualBlock(html: string, after: Element | null) {
+    const preview = visual()!;
     if (!preview.contains(document.activeElement)) preview.focus({ preventScroll: true });
     const template = document.createElement('template');
     template.innerHTML = html.trim();
@@ -477,10 +503,11 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     hydrate(preview);
     prepareVisual(preview);
     let first = [...preview.children].find((child) => nodes.includes(child)) ?? preview.querySelector('.tk-embed:not([data-placed])');
-    if (!first) first = preview.lastElementChild;
+    // `!`: a block was just added
+    if (!first) first = preview.lastElementChild!;
     // a canvas or a rule: the caret goes to the paragraph after it
     if (first.matches('.tk-embed, hr')) {
-      first.dataset.placed = '';
+      (first as HTMLElement).dataset.placed = '';
       let next = first.nextElementSibling;
       if (!next || !next.matches('p')) {
         next = document.createElement('p');
@@ -495,20 +522,20 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     return first;
   }
 
-  function formatVisual(name, after = null) {
+  function formatVisual(name: string, after: Element | null = null) {
     if (name === 'link') return linkVisual();
     ensureCaret();
     document.execCommand('defaultParagraphSeparator', false, 'p');
     const block = after ?? currentBlock();
-    const tags = { h1: 'H1', h2: 'H2', h3: 'H3', quote: 'BLOCKQUOTE' };
+    const tags: Record<string, string> = { h1: 'H1', h2: 'H2', h3: 'H3', quote: 'BLOCKQUOTE' };
     if (tags[name]) document.execCommand('formatBlock', false, block?.tagName === tags[name] ? 'p' : tags[name].toLowerCase());
     else if (name === 'bold') document.execCommand('bold');
     else if (name === 'italic') document.execCommand('italic');
     else if (name === 'strike') document.execCommand('strikeThrough');
-    else if (name === 'code') document.execCommand('insertHTML', false, `<code>${esc(getSelection().toString() || 'code')}</code>`);
+    else if (name === 'code') document.execCommand('insertHTML', false, `<code>${esc(getSelection()!.toString() || 'code')}</code>`);
     else if (name === 'bullet') document.execCommand('insertUnorderedList');
     else if (name === 'numbered') document.execCommand('insertOrderedList');
-    else return insertVisualBlock(blockHtml(name), block);
+    else return insertVisualBlock(blockHtml(name)!, block);
     visualChanged();
   }
 
@@ -517,13 +544,13 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     const url = await promptDialog({ heading: tt('docs.format.link'), label: tt('docs.link-url'), value: 'https://', action: tt('docs.insert-action') });
     restoreRange(range);
     if (!url) return;
-    if (getSelection().toString()) document.execCommand('createLink', false, url);
+    if (getSelection()!.toString()) document.execCommand('createLink', false, url);
     else document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(url)}</a>`);
     visualChanged();
   }
 
   // the caret at a point of the window
-  function rangeAt(x, y) {
+  function rangeAt(x: number, y: number) {
     if (!document.caretPositionFromPoint) return document.caretRangeFromPoint(x, y);
     const position = document.caretPositionFromPoint(x, y);
     if (!position) return null;
@@ -533,8 +560,8 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   // the + at the left of the block under the pointer, and its menu
-  function showAdder(block) {
-    const adder = main.querySelector('[data-doc-adder]');
+  function showAdder(block: Element | null) {
+    const adder = main.querySelector<HTMLElement>('[data-doc-adder]');
     const host = visualHost();
     if (!adder || !host || !block) return;
     adderBlock = block;
@@ -543,14 +570,15 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     adder.style.left = `${Math.max(2, blockBox.left - hostBox.left + host.scrollLeft - 30)}px`;
     adder.hidden = false;
   }
-  function openAdderMenu(block) {
-    const menu = main.querySelector('.tk-docs__adder-menu');
+  function openAdderMenu(block: Element | null) {
+    const menu = main.querySelector<HTMLElement>('.tk-docs__adder-menu');
+    // `!` below: the adder is written with its menu
     const adder = main.querySelector('[data-doc-adder]');
     if (!menu || !block) return;
     showAdder(block);
     // the menu floats over the page (fixed): under the +, or above it when there is no room below; it scrolls inside
     menu.hidden = false;
-    const box = adder.getBoundingClientRect();
+    const box = adder!.getBoundingClientRect();
     const gap = 6;
     const below = innerHeight - box.bottom - gap * 2;
     const above = box.top - gap * 2;
@@ -560,36 +588,37 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     menu.style.top = `${down ? box.bottom + gap : Math.max(gap, box.top - gap - height)}px`;
     menu.style.left = `${Math.min(box.left, innerWidth - menu.offsetWidth - gap)}px`;
     menu.scrollTop = 0;
-    adder.setAttribute('aria-expanded', 'true');
-    menu.querySelector('[data-doc-add]')?.focus();
+    adder!.setAttribute('aria-expanded', 'true');
+    menu.querySelector<HTMLElement>('[data-doc-add]')?.focus();
   }
   function closeAdderMenu() {
-    const menu = main.querySelector('.tk-docs__adder-menu');
+    const menu = main.querySelector<HTMLElement>('.tk-docs__adder-menu');
     if (menu) menu.hidden = true;
     main.querySelector('[data-doc-adder]')?.setAttribute('aria-expanded', 'false');
   }
-  function addBlock(name) {
+  function addBlock(name: string) {
     closeAdderMenu();
     const after = adderBlock?.isConnected ? adderBlock : null;
     if (name === 'canvas') return insertCanvas(after);
-    insertVisualBlock(blockHtml(name), after);
+    // `!`: the menu's other names are blocks
+    insertVisualBlock(blockHtml(name)!, after);
   }
 
-  async function create(inFolder) {
+  async function create(inFolder?: string) {
     let name = '';
     let folder = inFolder ?? (doc?.path.startsWith(`${root}/`) ? doc.path.slice(root.length + 1).split('/').slice(0, -1).join('/') : '');
     const body = `<label class="tk-field"><span class="tk-field__label">${esc(tt('docs.new-title'))}</span><input class="tk-input" data-new-title></label>
       <label class="tk-field"><span class="tk-field__label">${esc(tt('docs.new-folder'))}</span><input class="tk-input tk-mono" data-new-folder list="tk-docs-folders" value="${esc(folder)}" placeholder="${esc(tt('docs.new-folder-placeholder'))}"><datalist id="tk-docs-folders">${folders.map((item) => `<option value="${esc(item)}">`).join('')}</datalist></label>`;
-    const track = (event) => {
-      if (event.target.matches?.('[data-new-title]')) name = event.target.value.trim();
-      if (event.target.matches?.('[data-new-folder]')) folder = event.target.value.trim().replace(/^\/+|\/+$/g, '');
+    const track = (event: Event) => {
+      if ((event.target as Element).matches?.('[data-new-title]')) name = (event.target as HTMLInputElement).value.trim();
+      if ((event.target as Element).matches?.('[data-new-folder]')) folder = (event.target as HTMLInputElement).value.trim().replace(/^\/+|\/+$/g, '');
     };
     document.addEventListener('input', track, true);
     const sure = await confirmDialog({ heading: tt('docs.new'), body, action: tt('wireframes.create'), tone: 'default' });
     document.removeEventListener('input', track, true);
     if (!sure || !name) return;
     const path = `${root}/${folder ? `${folder.split('/').map((part) => slugOf(part)).join('/')}/` : ''}${slugOf(name)}.md`;
-    const response = await fetch('/__documents', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, text: `# ${name}\n\n`, create: true }) });
+    const response = await fetch('/__documents', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, text: `# ${name}\n\n`, create: true } satisfies WriteDocumentInput) });
     if (!response.ok) return toast(tt('docs.not-saved', { error: await response.text() }), { tone: 'danger' });
     await refresh();
     if (await open(path)) {
@@ -600,13 +629,13 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   async function move() {
-    const place = inspector.querySelector('[data-doc-place]').value.trim().replace(/^\/+/, '');
+    const place = inspector.querySelector<HTMLInputElement>('[data-doc-place]')!.value.trim().replace(/^\/+/, '');
     const target = `${root}/${place.endsWith('.md') ? place : `${place}.md`}`;
-    if (target === doc.path) return;
+    if (target === doc!.path) return;
     if (dirty()) await save();
-    const response = await fetch('/__documents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: doc.path, to: target }) });
+    const response = await fetch('/__documents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: doc!.path, to: target } satisfies MoveDocumentInput) });
     if (!response.ok) return toast(tt('docs.not-saved', { error: await response.text() }), { tone: 'danger' });
-    doc.path = target;
+    doc!.path = target;
     await refresh();
     const url = new URL(location.href);
     url.searchParams.set('doc', target);
@@ -616,9 +645,9 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   async function remove() {
-    if (!(await confirmDialog({ heading: tt('docs.delete.heading'), body: `<p>${esc(tt('docs.delete.body', { path: doc.path }))}</p>`, action: tt('wireframes.delete.confirm'), tone: 'danger' }))) return;
-    await fetch('/__documents', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: doc.path }) });
-    doc.saved = doc.text;
+    if (!(await confirmDialog({ heading: tt('docs.delete.heading'), body: `<p>${esc(tt('docs.delete.body', { path: doc!.path }))}</p>`, action: tt('wireframes.delete.confirm'), tone: 'danger' }))) return;
+    await fetch('/__documents', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: doc!.path } satisfies DocumentPath) });
+    doc!.saved = doc!.text;
     await refresh();
     toast(tt('docs.deleted'), { tone: 'info' });
     const next = documents[0]?.path;
@@ -629,88 +658,89 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
 
   // -- events (the screen's other parts handle theirs; these only act on the documents' own controls)
   list.addEventListener('click', async (event) => {
-    const item = event.target.closest('[data-doc]');
+    const item = (event.target as Element).closest<HTMLElement>('[data-doc]');
     if (item) {
       event.preventDefault();
-      return open(item.dataset.doc);
+      return open(item.dataset.doc!);
     }
-    if (event.target.closest('[data-doc-new]')) create();
+    if ((event.target as Element).closest('[data-doc-new]')) create();
   });
   bar.addEventListener('click', (event) => {
     if (!doc) return;
-    const modeButton = event.target.closest('[data-doc-mode]');
+    const modeButton = (event.target as Element).closest<HTMLElement>('[data-doc-mode]');
     if (modeButton) {
       if (visualTimer) syncVisual();
-      mode = modeButton.dataset.docMode;
+      mode = modeButton.dataset.docMode!;
       return render();
     }
-    const formatButton = event.target.closest('[data-format]');
-    if (formatButton) return format(formatButton.dataset.format);
-    if (event.target.closest('[data-doc-insert]')) return insertCanvas();
+    const formatButton = (event.target as Element).closest<HTMLElement>('[data-format]');
+    if (formatButton) return format(formatButton.dataset.format!);
+    if ((event.target as Element).closest('[data-doc-insert]')) return insertCanvas();
   });
   // the toolbar keeps the selection of the visual document (a click on a button does not take the focus)
   bar.addEventListener('mousedown', (event) => {
-    if (event.target.closest('[data-format]')) event.preventDefault();
-    if (event.target.closest('[data-doc-save]')) return save();
+    if ((event.target as Element).closest('[data-format]')) event.preventDefault();
+    if ((event.target as Element).closest('[data-doc-save]')) return save();
   });
   main.addEventListener('input', (event) => {
     if (!doc) return;
-    if (event.target.matches('.tk-docs__source')) return changed();
-    if (visual()?.contains(event.target)) visualChanged();
+    if ((event.target as Element).matches('.tk-docs__source')) return changed();
+    if (visual()?.contains(event.target as Node)) visualChanged();
   });
-  main.addEventListener('change', (event) => doc && event.target.matches('.tk-docs__preview input[type="checkbox"]') && (event.target.toggleAttribute('checked', event.target.checked), visualChanged()));
+  main.addEventListener('change', (event) => doc && (event.target as Element).matches('.tk-docs__preview input[type="checkbox"]') && ((event.target as Element).toggleAttribute('checked', (event.target as HTMLInputElement).checked), visualChanged()));
   main.addEventListener('focusin', (event) => {
-    if (event.target.matches?.('.tk-docs__source')) lastSide = 'source';
-    else if (visual()?.contains(event.target)) lastSide = 'preview';
+    if ((event.target as Element).matches?.('.tk-docs__source')) lastSide = 'source';
+    else if (visual()?.contains(event.target as Node)) lastSide = 'preview';
   });
   // a paste in the visual document is plain text (no styles from elsewhere)
   main.addEventListener('paste', (event) => {
-    if (!visual()?.contains(event.target)) return;
+    if (!visual()?.contains(event.target as Node)) return;
     event.preventDefault();
-    document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+    document.execCommand('insertText', false, event.clipboardData!.getData('text/plain'));
   });
   // a drop from elsewhere is plain text too, at the point of the drop; what is dragged inside the editor (the document or
   // its Markdown) is left to the browser, which moves it with its formatting
   let dragsOwn = false;
   const dragOver = () => (dragsOwn = false);
   main.addEventListener('dragstart', (event) => {
-    if (!visual()?.contains(event.target) && event.target !== source()) return;
+    if (!visual()?.contains(event.target as Node) && event.target !== source()) return;
     dragsOwn = true;
     // on what is dragged too: an element taken out of the page no longer reaches the document
-    event.target.addEventListener('dragend', dragOver, { once: true });
+    event.target!.addEventListener('dragend', dragOver, { once: true });
   });
   // Chrome may end the drag of a text on an element around it, not on the text node
   document.addEventListener('dragend', dragOver, true);
   main.addEventListener('drop', (event) => {
     const own = dragsOwn;
     dragsOwn = false;
-    if (own || !visual()?.contains(event.target)) return;
+    if (own || !visual()?.contains(event.target as Node)) return;
     event.preventDefault();
     const range = rangeAt(event.clientX, event.clientY);
-    const text = event.dataTransfer.getData('text/plain');
+    const text = event.dataTransfer!.getData('text/plain');
     if (!range || !text) return;
-    visual().focus({ preventScroll: true });
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
+    visual()!.focus({ preventScroll: true });
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
     document.execCommand('insertText', false, text);
   });
   main.addEventListener('mousemove', (event) => {
-    if (!doc || mode === 'read' || !main.querySelector('.tk-docs__adder-menu')?.hidden) return;
-    if (event.target.closest?.('[data-doc-adder]')) return;
-    const block = blockOf(event.target);
+    if (!doc || mode === 'read' || !main.querySelector<HTMLElement>('.tk-docs__adder-menu')?.hidden) return;
+    if ((event.target as Element).closest?.('[data-doc-adder]')) return;
+    const block = blockOf(event.target as Node);
     if (block) showAdder(block);
   });
   // the page scrolled: the menu (fixed) would stay behind; its own list scrolling keeps it open
   // (the page scrolls in the shell, above this panel: every scroll of the document is watched)
   document.addEventListener('scroll', (event) => {
-    if (!event.target.closest?.('.tk-docs__adder-menu')) closeAdderMenu();
+    // the document itself, when it is what scrolls, has no closest
+    if (!(event.target as Element).closest?.('.tk-docs__adder-menu')) closeAdderMenu();
   }, true);
   addEventListener('resize', () => closeAdderMenu());
   main.addEventListener('keydown', (event) => {
-    const menu = main.querySelector('.tk-docs__adder-menu');
+    const menu = main.querySelector<HTMLElement>('.tk-docs__adder-menu');
     if (menu && !menu.hidden) {
-      const items = [...menu.querySelectorAll('[data-doc-add]')];
-      const index = items.indexOf(document.activeElement);
+      const items = [...menu.querySelectorAll<HTMLElement>('[data-doc-add]')];
+      const index = items.indexOf(document.activeElement as HTMLElement);
       if (event.key === 'Escape') {
         event.preventDefault();
         closeAdderMenu();
@@ -723,7 +753,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       return;
     }
     // / in an empty line opens the menu of blocks
-    if (event.key === '/' && visual()?.contains(event.target)) {
+    if (event.key === '/' && visual()?.contains(event.target as Node)) {
       const block = currentBlock();
       if (block?.matches('p') && !block.textContent.trim()) {
         event.preventDefault();
@@ -732,22 +762,22 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     }
   });
   main.addEventListener('click', (event) => {
-    if (event.target.closest('[data-doc-adder]')) {
+    if ((event.target as Element).closest('[data-doc-adder]')) {
       event.preventDefault();
-      const menu = main.querySelector('.tk-docs__adder-menu');
+      const menu = main.querySelector<HTMLElement>('.tk-docs__adder-menu')!;
       return menu.hidden ? openAdderMenu(adderBlock) : closeAdderMenu();
     }
-    const add = event.target.closest('[data-doc-add]');
-    if (add) return addBlock(add.dataset.docAdd);
-    if (!event.target.closest('.tk-docs__adder-menu')) closeAdderMenu();
+    const add = (event.target as Element).closest<HTMLElement>('[data-doc-add]');
+    if (add) return addBlock(add.dataset.docAdd!);
+    if (!(event.target as Element).closest('.tk-docs__adder-menu')) closeAdderMenu();
   });
   main.addEventListener('click', (event) => {
     // a link to another document of the design opens it here
-    const anchor = doc && event.target.closest('.tk-md a[href]');
+    const anchor = doc && (event.target as Element).closest('.tk-md a[href]');
     // in the visual editor a link is text to edit: Ctrl (⌘) + click follows it
     if (anchor && mode !== 'read' && !(event.ctrlKey || event.metaKey)) return event.preventDefault();
-    if (!anchor || /^(https?:|#)/.test(anchor.getAttribute('href'))) return;
-    const target = new URL(anchor.getAttribute('href'), `http://x/${doc.path}`).pathname.slice(1);
+    if (!anchor || /^(https?:|#)/.test(anchor.getAttribute('href')!)) return;
+    const target = new URL(anchor.getAttribute('href')!, `http://x/${doc!.path}`).pathname.slice(1);
     if (target.endsWith('.md') && (target.startsWith('documents/') || target.startsWith('architecture/docs/'))) {
       event.preventDefault();
       open(target);
@@ -755,13 +785,13 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   });
   inspector.addEventListener('click', (event) => {
     if (!doc) return;
-    const heading = event.target.closest('[data-heading]');
+    const heading = (event.target as Element).closest<HTMLElement>('[data-heading]');
     if (heading) {
       event.preventDefault();
-      return main.querySelector(`#${CSS.escape(heading.dataset.heading)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return main.querySelector(`#${CSS.escape(heading.dataset.heading!)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    if (event.target.closest('[data-doc-move]')) return move();
-    if (event.target.closest('[data-doc-delete]')) return remove();
+    if ((event.target as Element).closest('[data-doc-move]')) return move();
+    if ((event.target as Element).closest('[data-doc-delete]')) return remove();
   });
   addEventListener('keydown', (event) => {
     if (!doc || document.querySelector('.tk-dialog-backdrop')) return;
@@ -771,11 +801,11 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       event.preventDefault();
       return dirty() && save();
     }
-    if (command && key === 'k' && visual()?.contains(event.target)) {
+    if (command && key === 'k' && visual()?.contains(event.target as Node)) {
       event.preventDefault();
       return format('link');
     }
-    if (mode !== 'edit' || !event.target.matches?.('.tk-docs__source') || !command) return;
+    if (mode !== 'edit' || !(event.target as Element).matches?.('.tk-docs__source') || !command) return;
     const shortcut = { b: 'bold', i: 'italic', k: 'link' }[key];
     if (shortcut) {
       event.preventDefault();
