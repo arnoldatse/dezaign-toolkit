@@ -1,6 +1,6 @@
 # 1. PLAN: DT-42d, typed design
 
-**Status**: decided (see Decisions); 42d-1 done, 42d-2 and 42d-3 to do
+**Status**: decided (see Decisions); 42d-1 done, 42d-2 done (merged), 42d-3 in review
 **File**: `docs/plans/2026-12-22-dt-42d-typed-design.md`
 **Base**: `release/0.2.0` at 83cd7c6
 
@@ -198,7 +198,7 @@ Keep the existing wording elsewhere. Do not touch the model table.
 ## 2.6 42d-3: the toolkit's texts
 
 - **T1**, `scripts/dev/lib/build.mjs` (pure): `dictionaryJsonPath(path)`: `toolkit/lib/i18n/<lang>.js` gives `toolkit/lib/i18n/<lang>.json`; null for `keys.js` and anything else. `build.mjs`: after compiling, import each compiled dictionary from the temporary folder (`pathToFileURL`), write `JSON.stringify(dictionary, null, 2) + '\n'`, and leave its `.js` and `.d.ts` out of the wanted files. `build()` becomes async; keep `process.exitCode` (CR-35).
-- **T2**: a throw-away script makes `keys.ts` and the 8 `<lang>.ts` with `keysFile` and `textsFile` of `core/text-files`, in the current order. Delete the 8 JSON sources. `toolkit-i18n.js` does not change.
+- **T2**: a throw-away script makes `keys.ts` and the 8 `<lang>.ts` with `keysFile` and `textsFile` of `core/text-files`, in the current order. Delete the 8 JSON sources. `toolkit-i18n.js` does not change, except its header comment, which named the JSON as the source (review round 1).
 - **Proof**: each `dist/toolkit/lib/i18n/<lang>.json` is byte-identical to the file at the base commit. Put the result in the pull request.
 - Also: line 107 of the `design-toolkit` skill (where the toolkit's texts live), `docs/ARCHITECTURE.md`, ADR-0002 amendment (the build generates JSON).
 

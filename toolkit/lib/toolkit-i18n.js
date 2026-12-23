@@ -1,6 +1,7 @@
 // The language of the toolkit itself (toolbar, board, frame, themes, comments, preferences, the modes) - not the design's
-// languages. Every text of the toolkit is a key of lib/i18n/<lang>.json. The language is the one chosen in the preferences
-// or the toolbar's View menu (kept in this browser), else the browser's language when the toolkit has it, else English.
+// languages. Every text of the toolkit is a key of lib/i18n/<lang>.ts, served as <lang>.json.
+// The language is the one chosen in the preferences or the toolbar's View menu (kept in this browser), else the browser's
+// language when the toolkit has it, else English.
 //   tt('key', { n: 3 })                      a text, with its {placeholders}
 //   <span data-tt="key"></span>               translated by translateTooling(root)
 //   data-tt-attr="aria-label:key; title:key"  attributes

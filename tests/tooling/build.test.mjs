@@ -3,9 +3,9 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { ATTEMPTS, BUSY, STALE_AFTER, TSC_TIMEOUT, compilationFailure, differences, isCompiled, isPureSource, isStaged, isTypeSource, javaScriptPath, leftOver, publishedManifest, isStaleTempFolder, removeStaleTempFolders, syncPlan, unwantedFolders, whenFree, writtenTwice } from '../../scripts/dev/lib/build.mjs';
+import { ATTEMPTS, BUSY, STALE_AFTER, TSC_TIMEOUT, compilationFailure, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, isTypeSource, javaScriptPath, leftOver, publishedManifest, isStaleTempFolder, removeStaleTempFolders, syncPlan, unwantedFolders, whenFree, writtenTwice } from '../../scripts/dev/lib/build.mjs';
 import { childEnvironment, hasGit, makeGit, makeTempFolder } from '../e2e/helpers/design-fixture.mjs';
 import { ROOT, repository, runScript, scriptEnvironment, write } from './helpers/repository.mjs';
 
@@ -34,6 +34,20 @@ const PLAIN_DIST = [
 const TYPED = {
   'toolkit/tools/core/a.mts': 'export const a: number = 1;\n',
   'toolkit/lib/core/b.ts': 'export const b = (value: string): string => value;\n',
+};
+
+/** Texts of the toolkit: the keys and two languages, in the form of the real ones. */
+const keysSource = (...keys) => `export const StringKeys = {\n${keys.map((key) => `  '${key}': '${key}',\n`).join('')}} as const;
+export type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];
+export type StringsType = Record<StringKeys, string>;\n`;
+const textsSource = (lang, texts) => `import type { StringsType } from './keys.js';
+const ${lang}: StringsType = {
+${Object.entries(texts).map(([key, value]) => `  '${key}': '${value}',\n`).join('')}};
+export default ${lang};\n`;
+const TEXTS = {
+  'toolkit/lib/i18n/keys.ts': keysSource('b.title', 'a.count'),
+  'toolkit/lib/i18n/en.ts': textsSource('en', { 'b.title': 'Title', 'a.count': '{n} items' }),
+  'toolkit/lib/i18n/fr.ts': textsSource('fr', { 'b.title': "L\\'été", 'a.count': '{n} éléments' }),
 };
 
 const build = (root) => {
@@ -80,6 +94,65 @@ describe('the build', () => {
     assert.equal(read(root, 'dist/toolkit/lib/core/b.d.ts'), 'export declare const b: (value: string) => string;\n');
   }));
 
+  test('the texts of the toolkit are published as JSON, with keys.js and its declaration and no <lang>.js', () => repository({ ...PLAIN, ...TEXTS }, (root) => {
+    built(root);
+    assert.deepEqual(listed(root), [...PLAIN_DIST, 'toolkit/lib/i18n/en.json', 'toolkit/lib/i18n/fr.json', 'toolkit/lib/i18n/keys.d.ts', 'toolkit/lib/i18n/keys.js'].sort());
+    // the order of the file, two spaces of indentation and a final newline
+    assert.equal(read(root, 'dist/toolkit/lib/i18n/fr.json'), '{\n  "b.title": "L\'été",\n  "a.count": "{n} éléments"\n}\n');
+    assert.deepEqual(leftovers(root), []);
+    write(root, { 'toolkit/lib/i18n/en.ts': textsSource('en', { 'b.title': 'Other', 'a.count': '{n} items' }) });
+    built(root);
+    assert.equal(read(root, 'dist/toolkit/lib/i18n/en.json'), '{\n  "b.title": "Other",\n  "a.count": "{n} items"\n}\n');
+  }));
+
+  test('a language of the toolkit with a missing or an extra key fails the build, and dist/ is as it was', () => repository(PLAIN, (root) => {
+    cpSync(join(ROOT, 'toolkit', 'lib', 'i18n'), join(root, 'toolkit', 'lib', 'i18n'), { recursive: true });
+    built(root);
+    const before = read(root, 'dist/toolkit/lib/i18n/fr.json');
+    const french = read(root, 'toolkit/lib/i18n/fr.ts');
+    const changes = {
+      TS2741: french.replace(/\n {2}'nav\.label': [^\n]*/, ''),
+      TS2353: french.replace('\n};', "\n  'no.such.key': 'x',\n};"),
+    };
+    for (const [code, text] of Object.entries(changes)) {
+      assert.notEqual(text, french, code);
+      write(root, { 'toolkit/lib/i18n/fr.ts': text });
+      const result = build(root);
+      assert.equal(result.status, 1, code);
+      assert.match(result.output, new RegExp(`toolkit/lib/i18n/fr\\.ts\\(\\d+,\\d+\\): error ${code}:`), code);
+      assert.equal(read(root, 'dist/toolkit/lib/i18n/fr.json'), before);
+    }
+  }));
+
+  test('a JSON file left beside its dictionary is refused, and dist/ is as it was', () => repository({ ...PLAIN, ...TEXTS, 'toolkit/lib/i18n/en.json': '{}\n' }, (root) => {
+    const refusal = { status: 1, output: 'Build: a JSON file and a dictionary give the same output: toolkit/lib/i18n/en.json\n' };
+    assert.deepEqual(build(root), refusal);
+    assert.equal(existsSync(join(root, 'dist')), false);
+    assert.deepEqual(leftovers(root), []);
+    rmSync(join(root, 'toolkit', 'lib', 'i18n', 'en.json'));
+    built(root);
+    const before = [listed(root), read(root, 'dist/toolkit/lib/i18n/en.json')];
+    write(root, { 'toolkit/lib/i18n/en.json': '{}\n' });
+    assert.deepEqual(build(root), refusal);
+    assert.deepEqual([listed(root), read(root, 'dist/toolkit/lib/i18n/en.json')], before);
+    assert.deepEqual(leftovers(root), []);
+  }));
+
+  test('a dictionary that does not export its texts, or cannot be loaded, is named; dist/ is as it was', () => repository({ ...PLAIN, ...TEXTS }, (root) => {
+    built(root);
+    const before = [listed(root), read(root, 'dist/toolkit/lib/i18n/en.json')];
+    const failures = {
+      'export {};\n': 'Build: toolkit/lib/i18n/en.ts does not export its texts by default\n',
+      "export default {};\nthrow new Error('boom');\n": 'Build: toolkit/lib/i18n/en.ts could not be loaded: boom\n',
+    };
+    for (const [source, output] of Object.entries(failures)) {
+      write(root, { 'toolkit/lib/i18n/en.ts': source });
+      assert.deepEqual(build(root), { status: 1, output });
+      assert.deepEqual([listed(root), read(root, 'dist/toolkit/lib/i18n/en.json')], before);
+      assert.deepEqual(leftovers(root), []);
+    }
+  }));
+
   test('a type error: exit 1, and dist/ is as it was', () => repository(PLAIN, (root) => {
     built(root);
     write(root, { 'toolkit/lib/plain.js': 'changed\n', 'toolkit/tools/core/a.mts': "export const a: number = 'x';\n" });
@@ -111,7 +184,7 @@ describe('the build', () => {
     assert.equal(listed(root, 'folders').includes('toolkit/lib/core'), false, 'the emptied folder is removed');
   }));
 
-  test('a second build writes nothing', () => repository({ ...PLAIN, ...TYPED }, (root) => {
+  test('a second build writes nothing', () => repository({ ...PLAIN, ...TYPED, ...TEXTS }, (root) => {
     built(root);
     const old = new Date('2000-01-01T00:00:00Z');
     for (const path of listed(root)) utimesSync(join(root, 'dist', path), old, old);
@@ -285,6 +358,19 @@ describe('the rules of the build', () => {
     const left = ['toolkit/a.ts', 'bin/a.mts', 'content/ui/screenshots/a.png', 'content/.delivery/a', 'package.json', 'docs/a.md', '.agents/agents/planner.md', 'README.fr.md'];
     assert.deepEqual(copied.map(isStaged), copied.map(() => true));
     assert.deepEqual(left.map(isStaged), left.map(() => false));
+  });
+
+  test('a compiled dictionary of the toolkit is published as JSON, and nothing else', () => {
+    assert.deepEqual(['toolkit/lib/i18n/en.js', 'toolkit/lib/i18n/pt-BR.js'].map(dictionaryJsonPath), ['toolkit/lib/i18n/en.json', 'toolkit/lib/i18n/pt-BR.json']);
+    const others = ['toolkit/lib/i18n/keys.js', 'toolkit/lib/i18n/en.d.ts', 'toolkit/lib/i18n/en.mjs', 'toolkit/lib/i18n/x/en.js', 'toolkit/lib/en.js', 'content/ui/i18n/en.js'];
+    assert.deepEqual(others.map(dictionaryJsonPath), others.map(() => null));
+  });
+
+  test('the JSON of a dictionary: its texts in their order; anything but a plain object of texts is refused', () => {
+    assert.equal(dictionaryJson('x/en.ts', { b: 'two', a: 'one' }), '{\n  "b": "two",\n  "a": "one"\n}\n');
+    for (const texts of [undefined, null, 'a', 3, ['a'], () => 'a', new Map([['a', 'b']]), {}, { a: 'one', b: 2 }, { a: { b: 'c' } }]) {
+      assert.throws(() => dictionaryJson('x/en.ts', texts), { message: 'Build: x/en.ts does not export its texts by default' });
+    }
   });
 
   test('a link in dist/ is removed, never written through', () => {
