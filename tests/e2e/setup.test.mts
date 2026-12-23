@@ -3,8 +3,8 @@
 // checkout has more than the package): the tests fix the report lines that do not, and the shipped files.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, delimiter, join } from 'node:path';
 import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/design-fixture.mts';
 
 const { version }: { version: string } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -23,7 +23,34 @@ const withTemp = <T,>(work: (dir: string) => T) => {
   }
 };
 
+// a `pnpm` that only writes down how it was run, in a folder of its own to put first on PATH: nothing is installed, no network
+function stubPnpm(dir: string) {
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'stub.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync(new URL('ran.json', import.meta.url), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));\n");
+  if (process.platform === 'win32') writeFileSync(join(dir, 'pnpm.cmd'), `@"${process.execPath}" "%~dp0stub.mjs" %*\r\n`);
+  else {
+    writeFileSync(join(dir, 'pnpm'), `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/stub.mjs" "$@"\n`);
+    chmodSync(join(dir, 'pnpm'), 0o755);
+  }
+  // under the name the environment has it (Path on Windows): two would leave the system to pick one
+  const name = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+  return { [name]: `${dir}${delimiter}${process.env[name] ?? ''}` };
+}
+
 describe('init', () => {
+  test('in a pnpm project it runs pnpm install where it wrote the package.json, not npm', () => withTemp((dir) => {
+    const app = join(dir, 'app');
+    mkdirSync(app);
+    writeFileSync(join(app, 'package.json'), '{"name":"shop"}\n');
+    writeFileSync(join(app, 'pnpm-lock.yaml'), '');
+    const env = stubPnpm(join(dir, 'bin'));
+    const result = runCli(['init', '--empty', '--yes', '--root'], { cwd: app, env });
+    assert.deepEqual([result.status, result.stderr, result.stdout.split('\n')[0]!.startsWith('pnpm install in ')], [0, '', true]);
+    const ran: { args: string[]; cwd: string } = JSON.parse(readFileSync(join(dir, 'bin', 'ran.json'), 'utf8'));
+    assert.deepEqual({ args: ran.args, cwd: realpathSync.native(ran.cwd) }, { args: ['install'], cwd: realpathSync.native(app) });
+    assert.equal(existsSync(join(app, 'package-lock.json')), false);
+  }));
+
   test('creates an empty design in design/, its package.json, its .gitignore and the review agent', () => withTemp((dir) => {
     const result = runCli(['init', '--empty', ...ARGS], { cwd: dir });
     assert.equal(result.status, 0);

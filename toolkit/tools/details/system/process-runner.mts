@@ -1,13 +1,15 @@
 // The ProcessRunner port (app/ports.mts): a program and an array of arguments, run without a shell. On Windows the adapter finds
 // the program itself, in the absolute folders of PATH (the system would look in the working folder first, so a git.exe of a cloned
-// repository would run). One exception to "no shell": a program that exists only as a .cmd script (npm) needs cmd.exe, so the
-// adapter escapes every argument for it. git, gh and glab are never run through cmd.exe: their titles and bodies hold the
-// characters it reads.
+// repository would run). One exception to "no shell": a program that exists only as a .cmd script (a package manager) needs
+// cmd.exe, so the adapter escapes every argument for it, and tells cmd.exe not to look in the working folder for what the script
+// calls by its bare name (node). git, gh and glab are never run through cmd.exe: their titles and bodies hold the characters it
+// reads.
 import { spawn } from 'node:child_process';
 import { lstatSync, statSync } from 'node:fs';
 import { delimiter, extname, isAbsolute, join, normalize } from 'node:path';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import type { ProcessResult, ProcessRunner, RunOptions } from '../../app/ports.mjs';
+import { PACKAGE_MANAGERS } from '../../core/setup.mjs';
 
 /** How the lookup of Windows examines a file (the tests make it fail). */
 export interface FileSystem {
@@ -24,7 +26,7 @@ export interface ProcessRunnerOptions {
 
 /** The most bytes kept of each output stream (the default of `spawnSync`, which 0.1.x used). */
 export const MAX_OUTPUT = 1024 * 1024;
-const SCRIPT_PROGRAMS = ['npm'];
+const SCRIPT_PROGRAMS: readonly string[] = PACKAGE_MANAGERS;
 const SCRIPTS = ['.bat', '.cmd'];
 const EXTENSIONS = ['.com', '.exe', ...SCRIPTS];
 const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
@@ -116,7 +118,9 @@ export class NodeProcessRunner implements ProcessRunner {
   #startScript(script: string, args: string[], options: SpawnOptions) {
     const line = [normalize(script).replace(CMD_META, '^$1'), ...args.map(escapeArgument)].join(' ');
     const shell = variable(this.env, 'COMSPEC') ?? join(variable(this.env, 'SYSTEMROOT') ?? 'C:\\Windows', 'System32', 'cmd.exe');
-    return spawn(shell, ['/d', '/s', '/c', `"${line}"`], { ...options, windowsVerbatimArguments: true });
+    // a script calls `node` by its bare name: without this cmd.exe would run a node.cmd of the working folder (a repository)
+    const env = { ...options.env, NoDefaultCurrentDirectoryInExePath: '1' };
+    return spawn(shell, ['/d', '/s', '/c', `"${line}"`], { ...options, env, windowsVerbatimArguments: true });
   }
 
   #wait(child: ChildProcess): Promise<ProcessResult> {

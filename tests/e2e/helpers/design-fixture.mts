@@ -64,12 +64,12 @@ export function listFiles(dir: string): string[] {
 
 /**
  * The environment of a child process: ours, without what changes the toolkit's behavior (PORT, NODE_OPTIONS, the design
- * folder, npm's dry-run and pr options) and without the inherited GIT_* variables (a test started by git, from a hook or a rebase, would otherwise work on
+ * folder, the version init writes, npm's dry-run and pr options) and without the inherited GIT_* variables (a test started by git, from a hook or a rebase, would otherwise work on
  * the real repository instead of its copy); then `extra`, as given.
  */
 export function childEnvironment(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  const dropped = ['PORT', 'NODE_OPTIONS', 'DEZAIGN_CONTENT', 'NPM_CONFIG_DRY_RUN', 'NPM_CONFIG_PR'];
+  const dropped = ['PORT', 'NODE_OPTIONS', 'DEZAIGN_CONTENT', 'DEZAIGN_SPEC', 'NPM_CONFIG_DRY_RUN', 'NPM_CONFIG_PR'];
   // in any case: Windows reads a variable whatever the case of its name
   for (const name of Object.keys(env)) if (name.toUpperCase().startsWith('GIT_') || dropped.includes(name.toUpperCase().replace('NPM_CONFIG_DRY-RUN', 'NPM_CONFIG_DRY_RUN'))) delete env[name];
   return { ...env, ...extra };

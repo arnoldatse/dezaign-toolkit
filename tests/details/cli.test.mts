@@ -611,6 +611,20 @@ describe('the setup', () => {
     }
   });
 
+  test('only DEZAIGN_SPEC replaces a toolkit declared from a folder', async () => {
+    for (const [environment, written] of [[{}, 'file:../dz'], [{ DEZAIGN_SPEC: 'file:x' }, 'file:x']] satisfies [Record<string, string>, string][]) {
+      const temp = mkdtempSync(join(tmpdir(), 'dezaign-setup-'));
+      try {
+        writeFileSync(join(temp, 'package.json'), '{"devDependencies":{"dezaign-toolkit":"file:../dz"}}');
+        const commands = setupCommands({ packageFolder: DIST, current: temp, output: new MemoryOutput(), prompt: new ScriptedPrompt([], false), environment: childEnvironment({ ...environment, GIT_CEILING_DIRECTORIES: dirname(temp) }) });
+        await commands.init(['--empty', '--yes', '--root', '--no-install']);
+        assert.equal((readJson(join(temp, 'package.json')) as Manifest).devDependencies['dezaign-toolkit'], written);
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    }
+  });
+
   test('init, then skills, in a folder of its own', async () => {
     const temp = mkdtempSync(join(tmpdir(), 'dezaign-setup-'));
     try {

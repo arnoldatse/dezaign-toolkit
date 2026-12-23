@@ -1,7 +1,7 @@
 // Installs the design in a repository, when the toolkit is used as a package (bin/dezaign.mts, the commands dezaign-toolkit and dezaign):
 //   init    creates design/ from the example design (content/ of the package), adds the scripts to a package.json (the
 //           repository's own for a JavaScript project, else design/package.json), the .gitignore lines, the skills and
-//           the review agent, a short note in AGENTS.md / CLAUDE.md, then runs npm install. It never overwrites a design
+//           the review agent, a short note in AGENTS.md / CLAUDE.md, then installs the packages. It never overwrites a design
 //           nor a script of the project, and never commits.
 //   adopt   a design/ folder cloned from the toolkit (design/toolkit/ and design/content/) becomes this install: the
 //           design moves up to design/, the copy of the toolkit goes.

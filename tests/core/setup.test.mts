@@ -215,8 +215,8 @@ test('the errors of init and adopt: the texts of 0.1.x', () => {
 });
 
 test('adopt: what goes (the copy of the toolkit and its repository files, never content), what clashes, what is said, whether the answer stops it', () => {
-  const names = ['content', 'toolkit', '.agents', 'node_modules', 'README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', '.gitignore', '.gitattributes', 'ui', 'notes.md', 'toolkit2', 'LICENSE.txt'];
-  assert.deepEqual(s.adoptedCopies(names), ['toolkit', '.agents', 'node_modules', 'README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', '.gitignore', '.gitattributes']);
+  const names = ['content', 'toolkit', '.agents', 'node_modules', 'README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb', '.gitignore', '.gitattributes', 'ui', 'notes.md', 'toolkit2', 'LICENSE.txt', 'my-yarn.lock'];
+  assert.deepEqual(s.adoptedCopies(names), ['toolkit', '.agents', 'node_modules', 'README.md', 'README.fr.md', 'LICENSE', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb', '.gitignore', '.gitattributes']);
   assert.deepEqual(s.adoptClash(['design.json', 'ui', 'content', 'documents'], (name) => ['ui', 'content', 'documents'].includes(name)), ['ui', 'documents']);
   assert.deepEqual(s.adoptClash(['ui'], () => false), []);
   assert.equal(s.adoptSummary('design', ['design.json', 'ui'], ['toolkit', 'package.json']), 'design/content/ (design.json, ui) moves to design/;\nremoved from design/: toolkit, package.json (the toolkit comes from the package from now on).');
@@ -252,8 +252,10 @@ test('what the setup commands say and ask, word for word', () => {
   assert.equal(s.ADOPT_QUESTION, 'Go on? [y/N]');
   assert.equal(s.adoptDryRunLine(false), 'Dry run: nothing changed.');
   assert.equal(s.ADOPT_STOPPED_LINE, 'Stopped: nothing changed.');
-  assert.equal(s.npmInstallLine('R:/repo'), 'npm install in R:/repo…');
-  assert.equal(s.NPM_INSTALL_FAILED_LINE, 'npm install did not finish: run it again there.');
+  assert.deepEqual(s.PACKAGE_MANAGERS.map((manager) => s.installLine(manager, 'R:/repo')), ['npm install in R:/repo…', 'pnpm install in R:/repo…', 'yarn install in R:/repo…', 'bun install in R:/repo…']);
+  assert.deepEqual(s.PACKAGE_MANAGERS.map((manager) => s.installProblemLine(manager, 'R:/repo', 1)), ['npm install did not finish: run it again there.', 'pnpm install did not finish: run it again there.', 'yarn install did not finish: run it again there.', 'bun install did not finish: run it again there.']);
+  assert.equal(s.installProblemLine('yarn', 'R:/repo', null, 'spawn yarn ENOENT'), 'yarn install could not run (spawn yarn ENOENT): install yarn if it is missing, then run yarn install in R:/repo.');
+  assert.equal(s.installProblemLine('yarn', 'R:/repo', null), 'yarn install did not finish: run it again there.');
   assert.equal(s.DONE_LINE, '\nDone:');
 });
 
@@ -308,4 +310,57 @@ test('the scripts of the repository refuse any other character; design/package.j
   }
   // the message shows the folder as --dir wrote it, the check reads its path
   refused(() => s.checkScriptDir('.\\a$b', 'a$b', false), 'setup-script-dir', scriptDirMessage('.\\a$b'), { dir: '.\\a$b' });
+});
+
+test('the package managers and the lock files that show them, frozen', () => {
+  assert.deepEqual([...s.PACKAGE_MANAGERS], ['npm', 'pnpm', 'yarn', 'bun']);
+  assert.deepEqual({ ...s.LOCK_FILES }, { pnpm: ['pnpm-lock.yaml'], yarn: ['yarn.lock'], bun: ['bun.lock', 'bun.lockb'] });
+  assert.deepEqual([...s.LOCK_FILE_NAMES], ['pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb']);
+  assert.deepEqual([s.PACKAGE_MANAGERS, s.LOCK_FILES, ...Object.values(s.LOCK_FILES), s.LOCK_FILE_NAMES].map(Object.isFrozen), [true, true, true, true, true, true]);
+});
+
+const managerOf = (declared: unknown, ...files: string[]) => s.packageManagerOf(declared, (name) => files.includes(name));
+
+test('the package manager: the one "packageManager" names, before the lock files', () => {
+  assert.deepEqual(['npm@11.0.0', 'pnpm@10.1.0+sha512.abc', 'yarn@4.0.0', 'bun@1.2.0', 'pnpm'].map((declared) => managerOf(declared)), ['npm', 'pnpm', 'yarn', 'bun', 'pnpm']);
+  assert.deepEqual([managerOf('npm@11.0.0', 'pnpm-lock.yaml'), managerOf('yarn@1.22.0', 'pnpm-lock.yaml', 'bun.lock')], ['npm', 'yarn']);
+});
+
+test('the package manager: without an exact name, the lock file (pnpm, yarn, then bun), else npm', () => {
+  assert.deepEqual([['pnpm-lock.yaml'], ['yarn.lock'], ['bun.lock'], ['bun.lockb'], ['package-lock.json'], []].map((files) => managerOf(undefined, ...files)), ['pnpm', 'yarn', 'bun', 'bun', 'npm', 'npm']);
+  assert.deepEqual([managerOf(undefined, 'bun.lock', 'yarn.lock', 'pnpm-lock.yaml'), managerOf(undefined, 'bun.lockb', 'yarn.lock')], ['pnpm', 'yarn']);
+  const notNames = ['PNPM@10', ' pnpm@10', 'pnpm10', 'cnpm@9', 'constructor', '', '@10', 5, null, ['pnpm'], { name: 'pnpm' }];
+  assert.deepEqual(notNames.map((declared) => managerOf(declared, 'yarn.lock')), notNames.map(() => 'yarn'));
+  assert.equal(managerOf('deno@2'), 'npm');
+});
+
+test('the version of the toolkit: a declared one that does not come from the registry is kept', () => {
+  const kept = [
+    'file:../dezaign-toolkit', 'link:../dezaign-toolkit', 'workspace:*', 'workspace:^', 'catalog:', 'catalog:design', 'portal:../x',
+    'git+ssh://git@github.com/a/b.git', 'git://github.com/a/b.git', 'github:a/b#v1', 'https://example.com/toolkit.tgz', 'a/b', 'a/b#semver:^1',
+    './toolkit', '../toolkit', '/opt/toolkit', '~/toolkit', 'C:\\toolkit', '..\\toolkit', '.', '..', '.toolkit', '...', 'toolkit.tgz', 'toolkit.tar.gz', 'toolkit.TAR', ' file:../x ', '\t.toolkit\n', ' toolkit.tgz ',
+  ];
+  assert.deepEqual(kept.map((declared) => s.toolkitSpec(declared, '^9.9.9', false)), kept);
+});
+
+test('the version of the toolkit: a registry one, or none, gets the written one', () => {
+  const replaced = ['^0.1.0', '~0.2.0', '0.2.0', 'v0.2.0', '>=0.1.0 <1', '^0.1 || ^0.2', '1.x', '*', '', 'latest', '0.2.0-beta.1+build', 'npm:other@^1', 'npm:@scope/other@1', '>=0.1.0, <1', '\t^1', '^1\n', ' 0.2.0 ', 'NPM:x@1', ' npm:@scope/other@1 ', undefined, null, 5, ['file:x']];
+  assert.deepEqual(replaced.map((declared) => s.toolkitSpec(declared, '^9.9.9', false)), replaced.map(() => '^9.9.9'));
+});
+
+test('whether a declared toolkit is kept, and the note of a package.json that gets no devDependency', () => {
+  assert.deepEqual([s.keepsToolkit('workspace:*', false), s.keepsToolkit('workspace:*', true), s.keepsToolkit('^0.1.0', false), s.keepsToolkit(undefined, false)], [true, false, false, false]);
+  assert.deepEqual([s.scriptsNote(true, false), s.scriptsNote(false, false)], ['scripts serve, check…', 'scripts design, design:check…']);
+});
+
+test('the version of the toolkit: an explicit one (DEZAIGN_SPEC) replaces any declared one', () => {
+  assert.deepEqual(['file:../x', 'workspace:*', '^0.1.0', undefined].map((declared) => s.toolkitSpec(declared, 'file:asked', true)), ['file:asked', 'file:asked', 'file:asked', 'file:asked']);
+});
+
+test('the devDependencies to write: none beside a kept toolkit of "dependencies", else the declared one when kept, else the written one', () => {
+  const written = (dependencies: Record<string, unknown> | undefined, devDependencies: Record<string, string> | undefined, explicit = false) => s.devDependenciesWithToolkit(dependencies, devDependencies, '^9.9.9', explicit);
+  assert.equal(written({ 'dezaign-toolkit': 'workspace:*' }, { other: '1' }), null);
+  assert.deepEqual(written(undefined, { other: '1', 'dezaign-toolkit': 'file:../x' }), { other: '1', 'dezaign-toolkit': 'file:../x' });
+  assert.deepEqual(written({ 'dezaign-toolkit': '^0.1.0' }, undefined), { 'dezaign-toolkit': '^9.9.9' });
+  assert.deepEqual(written({ 'dezaign-toolkit': 'file:../x' }, undefined, true), { 'dezaign-toolkit': '^9.9.9' });
 });
