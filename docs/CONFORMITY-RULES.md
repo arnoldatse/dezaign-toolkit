@@ -766,3 +766,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/e2e/`.
 - **Check**: review; `grep -rn "browser.newPage" tests/e2e` finds none.
 - **Source**: the test guardian's round 1 on DT-42d F2 (2026-12-23).
+
+### CR-96 — The header of a shipped skill or agent is valid YAML
+
+- **Rule**: an unquoted value of the header of a shipped skill or agent holds no colon followed by a space (nor ends with a colon) and no space followed by `#`, and starts with no YAML indicator (`[ ] { } & * ! | > % @`, backtick, comma); a quoted value ends with its quote.
+- **Risk**: a tool that reads YAML strictly ignores the whole file without saying so.
+- **Scope**: `.agents/`.
+- **Check**: `tests/tooling/shipped-headers.test.mjs`.
+- **Source**: the conformity guardian's round 1 on DT-42d-2 (2026-12-23).

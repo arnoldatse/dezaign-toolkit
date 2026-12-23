@@ -4,7 +4,7 @@
 
 # Dezaign Toolkit
 
-Concevez les écrans de votre application **dans son propre dépôt**, sous forme de simples pages HTML, CSS et JavaScript, avec **n'importe quel agent de code**, et transmettez-les au développement sous une forme optimisée pour que même un modèle modeste puisse les implémenter, en limitant au maximum les erreurs d'implémentation et les écarts avec le design.
+Concevez les écrans de votre application **dans son propre dépôt**, sous forme de simples pages HTML, CSS et TypeScript (ou JavaScript), avec **n'importe quel agent de code**, et transmettez-les au développement sous une forme optimisée pour que même un modèle modeste puisse les implémenter, en limitant au maximum les erreurs d'implémentation et les écarts avec le design.
 
 ## Designer tout le projet, pas seulement ses écrans
 
@@ -22,7 +22,7 @@ Les fournisseurs d'agents proposent désormais leurs propres outils de design : 
 
 Dezaign Toolkit garde le design là où se trouve le code, dans un dossier `design/` du dépôt, fait de fichiers que tout agent et toute personne peuvent lire :
 
-- **Aucun enfermement** : de simples pages web, sans framework, sans build, sans compte. Tout agent qui lit et écrit des fichiers peut concevoir avec ; n'importe qui peut l'ouvrir dans un navigateur.
+- **Aucun enfermement** : de simples pages web, sans framework, sans build (le serveur local compile le TypeScript), sans compte. Tout agent qui lit et écrit des fichiers peut concevoir avec ; n'importe qui peut l'ouvrir dans un navigateur.
 - **Fait pour être implémenté** : chaque page est livrée avec une courte spécification (`page.md`), des marqueurs de section dans son balisage, des design tokens au lieu de valeurs brutes, chaque texte derrière une clé, des captures d'écran de chaque état, langue et viewport, et des captures de mesure avec les espacements exacts. Une session de développement lit quelques fichiers et images et reconstruit l'écran dans le framework de l'application sans rien deviner, même avec un modèle moins performant.
 - **Peu coûteux à modifier** : une couleur est un token, un texte est une clé, un élément utilisé sur dix pages est un composant.
 - **Rien ne se perd** : chaque décision du responsable du design est consignée avec sa raison, et chaque changement de design est reporté dans votre backlog sous forme de ticket.
@@ -112,7 +112,7 @@ Le dépôt contient ce dont votre agent a besoin, dans `.agents/` (le dossier du
 
 ## Installation
 
-Prérequis : git, Node.js 26 ou ultérieur, et Chrome ou Edge pour les captures d'écran (rien n'est téléchargé).
+Prérequis : git, Node.js 26 ou ultérieur, et Chrome ou Edge pour les captures d'écran (rien n'est téléchargé). TypeScript est fourni avec la boîte à outils.
 
 1. **Installez-le** à la racine du dépôt de votre projet :
 
@@ -142,7 +142,7 @@ Prérequis : git, Node.js 26 ou ultérieur, et Chrome ou Edge pour les captures 
 
 **Le design dans son propre dépôt ?** Indiquez `"delivery": { "repository": "<le dépôt des développeurs>" }` dans `design.json`, puis `npx dezaign deliver ui` (skill `design-toolkit`, « Delivering the design »).
 
-**Mettez à jour** avec `npm install --save-dev dezaign-toolkit@latest` (dans le dossier du `package.json` qui porte la boîte à outils : `design/` pour un projet qui n’est pas en JavaScript), puis `npx dezaign migrate` (un design fait avec une version plus ancienne) et `npx dezaign skills` (les nouvelles skills) : votre design reste intact. **Vous avez déjà cloné la boîte à outils dans `design/` ?** `npx dezaign-toolkit adopt` la passe à cette installation (il garde votre design et retire la copie de la boîte à outils). **La boîte à outils s'utilise par npm** (ou `npx dezaign-toolkit adopt`) : un clone de ce dépôt ne sert qu'à développer la boîte à outils, avec `npm ci`, puis `npm run serve` (son design d'exemple est dans `content/`).
+**Mettez à jour** avec `npm install --save-dev dezaign-toolkit@latest` (dans le dossier du `package.json` qui porte la boîte à outils : `design/` pour un projet qui n’est pas en JavaScript), puis `npx dezaign migrate` (un design fait avec une version plus ancienne) et `npx dezaign skills` (les nouvelles skills) : votre design reste intact. **Vous avez déjà cloné la boîte à outils dans `design/` ?** `npx dezaign-toolkit adopt` la passe à cette installation (il garde votre design et retire la copie de la boîte à outils). **La boîte à outils s'utilise par npm** (ou `npx dezaign-toolkit adopt`) : un clone de ce dépôt ne sert qu'à développer la boîte à outils, avec `npm ci`, puis `npm run serve` (son design d'exemple est dans `content/`). **Un design en JavaScript et JSON continue de fonctionner** (`migrate` convertit ses textes en TypeScript). Si votre projet a son propre `tsconfig.json`, excluez-y `design/` (ainsi que son dossier de sortie, comme `dist`, s'il n'a pas encore d'`exclude`) ; et `/lib/dom.js` appartient désormais à la boîte à outils : un `design/ui/lib/dom.js` à vous n'est plus servi.
 
 ## Commandes du quotidien
 

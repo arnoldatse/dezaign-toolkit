@@ -409,3 +409,21 @@ test('no tsc program of a check is left running', async () => {
   await noProgramLeft();
   assert.equal(running(), 0);
 });
+
+// the files the shipped skill shows (CR-79)
+const skillPage = () => readFileSync(join(ROOT, '.agents/skills/design-toolkit/references/structure.md'), 'utf8').replaceAll('\r\n', '\n');
+const skillBlocks = (from, to, kind) => {
+  const page = skillPage();
+  const section = page.slice(page.indexOf(from), page.indexOf(to));
+  return [...section.matchAll(new RegExp(`^\`\`\`${kind}\\n([\\s\\S]*?)^\`\`\`$`, 'gm'))].map((found) => found[1]);
+};
+
+test('the scripts the shipped skill shows have no type error, and its tsconfig.json is that of the example design', async () => {
+  const [component, pageScript, ...others] = skillBlocks('## Scripts: TypeScript', '## Texts: i18n/', 'ts');
+  assert.deepEqual(others, []);
+  const [keys] = skillBlocks('## Texts: i18n/', '## Tokens:', 'ts');
+  assert.deepEqual(await problemsOf({ 'ui/components/tag/tag.ts': component, 'ui/pages/notes/page.ts': pageScript, 'ui/i18n/keys.ts': keys }, shippedLibrary()), []);
+  const [tsconfig, ...more] = skillBlocks('## Scripts: TypeScript', '## Texts: i18n/', 'json');
+  assert.deepEqual(more, []);
+  assert.equal(tsconfig, readFileSync(join(ROOT, 'content/tsconfig.json'), 'utf8').replaceAll('\r\n', '\n'));
+});

@@ -57,6 +57,7 @@ Files and folders of the design are real ones, or links that stay inside it: cop
 ```
 
 - Paths are absolute from `design/` (the server's root).
+- A live page adds `<script type="module" src="page.js"></script>` after the runtime; write it in `page.ts` ("Scripts: TypeScript").
 - `data-states` on `<body>`: every state of the page, the first one is the default; the toolbar lists them.
 - `data-show-in="empty error"`: the element is shown only in those states. A section without it is always shown.
 - A state that changes a detail rather than a section can be styled on `body[data-state='error'] .field__input`.
@@ -139,7 +140,7 @@ Every language is shot. One scenario per state, plus the interactions the owner 
 
 | File | Content |
 |---|---|
-| `<id>.js` | `defineComponent('ds-<id>', ({ attrs, slots }) => \`…markup…\`)`: renders once from its attributes and children, light DOM |
+| `<id>.ts` (or `<id>.js`) | `defineComponent<Attributes>('ds-<id>', ({ attrs, slots }) => \`…markup…\`)`: renders once from its attributes and children, light DOM |
 | `<id>.css` | `.<id>` block, its component tokens first, then elements, variants (`--modifier`) and states |
 | `<id>.md` | the contract (template below) |
 | `demo.html` | every variant and state side by side (links `/lib/demo.css` for the demo layout) |
@@ -150,7 +151,7 @@ Children: an element with `slot="actions"` goes to `slots.actions`, the rest to 
 ### Adding a component
 
 1. Create the folder and its five files (copy `button/` as a model).
-2. Add `import './<id>/<id>.js';` to `components/index.js` and `@import url('/components/<id>/<id>.css');` to `components/components.css`.
+2. Add `import './<id>/<id>.js';` (also for `<id>.ts`) to `components/index.js` and `@import url('/components/<id>/<id>.css');` to `components/components.css`.
 3. Add `{ "id": "<id>", "status": "draft", "validatedOn": null }` to `design.json`.
 4. `npm run check`, then `npm run shoot -- components/<id>`.
 
@@ -200,7 +201,84 @@ Target: <design.json "target".frontend>. Guidance, not orders: the project's own
 - YYYY-MM-DD: decision (why).
 ```
 
+## Scripts: TypeScript
+
+A component, a page script or a helper is written in TypeScript.
+
+- **`x.ts` is served as `x.js`**, compiled at each load by the local server (`serve`); nothing compiled is written. HTML and imports name `.js` (`src="page.js"`, `import './card.js'`), extension included. If both `x.js` and `x.ts` exist, the `.js` is served (`check` warns).
+- **A type is imported with `import type`**. No `enum`, `namespace` or constructor parameter property.
+- **A syntax error** shows in a panel in the page. **A type error** shows only in `check`, which fails (the scripts of `ui/`; a `.js` is not type-checked).
+- **Types describe attributes, variants and sample data**, nothing more. The exported attributes type is the component's contract: it types the component's own code and does not check each use of the element in HTML. `StringKeys` holds the keys of one `keys.ts`. With JSON texts there is no `keys.ts`: do not import `StringKeys`, type such an attribute `string` (no `CountedKey<StringKeys>` either).
+- **No `as` nor `!`**: `/lib/dom.js` gives `element(selector, root?, kind?)`, which returns an `HTMLElement` (or the `kind` given, after a `root`) and throws when there is none or it is of another kind, and `copy(node, deep = true)`, a clone of the same type. `/lib/component.js` gives `defineComponent` and `CountedKey<StringKeys>`, the keys that have plural forms.
+- **A JavaScript design keeps working**: write new scripts in TypeScript; an existing `.js` stays until the owner asks to convert it or it is wholly rewritten; a conversion deletes the `.js` in the same change. `components/index.js` stays JavaScript.
+
+`components/tag/tag.ts`:
+
+```ts
+import { defineComponent } from '/lib/component.js';
+import type { StringKeys } from '../../i18n/keys.js';
+
+export type TagTone = 'plain' | 'accent';
+
+export interface TagAttributes {
+  tone?: TagTone;
+  label: StringKeys;
+}
+
+defineComponent<TagAttributes>('ds-tag', ({ attrs }) => `<span class="tag tag--${attrs.tone ?? 'plain'}" data-i18n="${attrs.label}"></span>`);
+```
+
+`pages/notes/page.ts` (when a layout component wraps the page, the script first waits for it, `await customElements.whenDefined('<its name>')`: SKILL.md, "Live pages"; with none, no wait, which would never end):
+
+```ts
+import { copy, element } from '/lib/dom.js';
+
+const list = element('.notes__list');
+const field = element('.notes__field', document, HTMLInputElement);
+
+element('.notes__add').addEventListener('click', () => {
+  const row = copy(element('.notes__item', list));
+  row.textContent = field.value;
+  list.append(row);
+});
+```
+
+### tsconfig.json
+
+`design/tsconfig.json` is for the code editor only (`check` does not read it); the editor accepts an import without extension, which `check` refuses. `init` creates it; an older or adopted design copies it from here:
+
+```json
+{
+  "compilerOptions": {
+    "target": "es2026",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "lib": ["es2026", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "paths": {
+      "/lib/*": ["../node_modules/dezaign-toolkit/toolkit/lib/*", "./node_modules/dezaign-toolkit/toolkit/lib/*", "../toolkit/lib/*"],
+      "/*": ["./ui/*"]
+    }
+  },
+  "include": ["ui"]
+}
+```
+
+- `/lib/*` looks for the toolkit above the design, inside it, then next to it (cloned layout). A design in a nested folder whose toolkit is installed higher adapts `paths`: for `apps/web/design/` and a toolkit at the repository's root, add `"../../../node_modules/dezaign-toolkit/toolkit/lib/*"`.
+- **A project with its own `tsconfig.json`** excludes the design folder, or its type check reads the design: add the folder (`design`) to `"exclude"`; with no `"exclude"` yet, list its output folder there too, such as `"dist"`. The toolkit never edits that file.
+
 ## Texts: i18n/
+
+Typed (`keys.ts` and `<lang>.ts`) is the normal form; JSON is still read.
 
 For both formats:
 
@@ -238,6 +316,8 @@ The files are read without being run, so keep this form: quoted strings only, `/
 
 ### JSON: no `keys.ts`
 
+A design made before; `migrate` converts it.
+
 One flat object per language, `i18n/<lang>.json`, keys sorted.
 
 ## Tokens: tokens/tokens.css
@@ -263,7 +343,8 @@ Every value in a hand-written rule is a token name (`--space-lg`), never a raw v
 | File | Role |
 |---|---|
 | `runtime.js` | loads `design.json` and the language file, translates `data-i18n*`, applies `?state=` (else `default`, else the first state), keeps `lang` in internal links, adds the toolkit's toolbar (`toolbar.js`, in a shadow root: `ui-host.js`), sets `html[data-ready="true"]` when the page is ready (the shoot waits for it) |
-| `component.js` | `defineComponent` |
+| `component.js` | `defineComponent`; its types, with `CountedKey` |
+| `dom.js` | `element` and `copy`, typed DOM helpers for a design's scripts |
 | `tokens.js` | reads the token groups of `tokens.css` and resolves each token to its computed value |
 | `measure.js` | the measure mode: box overlay and the values with their tokens; `window.designMeasure(selector)` pins an element |
 | `toolbar.js`, `editor.js`, `measure.js`, `comments.js` | the toolbar and its modes (Edit, Measure, Comment) |

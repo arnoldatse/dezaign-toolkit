@@ -4,7 +4,7 @@
 
 # Dezaign Toolkit
 
-Gestalte die Screens deiner Anwendung **in ihrem eigenen Repository**, als schlichte HTML-, CSS- und JavaScript-Seiten, mit **jedem beliebigen Coding-Agenten**, und übergib sie der Entwicklung in einer Form, die darauf optimiert ist, dass selbst ein bescheidenes Modell sie umsetzen kann, mit so wenig Implementierungsfehlern und Abweichungen vom Design wie möglich.
+Gestalte die Screens deiner Anwendung **in ihrem eigenen Repository**, als schlichte HTML-, CSS- und TypeScript- (oder JavaScript-)Seiten, mit **jedem beliebigen Coding-Agenten**, und übergib sie der Entwicklung in einer Form, die darauf optimiert ist, dass selbst ein bescheidenes Modell sie umsetzen kann, mit so wenig Implementierungsfehlern und Abweichungen vom Design wie möglich.
 
 ## Das ganze Projekt entwerfen, nicht nur seine Bildschirme
 
@@ -22,7 +22,7 @@ Agent-Anbieter liefern inzwischen ihre eigenen Design-Werkzeuge: Claude hat sein
 
 Dezaign Toolkit hält das Design dort, wo der Code ist, in einem Ordner `design/` des Repositorys, bestehend aus Dateien, die jeder Agent und jeder Mensch lesen kann:
 
-- **Kein Lock-in**: schlichte Webseiten, kein Framework, kein Build, kein Konto. Jeder Agent, der Dateien lesen und schreiben kann, kann damit gestalten; jeder kann es im Browser öffnen.
+- **Kein Lock-in**: schlichte Webseiten, kein Framework, kein Build (der lokale Server kompiliert das TypeScript), kein Konto. Jeder Agent, der Dateien lesen und schreiben kann, kann damit gestalten; jeder kann es im Browser öffnen.
 - **Gemacht, um umgesetzt zu werden**: Zu jeder Seite gehören eine kurze Spezifikation (`page.md`), Abschnittsmarker im Markup, Design-Tokens statt roher Werte, jeder Text hinter einem Schlüssel, Screenshots jedes Zustands, jeder Sprache und jedes Viewports sowie Mess-Screenshots mit den exakten Abständen. Eine Entwicklungssitzung liest ein paar Dateien und Bilder und baut den Screen im Framework der Anwendung nach, ohne zu raten, auch mit einem weniger leistungsfähigen Modell.
 - **Günstig zu ändern**: Eine Farbe ist ein Token, ein Text ist ein Schlüssel, ein Baustein auf zehn Seiten ist eine Komponente.
 - **Nichts geht verloren**: Jede Entscheidung der Design-Verantwortlichen wird mit ihrer Begründung festgehalten, und jede Design-Änderung landet als Ticket in deinem Backlog.
@@ -112,7 +112,7 @@ Das Repository bringt mit, was dein Agent braucht, in `.agents/` (dem Ordner des
 
 ## Installation
 
-Voraussetzungen: git, Node.js 26 oder neuer sowie Chrome oder Edge für die Screenshots (es wird nichts heruntergeladen).
+Voraussetzungen: git, Node.js 26 oder neuer sowie Chrome oder Edge für die Screenshots (es wird nichts heruntergeladen). TypeScript wird mit dem Toolkit geliefert.
 
 1. **Installieren Sie es** im Wurzelverzeichnis Ihres Projekt-Repositorys:
 
@@ -142,7 +142,7 @@ Voraussetzungen: git, Node.js 26 oder neuer sowie Chrome oder Edge für die Scre
 
 **Das Design in einem eigenen Repository?** Setze `"delivery": { "repository": "<das Repository der Entwickler>" }` in `design.json`, dann `npx dezaign deliver ui` (Skill `design-toolkit`, "Delivering the design").
 
-**Aktualisieren** mit `npm install --save-dev dezaign-toolkit@latest` (im Ordner der `package.json`, die das Toolkit enthält: `design/` bei einem Projekt, das nicht in JavaScript ist), dann `npx dezaign migrate` (ein Design aus einer älteren Version) und `npx dezaign skills` (die neuen Skills): Ihr Design bleibt unberührt. **Das Toolkit schon in `design/` geklont?** `npx dezaign-toolkit adopt` stellt es auf diese Installation um (es behält Ihr Design und entfernt die Kopie des Toolkits). **Das Toolkit verwenden Sie über npm** (oder `npx dezaign-toolkit adopt`): ein Checkout dieses Repositorys dient nur der Entwicklung des Toolkits, mit `npm ci` und dann `npm run serve` (sein Beispieldesign liegt in `content/`).
+**Aktualisieren** mit `npm install --save-dev dezaign-toolkit@latest` (im Ordner der `package.json`, die das Toolkit enthält: `design/` bei einem Projekt, das nicht in JavaScript ist), dann `npx dezaign migrate` (ein Design aus einer älteren Version) und `npx dezaign skills` (die neuen Skills): Ihr Design bleibt unberührt. **Das Toolkit schon in `design/` geklont?** `npx dezaign-toolkit adopt` stellt es auf diese Installation um (es behält Ihr Design und entfernt die Kopie des Toolkits). **Das Toolkit verwenden Sie über npm** (oder `npx dezaign-toolkit adopt`): ein Checkout dieses Repositorys dient nur der Entwicklung des Toolkits, mit `npm ci` und dann `npm run serve` (sein Beispieldesign liegt in `content/`). **Ein Design in JavaScript und JSON funktioniert weiter** (`migrate` wandelt seine Texte in TypeScript um). Hat Ihr Projekt eine eigene `tsconfig.json`, schließen Sie dort `design/` aus (und, falls es noch kein `exclude` gibt, auch den Ausgabeordner, etwa `dist`); und `/lib/dom.js` gehört jetzt dem Toolkit: eine eigene `design/ui/lib/dom.js` wird nicht mehr ausgeliefert.
 
 ## Befehle für den Alltag
 

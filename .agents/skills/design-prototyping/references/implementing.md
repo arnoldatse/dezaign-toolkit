@@ -28,8 +28,9 @@ The design is written in HTML and CSS whatever the application is built with. Wh
 
 - **Tokens**: use the application's token with the same name. A token missing in the application is added there, same semantic name and value, in the application's token files and format (CSS custom properties, SCSS, a theme object, DTCG JSON…).
 - **Markup**: reproduce the structure, the element types, the ARIA attributes and the order; translate it to the framework (components, control flow, bindings). Class names follow the application's convention; keep the design's block and element names when the application uses BEM, so the two stay comparable.
-- **Components**: a design component becomes the application's shared component (existing or new), with the same variants and states; its `.md` contract is the component's specification.
-- **Texts**: every `data-i18n` key becomes a key of the application's i18n system (its naming convention), with the texts of `i18n/<lang>.json` unchanged in every language. Texts written as data in the markup (names, amounts) are data from the application, not texts.
+- **Components**: a design component becomes the application's shared component (existing or new), with the same variants and states; its `.md` contract is the component's specification, and the attributes type its `.ts` exports is that contract in code.
+- **Scripts**: never import the design's TypeScript (or JavaScript) into the application.
+- **Texts**: every `data-i18n` key becomes a key of the application's i18n system (its naming convention), with the texts of `i18n/<lang>.ts` (or `.json`) unchanged in every language. Texts written as data in the markup (names, amounts) are data from the application, not texts.
 - **States**: each `data-show-in` state is a state of the application's ViewModel or component (empty, loading, error…); the screen must reach each one.
 - **Interactions**: the steps of `screens.json` show the interactions that matter (open menu, focus, field error); implement them and their keyboard behavior.
 - **Responsive**: the `@media` widths of the design map to the application's breakpoints (or to the target's layout rules: window size classes, constraints); the result at each viewport matches the screenshots, and the layout stays coherent between them.
