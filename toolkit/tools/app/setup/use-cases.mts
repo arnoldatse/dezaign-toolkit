@@ -233,7 +233,7 @@ class DesignInstall {
     return answer || fallback;
   }
 
-  // the design: the example design of the package, without its screenshots nor its delivery records
+  // the design: the example design of the package, without its screenshots, its delivery records nor its private files
   async copyTemplate(target: string, empty: boolean) {
     await copyTree(this.toolkitPackage, TEMPLATE, this.project, target, isTemplateFile);
     for (const dir of SCREENSHOT_FOLDERS) await this.project.makeFolder(pathIn(target, dir));
@@ -285,10 +285,11 @@ class DesignInstall {
     return { file, run: runCommand(inside, dir) };
   }
 
-  // the .gitignore lines: the screenshots (never committed), and design/node_modules when design/ has its package.json
-  async ignoreFiles(dir: string, inside: boolean, report: Report) {
+  // the .gitignore lines: the screenshots and the private files (never committed), and design/node_modules when design/ has its
+  // package.json
+  async ignoreFiles({ dir, path }: Folder, inside: boolean, report: Report) {
     const text = (await this.project.readToEdit('.gitignore')) ?? '';
-    const lines = missingIgnoreLines(text, dir, inside);
+    const lines = missingIgnoreLines(text, dir, inside, path);
     if (!lines.length) return;
     await this.project.write('.gitignore', withIgnoreBlock(text, lines, inside));
     report.add(text ? REPORT_VERBS.changed : REPORT_VERBS.created, '.gitignore');
@@ -340,7 +341,7 @@ class DesignInstall {
 
   async finish(folder: Folder, { inside, flags, report, agents }: Finish): Promise<Installed> {
     const scripts = await this.addScripts(folder, inside, report);
-    await this.ignoreFiles(folder.dir, inside, report);
+    await this.ignoreFiles(folder, inside, report);
     const tools = await this.agents.install(agents, report);
     const noted = await this.noteForAgents(folder.dir, inside, report);
     if (!flags.has('no-install')) await this.npmInstall(this.project.locate(parentOf(scripts.file)));

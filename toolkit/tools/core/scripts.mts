@@ -1,6 +1,6 @@
 // The TypeScript scripts of a design (served as .js, never written compiled): which source answers a .js address, and the module
 // that stands for a source that does not compile. No I/O (app/scripts reads and compiles).
-import { DESIGN_BASES, isReadablePath, joinPath } from './layout.mjs';
+import { DESIGN_BASES, isPrivatePath, isReadablePath, joinPath } from './layout.mjs';
 
 /**
  * The longest source that is compiled, in characters (5 000 000, so 15 MB of UTF-8 at most): a longer one takes the compiler's
@@ -27,13 +27,14 @@ export function servedSources(paths: readonly string[], hidden: ReadonlySet<stri
 
 /**
  * The sources that could answer the URL path of a script (`/a/b.js`), in the order the server looks them up (the UI design,
- * then the design), as paths of the file ports; none for another file, a path the ports refuse or a declaration (`.d.ts`).
+ * then the design), as paths of the file ports; none for another file, a path the ports refuse, a private one (never served) or
+ * a declaration (`.d.ts`).
  */
 export function scriptSourcesOf(pathname: string) {
   if (!pathname.startsWith('/') || !pathname.endsWith('.js') || isDeclaration(pathname)) return [];
   const source = `${pathname.slice(1, -'.js'.length)}.ts`;
   // each candidate is checked in its final form: under ui/ it may be too long when the source is not
-  return DESIGN_BASES.map((base) => joinPath(base, source)).filter(isReadablePath);
+  return DESIGN_BASES.map((base) => joinPath(base, source)).filter((path) => isReadablePath(path) && !isPrivatePath(path));
 }
 
 /** Why a script does not compile; `line` starts at 1. */

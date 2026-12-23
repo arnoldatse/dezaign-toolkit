@@ -22,6 +22,8 @@ export type PathKind = 'file' | 'folder' | null;
  * and a path in git's own folder, named directly or reached through a link, are nothing there: `read` gives null, `kind` null
  * and `list` []; `write` and `makeFolder` reject ("Path not allowed: <path>"). `removeFile`, `removeFolder` and `move` act on a
  * link itself and reject only when the folder it is in is such a place (so `removeFolder('.git')` itself is not refused).
+ * A private file, or one in a private folder (core isPrivateName), is such a place too for a path that does not name it: it is
+ * reached only by its own name, never through a link of another name.
  * `write` over an existing file leaves its old content whole when it fails, as far as the system allows. The port mirrors the
  * file system on purpose, because behavior is
  * unchanged from 0.1.x: `write` does not create a missing folder (a write into a folder that does not exist rejects), and a
@@ -151,6 +153,8 @@ export interface RunOptions {
   /** an absolute folder (the current one when left out) */
   cwd?: string;
   show?: boolean;
+  /** variables added to the environment of this run only (they replace those of the same name); no other run sees them */
+  env?: Readonly<Record<string, string>>;
 }
 
 /** What a program that was run gave. */
@@ -188,6 +192,8 @@ export interface Prompt {
   interactive: boolean;
   /** writes the question as given (no space nor newline added), waits for a line and resolves it without its newline; resolves '' when the input ends with no answer */
   ask: (question: string) => Promise<string>;
+  /** as `ask`, for a secret: nothing of what is typed is shown */
+  askSecret: (question: string) => Promise<string>;
 }
 
 /** Where a command says what it does, line by line, as it goes: the lines written before a failure are written all the same. */

@@ -5,6 +5,8 @@ const UI = 'ui';
 const ARCHITECTURE = 'architecture';
 const SCREENSHOTS = 'screenshots';
 const TOKENS = 'tokens';
+// how the name of every private local file starts
+const PRIVATE_PREFIX = '.dezaign-';
 
 /** The names inside the UI design (`ui/`): paths relative to `ui/`. */
 export const UI_LAYOUT = Object.freeze({
@@ -73,7 +75,24 @@ export const LAYOUT = Object.freeze({
   toolkitLibrary: 'lib',
   /** What the delivery keeps (the last state sent or pulled, per part): never delivered itself. */
   delivery: '.delivery',
+  /** The credentials the person chose to keep for the delivery: a private file. */
+  credentials: `${PRIVATE_PREFIX}credentials`,
 });
+
+/** The private local files of the toolkit, as a .gitignore names them: never committed, delivered, packaged nor served. */
+export const PRIVATE_FILES = `${PRIVATE_PREFIX}*`;
+
+// the characters the file system of macOS (HFS+) leaves out of a name
+const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/**
+ * Whether a name is one of a private file, in any case, also with the characters HFS+ leaves out. A short name of Windows
+ * (`DEZAIG~1`) is not told, its number being unsure: only the real name of the file (`realpath`) protects from it.
+ */
+export const isPrivateName = (name: string) => name.replace(IGNORED_BY_HFS, '').toLowerCase().startsWith(PRIVATE_PREFIX);
+
+/** Whether a path, written with `/`, is a private file or in a private folder. */
+export const isPrivatePath = (path: string) => path.split('/').some(isPrivateName);
 
 /**
  * The folders of the design a script of its own is looked up in, in order, after the toolkit's own files: by the server (which
@@ -124,9 +143,6 @@ export const temporaryName = (name: string, uuid: string) => `.${name.slice(0, N
 
 /** Whether a name is one of `temporaryName`: a file a killed write left. */
 export const isTemporaryName = (name: string) => /^\..*\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/s.test(name);
-
-// the characters the file system of macOS (HFS+) leaves out of a name
-const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
 
 /** Whether the file system can be asked about a path: of the ports' form, without the NUL character (Node refuses it). */
 export const isReadablePath = (path: string) => isPortPath(path) && !path.includes('\0');

@@ -49,6 +49,20 @@ describe('running a program', () => {
     assert.deepEqual(JSON.parse(result.stdout), args);
   });
 
+  test('env is added to the environment of that run only, and replaces a variable of the same name', async () => {
+    const own = new NodeProcessRunner({ env: { ...process.env, DEZAIGN_KEPT: 'kept', DEZAIGN_ONE: 'adapter' } });
+    const shows = script("process.stdout.write(JSON.stringify([process.env.DEZAIGN_KEPT, process.env.DEZAIGN_ONE ?? null, process.env.DEZAIGN_TWO ?? null]))");
+    const seen = async (options) => JSON.parse((await own.run(node, shows, options)).stdout);
+    assert.deepEqual(await seen({ env: { DEZAIGN_ONE: 'run', DEZAIGN_TWO: 'two %/@é' } }), ['kept', 'run', 'two %/@é']);
+    assert.deepEqual(await seen(), ['kept', 'adapter', null]);
+    assert.deepEqual([own.env.DEZAIGN_ONE, own.env.DEZAIGN_TWO, process.env.DEZAIGN_TWO], ['adapter', undefined, undefined]);
+  });
+
+  test('on Windows the program is looked for in the environment of the adapter, not in that of the run', { skip: process.platform !== 'win32' && 'the system looks it up in the environment of the child elsewhere' }, async () => {
+    const own = new NodeProcessRunner({ env: { SystemRoot: process.env.SystemRoot, PATH: join(node, '..') } });
+    assert.deepEqual(await own.run('node', script("process.stdout.write('ran')"), { env: { PATH: dir } }), { status: 0, stdout: 'ran', stderr: '' });
+  });
+
   test('a program that takes 1.5 s is not stopped', async () => {
     assert.deepEqual(await runner.run(node, script("setTimeout(() => process.stdout.write('done'), 1500)")), { status: 0, stdout: 'done', stderr: '' });
   });

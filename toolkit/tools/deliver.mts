@@ -19,6 +19,11 @@
 // Safety: npm run check must pass; the developers' copy of a part is compared with the one this repository last delivered
 // or pulled (content/.delivery/<part>.json): if someone changed it there since, nothing is sent and the files are listed
 // (pull them first). The toolkit is never sent with the design.
+// Signing in: design.json holds the address only. The entry saved for the address is used first, also with --yes or without a
+// terminal; if it is refused, the run asks, or stops when nobody can be asked. Without an entry, git signs in by itself. When
+// it cannot, a token, or a user name and a password, is asked (never without a terminal or with --yes) and used for that run only; the person may then save it in
+// .dezaign-credentials, next to design.json, which is ignored by git and never delivered, packaged or served (https, and
+// http on this machine only).
 import { CONTENT, PACKAGE, PACKAGED, ROOT, TOOLKIT } from './paths.mjs';
 import { runDeliver } from './details/cli/deliver.mjs';
 import { runCommand } from './details/cli/failure.mjs';

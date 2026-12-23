@@ -22,6 +22,16 @@ export interface DesignChecker {
   run: () => Promise<CheckOutcome>;
 }
 
+/** The files of the design folder that hold a secret (the credentials the person accepted to save), by the path grammar of DesignFiles. */
+export interface PrivateFiles {
+  /**
+   * writes a text in a file only its owner can read, where the system allows it, also over a file others could read (its folder
+   * must exist). A refusal of the system rejects with an error that has its `code`; a path that is not allowed rejects as in
+   * DesignFiles, and so does a path that is a symbolic link, wherever it leads (the text is never in a file of another name)
+   */
+  writePrivate: (path: string, text: string) => Promise<void>;
+}
+
 /** Where a repository written as a path in design.json "delivery" is on this machine. */
 export interface RepositoryResolver {
   /**

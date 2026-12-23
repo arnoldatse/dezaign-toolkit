@@ -78,7 +78,7 @@ describe('init', () => {
       scripts: { serve: 'dezaign serve', ...scripts },
       devDependencies: { 'dezaign-toolkit': `^${version}` },
     });
-    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n');
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/**/.dezaign-*\ndesign/node_modules/\n');
     const design = JSON.parse(readFileSync(join(dir, 'design', 'design.json'), 'utf8'));
     assert.deepEqual({ name: design.name, pages: design.pages, components: design.components, languages: design.languages }, { name: basename(dir), pages: [], components: [], languages: ['en', 'fr'] });
     // empty typed texts: no key, and each language typed by the list
@@ -133,7 +133,7 @@ describe('init', () => {
       devDependencies: { 'dezaign-toolkit': `^${version}` },
     });
     assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), '# Agents\n\n<!-- dezaign:start -->\n## Design\nThe design is in `dz/` (Dezaign Toolkit, the npm package dezaign-toolkit: the toolkit itself is in node_modules, never copied here). Read the skills `design-toolkit` and `design-prototyping` before any design work and before implementing a screen. Commands: npm run design, npm run design:check, npm run design:shoot (or npx dezaign help).\n<!-- dezaign:end -->\n');
-    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'node_modules/\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed\ndz/*/screenshots/*\n');
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'node_modules/\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed\ndz/*/screenshots/*\ndz/**/.dezaign-*\n');
     assert.deepEqual(listFiles(dir).filter((path) => path === '.claude/agents/design-guardian.md' || path === '.claude/skills/design-prototyping/SKILL.md'), ['.claude/agents/design-guardian.md', '.claude/skills/design-prototyping/SKILL.md']);
     assert.deepEqual(readdirSync(join(dir, 'dz', 'ui', 'pages')).sort(), ['home', 'settings']);
     assert.deepEqual(listFiles(join(dir, 'dz')).filter((path) => /\.(js|ts)$/.test(path) || path === 'tsconfig.json'), [
@@ -206,7 +206,7 @@ describe('init --dir: a folder inside the repository (0.1.x wrote wherever it wa
       '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
       '  created   .gitignore',
     ]);
-    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\n./design/*/screenshots/*\n./design/node_modules/\n');
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\n./design/*/screenshots/*\ndesign/**/.dezaign-*\n./design/node_modules/\n');
     assert.deepEqual(listFiles(dir).filter((path) => path === 'design/design.json'), ['design/design.json']);
   }));
 });
@@ -312,7 +312,7 @@ describe('adopt', () => {
       '',
     ]);
     assert.deepEqual(readdirSync(join(dir, 'design')).sort(), ['architecture', 'comments.json', 'design.json', 'documents', 'package.json', 'ui']);
-    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'foo\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n');
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'foo\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/**/.dezaign-*\ndesign/node_modules/\n');
     assert.deepEqual(runCli(['check'], { cwd: dir }), {
       status: 0,
       stdout: `${JSON_TEXTS}warning: no design/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n\nDesign check: OK\n`,

@@ -24,6 +24,7 @@
     "content/",
     "!content/**/screenshots/**",
     "!content/.delivery/",
+    "!**/.dezaign-*",
     ".agents/skills/design-toolkit/",
     ".agents/skills/design-prototyping/",
     ".agents/agents/design-guardian.md"

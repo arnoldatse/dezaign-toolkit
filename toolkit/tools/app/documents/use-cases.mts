@@ -6,6 +6,7 @@ import { renderMarkdown } from '../../../lib/core/markdown.js';
 import * as core from '../../core/documents.mjs';
 import { checkNotDamaged } from '../../core/damaged.mjs';
 import { fileMissingError } from '../../core/errors.mjs';
+import { isPrivatePath } from '../../core/layout.mjs';
 import { filesAmong, filesUnder, isNotUtf8, parentOf, readExisting, readExistingToEdit } from '../shared/files.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { documentExistsError } from './errors.mjs';
@@ -88,9 +89,9 @@ export interface RelinkPagesInput {
 /** One step of the list of every document. */
 export type DocumentStep = { root: string; document?: undefined; embeds?: undefined } | { root: string; document: DocumentRow; embeds: Embed[] };
 
-/** The paths of the documents of a root, in alphabetical order (a link that is not a file is left out). */
+/** The paths of the documents of a root, in alphabetical order (a link that is not a file is left out, and a private file). */
 async function documentPaths(files: DesignFiles, root: string) {
-  const paths = (await filesUnder(files, root)).filter((path) => path.endsWith('.md'));
+  const paths = (await filesUnder(files, root)).filter((path) => path.endsWith('.md') && !isPrivatePath(path));
   return (await filesAmong(files, paths)).sort((a, b) => a.localeCompare(b));
 }
 

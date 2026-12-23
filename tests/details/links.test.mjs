@@ -7,6 +7,9 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { execFileSync } from 'node:child_process';
 import { tmpdir, userInfo } from 'node:os';
 import path, { dirname, join } from 'node:path';
+import { GitSignIn } from '../../dist/toolkit/tools/app/deliver/sign-in.mjs';
+import { FakeProcessRunner } from '../app/helpers/fake-process-runner.mjs';
+import { RecordingOutput, ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
 import { FsDesignFiles } from '../../dist/toolkit/tools/details/fs/design-files.mjs';
 import { FsFileTimes } from '../../dist/toolkit/tools/details/fs/file-times.mjs';
 import { leadsOutside, mayReach, realPathOf, segmentsBetween } from '../../dist/toolkit/tools/details/fs/links.mjs';
@@ -40,10 +43,10 @@ function world() {
   return { base, root, outside, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }
 
-const using = (body) => async () => {
+const using = (body) => async (context) => {
   const made = world();
   try {
-    await body(made);
+    await body(made, context);
   } finally {
     made.cleanup();
   }
@@ -201,6 +204,35 @@ describe('the bytes, the times and the pictures', () => {
     assert.equal(typeof (await times.modifiedAt('in/b.txt')), 'number');
   }));
 
+  test('writePrivate is refused where a link leads outside or nowhere, or into git', using(async ({ root, outside }) => {
+    const files = new FsProjectFiles(root);
+    for (const path of [...NOWHERE, 'out/new.txt', 'gitlink/config', '.git/config']) await assert.rejects(files.writePrivate(path, 'x'), refused(path), path);
+    assert.deepEqual([readFileSync(join(outside, 'secret.txt'), 'utf8'), readFileSync(join(root, '.git', 'config'), 'utf8'), existsSync(join(outside, 'new.txt'))], ['secret', 'mine', false]);
+  }));
+
+  // a junction to a folder on Windows (without the guard: EISDIR, another error), a link to a file elsewhere
+  test('writePrivate is refused on a link that stays inside, broken or not, and written through a linked folder', using(async ({ root }) => {
+    const files = new FsProjectFiles(root);
+    link(process.platform === 'win32' ? join(root, 'sub') : join(root, 'a.txt'), join(root, 'private'));
+    mkdirSync(join(root, 'later'));
+    link(join(root, 'later'), join(root, 'private-broken'));
+    rmSync(join(root, 'later'), { recursive: true });
+    for (const path of ['private', 'private-broken']) await assert.rejects(files.writePrivate(path, 'secret'), refused(path), path);
+    assert.deepEqual([readFileSync(join(root, 'a.txt'), 'utf8'), existsSync(join(root, 'later'))], ['alpha', false]);
+    await files.writePrivate('in/kept', 'secret');
+    assert.equal(readFileSync(join(root, 'sub', 'kept'), 'utf8'), 'secret');
+  }));
+
+  test('writePrivate is refused on a link to a file inside', using(async ({ root }, context) => {
+    try {
+      symlinkSync(join(root, 'a.txt'), join(root, 'to-file'), 'file');
+    } catch (error) {
+      return context.skip(`the system refuses to make a link to a file: ${error.code}`);
+    }
+    await assert.rejects(new FsProjectFiles(root).writePrivate('to-file', 'secret'), refused('to-file'));
+    assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'alpha');
+  }));
+
   test('a picture is not written through a link that leads outside', using(async ({ root, outside }) => {
     await assert.rejects(new FsScreenshots(root).write('out/secret.txt', Uint8Array.of(1)), refused('out/secret.txt'));
     assert.equal(readFileSync(join(outside, 'secret.txt'), 'utf8'), 'secret');
@@ -274,4 +306,122 @@ describe('the temporary folder of a clone', () => {
       rmSync(outside, { recursive: true, force: true });
     }
   });
+});
+
+// the sign-in of a delivery over the real adapter: the delivery is done, so a link that leads outside is one line, and nothing is
+// written through it
+describe('saving the credentials when a link leads outside', () => {
+  const ORIGIN = 'https://git.example.test';
+  // a file where the system links files; Windows makes a junction, to a folder
+  const target = (outside) => join(outside, process.platform === 'win32' ? 'folder' : 'secret.txt');
+
+  async function saving(root, ignored) {
+    const design = new FsProjectFiles(root);
+    const output = new RecordingOutput();
+    const runner = new FakeProcessRunner((call) => {
+      if (call.args.includes('check-ignore')) return { status: ignored };
+      if (call.args.includes('push') && !call.env.DEZAIGN_GIT_PASSWORD) return { status: 128, stderr: `fatal: could not read Username for '${ORIGIN}': terminal prompts disabled\n` };
+      return { status: 0 };
+    });
+    const signIn = new GitSignIn({ design, privateFiles: design, runner, prompt: new ScriptedPrompt(['t', 'tok-invented-9', 'y']), output });
+    await signIn.run({ cwd: root, url: `${ORIGIN}/devs/docs.git` }, ['push'], true);
+    await signIn.offerToSave();
+    return output.lines.at(-1);
+  }
+
+  test('.dezaign-credentials leads outside: not saved, path not allowed', using(async ({ root, outside }) => {
+    link(target(outside), join(root, '.dezaign-credentials'));
+    assert.equal(await saving(root, 0), 'Not saved: .dezaign-credentials could not be read or written (path not allowed).');
+    assert.deepEqual([readFileSync(join(outside, 'secret.txt'), 'utf8'), existsSync(join(outside, 'folder', '.dezaign-credentials'))], ['secret', false]);
+  }));
+
+  test('.dezaign-credentials leads to a file inside that is not there: not saved, nothing written there', using(async ({ root }) => {
+    mkdirSync(join(root, 'later'));
+    link(join(root, 'later'), join(root, '.dezaign-credentials'));
+    rmSync(join(root, 'later'), { recursive: true });
+    assert.equal(await saving(root, 0), 'Not saved: .dezaign-credentials could not be read or written (path not allowed).');
+    assert.equal(existsSync(join(root, 'later')), false);
+  }));
+
+  test('.gitignore leads outside: the rule cannot be added, path not allowed, nothing saved', using(async ({ root, outside }) => {
+    link(target(outside), join(root, '.gitignore'));
+    assert.equal(await saving(root, 1), 'Not saved: .gitignore could not be read or written (path not allowed).');
+    assert.deepEqual([readFileSync(join(outside, 'secret.txt'), 'utf8'), existsSync(join(root, '.dezaign-credentials'))], ['secret', false]);
+  }));
+});
+
+// A private file (.dezaign-*) is reached by a path that names it, never by another: a link of the design, which a colleague can
+// commit, would have it delivered or served (DT-116). A junction to a private folder on Windows, a link to it elsewhere; a link to
+// the file where the system makes one.
+describe('a link with a public name to a private file', () => {
+  const SECRET = 'invented-secret';
+  const ADAPTERS = [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]];
+  const privateWorld = () => {
+    const root = mkdtempSync(join(tmpdir(), 'dezaign-private-'));
+    put(root, { 'a.txt': 'alpha', '.dezaign-credentials': SECRET, '.dezaign-dir/inner.txt': SECRET });
+    link(join(root, '.dezaign-dir'), join(root, 'open'));
+    return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+  };
+  const inWorld = (body) => async (context) => {
+    const made = privateWorld();
+    try {
+      await body(made, context);
+    } finally {
+      made.cleanup();
+    }
+  };
+  const untouched = (root) => assert.deepEqual([readFileSync(join(root, '.dezaign-dir', 'inner.txt'), 'utf8'), readFileSync(join(root, '.dezaign-credentials'), 'utf8'), readFileSync(join(root, 'a.txt'), 'utf8')], [SECRET, SECRET, 'alpha']);
+
+  for (const [name, Adapter] of ADAPTERS) {
+    test(`${name}: through a linked folder nothing is there to read, by any method`, inWorld(async ({ root }) => {
+      const files = new Adapter(root);
+      for (const path of ['open', 'open/inner.txt']) assert.deepEqual([path, await files.read(path), await files.readToEdit(path), await files.kind(path), await files.list(path)], [path, null, null, null, []]);
+      if (files.readBytes) assert.equal(await files.readBytes('open/inner.txt'), null);
+      assert.equal(await new FsFileTimes(root).modifiedAt('open/inner.txt'), null);
+    }));
+
+    test(`${name}: through a linked folder nothing is written, removed or moved`, inWorld(async ({ root }) => {
+      const files = new Adapter(root);
+      const writes = [() => files.write('open/inner.txt', 'x'), () => files.makeFolder('open/made')];
+      if (files.writeBytes) writes.push(() => files.writeBytes('open/inner.txt', Uint8Array.of(1)), () => files.writePrivate('open/inner.txt', 'x'));
+      for (const call of writes) await assert.rejects(call(), /^Error: Path not allowed: open\//);
+      await assert.rejects(files.removeFile('open/inner.txt'), refused('open/inner.txt'));
+      await assert.rejects(files.removeFolder('open/inner.txt'), refused('open/inner.txt'));
+      await assert.rejects(files.move('open/inner.txt', 'out.txt'), refused('open/inner.txt'));
+      await assert.rejects(files.move('a.txt', 'open/a.txt'), refused('open/a.txt'));
+      await assert.rejects(new FsScreenshots(root).write('open/inner.txt', Uint8Array.of(1)), refused('open/inner.txt'));
+      assert.equal(existsSync(join(root, '.dezaign-dir', 'made')), false);
+      untouched(root);
+    }));
+
+    test(`${name}: a link to a private file is nothing there to read and is not written`, inWorld(async ({ root }, context) => {
+      try {
+        symlinkSync(join(root, '.dezaign-credentials'), join(root, 'pub.json'), 'file');
+      } catch (error) {
+        return context.skip(`the system refuses to make a link to a file: ${error.code}`);
+      }
+      const files = new Adapter(root);
+      assert.deepEqual([await files.read('pub.json'), await files.readToEdit('pub.json'), await files.kind('pub.json'), await files.list('pub.json')], [null, null, null, []]);
+      if (files.readBytes) assert.equal(await files.readBytes('pub.json'), null);
+      await assert.rejects(files.write('pub.json', 'x'), refused('pub.json'));
+      if (files.writeBytes) await assert.rejects(files.writeBytes('pub.json', Uint8Array.of(1)), refused('pub.json'));
+      untouched(root);
+      // the link itself is removed, not what it leads to
+      await files.removeFile('pub.json');
+      untouched(root);
+    }));
+
+    test(`${name}: by its own name the private file is read and written; a followed link still reads it`, inWorld(async ({ root }) => {
+      const files = new Adapter(root);
+      assert.deepEqual([await files.read('.dezaign-credentials'), await files.readToEdit('.dezaign-dir/inner.txt'), await files.kind('.dezaign-dir')], [SECRET, SECRET, 'folder']);
+      await files.write('.dezaign-dir/inner.txt', 'two');
+      assert.equal(await files.read('.dezaign-dir/inner.txt'), 'two');
+      assert.equal(await new Adapter(root, { followLinks: true }).read('open/inner.txt'), 'two');
+    }));
+  }
+
+  test('a folder above the root that looks private does not make the files private', inWorld(async ({ root }) => {
+    put(join(root, '.dezaign-dir'), { 'content/b.txt': 'beta' });
+    assert.equal(await new FsDesignFiles(join(root, '.dezaign-dir', 'content')).read('b.txt'), 'beta');
+  }));
 });

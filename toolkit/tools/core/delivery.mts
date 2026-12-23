@@ -4,7 +4,7 @@
 import { flagsOf, isDryRunFromNpm, isNpmOptionOff, npmDryRunLine, readArguments, valueOf, wordsOf } from './command-line.mjs';
 import type { AcceptedArguments } from './command-line.mjs';
 import { DesignError } from './errors.mjs';
-import { DELIVERY_PARTS, LAYOUT, UI_LAYOUT, cleanSegments, isGitFolder, joinPath, uiPath, isTemporaryName } from './layout.mjs';
+import { DELIVERY_PARTS, LAYOUT, UI_LAYOUT, cleanSegments, isGitFolder, joinPath, uiPath, isPrivatePath, isTemporaryName } from './layout.mjs';
 import type { Change } from './journal.mjs';
 import type { Delivery, DeliveryPart, DeliveryTarget, DesignConfig } from '../../lib/core/design-config.js';
 
@@ -280,7 +280,7 @@ export interface HeldCredentials {
 }
 
 /** What a message about a credential of design.json advises. */
-export const SIGN_IN_ADVICE = 'Write the address without it and let git sign in (its credential manager, or an ssh key)';
+export const SIGN_IN_ADVICE = `Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads ${LAYOUT.credentials}`;
 
 // `%3A` is a `:` written in the address
 const PASSWORD_MARK = /:|%3a/i;
@@ -479,12 +479,12 @@ export const branchSentLine = (branch: string, base: string, program: string | n
 
 /**
  * Whether a file of a tree is one of the design: git's own folder (of a repository nested in it) and the temporary file a
- * killed write left are not sent, nor read in the developers' copy.
+ * killed write left are not sent, nor read in the developers' copy; nor are the private files (`.dezaign-*`), folders included.
  */
 export function isDeliverable(path: string) {
   const segments = path.split('/');
   // `!`: a split gives at least one segment
-  return !segments.some(isGitFolder) && !isTemporaryName(segments.at(-1)!);
+  return !segments.some(isGitFolder) && !isPrivatePath(path) && !isTemporaryName(segments.at(-1)!);
 }
 
 /** Of the files of a folder that a pull must replace with a file, the ones it does not delete (the names compared as Windows and macOS open them). */

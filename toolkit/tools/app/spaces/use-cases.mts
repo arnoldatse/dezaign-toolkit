@@ -8,7 +8,7 @@ import * as core from '../../core/spaces-config.mjs';
 import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
-import { LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
+import { LAYOUT, UI_LAYOUT, cleanSegments, isPrivateName, uiPath } from '../../core/layout.mjs';
 import { moved, parsedJson } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { countFiles, exists, isNotJson, isNotUtf8, namesIn, parentOf, reachable, readDesign, readDesignToEdit, readScriptRegistry, SCRIPT_REGISTRIES, writeJson } from '../shared/files.mjs';
@@ -114,13 +114,15 @@ export class DescribeSpacesUseCase {
     const { files } = this;
     const design = await readDesign(files);
     const all = [{ id: '', title: '' }, ...(design.spaces ?? [])];
+    // a private file is never served, so it is not listed for the runtime to load
+    const isStylesheet = (name: string) => name.endsWith('.css') && !isPrivateName(name);
     return Promise.all(all.map(async (space) => {
       // an id written by hand is cleaned as the join of 0.1.x did (`client/`, `./client`); it is given back as written
       const base = ui(cleanSegments(space.id));
       const [tokens, themes, styles, i18n, components, spec] = await Promise.all([
         exists(files, `${base}/tokens/tokens.css`),
-        namesIn(files, `${base}/tokens/themes`, (name) => name.endsWith('.css')).then((names) => names.map((name) => name.slice(0, -4))),
-        namesIn(files, `${base}/styles`, (name) => name.endsWith('.css')),
+        namesIn(files, `${base}/tokens/themes`, isStylesheet).then((names) => names.map((name) => name.slice(0, -4))),
+        namesIn(files, `${base}/styles`, isStylesheet),
         textLanguages(files, cleanSegments(space.id)),
         reachable(files, SCRIPT_REGISTRIES.map((file) => `${base}/${UI_LAYOUT.components}/${file}`)).then((found) => found.length > 0),
         exists(files, `${base}/${UI_LAYOUT.spec}/${UI_LAYOUT.indexPage}`),

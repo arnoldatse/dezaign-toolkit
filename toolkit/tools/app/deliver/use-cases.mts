@@ -5,6 +5,7 @@
 // folder and the package of the toolkit (ProjectFiles), a temporary clone (TempFolders, git through ProcessRunner), the questions
 // (Prompt) and what they say (Output, line by line as it goes: the lines said before a refusal are said all the same). What both
 // share (the request, the parts, the clone, git, the fingerprints, the baselines) is one class that is not exported.
+// How a clone and a push sign in to a repository is GitSignIn (./sign-in.mts), one per run.
 // Every refusal of 0.1.x (`deliver: <message>`, exit code 1) is a DesignError (./errors.mts). The temporary clone is removed however
 // the run ends (0.1.x left it behind after a refusal, with the repository address it holds).
 import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
@@ -23,18 +24,21 @@ import {
   baselineDamagedError, checkFailedError, copyChangedError, credentialInDesignError, folderInTheWayError, gitFailedError, gitMissingError, hiddenCredentialInDesignError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
   partUnreachableError, stoppedPullError, stoppedReplaceError,
 } from './errors.mjs';
+import { GitSignIn } from './sign-in.mjs';
 import { DesignError } from '../../core/errors.mjs';
 import type { Baseline, Hashes, NpmDeliveryOptions, Summary } from '../../core/delivery.mjs';
 import type { Change } from '../../core/journal.mjs';
 import type { Delivery, DesignConfig } from '../../../lib/core/design-config.js';
 import type { Clock, Output, PackageFiles, ProcessResult, ProcessRunner, ProjectFiles, Prompt, TempFolders } from '../ports.mjs';
-import type { DesignChecker, Fingerprint, RepositoryResolver } from './ports.mjs';
+import type { DesignChecker, Fingerprint, PrivateFiles, RepositoryResolver } from './ports.mjs';
 import type { ReadChangesUseCase } from '../journal/use-cases.mjs';
 import type { ListCommentsUseCase } from '../comments/use-cases.mjs';
 
 /** What both use cases need: `design` is rooted at the design folder, `toolkitPackage` at the folder that holds `toolkit/`. */
 export interface DeliveryPorts {
   design: ProjectFiles;
+  /** the same design folder, for the files that hold a secret */
+  privateFiles: PrivateFiles;
   toolkitPackage: PackageFiles;
   tempFolders: TempFolders;
   runner: ProcessRunner;
@@ -100,6 +104,10 @@ interface Run {
   delivery: Delivery;
   branches: string[];
   changes: Change[];
+  /** the credentials of this run */
+  signIn: GitSignIn;
+  /** whether a question about them can be asked: a terminal, and no --yes */
+  mayAsk: boolean;
 }
 
 /** A run whose "delivery" is not checked yet. */
@@ -151,6 +159,7 @@ function pullRequestCommand(origin: string, base: string, branch: string, title:
 /** What the two use cases share. */
 class DeliveryWork {
   readonly design: ProjectFiles;
+  readonly privateFiles: PrivateFiles;
   readonly toolkitPackage: PackageFiles;
   readonly tempFolders: TempFolders;
   readonly runner: ProcessRunner;
@@ -160,8 +169,9 @@ class DeliveryWork {
   readonly fingerprint: Fingerprint;
   readonly repositories: RepositoryResolver;
 
-  constructor({ design, toolkitPackage, tempFolders, runner, prompt, output, clock, fingerprint, repositories }: DeliveryPorts) {
+  constructor({ design, privateFiles, toolkitPackage, tempFolders, runner, prompt, output, clock, fingerprint, repositories }: DeliveryPorts) {
     this.design = design;
+    this.privateFiles = privateFiles;
     this.toolkitPackage = toolkitPackage;
     this.tempFolders = tempFolders;
     this.runner = runner;
@@ -179,7 +189,8 @@ class DeliveryWork {
     const { delivery } = config;
     checkRequest({ delivery, asked, pulling, packaged });
     // `as`: checkRequest refused a request with no "delivery"
-    return { flags, dryRunFromNpm, customMessage, pulling, asked, config, designText, delivery, branches: [], changes: [] } satisfies UncheckedRun as Run;
+    const mayAsk = this.prompt.interactive && !flags.has('--yes');
+    return { flags, dryRunFromNpm, customMessage, pulling, asked, config, designText, delivery, branches: [], changes: [], signIn: new GitSignIn(this), mayAsk } satisfies UncheckedRun as Run;
   }
 
   // a part with nothing here is not sent (it would empty the developers' copy); asked by its name, it is an error
@@ -203,7 +214,7 @@ class DeliveryWork {
   // each group of parts in a clone of its repository, each clone in a temporary folder of its own that is removed afterwards:
   // the files of a clone are confined to it, so that a link of one repository never reaches another (its address may hold a token).
   // A folder that cannot be removed does not stop the repositories after it: its error is thrown once they are done.
-  async inClones(groups: Group[], each: (group: Group, clone: Clone) => Promise<void>) {
+  async inClones(run: Run, groups: Group[], each: (group: Group, clone: Clone) => Promise<void>) {
     // filled by the removals that fail; withCleanup reads it after the work, so their errors are thrown then, after the work's
     const notRemoved: Cleanup[] = [];
     await withCleanup(async () => {
@@ -214,7 +225,7 @@ class DeliveryWork {
           const clone = { files: work.files, cwd: work.files.locate(''), url: group.target.url };
           this.output.write(readingLine(group.target.repository, group.target.base, group.parts));
           // `--`: the address of the repository (design.json) is never taken for an option
-          await this.gitOk(clone, 'clone', '--quiet', '--depth', '1', '--branch', group.target.base, '--', group.target.url, clone.cwd);
+          await this.signedInOk(run, clone, 'clone', '--quiet', '--depth', '1', '--branch', group.target.base, '--', group.target.url, clone.cwd);
           await each(group, clone);
         }, [remove]);
       }
@@ -236,16 +247,24 @@ class DeliveryWork {
   }
 
   // -- git
-  async git(cwd: string, command: string[]): Promise<ProcessResult> {
-    const result = await this.runner.run('git', command, { cwd });
-    if (result.error !== undefined) throw gitMissingError(result.error);
-    return result;
+  async gitOk(clone: Clone, ...command: string[]) {
+    return this.#outputOf(clone, command, await this.runner.run('git', command, { cwd: clone.cwd }));
   }
 
-  async gitOk({ cwd, url }: Clone, ...command: string[]) {
-    const result = await this.git(cwd, command);
+  // a command that reaches the repository (clone, push): the only ones given a credential, and no other runs their hooks with it
+  async signedInOk(run: Run, clone: Clone, ...command: string[]) {
+    return this.#outputOf(clone, command, await run.signIn.run(clone, command, run.mayAsk));
+  }
+
+  #outputOf({ url }: Clone, command: string[], result: ProcessResult) {
+    if (result.error !== undefined) throw gitMissingError(result.error);
     if (result.status !== 0) throw gitFailedError(command, result.stderr || result.stdout, url);
     return result.stdout.trim();
+  }
+
+  // once every repository is done, so that no question comes between a push and its record: the credentials git accepted
+  async offerToSave(run: Run) {
+    if (run.mayAsk && !run.flags.has('--dry-run')) await run.signIn.offerToSave();
   }
 
   // -- what a part is: its files here (target path -> where it is) and the folders it owns in the developers' repository (a file in
@@ -416,7 +435,8 @@ export class DeliverDesignUseCase {
     this.#refuseCredential(run, parts);
     await this.#ensureCheckPasses(parts);
     await this.#confirmOpenWork(run, parts);
-    await this.work.inClones(groups, (group, clone) => this.#deliver(run, group, clone));
+    await this.work.inClones(run, groups, (group, clone) => this.#deliver(run, group, clone));
+    await this.work.offerToSave(run);
     return { branches: run.branches };
   }
 
@@ -518,7 +538,7 @@ export class DeliverDesignUseCase {
     const body = deliveryBody(run.asked, summary, done);
     await this.work.gitOk(clone, 'commit', '--quiet', '-m', title, '-m', body);
     output.write(sendingLine(branch));
-    await this.work.gitOk(clone, 'push', '--quiet', '-u', 'origin', branch);
+    await this.work.signedInOk(run, clone, 'push', '--quiet', '-u', 'origin', branch);
     run.branches.push(branch);
     for (const { part, remote, local } of plan) await this.work.writeBaseline(run, part, remote, local, branch);
     return { branch, title, body };
@@ -563,9 +583,10 @@ export class PullDesignUseCase {
     const parts = await this.work.selectParts(run);
     const groups = this.work.groupsOf(run, parts);
     await this.work.cleanBaselines(run, parts);
-    await this.work.inClones(groups, async ({ parts: grouped }, clone) => {
+    await this.work.inClones(run, groups, async ({ parts: grouped }, clone) => {
       for (const part of grouped) await this.#pull(run, part, clone);
     });
+    await this.work.offerToSave(run);
     return { branches: run.branches };
   }
 

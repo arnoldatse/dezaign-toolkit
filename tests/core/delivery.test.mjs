@@ -349,6 +349,11 @@ test('git\'s own folder and the temporary file of a write are not files of the d
   for (const path of ['ui/a.json', 'ui/.gitkeep', 'ui/a.tmp', `ui/${temporary}/a.json`, '.github/x']) assert.equal(d.isDeliverable(path), true, path);
 });
 
+test('a private file, or what a private folder holds, is not a file of the design (DT-116)', () => {
+  for (const path of ['.dezaign-credentials', 'ui/.dezaign-x', 'ui/.DEZAIGN-X', '.dezaign-cache/a.json']) assert.equal(d.isDeliverable(path), false, path);
+  for (const path of ['.agents/x', 'ui/.gitkeep', '.delivery/ui.json', 'ui/dezaign-x']) assert.equal(d.isDeliverable(path), true, path);
+});
+
 test('names that a system without letter case takes for one: case and accent forms only (DT-39)', () => {
   for (const [first, second] of [['docs', 'Docs'], ['docs', 'DOCS'], ['\u00e9t\u00e9', 'E\u0301TE\u0301'], ['a', 'a']]) assert.equal(d.mayBeSameName(first, second), true, `${first} ${second}`);
   for (const [first, second] of [['docs', 'doc'], ['docs', 'docs '], ['ete', '\u00e9t\u00e9'], ['a.md', 'a-md']]) assert.equal(d.mayBeSameName(first, second), false, `${first} ${second}`);
@@ -492,7 +497,7 @@ test('a credential of the text that the parsed value does not hold is hidden by 
 test('targetOf refuses a folder, a path or a branch that holds a credential, on the text as written, and names its key only (DT-112)', () => {
   const password = 'https://ana:s3cr3t@h.test/../x';
   const name = 'https://s3cr3t@h.test/x';
-  const message = (key) => `ui: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. Write the address without it and let git sign in (its credential manager, or an ssh key). If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
+  const message = (key) => `ui: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
   const cases = [
     [{ folder: password }, 'delivery.folder'],
     [{ paths: { ui: name } }, 'delivery.paths.ui'],

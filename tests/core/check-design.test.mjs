@@ -171,8 +171,8 @@ test('delivery: a credential in an address is a warning that names its key and n
     errors: [],
     warnings: [
       'design.json: "delivery.paths" has an unknown part other',
-      'design.json: "delivery.parts.documents.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
-      'design.json: "delivery.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+      'design.json: "delivery.parts.documents.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+      'design.json: "delivery.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
     ],
   });
 });
@@ -181,9 +181,9 @@ test('delivery: a warning shows no key that holds a credential, nor a control ch
   const address = 'https://ana:s3cr3t@h.test/x';
   const delivery = { repository: '../dev', parts: { [address]: { repository: address }, 'a\u001bb': { repository: 'https://s3cr3t@h.test/x' } } };
   assert.deepEqual(deliveryProblems({ delivery }).warnings, [
-    'design.json: "delivery.parts.<key with a credential>" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
-    'design.json: "delivery.parts.<key with a credential>.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
-    'design.json: "delivery.parts.a\\u001bb.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+    'design.json: "delivery.parts.<key with a credential>" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+    'design.json: "delivery.parts.<key with a credential>.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+    'design.json: "delivery.parts.a\\u001bb.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
   ]);
 });
 

@@ -723,6 +723,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/details`.
 - **Check**: review of each `catch` that throws a `DesignError`; a test asserts `error.cause`.
 - **Source**: the conformity guardian's round 1 on DT-42c 2.details (2026-12-22).
+- **Exception**: a damaged credentials file (`credentialsDamagedError`, `toolkit/tools/core/credentials.mts`) keeps no cause: the parser's error quotes a file that holds nothing but secrets (reliability guardian's round 1 on DT-116 unit core, 2026-12-23).
 
 ### CR-90 — A port added, or given a new use, updates every text that lists or describes it
 
@@ -838,7 +839,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-104 — A JSON file that may hold a secret never fails with the parser's own error
 
-- **Rule**: the failure to read as JSON a file that may hold a secret (`design.json`, `.delivery/*.json`, `comments.json`, the `package.json` read by `init` and `adopt`) never leaves a command as it is: it becomes an error that quotes neither the file nor the parser's message.
+- **Rule**: the failure to read as JSON a file that may hold a secret (`design.json`, `.delivery/*.json`, `comments.json`, `.dezaign-credentials`, the `package.json` read by `init` and `adopt`) never leaves a command as it is: it becomes an error that quotes neither the file nor the parser's message.
 - **Risk**: Node shows the source line of an uncaught `SyntaxError`, the secret with it.
 - **Scope**: `toolkit/tools/`.
 - **Check**: these files are read with `parsedJson(path, text)` (`core/tree.mts`), or parsed where the failure is caught and replaced; review of each `JSON.parse` of them; an e2e test with a file cut inside the address.
@@ -907,3 +908,27 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/core`, `toolkit/tools/app` (the delivery and its check).
 - **Check**: review; core and app tests with a key written twice and with an escaped string.
 - **Source**: the reliability guardian's round 1 on DT-112 unit app (2026-12-23).
+
+### CR-113 — A secret sent over http:// to this machine goes through no proxy
+
+- **Rule**: a command that sends a secret to a local `http://` address turns the proxy off for that origin (git: `-c http.<origin>.proxy=`); over `https://` the proxy is left as it is.
+- **Risk**: a proxy of the environment or of the settings receives the secret in clear, and the local server nothing.
+- **Scope**: the git commands that are given credentials (`toolkit/tools/core`, `toolkit/tools/app`).
+- **Check**: core tests of the exact arguments, over http and over https.
+- **Source**: the reliability guardian's round 1 on DT-116 unit core (2026-12-23).
+
+### CR-114 — A git command used as a security check takes only git's own message for "no repository"
+
+- **Rule**: a git command that decides whether a secret may be written is run with `LC_ALL=C`; only status 128 with `not a git repository (or any` means there is no repository; any other failure is unknown, and nothing is written.
+- **Risk**: git also ends with 128 for a repository it refuses to read (dubious ownership), so a check that fails lets the secret into a tracked file.
+- **Scope**: `toolkit/tools/app`, `toolkit/tools/core`.
+- **Check**: review; a test with 128 "dubious ownership" and one with a null status.
+- **Source**: the reliability guardian's round 1 on DT-116 unit app (2026-12-23).
+
+### CR-115 — A file kept private is judged by its real name, and every route to it is tested
+
+- **Rule**: a file the toolkit keeps private is refused by its real name, links followed, in the file adapter, and by every other way that gives a content or a name (static file, compiled script, API list, delivery, package); it is still read by its own name where the toolkit needs it.
+- **Risk**: a check on the asked name, or on one route, lets a link with an ordinary name or another route publish a secret.
+- **Scope**: `toolkit/tools/`.
+- **Check**: tests with a link of another name (file and folder) on each read and write method, and on each route, with sources that exist (CR-26).
+- **Source**: the reliability, conformity and test guardians' end-of-side round 1 on DT-116 (2026-12-23).

@@ -63,6 +63,12 @@ test('describing gives every space, the shared one first, with the files it has;
   ]);
 });
 
+test('a private stylesheet or theme is not listed, in any case', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{}', 'ui/styles/base.css': '', 'ui/styles/.dezaign-s.css': '', 'ui/styles/.Dezaign-t.css': '', 'ui/tokens/themes/dark.css': '', 'ui/tokens/themes/.dezaign-t.css': '' });
+  const [shared] = await new DescribeSpacesUseCase({ files }).execute();
+  assert.deepEqual([shared.files.styles, shared.files.themes], [['base.css'], ['dark']]);
+});
+
 test('a design with no spaces describes the shared space only; no design.json is a file-missing error', async () => {
   const files = new MemoryDesignFiles({ 'design.json': '{}' });
   assert.deepEqual(await new DescribeSpacesUseCase({ files }).execute(), [

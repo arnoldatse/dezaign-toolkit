@@ -20,9 +20,9 @@ const NO_NOTE_FILE = noNoteFile('design');
 const COMMIT_LINE = 'Nothing was committed: look at the change (git status), then commit it.';
 const typescriptLine = (dir) => `This project has a tsconfig.json: if it covers ${dir}/, add "${dir}" to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.`;
 const NEXT_INSIDE = '\nNext: cd design && npm run serve, then open http://localhost:4300/';
-const SCREENSHOT_RULE = '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed';
-const IGNORE_INSIDE = `${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n`;
-const IGNORE_ROOT = `${SCREENSHOT_RULE}\ndesign/*/screenshots/*\n`;
+const SCREENSHOT_RULE = '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed';
+const IGNORE_INSIDE = `${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\ndesign/**/.dezaign-*\ndesign/node_modules/\n`;
+const IGNORE_ROOT = `${SCREENSHOT_RULE}\ndesign/*/screenshots/*\ndesign/**/.dezaign-*\n`;
 const PLACE_QUESTION = (choice) => `Scripts and dependency: in the repository's package.json (a JavaScript project) or in design/package.json (any other)? [${choice}] `;
 const NOTE = '<!-- dezaign:start -->\n## Design\nThe design is in `design/` (Dezaign Toolkit, the npm package dezaign-toolkit: the toolkit itself is in node_modules, never copied here). Read the skills `design-toolkit` and `design-prototyping` before any design work and before implementing a screen. Commands: in design/: npm run serve, npm run check, npm run shoot (or npx dezaign help).\n<!-- dezaign:end -->';
 
@@ -364,13 +364,13 @@ test('init --dir uses another folder, written as the user wrote it in every text
   const w = world();
   await init(w, '--yes', '--no-install', '--dir', 'ui-design///');
   assert.equal(w.project.paths().includes('ui-design/design.json'), true);
-  assert.equal(w.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\nui-design/*/screenshots/*\nui-design/node_modules/\n');
+  assert.equal(w.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\nui-design/*/screenshots/*\nui-design/**/.dezaign-*\nui-design/node_modules/\n');
   // the folder is reached by its normalised path (no `.` segment, `/` for a backslash); the texts keep the raw value
   const dotted = world();
   const result = await init(dotted, '--yes', '--no-install', '--dir', '.\\ui//./design/');
   assert.equal(result.dir, '.\\ui//./design');
   assert.equal(dotted.project.paths().includes('ui/design/design.json'), true);
-  assert.equal(dotted.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed; the package of design/\n.\\ui//./design/*/screenshots/*\n.\\ui//./design/node_modules/\n');
+  assert.equal(dotted.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\n.\\ui//./design/*/screenshots/*\nui/design/**/.dezaign-*\n.\\ui//./design/node_modules/\n');
   const plain = world();
   assert.equal((await init(plain, '--yes', '--no-install', '--dir', './design')).dir, './design');
   assert.equal(plain.project.paths().includes('design/design.json'), true);
@@ -433,7 +433,7 @@ test('init does not add the .gitignore lines it has, and adds the missing ones a
   ].join('\n'));
   const partly = world({ project: { '.gitignore': 'node_modules\ndesign/node_modules/' } });
   await init(partly, '--yes', '--no-install');
-  assert.equal(partly.project.text('.gitignore'), `node_modules\ndesign/node_modules/\n\n${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\n`);
+  assert.equal(partly.project.text('.gitignore'), `node_modules\ndesign/node_modules/\n\n${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\ndesign/**/.dezaign-*\n`);
   assert.equal(partly.output.lines[1], [
     '  created   design  (the design, with its example pages: delete them once you have yours)',
     '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',

@@ -8,7 +8,7 @@ import { chainOf } from '../../../lib/core/spaces.js';
 import { checkNotDamaged } from '../../core/damaged.mjs';
 import { checkedSpaceId, spaceFolder } from '../../core/spaces-config.mjs';
 import { isLanguageCode } from '../../core/text-files.mjs';
-import { LAYOUT, UI_LAYOUT, isReadablePath, textFile, uiPath } from '../../core/layout.mjs';
+import { LAYOUT, UI_LAYOUT, isPrivatePath, isReadablePath, textFile, uiPath } from '../../core/layout.mjs';
 import { filesAmong, filesUnder, readDesign, readExisting } from '../shared/files.mjs';
 import { formatOf, planTextWrite, readDictionary, writeTexts } from '../shared/texts.mjs';
 import { textLanguageError, textNewKeyError } from './errors.mjs';
@@ -38,7 +38,7 @@ async function levelOf(files: DesignFiles, key: string, space: string, languages
 async function usesOf(files: DesignFiles, key: string) {
   const pattern = usePattern(key);
   const uses: string[] = [];
-  const sources = (await filesUnder(files, UI)).filter((file) => mayUseTexts(file.slice(UI.length + 1)));
+  const sources = (await filesUnder(files, UI)).filter((file) => mayUseTexts(file.slice(UI.length + 1)) && !isPrivatePath(file));
   for (const file of await filesAmong(files, sources)) {
     if (pattern.test(await readExisting(files, file))) uses.push(file.slice(UI.length + 1));
   }
@@ -140,7 +140,7 @@ export type DictionaryReading = { typed: false } | { typed: true; dictionary: Di
 
 /**
  * The dictionary of one level of a typed space, for the page that asks for its <lang>.json. Anything that is not a space and a
- * language is not a typed one: the server then looks for a file, as in 0.1.x.
+ * language is not a typed one, nor is a private folder: the server then looks for a file, as in 0.1.x, and serves no private one.
  */
 export class ReadDictionaryUseCase {
   readonly files: DesignFiles;
@@ -151,7 +151,7 @@ export class ReadDictionaryUseCase {
 
   async execute({ space = '', lang }: ReadDictionaryInput): Promise<DictionaryReading> {
     const level = spaceFolder(space);
-    if (level === null || !isLanguageCode(lang)) return { typed: false };
+    if (level === null || isPrivatePath(level) || !isLanguageCode(lang)) return { typed: false };
     // the space may be short enough and the files below it too long for the port
     const paths = [UI_LAYOUT.textKeys, textFile(lang, 'typed')].map((name) => uiPath(level, UI_LAYOUT.i18n, name));
     if (!paths.every(isReadablePath) || (await formatOf(this.files, level)) !== 'typed') return { typed: false };

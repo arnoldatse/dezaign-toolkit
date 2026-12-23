@@ -573,3 +573,11 @@ test('a migration stops on a refusal of a read that is not a matter of encoding'
   };
   await assert.rejects(readTextsToConvert(files, '', ['en'], (path) => path), { code: 'file-missing' });
 });
+
+test('a private level is not typed, in any case, whatever texts it holds; its neighbor is', async () => {
+  const level = (folder) => ({ [`ui/${folder}/i18n/keys.ts`]: keys('x.a'), [`ui/${folder}/i18n/en.ts`]: texts('en', { 'x.a': 'A' }) });
+  const files = typedDesign({ ...level('.dezaign-s'), ...level('a/.Dezaign-S'), ...level('dezaign-s') });
+  const read = new ReadDictionaryUseCase({ files });
+  for (const space of ['.dezaign-s', 'a/.Dezaign-S']) assert.deepEqual(await read.execute({ space, lang: 'en' }), { typed: false }, space);
+  assert.deepEqual(await read.execute({ space: 'dezaign-s', lang: 'en' }), { typed: true, dictionary: { 'x.a': 'A' } });
+});

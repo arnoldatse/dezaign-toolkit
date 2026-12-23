@@ -55,8 +55,10 @@ export async function composeDelivery({ content, toolkit, packageFolder, root, e
   const { readChanges, listComments } = await composeDesign({ content, toolkit, output });
   const runner = new NodeProcessRunner({ env: environment });
   const checkRunner = new NodeProcessRunner({ env: { ...environment, DEZAIGN_CONTENT: content } });
+  const design = new FsProjectFiles(content);
   const ports = {
-    design: new FsProjectFiles(content),
+    design,
+    privateFiles: design,
     toolkitPackage: new FsProjectFiles(packageFolder),
     tempFolders: new FsTempFolders(),
     runner,

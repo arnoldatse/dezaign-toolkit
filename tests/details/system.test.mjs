@@ -86,6 +86,58 @@ describe('the prompt', () => {
     assert.equal(await answer, '');
   });
 
+  test('a secret: the question and a newline are written, nothing of what is typed', async () => {
+    const { input, out, prompt } = terminal();
+    const answer = prompt.askSecret('Token (not shown): ');
+    // typed key by key, with a correction
+    for (const key of ['s', 'e', 'c', 'x', '\x7f', 'r', 'e', 't', '\r']) input.write(key);
+    assert.equal(await answer, 'secret');
+    assert.equal(out.text(), 'Token (not shown): \n');
+  });
+
+  test('a secret asked after a question and before another: each gets its own line', async () => {
+    const { input, out, prompt } = terminal();
+    const user = prompt.ask('User name: ');
+    input.write('someone\n');
+    assert.equal(await user, 'someone');
+    const secret = prompt.askSecret('Password (not shown): ');
+    input.write('pw %/@é\r\n');
+    assert.equal(await secret, 'pw %/@é');
+    const next = prompt.ask('Go on? ');
+    input.write('y\n');
+    assert.equal(await next, 'y');
+    assert.equal(out.text(), 'User name: Password (not shown): \nGo on? ');
+  });
+
+  test('a secret on a real terminal: raw while it is typed, then given back', async () => {
+    const { input, prompt } = terminal();
+    const modes = [];
+    input.setRawMode = (on) => { modes.push(on); return input; };
+    const answer = prompt.askSecret('? ');
+    assert.deepEqual(modes, [true]);
+    input.write('s\r');
+    assert.equal(await answer, 's');
+    assert.deepEqual(modes, [true, false]);
+  });
+
+  test('an input that ends before a secret resolves ""', async () => {
+    const { input, out, prompt } = terminal();
+    const answer = prompt.askSecret('? ');
+    input.end();
+    assert.equal(await answer, '');
+    assert.equal(out.text(), '? \n');
+  });
+
+  test('Ctrl-C while a secret is typed calls the interrupt once and shows nothing typed', async () => {
+    const { input, out, prompt, interrupts } = terminal();
+    const answer = prompt.askSecret('? ');
+    input.write('abc');
+    input.write('\u0003');
+    assert.equal(await answer, '');
+    assert.equal(interrupts(), 1);
+    assert.equal(out.text(), '? \n');
+  });
+
   test('Ctrl-C calls the interrupt once', async () => {
     const input = new PassThrough();
     input.isTTY = true;
@@ -192,6 +244,11 @@ for (const [name, make] of [['the fake Prompt', (answer) => new ScriptedPrompt(a
     assert.equal(await make(['yes']).ask('? '), 'yes');
     assert.equal(await make([]).ask('? '), '');
     assert.equal(typeof make([]).interactive, 'boolean');
+  });
+
+  test(`${name}: a secret is a line like another, "" when nothing is left`, async () => {
+    assert.equal(await make(['s3cret']).askSecret('? '), 's3cret');
+    assert.equal(await make([]).askSecret('? '), '');
   });
 }
 

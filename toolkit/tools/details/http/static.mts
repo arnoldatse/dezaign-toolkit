@@ -1,8 +1,10 @@
 // The files a URL serves: looked up in toolkit/, then in the design's ui/, then in the design (a folder serves its index.html).
-// A file a link leads to outside the toolkit and the design is not there.
+// A file a link leads to outside the toolkit and the design is not there, nor is a private file (core isPrivateName), which may
+// hold a secret.
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
-import { leadsOutside } from '../fs/links.mjs';
+import { isPrivateName } from '../../core/layout.mjs';
+import { leadsOutside, segmentsBelow } from '../fs/links.mjs';
 import type { ServerResponse } from 'node:http';
 
 const TYPES: Record<string, string> = {
@@ -29,6 +31,13 @@ async function resolveIn(base: string, urlPath: string) {
   return (await stat(index).catch(() => null)) ? index : null;
 }
 
+// Told by the real name of the file, below each root it is in: the asked name may be that of a link, or a short name of Windows
+// (`DEZAIG~1`); following the links (links.mts) gives the name as the disk holds it
+async function isPrivate(roots: string[], path: string) {
+  const below = await Promise.all(roots.map((root) => segmentsBelow(root, path)));
+  return below.some((segments) => segments?.some(isPrivateName));
+}
+
 /**
  * The file a URL path names, null when there is none.
  * @param bases the folders to look in, in order
@@ -41,7 +50,7 @@ export function fileFinder(bases: string[], roots: string[]) {
   return async (urlPath: string) => {
     for (const base of bases) {
       const path = await resolveIn(base, urlPath);
-      if (path && (await isInARoot(path))) return path;
+      if (path && (await isInARoot(path)) && !(await isPrivate(roots, path))) return path;
     }
     return null;
   };

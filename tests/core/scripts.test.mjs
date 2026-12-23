@@ -168,3 +168,8 @@ test('a .ts is hidden by the .js of the same folder, a declaration never, whatev
 test('the sources served are the .ts that are no declaration and that no .js hides, in the order given', () => {
   assert.deepEqual(servedSources(['z.ts', 'b.ts', 'b.js', 'x.d.ts', 'a.js', 'a.css', 'a/c.ts']), ['z.ts', 'a/c.ts']);
 });
+
+test('a private path has no source to compile, in any case; a name that only looks like it has', () => {
+  for (const address of ['/.dezaign-x.js', '/.dezaign-d/a.js', '/.DEZAIGN-X.js', '/ui/.Dezaign-d/a.js', '/a/.dezaign-x.js']) assert.deepEqual(scriptSourcesOf(address), [], address);
+  assert.deepEqual(scriptSourcesOf('/dezaign-x.js'), ['ui/dezaign-x.ts', 'dezaign-x.ts']);
+});
