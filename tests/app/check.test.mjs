@@ -13,7 +13,7 @@ import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { CONFIG, validDesign } from './helpers/check-design.mjs';
 import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { CHANGE, DONE, SCENARIOS } from './helpers/check-scenarios.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { typeCheckerMissingError, typeCheckerSilentError } from '../../dist/toolkit/tools/app/check/errors.mjs';
 import { FakeTypeChecker } from './helpers/fake-type-checker.mjs';
@@ -140,7 +140,7 @@ test('check: without design.json the missing required files are listed and nothi
 
 test('check: what still stops the check (a damaged design.json, no "pages")', async () => {
   const run = (files, config) => setup({ files, config }).check.execute({ designDir: 'content' });
-  await assert.rejects(() => run({ 'design.json': '{' }), { name: 'SyntaxError', message: "Expected property name or '}' in JSON at position 1 (line 1 column 2)" });
+  await refusedNotJson(() => run({ 'design.json': '{' }), 'design.json');
   await assert.rejects(() => run({}, { ...CONFIG, pages: undefined }), { name: 'TypeError', message: 'config.pages is not iterable' });
 });
 

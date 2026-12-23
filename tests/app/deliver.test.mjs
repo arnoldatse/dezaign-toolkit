@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
 import { BINARY, REMOTE, deliverWorld, designFiles, designJson } from './helpers/deliver-world.mjs';
 import { notInstalled } from './helpers/fake-process-runner.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 import { sha1 } from './helpers/sha1.mjs';
 import { ReadChangesUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
 import { ListCommentsUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
@@ -45,11 +45,11 @@ test('a request that is wrong is refused before anything is cloned, run, asked o
   assert.deepEqual(w.design.reads, ['design.json', 'design.json', 'design.json', 'design.json', 'design.json']);
 });
 
-test('a design with no design.json is a missing file, and one that is not JSON stops with the SyntaxError', async () => {
+test('a design with no design.json is a missing file, and one that is not JSON is file-not-json', async () => {
   const missing = deliverWorld({ design: {} });
   await refusedLater(() => deliver(missing, 'ui'), 'file-missing', 'No such file: design.json', { path: 'design.json' });
   const broken = deliverWorld({ design: { 'design.json': '{' } });
-  await assert.rejects(() => deliver(broken, 'ui'), { name: 'SyntaxError', message: "Expected property name or '}' in JSON at position 1 (line 1 column 2)" });
+  await refusedNotJson(() => deliver(broken, 'ui'), 'design.json');
 });
 
 test('a part with nothing here is an error when it is named, and is said and skipped by `all`', async () => {
@@ -622,8 +622,8 @@ test('a design without comments.json delivers its ui part without it, and pulls 
 
 test('a damaged design.json is reported before the refusal of the request that needs only the arguments (the order of 0.1.x: parse, then check)', async () => {
   const broken = deliverWorld({ design: { 'design.json': '{' } });
-  await assert.rejects(() => deliver(broken), { name: 'SyntaxError', message: "Expected property name or '}' in JSON at position 1 (line 1 column 2)" });
-  await assert.rejects(() => deliver(broken, 'zap'), { name: 'SyntaxError', message: "Expected property name or '}' in JSON at position 1 (line 1 column 2)" });
+  await refusedNotJson(() => deliver(broken), 'design.json');
+  await refusedNotJson(() => deliver(broken, 'zap'), 'design.json');
   const missing = deliverWorld({ design: {} });
   await refusedLater(() => deliver(missing, 'zap'), 'file-missing', 'No such file: design.json', { path: 'design.json' });
 });
@@ -1148,7 +1148,7 @@ test('a real folder of another letter case is absent where the case counts, and 
 const deliverWithNpm = (w, npm, ...args) => useCaseFor(w, args).execute({ args, packaged: false, npm });
 const npmDryRun = (nothing, action) => `Dry run (npm's dry-run option is on): ${nothing}. To ${action}: run it again with npm's --no-dry-run option (before the command name with npx)`;
 
-// design.json is damaged: reading it first would stop with a SyntaxError instead (CR-17)
+// design.json is damaged: reading it first would stop with file-not-json instead (CR-17)
 test('deliver and pull refuse an unknown option before design.json is read, and nothing is checked, cloned or written', async () => {
   for (const args of [['ui', '--dryrun'], ['pull', 'ui', '--dryrun']]) {
     const w = deliverWorld({ design: { ...designFiles(), 'design.json': '{x' } });

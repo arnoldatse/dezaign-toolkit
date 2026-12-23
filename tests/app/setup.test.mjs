@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AdoptUseCase, InitUseCase, InstallSkillsUseCase } from '../../dist/toolkit/tools/app/setup/use-cases.mjs';
 import { AGENT, BINARY, world, packageFiles } from './helpers/setup-world.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 import { AGENT_TOOL_MARKERS } from '../../dist/toolkit/tools/core/setup.mjs';
 
 const init = (w, ...args) => new InitUseCase(w).execute({ args });
@@ -830,3 +830,29 @@ test('the line for a repository with no instructions file names the folder of th
   await adopt(adopted, '--yes', '--no-install', '--dir', './dz');
   assert.deepEqual(adopted.output.lines.filter((each) => each.startsWith('No AGENTS.md')), [line]);
 });
+
+test('init: a package.json that is not JSON is file-not-json, nothing of its text quoted', async () => {
+  const w = world({ project: { 'package.json': '{"repository":s3cr3t@git.example.test}' } });
+  await refusedNotJson(() => init(w), 'package.json');
+});
+
+// The repository's package.json is read by init (both places) and by adopt at the root; with --inside adopt reads the one of content/
+const without = (files, path) => Object.fromEntries(Object.entries(files).filter(([name]) => name !== path));
+const DAMAGED_PACKAGE = [
+  ['init', init, '--root', 'package.json', {}],
+  ['init', init, '--inside', 'package.json', {}],
+  ['adopt', adopt, '--root', 'package.json', cloned()],
+  // design/content/ has its own package.json only when design/ has none (else the two clash)
+  ['adopt', adopt, '--inside', 'design/content/package.json', without(cloned(), 'design/package.json')],
+];
+for (const [name, run, place, file, project] of DAMAGED_PACKAGE) {
+  test(`${name} ${place}: a ${file} that is not JSON is refused before anything is written, and a second run succeeds once it is corrected`, async () => {
+    const files = { ...project, [file]: '{"repository":s3cr3t@git.example.test}' };
+    const w = world({ project: files });
+    await refusedNotJson(() => run(w, '--yes', '--no-install', place), file);
+    assertUntouched(w, files);
+    await w.project.write(file, '{"name":"shop"}\n');
+    await run(w, '--yes', '--no-install', place);
+    assert.equal(w.project.paths().includes('design/design.json'), true);
+  });
+}

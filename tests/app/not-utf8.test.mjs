@@ -15,7 +15,7 @@ import { ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, Redr
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
 import { packageFiles, world } from './helpers/setup-world.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 
 const clock = new FixedClock();
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -125,7 +125,7 @@ for (const [name, action] of Object.entries(DESIGN_WRITERS)) {
   });
 }
 
-test('a design.json in UTF-16 gets the same clear refusal, not the SyntaxError of its parsing', async () => {
+test('a design.json in UTF-16 gets the same clear refusal, not file-not-json', async () => {
   for (const action of [DESIGN_WRITERS['page folder creation'], DESIGN_WRITERS['page folder rename'], DESIGN_WRITERS['page folder deletion']]) {
     const files = new MemoryDesignFiles({ ...DESIGN_FIXTURE, 'design.json': new Uint8Array(Buffer.from(json(DESIGN), 'utf16le')) });
     const before = snapshot(files);
@@ -179,7 +179,7 @@ test('space rename and page move: a comments.json that is not UTF-8 is refused b
 test('space rename: a comments.json that is not JSON stops it before the folder moves', async () => {
   const files = new MemoryDesignFiles({ ...DESIGN_FIXTURE, 'comments.json': 'not json' });
   const before = snapshot(files);
-  await assert.rejects(() => setup(files).renameSpace.execute({ id: 'web', to: 'site' }), SyntaxError);
+  await refusedNotJson(() => setup(files).renameSpace.execute({ id: 'web', to: 'site' }), 'comments.json');
   assert.deepEqual(snapshot(files), before);
 });
 
@@ -601,4 +601,13 @@ test('a git owner name that is damaged is not copied into design.json: the owner
   const w = world({ owner: 'Ats\uFFFD', package: { ...packageFiles(), 'content/design.json': '{"owner":"Example","pages":[],"components":[],"languages":["en"]}\n' } });
   await new InitUseCase(w).execute({ args: ['--yes', '--no-install', '--root'] });
   assert.equal(JSON.parse(w.project.text('design/design.json')).owner, 'Example');
+});
+
+test('a comments.json that is not JSON any more after the move is left as it is, the documents are rewritten, then it is refused', async () => {
+  const comments = '{"comments":[s3cr3t';
+  const files = new MemoryDesignFiles(followFixture());
+  changedAtMove(files, () => files.files.set('comments.json', comments));
+  await refusedNotJson(() => setup(files).renameSpace.execute({ id: 'web', to: 'site' }), 'comments.json');
+  assert.equal(files.files.get('comments.json'), comments);
+  assert.equal(files.files.get('documents/a.md'), '![A](../ui/site/pages/about/index.html "dezaign:page/site/about")\n');
 });

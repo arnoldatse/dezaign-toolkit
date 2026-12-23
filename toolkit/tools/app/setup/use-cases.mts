@@ -10,6 +10,7 @@
 // package.json that is a text, a number or true stops `init` with the TypeError of the assignment, an array is written back as it was.
 import { fileMissingError } from '../../core/errors.mjs';
 import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
+import { parsedJson } from '../../core/tree.mjs';
 import {
   ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
   NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptDryRunLine, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
@@ -114,7 +115,7 @@ const TSCONFIG_JSON = 'tsconfig.json';
 const writeJsonLf = (files: ProjectFiles, path: string, data: unknown) => files.write(path, jsonText(data));
 // the text of a JSON file, or the fallback when there is no such file (0.1.x: a file that cannot be read gave the fallback). Every
 // file read here is written back or copied: it must be UTF-8
-const readJson = async <T,>(files: ProjectFiles, path: string, fallback: T): Promise<T> => JSON.parse((await files.readToEdit(path)) ?? JSON.stringify(fallback));
+const readJson = async <T,>(files: ProjectFiles, path: string, fallback: T): Promise<T> => parsedJson(path, (await files.readToEdit(path)) ?? JSON.stringify(fallback));
 
 /** Copies a folder of one tree into another, bytes untouched, empty folders included; `accept` judges each path below the copied folder. */
 // CR-59: every listed file of the toolkit is copied on purpose, so an unreadable one stops the setup
@@ -315,9 +316,11 @@ class DesignInstall {
     if (result.status !== 0) this.output.write(NPM_INSTALL_FAILED_LINE);
   }
 
-  // every file of the repository the install writes back or copies from, refused before anything is copied, moved or written
-  async refuseNotUtf8(packageFile: string) {
-    for (const file of [packageFile, '.gitignore', ...NOTE_FILES]) await checkUtf8(this.project, file);
+  // every file of the repository the install writes back or copies from, refused before anything is copied, moved or written:
+  // the package.json must be JSON (when there is one), and all of them UTF-8
+  async refuseUnusable(packageFile: string) {
+    await readJson<PackageJson | null>(this.project, packageFile, null);
+    for (const file of ['.gitignore', ...NOTE_FILES]) await checkUtf8(this.project, file);
   }
 
   // where the scripts go, refused before anything is written when the scripts cannot name the folder
@@ -362,7 +365,8 @@ export class InitUseCase {
    *   A --dir that leaves the repository (an absolute path, a drive letter, a `..`) is the `setup-dir` error, before anything is read or
    *   written; one that is the repository itself (`.`) is refused as 0.1.x did: `setup-design-exists`. A folder the scripts of the
    *   repository's package.json cannot name is the `setup-script-dir` error, before anything is written. So is a package.json,
-   *   .gitignore or agent instructions file of the repository that is not UTF-8 (`file-not-utf8`, before anything is copied).
+   *   .gitignore or agent instructions file of the repository that is not UTF-8 (`file-not-utf8`, before anything is copied),
+   *   and a package.json of the repository that is not JSON (`file-not-json`, with --inside too: its name is copied).
    *   What is wrong in the arguments (an unknown one, a value missing, an unknown --agents tool) and npm's dry run, which `init`
    *   does not have, are refused first of all.
    */
@@ -375,7 +379,7 @@ export class InitUseCase {
     if (await exists(project, path)) throw designExistsError(dir);
     const inside = await this.install.placeOf({ dir, path }, flags);
     // the repository's package.json even with --inside: its name is copied into design.json
-    await this.install.refuseNotUtf8(PACKAGE_JSON);
+    await this.install.refuseUnusable(PACKAGE_JSON);
     const agents = await this.install.agents.prepare(named);
     const report = makeReport(output);
     await this.install.copyTemplate(path, flags.has('empty'));
@@ -400,7 +404,8 @@ export class AdoptUseCase {
    * repository, or is the repository itself, is the `setup-dir` error, before anything is read or written. A folder the
    * scripts of the repository's package.json cannot name is the `setup-script-dir` error, after the summary and the answer,
    * before anything is moved or written. So is a package.json (the one of content/ with --inside), .gitignore or agent
-   * instructions file that is not UTF-8 (`file-not-utf8`), which a dry run does not announce.
+   * instructions file that is not UTF-8 (`file-not-utf8`), and that package.json when it is not JSON (`file-not-json`); a dry
+   * run announces neither.
    */
   async execute({ args, npmDryRun }: SetupInput): Promise<AdoptResult> {
     const { flags, values, agents: named, dryRunFromNpm } = setupOptions('adopt', args, npmDryRun);
@@ -420,7 +425,7 @@ export class AdoptUseCase {
     }
     const inside = await this.install.placeOf({ dir, path }, flags);
     // with --inside, the package.json of content/ becomes the design's own
-    await this.install.refuseNotUtf8(inside ? `${path}/content/${PACKAGE_JSON}` : PACKAGE_JSON);
+    await this.install.refuseUnusable(inside ? `${path}/content/${PACKAGE_JSON}` : PACKAGE_JSON);
     const agents = await this.install.agents.prepare(named);
     const report = makeReport(output);
     await this.#move(dir, path, entries, copies, report);

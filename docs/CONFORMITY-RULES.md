@@ -312,7 +312,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-39 — JSON gets its type once, where it is parsed
 
-- **Rule**: a parsed JSON value is typed at the `JSON.parse` call (`const design: DesignConfig = JSON.parse(text)`), not cast again further on.
+- **Rule**: a parsed JSON value is typed at the `JSON.parse` or `parsedJson` call (`const design: DesignConfig = JSON.parse(text)`, `const file: CommentsFile = parsedJson(path, text)`), not cast again further on.
 - **Risk**: casts spread through the code can disagree, and hide a wrong shape.
 - **Scope**: the TypeScript of `bin/` and `toolkit/`.
 - **Check**: review.
@@ -838,10 +838,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-104 — A JSON file that may hold a secret never fails with the parser's own error
 
-- **Rule**: the failure to read as JSON a file that may hold a secret (`design.json`, `.delivery/*.json`) never leaves a command as it is: it becomes an error that quotes neither the file nor the parser's message.
+- **Rule**: the failure to read as JSON a file that may hold a secret (`design.json`, `.delivery/*.json`, `comments.json`, the `package.json` read by `init` and `adopt`) never leaves a command as it is: it becomes an error that quotes neither the file nor the parser's message.
 - **Risk**: Node shows the source line of an uncaught `SyntaxError`, the secret with it.
-- **Scope**: `toolkit/tools/` (`design.json` is not converted yet: see "Known limits" in `docs/ARCHITECTURE.md`).
-- **Check**: review of each `JSON.parse` of these files; an e2e test with a file cut inside the address.
+- **Scope**: `toolkit/tools/`.
+- **Check**: these files are read with `parsedJson(path, text)` (`core/tree.mts`), or parsed where the failure is caught and replaced; review of each `JSON.parse` of them; an e2e test with a file cut inside the address.
 - **Source**: the reliability guardian's round 1 on DT-60 unit app (2026-12-23).
 
 ### CR-105 — What a program says of an address with credentials is cleaned of the known secret
@@ -859,3 +859,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/`.
 - **Check**: review of the `Record<string, …> = {}` filled by a variable.
 - **Source**: the conformity and reliability guardians' round 1 on DT-51 unit core (2026-12-23).
+
+### CR-107 — A JSON file a command modifies or copies is parsed before its first write
+
+- **Rule**: a JSON file that a command modifies or copies is parsed before the command's first write or move (a missing file still passes).
+- **Risk**: the command stops half-way, and cannot be run again once the file is corrected.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: a test with a damaged file: the project is unchanged, and a second run succeeds once the file is corrected.
+- **Source**: the reliability guardian's round 1 on DT-113 unit app (2026-12-23).

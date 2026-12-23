@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isArgumentRefusal } from './core/command-line.mjs';
 import { portAsked } from './core/server-args.mjs';
+import { runCommand } from './details/cli/failure.mjs';
 import { composeServer } from './details/composition.mjs';
 import { listen } from './details/http/server.mjs';
 
@@ -21,8 +22,9 @@ import { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI } from './paths.mjs
 // Copying content/ into another toolkit moves the whole design; replacing toolkit/ updates the toolkit without touching it.
 export { ARCHITECTURE, CONTENT, DOCUMENTS, ROOT, TOOLKIT, UI };
 
-// wired when this module loads, as 0.1.x read design.json then: a design.json that is not JSON stops the program
-const { openAnswer } = await composeServer({ content: CONTENT, toolkit: TOOLKIT });
+// wired when this module loads, as 0.1.x read design.json then: a design.json that is not JSON stops the program. runCommand
+// keeps the error's cause out of the crash text: the parser's message quotes the file (DT-113)
+const { openAnswer } = await runCommand(CONTENT, () => composeServer({ content: CONTENT, toolkit: TOOLKIT }));
 // one session, never closed: the compiler ends with the process
 const { answer } = openAnswer();
 

@@ -119,8 +119,8 @@ export class CheckDesignUseCase {
    * design is in it) and its exit code. When a link that cannot be reached hides design.json, ui/tokens/tokens.css or
    * ui/DECISIONS.md, only those links and one error per file they hide are reported. A required file that is simply missing is an error:
    * without design.json nothing else is checked; without tokens.css (the token names of the themes are then not compared) or
-   * DECISIONS.md the rest is. A design.json that is not JSON, or has no `pages` or `components`, stops the check with an
-   * error, as in 0.1.x. A design with a TypeScript script also has its types checked: each type error is an error, and so is
+   * DECISIONS.md the rest is. A design.json that is not JSON (`file-not-json`), or has no `pages` or `components`, stops
+   * the check with an error. A design with a TypeScript script also has its types checked: each type error is an error, and so is
    * a checker that is missing or does not answer.
    */
   async execute({ designDir }: CheckInput): Promise<CheckResult> {

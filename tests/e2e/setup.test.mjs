@@ -321,6 +321,16 @@ describe('adopt', () => {
   }));
 });
 
+describe('init in a repository whose package.json is not JSON (DT-113)', () => {
+  test('stops before its first write, and never shows the text of the file', () => withTemp((dir) => {
+    const text = '{"name":"x","repository": s3cr3t@git.example.test}\n';
+    writeFileSync(join(dir, 'package.json'), text);
+    const result = runCli(['init', '--empty', '--root', ...ARGS], { cwd: dir });
+    assert.deepEqual(result, { status: 1, stdout: '', stderr: 'dezaign: package.json is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.\n' });
+    assert.deepEqual([listFiles(dir), readFileSync(join(dir, 'package.json'), 'utf8')], [['package.json'], text]);
+  }));
+});
+
 describe('init in a repository whose package.json has a "scripts" that is not an object (the 0.1.x behavior, kept)', () => {
   const scriptsOf = (dir, raw) => {
     writeFileSync(join(dir, 'package.json'), `{"name":"x","scripts":${raw}}\n`);

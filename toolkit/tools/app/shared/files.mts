@@ -2,7 +2,7 @@
 // folder, with `/`; behavior of the stores of 0.1.x): the paths, the read of a file that must be there, the walk of a folder,
 // design.json, the JSON written with the line endings of the file it replaces. A feature imports these, never another feature.
 import { DesignError, fileMissingError } from '../../core/errors.mjs';
-import { jsonText, newlineOf } from '../../core/tree.mjs';
+import { jsonText, newlineOf, parsedJson } from '../../core/tree.mjs';
 import { LAYOUT, UI_LAYOUT, isGitFolder, isReadablePath, joinPath } from '../../core/layout.mjs';
 import { byName, byPath } from './names.mjs';
 import type { DesignFiles, ListedEntry, ProjectFiles } from '../ports.mjs';
@@ -60,6 +60,9 @@ export async function readExistingToEdit(files: Pick<DesignFiles, 'readToEdit'>,
 /** Whether an error is the refusal of `readToEdit`: the file is not UTF-8. */
 export const isNotUtf8 = (error: unknown): error is DesignError => error instanceof DesignError && error.code === 'file-not-utf8';
 
+/** Whether an error is the refusal of `parsedJson`: the file is not JSON. */
+export const isNotJson = (error: unknown): error is DesignError => error instanceof DesignError && error.code === 'file-not-json';
+
 /** The names the registry of a space's component scripts may have, in the order they are looked for. */
 export const SCRIPT_REGISTRIES = Object.freeze([UI_LAYOUT.componentsIndex, UI_LAYOUT.componentsIndexTyped] as const);
 
@@ -94,11 +97,11 @@ export function unreadable(error: unknown): null {
   throw error;
 }
 
-/** design.json, parsed, not checked (file-missing when there is none; its SyntaxError when it is not JSON, as in 0.1.x). */
-export const readDesign = async (files: Pick<DesignFiles, 'read'>): Promise<DesignConfig> => JSON.parse(await readExisting(files, DESIGN));
+/** design.json, parsed, not checked (file-missing when there is none; file-not-json when it is not JSON). */
+export const readDesign = async (files: Pick<DesignFiles, 'read'>): Promise<DesignConfig> => parsedJson(DESIGN, await readExisting(files, DESIGN));
 
 /** `readDesign` for a use case that writes design.json back or copies from it: it must also be UTF-8 (`readToEdit`). */
-export const readDesignToEdit = async (files: Pick<DesignFiles, 'readToEdit'>): Promise<DesignConfig> => JSON.parse(await readExistingToEdit(files, DESIGN));
+export const readDesignToEdit = async (files: Pick<DesignFiles, 'readToEdit'>): Promise<DesignConfig> => parsedJson(DESIGN, await readExistingToEdit(files, DESIGN));
 
 /** Refuses a file that is there and is not UTF-8 (a missing one passes), before an operation that writes over it or copies it. */
 export async function checkUtf8(files: Pick<DesignFiles, 'readToEdit'>, path: string) {

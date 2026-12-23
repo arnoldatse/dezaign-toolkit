@@ -1,6 +1,7 @@
 // Pure helpers shared by the rules that work on trees of paths and keys: whether a path is under a folder or a space, where a path
-// goes when its folder is renamed, a dictionary with its keys in alphabetical order, the line ending of a text, a markup
-// without its comments. No I/O.
+// goes when its folder is renamed, a dictionary with its keys in alphabetical order, the text of a JSON file and its parsed
+// value, the line ending of a text, a markup without its comments. No I/O.
+import { fileNotJsonError } from './errors.mjs';
 
 /** Whether a path is the folder (or space) itself or under it. */
 export const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
@@ -17,6 +18,16 @@ export type Dictionary = Record<string, string>;
 
 /** A value as the design keeps its JSON files: 2 spaces, a final newline, with the line ending given (LF by default). */
 export const jsonText = (value: unknown, newline = '\n') => `${JSON.stringify(value, null, 2).replace(/\n/g, newline)}${newline}`;
+
+/** The value of the text of a JSON file. A text that is not JSON is a `file-not-json` error that names the file and quotes nothing. The value is not checked: the caller gives its type. */
+export function parsedJson(path: string, text: string) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw fileNotJsonError(path, error);
+  }
+}
 
 /** The line ending of a text: CRLF when it holds one, else LF (a file is written back with the line endings it had). */
 export const newlineOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n');

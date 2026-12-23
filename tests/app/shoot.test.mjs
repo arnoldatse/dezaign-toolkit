@@ -331,7 +331,7 @@ test('a space whose spec would be on another site is the page-outside error, and
   assert.deepEqual(events.filter((event) => event.startsWith('open ')), []);
 });
 
-// design.json is damaged: reading it first would stop with a SyntaxError instead (CR-17)
+// design.json is damaged: reading it first would stop with file-not-json instead (CR-17)
 test('an unknown option is refused before design.json is read: no server, no browser, no picture', async () => {
   const { events, files, run } = setup({ 'design.json': '{x' });
   await refusedLater(() => run(['--foo']), 'unknown-argument', 'unknown argument "--foo" (options: --lang <code>, --viewport <name>)', { arg: '--foo' });

@@ -5,11 +5,11 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exists, pathIn, readExistingBytes, walk, walkFiles } from '../../dist/toolkit/tools/app/shared/files.mjs';
+import { exists, pathIn, readDesign, readDesignToEdit, readExistingBytes, walk, walkFiles } from '../../dist/toolkit/tools/app/shared/files.mjs';
 import { byName } from '../../dist/toolkit/tools/app/shared/names.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { MemoryProjectFiles } from './helpers/memory-project-files.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
 
 test('pathIn puts a name in a folder, and the root of the design is the empty folder', () => {
   assert.equal(pathIn('ui/pages', 'home'), 'ui/pages/home');
@@ -116,4 +116,10 @@ test('a git folder counts as one file of the folder that holds it, so that the f
   const files = new MemoryProjectFiles({ 'a/.git/config': 'x' });
   assert.deepEqual(await filesUnder(files, 'a'), ['a/.git']);
   assert.equal(await countFiles(files, 'a'), 1);
+});
+
+test('readDesign and readDesignToEdit: a design.json that is not JSON is file-not-json, nothing of its text quoted', async () => {
+  const files = new MemoryDesignFiles({ 'design.json': '{"delivery":{"repository":s3cr3t@git.example.test}}' });
+  await refusedNotJson(() => readDesign(files), 'design.json');
+  await refusedNotJson(() => readDesignToEdit(files), 'design.json');
 });

@@ -8,6 +8,7 @@ import { checkNotDamaged, isDamaged } from './damaged.mjs';
 import { DesignError } from './errors.mjs';
 import { LAYOUT } from './layout.mjs';
 import { staysOnSite } from './page-url.mjs';
+import { parsedJson } from './tree.mjs';
 
 export const STATUSES = Object.freeze(['open', 'resolved', 'done'] as const);
 export type Status = (typeof STATUSES)[number];
@@ -181,13 +182,13 @@ export function cleaningAdvice(comments: Comment[], now: number) {
 /**
  * The owner of the design from the text of design.json: its "owner" trimmed, at most 80 characters, else "owner"; "owner" too when
  * there is no design.json (null) and when the name is damaged (it holds U+FFFD: design.json is not UTF-8 there), so that no
- * comment is ever signed with it. Anything else that goes wrong is thrown, as in 0.1.x: a design.json that is not JSON (SyntaxError)
+ * comment is ever signed with it. Anything else that goes wrong is thrown: a design.json that is not JSON (`file-not-json`)
  * or is `null` (TypeError) stops the server and the comments command at start, only a file that cannot be read gives "owner".
  */
 export function ownerOf(configText: string | null) {
   if (configText === null) return 'owner';
   // `as`: design.json is not checked here; the owner is read as any value
-  const name = String((JSON.parse(configText) as { owner?: unknown }).owner ?? '').trim();
+  const name = String((parsedJson(LAYOUT.designFile, configText) as { owner?: unknown }).owner ?? '').trim();
   return isDamaged(name) ? 'owner' : name.slice(0, 80) || 'owner';
 }
 
