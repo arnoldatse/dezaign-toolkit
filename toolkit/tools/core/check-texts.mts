@@ -116,7 +116,8 @@ function parsed(read: () => Dictionary, path: string): { dictionary: Dictionary;
  */
 function dictionariesOf(config: Languages, space: SpaceRef, texts: SpaceTexts) {
   const errors: string[] = [];
-  const dictionaries: Record<string, Dictionary> = {};
+  // no prototype, here and in `Levels`: a language or a space named as a property every object has is an entry like another
+  const dictionaries: Record<string, Dictionary> = Object.create(null);
   /** the languages whose file is not read: their keys are not compared */
   const unread = new Set<string>();
   const dir = dirOf(space.id);
@@ -234,7 +235,7 @@ function jsonTextsWarnings(spaces: readonly string[]) {
 export function textProblems({ config, spaces, texts, used }: TextInput): Problems {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const levels: Levels = { keys: {}, names: {} };
+  const levels: Levels = { keys: Object.create(null), names: Object.create(null) };
   const inJson: string[] = [];
   for (const space of spaces) {
     const spaceTexts = texts.get(space.id) ?? NO_TEXTS;

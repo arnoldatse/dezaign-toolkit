@@ -10,17 +10,15 @@ import type { Wireframe } from '../../lib/core/wireframe.js';
 const ITEM = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // an id of a wireframe or a diagram: folders allowed
 const SHAPE = /^[a-z0-9]+(-[a-z0-9]+)*$/; // a shape's id
 
-// The assertions (`as`) here change nothing at run time: the pattern reads the value as a text, it does not prove it is one.
-// An array of one text passes too, and is returned as it is, as in 0.1.x.
 /** The wireframe id, or an error. */
 export function checkWireframeId(id: unknown): string {
-  if (!ITEM.test((id as string | undefined) ?? '')) throw new DesignError('wireframe-id', `Not a wireframe id: ${id}`, { id });
-  return id as string;
+  if (typeof id !== 'string' || !ITEM.test(id)) throw new DesignError('wireframe-id', `Not a wireframe id: ${id}`, { id });
+  return id;
 }
 /** The diagram id, or an error. */
 export function checkDiagramId(id: unknown): string {
-  if (!ITEM.test((id as string | undefined) ?? '')) throw new DesignError('diagram-id', `Not a diagram id: ${id}`, { id });
-  return id as string;
+  if (typeof id !== 'string' || !ITEM.test(id)) throw new DesignError('diagram-id', `Not a diagram id: ${id}`, { id });
+  return id;
 }
 /** Whether a shape file name (without .svg) is kebab-case. */
 export const isShapeId = (id: string) => SHAPE.test(id);

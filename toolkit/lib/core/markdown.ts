@@ -2,7 +2,8 @@
 // Markdown is shown as text (never run). A link or an image whose address is not web, mail, phone or relative stays as its
 // Markdown text. The common syntax: headings, paragraphs, **bold**, *italic*, `code`, ~~struck~~,
 // [links](url), ![images](url), lists (- and 1.), task lists (- [ ] / - [x]), > quotes, ``` code blocks ```, tables,
-// --- rules.
+// --- rules. Quotes and lists are read 100 levels deep, counted together: what is deeper is shown as its Markdown text, in
+// one paragraph.
 //
 // Embeds: a Markdown image (or link, for a page) whose title starts with "dezaign:" names a canvas of the design. Any
 // Markdown reader shows the image (the SVG next to the JSON) and a reader, human or model, sees what it is and where;
@@ -150,14 +151,31 @@ function inline(text: string, embeds: Embed[]) {
   return kept.htmlOf(lineBreak(formatted));
 }
 
+// the levels of quotes and lists inside each other: each one calls the renderer again, so deeper content stays as its
+// Markdown text rather than overflow the stack or the memory
+const MAX_DEPTH = 100;
+
+const isBlank = (line: string) => !line.trim();
+
 export function renderMarkdown(text: string | null | undefined): RenderedMarkdown {
-  const lines = String(text ?? '').replace(CONTROL_CHARACTERS, '').replace(/\r\n?/g, '\n').split('\n');
+  return renderBlocks(String(text ?? '').replace(CONTROL_CHARACTERS, '').replace(/\r\n?/g, '\n').split('\n'), 0);
+}
+
+// the lines that are too deep to be read as blocks: their text, escaped, and the canvases it embeds
+function renderAsText(lines: string[]): RenderedMarkdown {
+  const embeds: Embed[] = [];
+  const content = lines.filter((line) => !isBlank(line)).map((line) => inline(line, embeds)).join(' ');
+  return { html: content ? `<p>${content}</p>` : '', headings: [], embeds };
+}
+
+// `depth`: how many quotes and lists hold these lines
+function renderBlocks(lines: string[], depth: number): RenderedMarkdown {
+  if (depth >= MAX_DEPTH) return renderAsText(lines);
   const html: string[] = [];
   const headings: Heading[] = [];
   const embeds: Embed[] = [];
   const used = new Map<string, number>();
   let index = 0;
-  const isBlank = (line: string) => !line.trim();
   const tableRow = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
   // `lines[…]!`: every line is read after its index is compared with lines.length; a group with `!` is one its pattern always gives
   while (index < lines.length) {
@@ -195,8 +213,9 @@ export function renderMarkdown(text: string | null | undefined): RenderedMarkdow
     if (/^\s*>/.test(line)) {
       const body: string[] = [];
       while (index < lines.length && /^\s*>/.test(lines[index]!)) body.push(lines[index++]!.replace(/^\s*>\s?/, ''));
-      const inner = renderMarkdown(body.join('\n'));
-      embeds.push(...inner.embeds);
+      const inner = renderBlocks(body, depth + 1);
+      // one at a time, here and in a list: a spread gives each canvas as an argument, and very many overflow the stack
+      for (const embed of inner.embeds) embeds.push(embed);
       html.push(`<blockquote>${inner.html}</blockquote>`);
       continue;
     }
@@ -228,8 +247,8 @@ export function renderMarkdown(text: string | null | undefined): RenderedMarkdow
       }
       html.push(`<${ordered ? 'ol' : 'ul'}${items.some(([first]) => /^\[[ xX]\]\s/.test(first)) ? ' class="tk-md-tasks"' : ''}>${items.map(([first, ...rest]) => {
         const task = first.match(/^\[([ xX])\]\s+(.*)$/);
-        const nested = rest.length ? renderMarkdown(rest.join('\n')) : null;
-        if (nested) embeds.push(...nested.embeds);
+        const nested = rest.length ? renderBlocks(rest, depth + 1) : null;
+        if (nested) for (const embed of nested.embeds) embeds.push(embed);
         const body = task ? `<input type="checkbox" disabled${task[1] !== ' ' ? ' checked' : ''}> ${inline(task[2]!, embeds)}` : inline(first, embeds);
         return `<li>${body}${nested ? nested.html : ''}</li>`;
       }).join('')}</${ordered ? 'ol' : 'ul'}>`);

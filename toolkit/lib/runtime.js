@@ -50,13 +50,16 @@ document.body.dataset.state = params.get('state') ?? (declaredStates.includes('d
 if (params.get('shot') === '1') document.body.dataset.shot = 'true';
 if (params.get('embed') === '1') document.documentElement.dataset.embed = 'true';
 
+// a key every object has ("constructor") is not a text of a dictionary that does not give it
+const textOf = (texts, key) => (Object.hasOwn(texts, key) ? texts[key] : undefined);
+
 export function t(key, args = {}) {
-  const text = dictionary[key] ?? fallback[key];
+  const text = textOf(dictionary, key) ?? textOf(fallback, key);
   if (text === undefined) {
     console.warn(`[design] missing text key: ${key}`);
     return `⟦${key}⟧`;
   }
-  return text.replace(/\{(\w+)\}/g, (match, name) => (name in args ? String(args[name]) : match));
+  return text.replace(/\{(\w+)\}/g, (match, name) => (Object.hasOwn(args, name) ? String(args[name]) : match));
 }
 
 function pickLanguage() {

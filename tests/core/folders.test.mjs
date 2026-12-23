@@ -60,3 +60,12 @@ test('design.json keeps "folders" only when one holds an empty folder (the desig
 test('withParents adds the parents of a path whose parents are not listed', () => {
   assert.deepEqual(f.withParents(['a/b/c']), ['a', 'a/b', 'a/b/c']);
 });
+
+test('each of the six areas is accepted; a name every object has, or an array, is not an area (DT-51, CR-19)', () => {
+  const names = Object.keys(f.AREAS);
+  assert.equal(names.length, 6);
+  assert.deepEqual(names.map((name) => f.areaOf(name)), [{ dir: 'ui/wireframes', extension: '.json' }, { dir: 'architecture/diagrams', extension: '.json' }, { dir: 'documents', extension: '.md' }, { dir: 'architecture/docs', extension: '.md' }, { design: 'pages' }, { design: 'components' }]);
+  for (const name of ['constructor', 'toString', '__proto__', ['wireframes']]) {
+    refused(() => f.areaOf(name), 'folder-area', `Not a part with folders: ${name} (wireframes, diagrams, documents, architecture-docs, pages, components)`, { name });
+  }
+});

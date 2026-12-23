@@ -185,3 +185,7 @@ test('a text cut by the limits of a wireframe keeps whole characters: the letter
   const image = renderSvg(normalize({ id: 'a', elements: [{ type: 'box', x: 0, y: 0, w: 100, h: 40, text: `${'x'.repeat(39)}\u{1F600}`, note: 'n' }] }, TODAY));
   assert.deepEqual([image.includes(`“${'x'.repeat(39)}”`), image.isWellFormed()], [true, true]);
 });
+
+test('an array of one date counts as a missing date (DT-51)', () => {
+  assert.equal(normalize({ ...base, updated: ['2026-01-02'] }, TODAY).updated, '2026-12-18');
+});

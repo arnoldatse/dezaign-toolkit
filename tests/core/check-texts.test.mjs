@@ -294,3 +294,68 @@ test('texts in JSON: one warning names each space that has some, in the order of
   const unused = { format: 'json', keys: null, files: new Map([['en', '{"a.b":"A"}'], ['fr', '{"a.b":"A"}']]) };
   assert.deepEqual(warningsOf({ '': { ...inTyped, leftover: ['en.json'] }, s: unused }), [inJsonWarning('s/i18n/'), 'i18n/en.json: not used (this space has typed texts), delete it', 's/i18n: a.b is not used']);
 });
+
+test('texts: an undeclared parent space named as a property every object has names no file of its own (DT-51)', () => {
+  const used = usedKeys([{ file: 'p.html', space: 'constructor/web', text: '<p data-i18n="home.title"></p>' }]);
+  const found = textProblems({ config, spaces: [{ id: '' }, { id: 'constructor/web' }], texts: texts({ '': { en: json({}), fr: json({}) } }), used });
+  assert.deepEqual(found.errors, ['p.html: text key home.title not in the en.json of its chain (i18n, constructor/i18n, constructor/web/i18n)']);
+});
+
+test('texts: a language named as a property every object has is missing like any other (DT-51)', () => {
+  for (const code of ['constructor', 'xx']) {
+    const found = textProblems({
+      config: { languages: ['en', code], defaultLanguage: 'en' },
+      spaces: [{ id: '' }, { id: 'client' }],
+      texts: texts({ '': { en: json({ 'a.b': 'A' }) }, client: { en: json({ 'c.d': 'C' }) } }),
+      used: new Map(),
+    });
+    assert.deepEqual(found.errors, [
+      `i18n/${code}.json: missing`,
+      `i18n/${code}.json: missing a.b`,
+      `client/i18n/: ${code}.json missing (a space with texts has them in every language)`,
+      `client/i18n/${code}.json: missing c.d`,
+    ]);
+  }
+});
+
+test('texts: a language file that holds null or 0 is read as holding no key, and in a space as missing (DT-51)', () => {
+  const errorsOf = (shared, client) => textProblems({
+    config,
+    spaces: [{ id: '' }, ...(client ? [{ id: 'client' }] : [])],
+    texts: texts({ '': shared, ...(client ? { client } : {}) }),
+    used: new Map(),
+  }).errors;
+  const shared = { en: json({ 'a.b': 'A' }), fr: json({ 'a.b': 'A' }) };
+  assert.deepEqual(errorsOf({ en: json({ 'a.b': 'A' }), fr: 'null' }), ['i18n/fr.json: missing a.b']);
+  assert.deepEqual(errorsOf({ en: 'null', fr: json({ 'a.b': 'A' }) }), ['i18n/fr.json: a.b not in en.json']);
+  for (const value of ['null', '0']) {
+    assert.deepEqual(errorsOf(shared, { en: json({ 'c.d': 'C' }), fr: value }), [
+      'client/i18n/: fr.json missing (a space with texts has them in every language)',
+      'client/i18n/fr.json: missing c.d',
+    ]);
+  }
+});
+
+test('texts: a __proto__ language whose file is there is compared like any other (DT-51)', () => {
+  const found = textProblems({
+    config: { languages: ['en', '__proto__'], defaultLanguage: 'en' },
+    spaces: [{ id: '' }],
+    texts: texts({ '': { en: json({ 'a.b': 'A' }), ['__proto__']: json({}) } }),
+    used: new Map(),
+  });
+  assert.deepEqual(found.errors, ['i18n/__proto__.json: missing a.b']);
+  const complete = textProblems({
+    config: { languages: ['en', '__proto__'], defaultLanguage: 'en' },
+    spaces: [{ id: '' }],
+    texts: texts({ '': { en: json({ 'a.b': 'A' }), ['__proto__']: json({ 'a.b': 'A' }) } }),
+    used: new Map(),
+  });
+  assert.deepEqual(complete.errors, []);
+});
+
+test('a default language outside the languages stops the check though every object has that name (DT-51)', () => {
+  const files = texts({ '': { en: json({ 'a.b': 'A' }) } });
+  for (const defaultLanguage of ['zz', 'constructor', '__proto__']) {
+    assert.throws(() => textProblems({ config: { languages: ['en'], defaultLanguage }, spaces: [{ id: '' }], texts: files, used: new Map() }), { name: 'TypeError', message: 'Cannot convert undefined or null to object' });
+  }
+});

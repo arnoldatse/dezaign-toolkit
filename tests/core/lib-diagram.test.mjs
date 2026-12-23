@@ -331,3 +331,27 @@ test('a shape using xlink:href declares the prefix in the saved picture, the oth
 test('a text cut by a limit of a diagram keeps whole characters', () => {
   assert.equal(normalize({ id: 'a', title: `${'x'.repeat(119)}\u{1F600}` }, null, TODAY).title, 'x'.repeat(119));
 });
+
+const nodesOf = (...nodes) => normalize({ id: 'a', nodes: nodes.map((node) => ({ shape: 'box', ...node })) }, null, TODAY);
+
+test('a color that is a name every object has, or an array, is the default color, and the image is drawn (DT-51)', () => {
+  for (const color of ['constructor', 'toString', '__proto__', 'hasOwnProperty', ['blue']]) {
+    const cleaned = nodesOf({ color });
+    assert.equal(cleaned.nodes[0].color, 'default');
+    assert.match(renderSvg(cleaned, shapes), /<g class="dz-default">/);
+  }
+});
+
+test('each of the seven colors is kept (DT-51, CR-19)', () => {
+  const colors = Object.keys(COLORS);
+  assert.equal(colors.length, 7);
+  assert.deepEqual(nodesOf(...colors.map((color) => ({ color }))).nodes.map((node) => node.color), ['default', 'blue', 'green', 'orange', 'red', 'purple', 'gray']);
+});
+
+test('an array of one id or one date counts as a missing value (DT-51)', () => {
+  assert.deepEqual(nodesOf({ id: ['n5'] }, { id: 'n6' }, { id: ['n6'] }).nodes.map((node) => node.id), ['n1', 'n6', 'n3']);
+  const links = [{ id: ['l5'] }, { id: 'l6' }, { id: ['l6'] }].map((link) => ({ from: 'n1', to: 'n2', ...link }));
+  assert.deepEqual(normalize({ id: 'a', nodes: [{ shape: 'box' }, { shape: 'box' }], links }, null, TODAY).links.map((link) => link.id), ['l1', 'l6', 'l3']);
+  assert.equal(normalize({ id: 'a', updated: ['2026-01-02'] }, null, TODAY).updated, '2026-12-18');
+  assert.equal(normalize({ id: 'a', updated: '2026-01-02' }, null, TODAY).updated, '2026-01-02');
+});
