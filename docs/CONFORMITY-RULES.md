@@ -80,10 +80,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-10 — A layer's coverage comes from its own tests
 
-- **Rule**: the 90 % threshold of the files of a layer is reached by the tests of that layer (`tests/<layer>/`), not by tests of other layers or of legacy code; every `DesignError` is asserted on its code, message and params together (`tests/core/helpers/refused.mjs`).
+- **Rule**: the 90 % threshold of the files of a layer is reached by the tests of that layer (`tests/<layer>/`), not by tests of other layers or of legacy code; every `DesignError` is asserted on its code, message and params together (`tests/core/helpers/refused.mts`).
 - **Risk**: coverage borrowed from `tests/legacy` or `tests/e2e` disappears when those move, and hides untested rules meanwhile; the params are the future error keys.
 - **Scope**: `tests/core`, `tests/app`, `tests/coverage-scope.json`.
-- **Check**: `node --test --experimental-test-coverage --test-coverage-include="dist/toolkit/tools/core/**" --test-coverage-include="dist/toolkit/lib/core/**" tests/core/*.test.mjs` (after `npm run build`) shows at least 90 % branches on each file.
+- **Check**: `node --test --experimental-test-coverage --test-coverage-include="dist/toolkit/tools/core/**" --test-coverage-include="dist/toolkit/lib/core/**" tests/core/*.test.mts` (after `npm run build`) shows at least 90 % branches on each file.
 - **Source**: the guardians' round 1 on DT-19a unit 1.
 
 ### CR-11 — Literals generated from the code are read once against their fixture
@@ -147,7 +147,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the names of the folders and files of the design folder (`ui`, `pages`, `components`, `tokens/themes`, `i18n`, `screenshots`, `architecture/diagrams`, `documents`, `DECISIONS.md`, `design.json`, `.delivery`, …) are written once, in `toolkit/tools/core/layout.mts` (`LAYOUT` for the root, `UI_LAYOUT` for the names inside `ui/`, `ARCHITECTURE_LAYOUT` for the ones inside `architecture/`, `SHOT_FOLDERS`), and read from there by the core, the app and the commands. Every entry of those objects is read somewhere. The names of the old layout that `migrate` moves are the exception: they stay literals, named `OLD_LAYOUT`. The words of a message that name `design.json` as the file the user edits are user-facing text, not layout.
 - **Risk**: a name written in several places drifts when one is renamed, and a layout entry nobody reads hides a place that still has its own copy.
 - **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, the commands of `toolkit/tools` and `toolkit/tools/details/cli`.
-- **Check**: `tests/core/layout.test.mjs` (every entry read, and no line of a core, app or `details/cli` file with a quote followed by `ui/`, `architecture/` or `documents/`).
+- **Check**: `tests/core/layout.test.mts` (every entry read, and no line of a core, app or `details/cli` file with a quote followed by `ui/`, `architecture/` or `documents/`).
 - **Source**: the guardians' round 1 on DT-19a unit 2b (core).
 
 ### CR-19 — A rule with a list of accepted values is tested with every accepted value and one refused value
@@ -363,7 +363,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a `/lib/<name>.js` address that re-exports a module of `lib/core` has a test that loads the façade itself and compares its exports with the core's, and one that asks the server for both addresses.
 - **Risk**: the screens import these addresses in a way no build checks, so a lost or partial façade leaves every test green.
 - **Scope**: the files of `toolkit/lib/` that re-export a module of `toolkit/lib/core/`.
-- **Check**: `tests/core/lib-facades.test.mjs`, `tests/e2e/http-api.test.mjs`; a new façade is added to both.
+- **Check**: `tests/core/lib-facades.test.mts`, `tests/e2e/http-api.test.mjs`; a new façade is added to both.
 - **Source**: the test guardian, 2026-12-22, DT-42a U1.
 
 ### CR-46 — A `Raw*` type never gives an unchecked value the type of the checked one
@@ -641,7 +641,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: an example of a file whose format the toolkit reads strictly, given by a shipped skill, is a whole file that a test takes from the skill and gives to the reader.
 - **Risk**: an example the toolkit refuses makes agents write files that cannot be used.
 - **Scope**: `.agents/skills/`.
-- **Check**: a test that extracts the code block and reads it (`tests/core/text-files.test.mjs` for the typed texts); review.
+- **Check**: a test that extracts the code block and reads it (`tests/core/text-files.test.mts` for the typed texts); review.
 - **Source**: the conformity guardian's round 1 on DT-42c unit 1.details (2026-12-22).
 
 ### CR-80 — `check` decodes a file as the server does
