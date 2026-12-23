@@ -2,7 +2,8 @@
 // preview it everywhere in this browser, make it the application's. Writes go through /__themes (tools/app/themes/).
 // In a space (?space=client/web, lib/spaces.js) the values shown are those its pages get; a change gives the token this
 // space's own value (in its tokens/ files), Reset removes it (the inherited value shows again).
-import { readTokens } from '/lib/tokens.js';
+import { readSheet, readTokens } from '/lib/tokens.js';
+import { parseTokens } from '/lib/core/tokens.js';
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, dialogField, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { config, designLanguage, spaces, startShell } from '/lib/shell.js';
@@ -23,7 +24,10 @@ const frame = $('.tk-themes__screen iframe');
 // The values: the base files of the space's chain, then the theme's own values over them (the shared theme's, then each
 // space's); "mine": the tokens this space gives its own value
 const groups = await readTokens(space);
-const readValues = (url) => fetch(url, { cache: 'no-store' }).then((response) => (response.ok ? response.text() : ''), () => '').then((text) => new Map([...text.matchAll(/^\s*(--[\w-]+)\s*:\s*([^;]+);/gm)].map((match) => [match[1], match[2].trim()])));
+async function readValues(url) {
+  const tokens = parseTokens(await readSheet(url)).flatMap((group) => group.tokens);
+  return new Map(tokens.map((token) => [token.name, token.value]));
+}
 const own = new Map();
 const mine = new Set();
 if (current === 'base') groups.flatMap((group) => group.tokens).filter((token) => space && token.from === space).forEach((token) => mine.add(token.name));
@@ -98,19 +102,56 @@ function resolveAll() {
   });
 }
 
+// -- writes: one at a time, since the server rewrites the whole file; a failed one does not hold up the next
+let writes = Promise.resolve();
+function inTurn(work) {
+  const turn = writes.then(work);
+  writes = turn.catch(() => {});
+  return turn;
+}
+
+// null when the server accepted the write, else why not: its text, or why it could not be reached
+async function refusalOf(method, body) {
+  try {
+    const response = await fetch('/__themes', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return response.ok ? null : await response.text();
+  } catch (error) {
+    return error.message;
+  }
+}
+
+// no root while the preview is loading
+const preview = (name, value) => frame.contentDocument?.documentElement?.style.setProperty(name, value);
+const shows = (name, value) => $(`[data-token="${CSS.escape(name)}"]`).value === value;
+
 // -- a change shows at once in the preview, and is saved into the theme's file (Undo puts the old value back)
-async function save(name, value, before) {
-  frame.contentDocument?.documentElement.style.setProperty(name, value);
-  const response = await fetch('/__themes', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: current, name, value, space }) });
-  if (!response.ok) return toast(tt('themes.not-saved', { error: await response.text() }), { tone: 'danger' });
-  resolveAll();
-  if (space) $(`.tk-themes__row[data-name="${CSS.escape(name)}"]`)?.classList.add('tk-themes__row--mine');
-  toast(tt('themes.saved', { name, file: fileOf(current) }), {
-    action: before === undefined ? undefined : { label: tt('common.undo'), run: async () => {
-      setField(name, before);
-      values.set(name, before);
-      await save(name, before);
-    } },
+function save(name, value, isUndo = false) {
+  preview(name, value);
+  return inTurn(async () => {
+    const refusal = await refusalOf('PATCH', { theme: current, name, value, space });
+    if (refusal !== null) {
+      // a refused Undo: the field goes back to what the file holds
+      if (isUndo && shows(name, value)) {
+        setField(name, saved.get(name));
+        preview(name, saved.get(name));
+      }
+      return toast(tt('themes.not-saved', { error: refusal }), { tone: 'danger' });
+    }
+    // what Undo of this change puts back: the value saved until now, never one that was refused
+    const before = saved.get(name);
+    saved.set(name, value);
+    // again: a page loaded meanwhile may have read the file as it was
+    if (shows(name, value)) preview(name, value);
+    resolveAll();
+    if (space) $(`.tk-themes__row[data-name="${CSS.escape(name)}"]`)?.classList.add('tk-themes__row--mine');
+    // the shared space takes no empty value: there is nothing Undo could write
+    const canUndo = !isUndo && (before !== '' || space !== '');
+    toast(tt('themes.saved', { name, file: fileOf(current) }), {
+      action: canUndo ? { label: tt('common.undo'), run: () => {
+        setField(name, before);
+        return save(name, before, true);
+      } } : undefined,
+    });
   });
 }
 const setField = (name, value) => {
@@ -118,16 +159,14 @@ const setField = (name, value) => {
   const color = $(`[data-color="${CSS.escape(name)}"]`);
   if (color && isColor(value)) color.value = fullHex(value);
 };
-const values = new Map([...document.querySelectorAll('[data-token]')].map((field) => [field.dataset.token, field.value]));
+const saved = new Map([...document.querySelectorAll('[data-token]')].map((field) => [field.dataset.token, field.value]));
 $('.tk-themes__main').addEventListener('change', (event) => {
   const field = event.target.closest('[data-token], [data-color]');
   if (!field) return;
   const name = field.dataset.token ?? field.dataset.color;
   const value = field.dataset.color ? field.value : field.value.trim();
-  const before = values.get(name);
   setField(name, value);
-  values.set(name, value);
-  save(name, value, before);
+  save(name, value);
 });
 
 // -- search by name
@@ -153,9 +192,11 @@ document.addEventListener('click', async (event) => {
   const reset = event.target.closest('[data-reset]');
   if (reset) {
     // the space's own value removed: the inherited one shows again
-    const response = await fetch('/__themes', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: current, name: reset.dataset.reset, value: '', space }) });
-    if (!response.ok) return toast(tt('themes.not-saved', { error: await response.text() }), { tone: 'danger' });
-    return location.reload();
+    return inTurn(async () => {
+      const refusal = await refusalOf('PATCH', { theme: current, name: reset.dataset.reset, value: '', space });
+      if (refusal !== null) return toast(tt('themes.not-saved', { error: refusal }), { tone: 'danger' });
+      location.reload();
+    });
   }
   if (event.target.closest('[data-preview]')) {
     const on = previewed() !== current;
@@ -172,8 +213,8 @@ document.addEventListener('click', async (event) => {
       tone: 'warning',
     });
     if (!sure) return;
-    const response = await fetch('/__themes', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: current }) });
-    if (!response.ok) return toast(tt('themes.not-changed', { error: await response.text() }), { tone: 'danger' });
+    const refusal = await inTurn(() => refusalOf('PUT', { id: current }));
+    if (refusal !== null) return toast(tt('themes.not-changed', { error: refusal }), { tone: 'danger' });
     localStorage.removeItem('design.theme');
     location.search = `?theme=${current}${spaceQuery}`;
   }
@@ -184,8 +225,8 @@ document.addEventListener('click', async (event) => {
     field?.addEventListener('input', () => (field.closest('.tk-dialog').querySelector('[data-dialog-hint]').textContent = tt('themes.new-file', { file: `tokens/themes/${slug(field.value) || '…'}.css` })));
     const name = await asking;
     if (!name) return;
-    const response = await fetch('/__themes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: slug(name), title: name, from: current }) });
-    if (!response.ok) return toast(tt('themes.not-created', { error: await response.text() }), { tone: 'danger' });
+    const refusal = await inTurn(() => refusalOf('POST', { id: slug(name), title: name, from: current }));
+    if (refusal !== null) return toast(tt('themes.not-created', { error: refusal }), { tone: 'danger' });
     location.search = `?theme=${slug(name)}${spaceQuery}`;
   }
 });

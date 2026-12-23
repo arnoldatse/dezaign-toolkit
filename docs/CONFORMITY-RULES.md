@@ -454,11 +454,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-56 — A refused case has one reason to be refused
 
-- **Rule**: each case of a table of refusals would be accepted but for the one thing it tries.
+- **Rule**: each case of a table of refusals, and each test example that proves something is refused or left out, would be accepted but for the one thing it tries.
 - **Risk**: the guard it aims at can be removed with every test still green.
 - **Scope**: the refusal tables of `tests/`.
 - **Check**: review by the test guardian.
-- **Source**: the test guardian, 2026-12-22, DT-39 U1.
+- **Source**: the test guardian, 2026-12-22, DT-39 U1; its round 1 on DT-73 unit front-end core (2026-12-23).
 
 ### CR-57 — Each value put in a built HTML attribute has a nested-quote case
 
@@ -560,7 +560,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a stylesheet, a selector, a declaration name or a value read from a stylesheet is split, trimmed, freed of its comments and edited only through `toolkit/tools/core/css-reader.mts` and `css-writer.mts`; never with a local loop, a pattern on the whole text, `split` or `trim()`.
 - **Risk**: a second reading forgets strings, escapes, comments or the CSS spaces (a no-break space is not one), and the wrong rule or too much text is written.
-- **Scope**: `toolkit/tools/`. Known exceptions, ticketed: `tokensOf` in `core/check-design.mts` (check only) and the token readers of the browser (`toolkit/themes/themes.js`, `toolkit/lib/tokens.js`).
+- **Scope**: `toolkit/tools/`. Known exceptions, ticketed: `tokensOf` in `core/check-design.mts` (check only) and the one reader of the browser, `toolkit/lib/core/tokens.ts`: tolerant, only shows tokens, never used to write, and held to read a valid sheet as `css-reader` does by `tests/core/lib-tokens.test.mts` (DT-73).
 - **Check**: review of every pattern, `split` or `trim()` applied to CSS text outside the two files.
 - **Source**: the plan of DT-66 (2026-12-22, section 2.9) and the reliability and conformity guardians' round 1 on its unit U1.
 
@@ -964,3 +964,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/`.
 - **Check**: tests with `git check-ignore` on such a name.
 - **Source**: the reliability guardian's round 1 on DT-118 (2026-12-23).
+
+### CR-120 — A screen that writes through the API treats a rejected `fetch` as a refusal
+
+- **Rule**: a screen that writes through the local API treats a rejected `fetch` like a refused request and says it to the user.
+- **Risk**: the change is lost without a word.
+- **Scope**: `toolkit/**/*.js` outside `toolkit/tools/`.
+- **Check**: review.
+- **Source**: the reliability guardian's round 1 on DT-73 unit front-end details (2026-12-23).
+
+### CR-121 — A browser test that acts on an element of limited duration pauses the page's clock
+
+- **Rule**: a browser test that acts on an element that leaves after a time (a toast) first pauses the page's clock.
+- **Risk**: the test fails at random on a loaded machine.
+- **Scope**: `tests/e2e/`.
+- **Check**: review.
+- **Source**: the test guardian's round 1 on DT-73 unit front-end details (2026-12-23).

@@ -1,37 +1,21 @@
-// Reads tokens/tokens.css: the groups (a "/* Name */" comment starts a group) and their tokens,
+// Reads tokens/tokens.css: the groups and their tokens (lib/core/tokens),
 // and resolves each token to the value the browser computes (px for sizes, rgb() for colors),
 // so the spec page and the measure mode can show which token a computed value comes from.
 // In a space (lib/spaces.js), the tokens of every level of its chain: a lower level gives a token another value (the
 // token says from which space, "from") or adds tokens (in a group of the same name, or its own).
+import { parseTokens } from '/lib/core/tokens.js';
 import { chainOf, dirOf, spaceOfPath } from '/lib/spaces.js';
 
-export function parseTokens(text) {
-  const groups = [];
-  let group = null;
-  for (const line of text.split('\n')) {
-    const title = line.match(/^\s*\/\*\s*([^*]+?)\s*\*\/\s*$/);
-    if (title) {
-      group = { name: title[1], tokens: [] };
-      groups.push(group);
-      continue;
-    }
-    const token = line.match(/^\s*(--[\w-]+)\s*:\s*(.+?);/);
-    if (token) {
-      if (!group) groups.push((group = { name: 'Tokens', tokens: [] }));
-      group.tokens.push({ name: token[1], value: token[2] });
-    }
-  }
-  return groups;
-}
+// the text of a stylesheet, empty when it is not there or the server cannot be reached
+export const readSheet = (url) => fetch(url, { cache: 'no-store' }).then((response) => (response.ok ? response.text() : ''), () => '');
 
 export async function readTokens(space = spaceOfPath(location.pathname) ?? '') {
-  const read = (url) => fetch(url, { cache: 'no-store' }).then((response) => (response.ok ? response.text() : ''), () => '');
-  const groups = parseTokens(await read('/tokens/tokens.css')).filter((group) => group.tokens.length);
+  const groups = parseTokens(await readSheet('/tokens/tokens.css')).filter((group) => group.tokens.length);
   if (!space) return groups;
   const described = await fetch('/__spaces').then((response) => (response.ok ? response.json() : []), () => []);
   for (const level of chainOf(space).slice(1)) {
     if (!described.find((item) => item.id === level)?.files.tokens) continue;
-    for (const own of parseTokens(await read(`/${dirOf(level)}tokens/tokens.css`))) {
+    for (const own of parseTokens(await readSheet(`/${dirOf(level)}tokens/tokens.css`))) {
       for (const token of own.tokens) {
         const known = groups.flatMap((group) => group.tokens).find((item) => item.name === token.name);
         if (known) Object.assign(known, { value: token.value, from: level });
