@@ -17,7 +17,10 @@ test('the options: --lang and --viewport take the next word, the other word is t
   assert.deepEqual(s.parseShootArguments([]), { only: null, lang: null, viewport: null });
   assert.deepEqual(s.parseShootArguments(['pages/home/', '--lang', 'fr', '--viewport', 'mobile']), { only: 'pages/home', lang: 'fr', viewport: 'mobile' });
   assert.deepEqual(s.parseShootArguments(['--viewport', 'desktop', 'a', 'b/']), { only: 'b', lang: null, viewport: 'desktop' });
-  assert.deepEqual(s.parseShootArguments(['--lang']), { only: null, lang: undefined, viewport: null });
+  assert.deepEqual(s.parseShootArguments(['--lang', '', '--viewport', '']), { only: null, lang: '', viewport: '' });
+  refused(() => s.parseShootArguments(['pages/home', '--lang']), 'missing-value', '--lang needs a value, for example --lang fr', { option: '--lang' });
+  refused(() => s.parseShootArguments(['--viewport', '--lang', 'fr']), 'missing-value', '--viewport needs a value, for example --viewport mobile', { option: '--viewport' });
+  refused(() => s.parseShootArguments(['--foo']), 'unknown-argument', 'unknown argument "--foo" (options: --lang <code>, --viewport <name>)', { arg: '--foo' });
 });
 
 test('every target, in the order they are shot', () => {

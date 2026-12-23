@@ -140,9 +140,10 @@ test('a language or a viewport asked shoots only those and keeps the old picture
   assert.deepEqual(Object.keys(mobile.pictures.texts()), ['ui/screenshots/pages/home/default.en.mobile.png', 'ui/screenshots/pages/home/default.fr.mobile.png']);
 });
 
-test('0.1.x defect kept: --lang as the last word asks for no language, so everything is shot', async () => {
-  const { run } = setup(withHome(), {});
-  assert.deepEqual(await run(['pages/home', '--lang']), { count: 6 });
+test('--lang as the last word is refused, nothing is shot', async () => {
+  const { events, run } = setup(withHome(), {});
+  await assert.rejects(run(['pages/home', '--lang']), { code: 'missing-value', message: '--lang needs a value, for example --lang fr' });
+  assert.deepEqual(events, []);
 });
 
 test('the steps of a scenario are done in order, between the opening of the page and its picture', async () => {
@@ -328,4 +329,11 @@ test('a space whose spec would be on another site is the page-outside error, and
   const { run, events } = setup({ 'design.json': json(design), 'ui/host/spec/screens.json': ONE });
   await refusedLater(() => run(['/host']), 'page-outside', 'Not a page of this design: //host/spec/', { path: '//host/spec/' });
   assert.deepEqual(events.filter((event) => event.startsWith('open ')), []);
+});
+
+// design.json is damaged: reading it first would stop with a SyntaxError instead (CR-17)
+test('an unknown option is refused before design.json is read: no server, no browser, no picture', async () => {
+  const { events, files, run } = setup({ 'design.json': '{x' });
+  await refusedLater(() => run(['--foo']), 'unknown-argument', 'unknown argument "--foo" (options: --lang <code>, --viewport <name>)', { arg: '--foo' });
+  assert.deepEqual([events, files.reads], [[], []]);
 });

@@ -6,7 +6,8 @@
 //   npm run deliver -- toolkit                  the toolkit itself (toolkit/, .agents/, package files, READMEs), alone
 //   npm run deliver -- pull ui documents        brings the developers' version of one part, several or all back here
 // Options: --dry-run (says what would change, sends nothing), --yes (goes on without asking: open changes or comments,
-// a pull that overwrites), --no-pr (pushes the branch only), --message "…" (the first line of the commit).
+// a pull that overwrites), --no-pr (pushes the branch only), --message "…" (the first line of the commit). Any other option is
+// refused. npm's own --dry-run and --no-pr (given without `--`) are followed too.
 // Set up once in design.json:
 //   "delivery": { "repository": "<git URL or local path>", "base": "main", "folder": "design",
 //                 "paths": { "documents": "docs" },       where a part is instead of <folder>/content/<part>
@@ -21,6 +22,8 @@
 import { CONTENT, PACKAGE, PACKAGED, ROOT, TOOLKIT } from './paths.mjs';
 import { runDeliver } from './details/cli/deliver.mjs';
 import { runCommand } from './details/cli/failure.mjs';
+import { npmOption } from './details/system/npm-options.mjs';
 
-const code = await runCommand(CONTENT, () => runDeliver({ args: process.argv.slice(2), packaged: PACKAGED, content: CONTENT, toolkit: TOOLKIT, packageFolder: PACKAGE, root: ROOT }));
+const npm = { dryRun: npmOption(process.env, 'dry_run'), pr: npmOption(process.env, 'pr') };
+const code = await runCommand(CONTENT, () => runDeliver({ args: process.argv.slice(2), packaged: PACKAGED, npm, content: CONTENT, toolkit: TOOLKIT, packageFolder: PACKAGE, root: ROOT }));
 if (code) process.exit(code);

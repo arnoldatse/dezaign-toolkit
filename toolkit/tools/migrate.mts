@@ -11,7 +11,8 @@
 import { CONTENT, TOOLKIT } from './paths.mjs';
 import { runCommand } from './details/cli/failure.mjs';
 import { runMigrate } from './details/cli/migrate.mjs';
+import { npmOption } from './details/system/npm-options.mjs';
 
-const code = await runCommand(CONTENT, () => runMigrate({ content: CONTENT, toolkit: TOOLKIT, args: process.argv.slice(2), npmDryRun: process.env.npm_config_dry_run }));
+const code = await runCommand(CONTENT, () => runMigrate({ content: CONTENT, toolkit: TOOLKIT, args: process.argv.slice(2), npmDryRun: npmOption(process.env, 'dry_run') }));
 // not process.exit: a long report on a pipe would be cut (CR-35)
 process.exitCode = code;

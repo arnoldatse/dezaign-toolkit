@@ -375,9 +375,39 @@ describe('wireframes, diagrams, documents', () => {
 test('shoot takes the pictures of the targets through the browser', () => withDesign(async (dir, output) => {
   const context = { newPage: async () => ({ setContent: async () => {}, locator: () => ({ screenshot: async () => Buffer.from('png') }) }), close: async () => {} };
   const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };
-  await runShoot({ content: dir, toolkit, designDir: 'design', args: ['wireframes/home'], output, chromium, environment: {} });
+  assert.equal(await runShoot({ content: dir, toolkit, designDir: 'design', args: ['wireframes/home'], output, chromium, environment: {} }), 0);
   assert.deepEqual(output.lines, ['1 screenshot(s) in design/ui/screenshots/ and design/architecture/screenshots/']);
   assert.equal(readFileSync(join(dir, 'ui', 'screenshots', 'wireframes', 'home.png'), 'utf8'), 'png');
+}));
+
+test('shoot: a refused argument is one line and the exit code 1, with no browser started', () => withDesign(async (dir, output) => {
+  const errors = new MemoryOutput();
+  const launched = [];
+  const chromium = { launch: async (options) => { launched.push(options); throw new Error('no browser here'); } };
+  const cases = [
+    [['--foo'], 'shoot: unknown argument "--foo" (options: --lang <code>, --viewport <name>)'],
+    [['pages/home', '--lang'], 'shoot: --lang needs a value, for example --lang fr'],
+  ];
+  for (const [args] of cases) assert.equal(await runShoot({ content: dir, toolkit, designDir: 'design', args, output, errors, chromium, environment: {} }), 1);
+  assert.deepEqual([errors.lines, output.lines, launched], [cases.map(([, line]) => line), [], []]);
+}));
+
+test('shoot and deliver refuse an argument before they read a damaged design.json', () => withDesign(async (dir, output) => {
+  writeFileSync(join(dir, 'design.json'), '{');
+  const errors = new MemoryOutput();
+  assert.equal(await runShoot({ content: dir, toolkit, designDir: 'design', args: ['--foo'], output, errors, environment: {} }), 1);
+  assert.equal(await runDeliver({ args: ['ui', '--foo'], packaged: false, content: dir, toolkit, packageFolder: DIST, root: dirname(dir), output, errors, environment: childEnvironment() }), 1);
+  assert.deepEqual([errors.lines, output.lines], [[
+    'shoot: unknown argument "--foo" (options: --lang <code>, --viewport <name>)',
+    'deliver: unknown argument "--foo" (options: --dry-run, --yes, --no-pr, --message <text>)',
+  ], []]);
+}));
+
+test('shoot: a failure that is not a refusal of the arguments is thrown on', () => withDesign(async (dir, output) => {
+  const errors = new MemoryOutput();
+  const chromium = { launch: async () => ({ newContext: async () => ({ close: async () => {} }), close: async () => {} }) };
+  await assert.rejects(runShoot({ content: dir, toolkit, designDir: 'design', args: ['nope/zz'], output, errors, chromium, environment: {} }), { code: 'shoot-unknown-target' });
+  assert.deepEqual(errors.lines, []);
 }));
 
 test('the wireframes, diagrams and documents do not need design.json: one being repaired does not stop them', () => withDesign(async (dir) => {
@@ -449,6 +479,20 @@ describe('deliver', () => {
       assert.match(result.errors[0], /^deliver: no "delivery" in design\.json/);
     }
   }));
+
+  test('a refused argument is `deliver: <message>` and the exit code 1, nothing said', () => withDesign(async (dir) => {
+    for (const [args, line] of [
+      [['ui', '--dryrun'], 'deliver: unknown argument "--dryrun" (options: --dry-run, --yes, --no-pr, --message <text>)'],
+      [['pull', 'ui', '-y'], 'deliver: unknown argument "-y" (options: --dry-run, --yes, --no-pr, --message <text>)'],
+    ]) assert.deepEqual(await run(dir, args), { code: 1, output: [], errors: [line] });
+  }));
+
+  test('npm\'s own options are given to the use case', async () => {
+    const received = [];
+    const compose = async () => ({ deliver: { execute: async (input) => received.push(input) }, pull: {}, errors: new MemoryOutput() });
+    assert.equal(await runDeliver({ args: ['ui'], packaged: false, npm: { dryRun: 'true', pr: '' }, compose }), 0);
+    assert.deepEqual(received, [{ args: ['ui'], packaged: false, npm: { dryRun: 'true', pr: '' } }]);
+  });
 
   const composing = (deliverError, errors) => async () => ({ deliver: { execute: () => Promise.reject(deliverError) }, pull: {}, errors });
   const failingCleanUp = async (error) => withCleanup(() => Promise.reject(error), [() => Promise.reject(new Error('cannot remove'))]).catch((thrown) => thrown);
@@ -537,6 +581,12 @@ describe('the setup', () => {
       const output = new MemoryOutput();
       const commands = setupCommands({ packageFolder: DIST, current: temp, output, prompt: new ScriptedPrompt([], false), environment: childEnvironment({ DEZAIGN_SPEC: 'file:x', GIT_CEILING_DIRECTORIES: dirname(temp) }) });
       assert.deepEqual(Object.keys(commands), ['init', 'adopt', 'skills']);
+      // npm's own --dry-run reaches the use case from the environment: init, which has no dry run, writes nothing
+      const npm = setupCommands({ packageFolder: DIST, current: temp, output, prompt: new ScriptedPrompt([], false), environment: childEnvironment({ npm_config_dry_run: 'true', GIT_CEILING_DIRECTORIES: dirname(temp) }) });
+      await assert.rejects(npm.init(['--empty', '--yes', '--no-install']), { code: 'setup-no-dry-run' });
+      const upper = setupCommands({ packageFolder: DIST, current: temp, output, prompt: new ScriptedPrompt([], false), environment: { ...childEnvironment({ GIT_CEILING_DIRECTORIES: dirname(temp) }), NPM_CONFIG_DRY_RUN: 'true' } });
+      await assert.rejects(upper.init(['--empty', '--yes', '--no-install']), { code: 'setup-no-dry-run' });
+      assert.deepEqual(readdirSync(temp), []);
       await commands.init(['--empty', '--yes', '--no-install']);
       assert.equal(readJson(join(temp, 'design', 'package.json')).devDependencies['dezaign-toolkit'], 'file:x');
       assert.equal(readJson(join(temp, 'design', 'package.json')).name, `${basename(temp)}-design`);

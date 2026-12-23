@@ -9,10 +9,10 @@
 // the run ends (0.1.x left it behind after a refusal, with the repository address it holds).
 import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
 import {
-  DELIVER_DRY_RUN_LINE, NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PULL_DRY_RUN_LINE, PULL_QUESTION, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
-  baselineText, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, confirmPrompt, copyChanged, countLine, deliveryBody, deliveryTitle,
+  NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PULL_QUESTION, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
+  baselineText, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, confirmPrompt, copyChanged, countLine, deliverDryRunLine, deliveryBody, deliveryTitle,
   designFolder, differLines, differing, dryRunLines, errorLinesOf, groupParts, hashInput, isEmptySummary, isDeliverable, isOwned, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
-  openNotes, parseArguments, pullRequestOpenedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
+  openNotes, parseArguments, pullDryRunLine, pullRequestOpenedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
 import { withCleanup } from '../shared/cleanup.mjs';
@@ -23,7 +23,7 @@ import {
   checkFailedError, copyChangedError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
   partUnreachableError, stoppedPullError, stoppedReplaceError,
 } from './errors.mjs';
-import type { Baseline, Hashes, Summary } from '../../core/delivery.mjs';
+import type { Baseline, Hashes, NpmDeliveryOptions, Summary } from '../../core/delivery.mjs';
 import type { Change } from '../../core/journal.mjs';
 import type { Delivery, DesignConfig } from '../../../lib/core/design-config.js';
 import type { Clock, Output, PackageFiles, ProcessResult, ProcessRunner, ProjectFiles, Prompt, TempFolders } from '../ports.mjs';
@@ -55,6 +55,7 @@ export interface DeliveryInput {
   args: string[];
   /** the toolkit is installed as a package here */
   packaged: boolean;
+  npm?: NpmDeliveryOptions;
 }
 
 export interface DeliveryResult {
@@ -86,6 +87,7 @@ interface Group {
 /** One run of a command. */
 interface Run {
   flags: Set<string>;
+  dryRunFromNpm: boolean;
   customMessage: string | null | undefined;
   pulling: boolean;
   asked: string[];
@@ -166,13 +168,13 @@ class DeliveryWork {
   }
 
   // -- the request: the arguments checked against design.json "delivery"
-  async open({ args, packaged }: DeliveryInput): Promise<Run> {
-    const { flags, customMessage, pulling, asked } = parseArguments(args);
+  async open({ args, packaged, npm }: DeliveryInput): Promise<Run> {
+    const { flags, customMessage, pulling, asked, dryRunFromNpm } = parseArguments(args, npm);
     const config = await readDesign(this.design);
     const { delivery } = config;
     checkRequest({ delivery, asked, pulling, packaged });
     // `as`: checkRequest refused a request with no "delivery"
-    return { flags, customMessage, pulling, asked, config, delivery, branches: [], changes: [] } satisfies UncheckedRun as Run;
+    return { flags, dryRunFromNpm, customMessage, pulling, asked, config, delivery, branches: [], changes: [] } satisfies UncheckedRun as Run;
   }
 
   // a part with nothing here is not sent (it would empty the developers' copy); asked by its name, it is an error
@@ -345,8 +347,8 @@ export class DeliverDesignUseCase {
    * `args`: the arguments after `deliver` (parts, --dry-run, --yes, --no-pr, --message <text>).
    * Gives the branches sent (none for a dry run or nothing to send).
    */
-  async execute({ args, packaged }: DeliveryInput): Promise<DeliveryResult> {
-    const run = await this.work.open({ args, packaged });
+  async execute(input: DeliveryInput): Promise<DeliveryResult> {
+    const run = await this.work.open(input);
     const parts = await this.work.selectParts(run);
     const groups = this.work.groupsOf(run, parts);
     await this.#ensureCheckPasses(parts);
@@ -427,7 +429,7 @@ export class DeliverDesignUseCase {
     if (summary.every(isEmptySummary)) return void output.write(NOTHING_TO_DELIVER_LINE);
     if (run.flags.has('--dry-run')) {
       for (const item of summary) dryRunLines(item.part, item).forEach((line) => output.write(line));
-      return void output.write(DELIVER_DRY_RUN_LINE);
+      return void output.write(deliverDryRunLine(run.dryRunFromNpm));
     }
     return summary;
   }
@@ -484,8 +486,8 @@ export class PullDesignUseCase {
    * `args`: the arguments after `deliver`, `pull` first (parts, --dry-run, --yes).
    * Gives no branch (a pull sends nothing).
    */
-  async execute({ args, packaged }: DeliveryInput): Promise<DeliveryResult> {
-    const run = await this.work.open({ args, packaged });
+  async execute(input: DeliveryInput): Promise<DeliveryResult> {
+    const run = await this.work.open(input);
     const parts = await this.work.selectParts(run);
     const groups = this.work.groupsOf(run, parts);
     await this.work.inClones(groups, async ({ parts: grouped }, clone) => {
@@ -500,17 +502,25 @@ export class PullDesignUseCase {
     const { owned, files: ours } = await this.work.partFiles(run, part);
     const remote = await this.work.remoteState(run, part, clone);
     const local = await this.work.hashes(ours);
-    if (same(remote, local)) {
-      await this.work.writeBaseline(run, part, remote, remote);
-      return output.write(alreadySameLine(part));
-    }
+    if (same(remote, local)) return this.#alreadySame(run, part, remote);
     const changed = differing(remote, local);
     output.write(differLines(part, changed));
-    if (run.flags.has('--dry-run')) return output.write(PULL_DRY_RUN_LINE);
+    if (run.flags.has('--dry-run')) return output.write(pullDryRunLine(run.dryRunFromNpm));
     if (!(await this.work.confirm(run, PULL_QUESTION))) throw stoppedPullError();
     await this.#replace(run, part, clone, { owned, ours, remote, changed });
     await this.work.writeBaseline(run, part, remote, remote);
     return output.write(pulledLine(part));
+  }
+
+  // nothing to bring back: only the baseline is written, which a dry run leaves as it is (0.1.x wrote it then too)
+  async #alreadySame(run: Run, part: string, remote: Hashes) {
+    const { output } = this.work;
+    if (run.flags.has('--dry-run')) {
+      output.write(alreadySameLine(part));
+      return output.write(pullDryRunLine(run.dryRunFromNpm));
+    }
+    await this.work.writeBaseline(run, part, remote, remote);
+    return output.write(alreadySameLine(part));
   }
 
   async #replace(run: Run, part: string, clone: Clone, { owned, ours, remote, changed }: Difference) {

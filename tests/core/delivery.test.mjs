@@ -75,8 +75,8 @@ test('two maps are the same only when both exist with the same entries', () => {
 });
 
 test('parseArguments: --message as the first argument, its text is not a part', () => {
-  assert.deepEqual(d.parseArguments(['--message', 'hello', 'pull', 'a']), { flags: new Set(), customMessage: 'hello', pulling: true, asked: ['a'] });
-  assert.deepEqual(d.parseArguments(['--message', 'hi', 'x,y']), { flags: new Set(), customMessage: 'hi', pulling: false, asked: ['x', 'y'] });
+  assert.deepEqual(d.parseArguments(['--message', 'hello', 'pull', 'a']), { flags: new Set(), customMessage: 'hello', pulling: true, asked: ['a'], dryRunFromNpm: false });
+  assert.deepEqual(d.parseArguments(['--message', 'hi', 'x,y']), { flags: new Set(), customMessage: 'hi', pulling: false, asked: ['x', 'y'], dryRunFromNpm: false });
 });
 
 test('what the toolkit part sends: two folders and the root files of the package', () => {
@@ -217,7 +217,7 @@ test('what the delivery says and asks, word for word', () => {
   assert.equal(d.readingLine('https://u:p@h.test/a.git', 'main', ['ui', 'documents']), 'Reading https://h.test/a.git (main) for ui, documents…');
   assert.equal(d.alreadySameLine('ui'), "ui: already the same as the developers' version.");
   assert.equal(d.differLines('ui', ['x/a.md', 'x/b.md']), "ui: 2 file(s) differ from the developers' version:\n  x/a.md\n  x/b.md");
-  assert.equal(d.PULL_DRY_RUN_LINE, 'Dry run: nothing changed here.');
+  assert.equal(d.pullDryRunLine(false), 'Dry run: nothing changed here.');
   assert.equal(d.PULL_QUESTION, "Replace them here with the developers' version?");
   assert.equal(d.pulledLine('ui'), 'ui: pulled. Look at the change (git diff), run npm run check, and commit it here.');
   assert.equal(d.replaceQuestion('ui', 3), "ui: the developers' repository already has 3 file(s) there and this repository never delivered nor pulled it. Replace them?");
@@ -226,7 +226,7 @@ test('what the delivery says and asks, word for word', () => {
   assert.equal(d.alreadyDeliveredLine('ui', undefined), 'ui: already delivered, waiting for its merge.');
   assert.equal(d.OTHER_TOOLKIT_LINE, "Note: the developers' toolkit is another version than yours. Deliver it apart when they agree: npm run deliver -- toolkit");
   assert.equal(d.NOTHING_TO_DELIVER_LINE, 'Nothing to deliver: the developers already have this version.');
-  assert.equal(d.DELIVER_DRY_RUN_LINE, 'Dry run: nothing was sent.');
+  assert.equal(d.deliverDryRunLine(false), 'Dry run: nothing was sent.');
   assert.equal(d.sendingLine('design/ui-1'), 'Sending the branch design/ui-1…');
   assert.equal(d.sentNoPullRequestLine('design/ui-1', 'https://u:p@h.test/a.git'), 'Branch design/ui-1 sent to https://h.test/a.git (no pull request, as asked).');
   assert.equal(d.pullRequestOpenedLine('https://h.test/pr/1\n'), 'Pull request opened: https://h.test/pr/1');

@@ -102,7 +102,13 @@ describe('starting the server', () => {
     assert.deepEqual(runServe(copy.dir, [], { PORT: 'nope' }), { status: 1, stdout: '', stderr: message });
   });
 
-  test('takes the last form on the command line; a trailing --port with no value falls back to PORT', async () => {
+  test('a trailing --port with no value is refused, PORT or not', () => {
+    for (const env of [{ PORT: '4400' }, {}]) {
+      assert.deepEqual(runServe(copy.dir, ['--port=4400', '--port'], env), { status: 1, stdout: '', stderr: 'serve: --port needs a value, for example --port 4400\n' });
+    }
+  });
+
+  test('takes the last form on the command line', async () => {
     const other = await freePort();
     const wanted = await freePort();
     const cases = [
@@ -110,7 +116,6 @@ describe('starting the server', () => {
       { arguments: () => [`--port=${other}`, '-p', String(wanted)] },
       { arguments: () => ['-p', String(other), String(wanted)] },
       { arguments: () => [String(other), '--port', String(wanted)] },
-      { arguments: () => [`--port=${other}`, '--port'], env: { PORT: String(wanted) } },
       { arguments: () => [], env: { PORT: String(wanted) } },
     ];
     for (const form of cases) {

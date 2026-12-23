@@ -806,3 +806,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: the use cases that save a text shown on a screen.
 - **Check**: a test: refused on the file, converted, the same save refused.
 - **Source**: the reliability guardian's round 1 on DT-72 (2026-12-23), decision of the decision proxy.
+
+### CR-101 — An option of npm is read by one function, in any letter case
+
+- **Rule**: an option given to npm itself is read from the environment only through `npmOption` (`toolkit/tools/details/system/npm-options.mts`): any letter case of its variable, the lower-case form first, an empty value being a value.
+- **Risk**: on Linux and macOS `NPM_CONFIG_DRY_RUN=true` reaches the command as written, so a dry run is lost and the design is sent or written for real.
+- **Scope**: `bin/`, `toolkit/tools/`.
+- **Check**: `grep -rn "env\.npm_config_\|env\.NPM_CONFIG_" bin toolkit/tools` finds nothing.
+- **Source**: the reliability guardian's round 1 on DT-77 unit 3 (2026-12-23).

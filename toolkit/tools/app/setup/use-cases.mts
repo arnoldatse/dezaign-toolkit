@@ -3,18 +3,19 @@
 // texts) are in core/setup.mts; this orchestrates them through the ports: the repository's files (ProjectFiles, rooted at the
 // repository), the package of the toolkit (PackageFiles: its `content/` template, `.agents/skills` and `.agents/agents`), git and npm
 // (ProcessRunner), the questions (Prompt) and what it says (Output, line by line as it goes). A refusal is the DesignError of
-// core/setup.mts (the command printed its message and stopped). Where the repository is (git's top level, else the folder that holds
-// design.json's folder) is found by the composition root, which roots `project` there.
+// core/setup.mts or, for the arguments, core/command-line.mts (the command printed its message and stopped). Where the repository
+// is (git's top level, else the folder that holds design.json's folder) is found by the composition root, which roots `project`
+// there.
 // 0.1.x defects kept: `$&` and the like in the agent note or in the .gitignore text go through String.replace; a `scripts` of a
 // package.json that is a text, a number or true stops `init` with the TypeError of the assignment, an array is written back as it was.
 import { fileMissingError } from '../../core/errors.mjs';
 import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
 import {
-  ADOPT_DRY_RUN_LINE, ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
-  NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
+  ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
+  NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptDryRunLine, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
   agentFiles, agentNote, agentTargets, askPrompt, checkScriptDir, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError, dezaignCommand,
-  designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, namedAgentTools, newPackageJson,
-  noToolLine, nothingToAdoptError, npmInstallLine, options, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError,
+  designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, newPackageJson,
+  noToolLine, nothingToAdoptError, npmInstallLine, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError, setupOptions,
   skillTargets, staleIgnoreLine, typescriptProjectLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
 } from '../../core/setup.mjs';
 import type { AgentTool } from '../../core/setup.mjs';
@@ -59,11 +60,12 @@ interface Report {
   say: () => void;
 }
 
-type Options = ReturnType<typeof options>;
+type Options = ReturnType<typeof setupOptions>;
 
-/** What the end of an install needs: where the scripts go, the options and the report. */
-interface Finish extends Options {
+/** What the end of an install needs: where the scripts go, the flags, the report and the agents. */
+interface Finish {
   inside: boolean;
+  flags: Options['flags'];
   report: Report;
   agents: PreparedAgents;
 }
@@ -77,6 +79,8 @@ interface PreparedAgents {
 export interface SetupInput {
   /** the arguments after the command */
   args: string[];
+  /** `npm_config_dry_run`: set when `--dry-run` was given to npm itself */
+  npmDryRun?: string | undefined;
 }
 
 export interface Installed {
@@ -153,16 +157,16 @@ class AgentInstall {
   }
 
   // the agent tools: those named (--agents), else those found in the repository
-  async tools(values: Options['values']) {
-    if (values.agents) return namedAgentTools(values.agents);
+  async tools(named: Options['agents']) {
+    if (named) return named;
     const found = new Set<string>();
     for (const name of Object.values(AGENT_TOOL_MARKERS).flat()) if (await exists(this.project, name)) found.add(name);
     return foundAgentTools((name) => found.has(name));
   }
 
-  // refused here (an unknown tool, a missing or damaged agent file), nothing has been written yet
-  async prepare(values: Options['values']): Promise<PreparedAgents> {
-    const tools = await this.tools(values);
+  // refused here (a missing or damaged agent file), nothing has been written yet; `named` was checked with the arguments
+  async prepare(named: Options['agents']): Promise<PreparedAgents> {
+    const tools = await this.tools(named);
     const files: PreparedAgents['files'] = [];
     for (const file of agentFiles((await this.toolkitPackage.list(SOURCE_AGENTS)).sort(byName).map((entry) => entry.name))) {
       const text = await this.toolkitPackage.readToEdit(`${SOURCE_AGENTS}/${file}`);
@@ -357,12 +361,13 @@ export class InitUseCase {
    * `args`: the arguments after `init` (--empty, --root, --inside, --dir <name>, --agents <tools>, --yes, --no-install).
    *   A --dir that leaves the repository (an absolute path, a drive letter, a `..`) is the `setup-dir` error, before anything is read or
    *   written; one that is the repository itself (`.`) is refused as 0.1.x did: `setup-design-exists`. A folder the scripts of the
-   *   repository's package.json cannot name is the `setup-script-dir` error, before anything is written. So are a package.json,
-   *   .gitignore or agent instructions file of the repository that is not UTF-8 (`file-not-utf8`, before anything is copied) and
-   *   an unknown --agents tool.
+   *   repository's package.json cannot name is the `setup-script-dir` error, before anything is written. So is a package.json,
+   *   .gitignore or agent instructions file of the repository that is not UTF-8 (`file-not-utf8`, before anything is copied).
+   *   What is wrong in the arguments (an unknown one, a value missing, an unknown --agents tool) and npm's dry run, which `init`
+   *   does not have, are refused first of all.
    */
-  async execute({ args }: SetupInput): Promise<InitResult> {
-    const { flags, values } = options(args);
+  async execute({ args, npmDryRun }: SetupInput): Promise<InitResult> {
+    const { flags, values, agents: named } = setupOptions('init', args, npmDryRun);
     const dir = designDirOption(values.dir);
     const path = checkedDesignDir(dir);
     const { project, output } = this.install;
@@ -371,12 +376,12 @@ export class InitUseCase {
     const inside = await this.install.placeOf({ dir, path }, flags);
     // the repository's package.json even with --inside: its name is copied into design.json
     await this.install.refuseNotUtf8(PACKAGE_JSON);
-    const agents = await this.install.agents.prepare(values);
+    const agents = await this.install.agents.prepare(named);
     const report = makeReport(output);
     await this.install.copyTemplate(path, flags.has('empty'));
     await this.install.describe(path);
     report.add(REPORT_VERBS.created, path, designNote(flags.has('empty')));
-    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, values, report, agents })) };
+    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, report, agents })) };
   }
 }
 
@@ -390,14 +395,15 @@ export class AdoptUseCase {
 
   /**
    * `args`: the arguments after `adopt` (--dry-run, --yes, --root, --inside, --dir <name>, --agents <tools>, --no-install).
-   * Gives `adopted: false` for a dry run and when the owner answered no. A --dir that leaves the repository, or is the repository
-   * itself, is the `setup-dir` error, before anything is read or written. A folder the scripts of the repository's package.json
-   * cannot name is the `setup-script-dir` error, after the summary and the answer, before anything is moved or written. So are a
-   * package.json (the one of content/ with --inside), .gitignore or agent instructions file that is not UTF-8 (`file-not-utf8`)
-   * and an unknown --agents tool; a dry run announces neither.
+   * Gives `adopted: false` for a dry run (asked, or by npm's own option) and when the owner answered no. What is wrong in the
+   * arguments (an unknown one, a value missing, an unknown --agents tool) is refused first of all. A --dir that leaves the
+   * repository, or is the repository itself, is the `setup-dir` error, before anything is read or written. A folder the
+   * scripts of the repository's package.json cannot name is the `setup-script-dir` error, after the summary and the answer,
+   * before anything is moved or written. So is a package.json (the one of content/ with --inside), .gitignore or agent
+   * instructions file that is not UTF-8 (`file-not-utf8`), which a dry run does not announce.
    */
-  async execute({ args }: SetupInput): Promise<AdoptResult> {
-    const { flags, values } = options(args);
+  async execute({ args, npmDryRun }: SetupInput): Promise<AdoptResult> {
+    const { flags, values, agents: named, dryRunFromNpm } = setupOptions('adopt', args, npmDryRun);
     const { project, output } = this.install;
     const dir = designDirOption(values.dir);
     const path = checkedDesignDir(dir);
@@ -405,7 +411,7 @@ export class AdoptUseCase {
     const { entries, copies } = await this.#whatMoves(dir, path);
     output.write(adoptSummary(dir, entries, copies));
     if (flags.has('dry-run')) {
-      output.write(ADOPT_DRY_RUN_LINE);
+      output.write(adoptDryRunLine(dryRunFromNpm));
       return { adopted: false };
     }
     if (adoptStops(await this.install.ask(flags, ADOPT_QUESTION, flags.has('yes') ? 'y' : 'n'), flags.has('yes'))) {
@@ -415,11 +421,11 @@ export class AdoptUseCase {
     const inside = await this.install.placeOf({ dir, path }, flags);
     // with --inside, the package.json of content/ becomes the design's own
     await this.install.refuseNotUtf8(inside ? `${path}/content/${PACKAGE_JSON}` : PACKAGE_JSON);
-    const agents = await this.install.agents.prepare(values);
+    const agents = await this.install.agents.prepare(named);
     const report = makeReport(output);
     await this.#move(dir, path, entries, copies, report);
     await this.#forgetClonedRule(dir);
-    await this.install.finish({ dir, path }, { inside, flags, values, report, agents });
+    await this.install.finish({ dir, path }, { inside, flags, report, agents });
     return { adopted: true };
   }
 
@@ -464,11 +470,14 @@ export class InstallSkillsUseCase {
     this.agents = new AgentInstall(ports);
   }
 
-  /** `args`: the arguments after `skills` (--agents <tools>). Gives the agent tools the skills went to. */
-  async execute({ args }: SetupInput): Promise<InstallSkillsResult> {
-    const { values } = options(args);
+  /**
+   * `args`: the arguments after `skills` (--agents <tools>). Gives the agent tools the skills went to. What is wrong in the
+   * arguments and npm's dry run, which `skills` does not have, are refused before anything is read.
+   */
+  async execute({ args, npmDryRun }: SetupInput): Promise<InstallSkillsResult> {
+    const { agents: named } = setupOptions('skills', args, npmDryRun);
     const report = makeReport(this.agents.output);
-    const tools = await this.agents.install(await this.agents.prepare(values), report);
+    const tools = await this.agents.install(await this.agents.prepare(named), report);
     report.say();
     if (!tools.length) this.agents.output.write(noToolLine());
     return { tools };

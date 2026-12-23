@@ -1,7 +1,8 @@
 // Pure rules of `npm run migrate`: which options the command line takes, which old folder of a design goes to which new one,
 // which JSON texts become typed texts, and what the command says. No I/O (app/migrate looks at the folders and moves them).
 // Paths are from the design folder, with `/`.
-import { DesignError } from './errors.mjs';
+import { flagsOf, isDryRunFromNpm, npmDryRunLine, readArguments } from './command-line.mjs';
+import type { AcceptedArguments } from './command-line.mjs';
 import { LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, textFile, uiPath } from './layout.mjs';
 import { checkedSpaces } from './check-design.mjs';
 import { spaceFolder } from './spaces-config.mjs';
@@ -23,24 +24,17 @@ export const OLD_LAYOUT = Object.freeze({
   screenshotKinds: Object.freeze(['pages', 'components', 'spec', 'wireframes', 'diagrams'] as const),
 });
 
-/** The error of a word of the command line that `npm run migrate` does not know. */
-export const unknownMigrateArgumentError = (arg: string) => new DesignError('migrate-argument', `unknown argument "${arg}" (the only option is --dry-run)`, { arg });
-
 const DRY_RUN_OPTION = '--dry-run';
-
-/** The values of `npm_config_dry_run` that mean npm's option is off; any other one is a dry run, the safe side. */
-const NPM_OFF_VALUES: ReadonlyArray<string | undefined> = Object.freeze([undefined, '', 'false', '0', 'null']);
+const MIGRATE_ARGUMENTS: AcceptedArguments = { flags: [DRY_RUN_OPTION], words: false, hint: `the only option is ${DRY_RUN_OPTION}` };
 
 /**
- * The options of the command line. Any word but `--dry-run` is refused.
+ * The options of the command line. Any argument but `--dry-run` is refused.
  * @param npmDryRun `npm_config_dry_run`, set when `--dry-run` was given to npm itself
  * @returns `fromNpm`: the dry run comes from npm alone, not from the command line
  */
 export function migrateOptions(args: string[], npmDryRun: string | undefined) {
-  const unknown = args.find((arg) => arg !== DRY_RUN_OPTION);
-  if (unknown !== undefined) throw unknownMigrateArgumentError(unknown);
-  const asked = args.includes(DRY_RUN_OPTION);
-  const fromNpm = !asked && !NPM_OFF_VALUES.includes(npmDryRun);
+  const asked = flagsOf(readArguments(args, MIGRATE_ARGUMENTS)).includes(DRY_RUN_OPTION);
+  const fromNpm = isDryRunFromNpm(asked, npmDryRun);
   return { dryRun: asked || fromNpm, fromNpm };
 }
 
@@ -296,7 +290,7 @@ export function migrationPreview({ moved, skipped, emptied, fromNpm, converted =
     ...leftLine('Would stay', left),
     ...refusedLines('Texts that would not be converted (none would be):', problems),
     ...typescriptProjectLines(converted),
-    fromNpm ? "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)" : 'Dry run: nothing changed.',
+    fromNpm ? npmDryRunLine('nothing changed', 'migrate') : 'Dry run: nothing changed.',
   ];
 }
 

@@ -1,9 +1,11 @@
 // Local server of the design folder, on the loopback only; typescript is loaded at the first .ts asked.
 //   npm run serve [-- --port 4400]      (default 4300) then open http://localhost:4300/
-//   The port: --port 4400, --port=4400, -p 4400 or a bare 4400; else the PORT environment variable; else 4300.
+//   The port: --port 4400, --port=4400, -p 4400 or a bare 4400; else the PORT environment variable; else 4300. Any other argument
+//   is refused.
 // The server and its routes are in details/http/, the use cases they call are wired by details/composition.mts.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isArgumentRefusal } from './core/command-line.mjs';
 import { portAsked } from './core/server-args.mjs';
 import { composeServer } from './details/composition.mjs';
 import { listen } from './details/http/server.mjs';
@@ -27,7 +29,14 @@ const { answer } = openAnswer();
 export const startServer = (port = 4300) => listen(answer, port);
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = portAsked(process.argv.slice(2), process.env.PORT);
+  let port: number | null;
+  try {
+    port = portAsked(process.argv.slice(2), process.env.PORT);
+  } catch (error) {
+    if (!isArgumentRefusal(error)) throw error;
+    console.error(`serve: ${error.message}`);
+    process.exit(1);
+  }
   if (port === null) {
     console.error('The port must be a whole number from 1 to 65535: npm run serve -- --port 4400');
     process.exit(1);

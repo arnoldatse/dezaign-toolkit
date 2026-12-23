@@ -225,6 +225,41 @@ describe('skills', () => {
   test('refuses an unknown agent tool', () => withTemp((dir) => {
     assert.deepEqual(runCli(['skills', '--agents', 'zed'], { cwd: dir }), { status: 1, stdout: '', stderr: 'dezaign: unknown agent tool: zed (claude, codex)\n' });
   }));
+
+  test('--content never takes an option for its folder, before or after skills; ./-x is a folder', () => withTemp((dir) => {
+    for (const args of [['--content', '-dry-run', 'skills'], ['skills', '--content', '-dry-run'], ['--content', '-n', 'skills'], ['skills', '--content', '-n']]) {
+      assert.deepEqual(runCli(args, { cwd: dir }), { status: 1, stdout: '', stderr: 'dezaign: --content needs a folder\n' }, args.join(' '));
+    }
+    assert.deepEqual(listFiles(dir), []);
+    const result = runCli(['--content', './-x', 'skills'], { cwd: dir });
+    assert.deepEqual([result.status, result.stderr], [0, '']);
+  }));
+
+  test('takes --content, as the scripts init writes give it', () => withTemp((dir) => {
+    const result = runCli(['--content', 'design', 'skills', '--agents', 'claude'], { cwd: dir });
+    assert.deepEqual([result.status, result.stderr], [0, '']);
+    assert.deepEqual(listFiles(dir).filter((path) => path === '.claude/agents/design-guardian.md'), ['.claude/agents/design-guardian.md']);
+  }));
+});
+
+describe('an argument a setup command does not take', () => {
+  test('is refused, and nothing is written', () => withTemp((dir) => {
+    for (const [args, option] of [[['init', '--dry-run'], '--dry-run'], [['skills', '--yes'], '--yes']]) {
+      assert.deepEqual(runCli(args, { cwd: dir }), { status: 1, stdout: '', stderr: `dezaign: unknown argument "${option}" (dezaign help)\n` });
+    }
+    assert.deepEqual(listFiles(dir), []);
+  }));
+
+  test('npm\'s own --dry-run stops init, which has none, in any letter case of its variable', () => withTemp((dir) => {
+    for (const name of ['npm_config_dry_run', 'NPM_CONFIG_DRY_RUN']) {
+      assert.deepEqual(runCli(['init', ...ARGS], { cwd: dir, env: { [name]: 'true' } }), {
+        status: 1,
+        stdout: '',
+        stderr: 'dezaign: init has no dry run, and npm\'s dry-run option is on: nothing was written. To run it for real: run it again with npm\'s --no-dry-run option (before the command name with npx)\n',
+      }, name);
+    }
+    assert.deepEqual(listFiles(dir), []);
+  }));
 });
 
 describe('adopt', () => {

@@ -1,6 +1,8 @@
 // Pure rules of `npm run deliver` / `deliver pull`: reading the arguments, checking what is asked against design.json
 // "delivery", where each part goes, which parts travel together, whether two file maps are the same. No I/O (app/deliver does
 // the files, git and the questions).
+import { flagsOf, isDryRunFromNpm, isNpmOptionOff, npmDryRunLine, readArguments, valueOf, wordsOf } from './command-line.mjs';
+import type { AcceptedArguments } from './command-line.mjs';
 import { DesignError } from './errors.mjs';
 import { DELIVERY_PARTS, UI_LAYOUT, cleanSegments, isGitFolder, joinPath, uiPath, isTemporaryName } from './layout.mjs';
 import type { Change } from './journal.mjs';
@@ -27,15 +29,34 @@ export interface Summary {
 /** The parts that can be delivered: the parts of the design, then the toolkit itself. */
 export const PARTS = Object.freeze([...DELIVERY_PARTS, 'toolkit']);
 
-/** The arguments of the command: flags (--x), --message <text>, `pull` first, the parts asked (one word each or separated by commas). */
-export function parseArguments(args: string[]) {
-  const flags = new Set(args.filter((arg) => arg.startsWith('--') && arg !== '--message'));
-  const messageIndex = args.indexOf('--message');
-  const customMessage = messageIndex >= 0 ? args[messageIndex + 1] : null;
-  const words = args.filter((arg, index) => !arg.startsWith('--') && (messageIndex < 0 || index !== messageIndex + 1));
+const DELIVERY_ARGUMENTS: AcceptedArguments = {
+  flags: ['--dry-run', '--yes', '--no-pr'],
+  values: { '--message': '"New home page"' },
+  hint: 'options: --dry-run, --yes, --no-pr, --message <text>',
+};
+
+/** `npm_config_dry_run` and `npm_config_pr`, set when `--dry-run` or `--no-pr` was given to npm itself. */
+export interface NpmDeliveryOptions {
+  dryRun?: string | undefined;
+  pr?: string | undefined;
+}
+
+/**
+ * The arguments of the command: its flags, --message <text>, `pull` first, the parts asked (one word each or separated by
+ * commas). Any other option is refused.
+ * @returns `dryRunFromNpm`: the dry run comes from npm alone, not from the command line
+ */
+export function parseArguments(args: string[], npm: NpmDeliveryOptions = {}) {
+  const read = readArguments(args, DELIVERY_ARGUMENTS);
+  const flags = new Set(flagsOf(read));
+  const dryRunFromNpm = isDryRunFromNpm(flags.has('--dry-run'), npm.dryRun);
+  if (dryRunFromNpm) flags.add('--dry-run');
+  if (isNpmOptionOff(npm.pr)) flags.add('--no-pr');
+  const customMessage = valueOf(read, '--message') ?? null;
+  const words = wordsOf(read);
   const pulling = words[0] === 'pull';
   const asked = (pulling ? words.slice(1) : words).flatMap((word) => word.split(',')).map((word) => word.trim()).filter(Boolean);
-  return { flags, customMessage, pulling, asked };
+  return { flags, customMessage, pulling, asked, dryRunFromNpm };
 }
 
 /** Checks the request against the configuration; throws the first problem, with the text the command prints. */
@@ -229,8 +250,9 @@ export const readingLine = (repository: string, base: string, parts: string[]) =
 export const alreadySameLine = (part: string) => `${part}: already the same as the developers' version.`;
 /** The lines naming the files of a part that differ from the developers' version. */
 export const differLines = (part: string, changed: string[]) => `${part}: ${changed.length} file(s) differ from the developers' version:\n${changed.map((target) => `  ${target}`).join('\n')}`;
-/** The line of a dry run of a pull. */
-export const PULL_DRY_RUN_LINE = 'Dry run: nothing changed here.';
+const PULL_DRY_RUN_LINE = 'Dry run: nothing changed here.';
+/** The last line of a dry run of a pull. */
+export const pullDryRunLine = (fromNpm: boolean) => (fromNpm ? npmDryRunLine('nothing changed here', 'pull') : PULL_DRY_RUN_LINE);
 /** The question before a pull replaces files here. */
 export const PULL_QUESTION = "Replace them here with the developers' version?";
 /** The line after a pull. */
@@ -244,8 +266,9 @@ export const alreadyDeliveredLine = (part: string, branch: string | null | undef
 export const OTHER_TOOLKIT_LINE = "Note: the developers' toolkit is another version than yours. Deliver it apart when they agree: npm run deliver -- toolkit";
 /** The line when the developers already have this version. */
 export const NOTHING_TO_DELIVER_LINE = 'Nothing to deliver: the developers already have this version.';
-/** The line of a dry run of a delivery. */
-export const DELIVER_DRY_RUN_LINE = 'Dry run: nothing was sent.';
+const DELIVER_DRY_RUN_LINE = 'Dry run: nothing was sent.';
+/** The last line of a dry run of a delivery. */
+export const deliverDryRunLine = (fromNpm: boolean) => (fromNpm ? npmDryRunLine('nothing was sent', 'deliver') : DELIVER_DRY_RUN_LINE);
 /** The line before the branch is pushed. */
 export const sendingLine = (branch: string) => `Sending the branch ${branch}…`;
 /** The line of a branch sent with no pull request asked for. */
