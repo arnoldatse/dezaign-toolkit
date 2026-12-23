@@ -1,5 +1,5 @@
 /*
- * The toolkit on a page of the design, inside its shadow root (lib/ui-host.js): the floating toolbar, the docked panels
+ * The toolkit on a page of the design, inside its shadow root (lib/ui-host.ts): the floating toolbar, the docked panels
  * (layers, inspector, comments), the layer drawn over the page (outlines, pins, measure boxes, composer).
  * From design/ (floating-toolbar, panel, edit-mode, measure-mode, comment-mode; DC-001).
  */
@@ -1022,7 +1022,7 @@
   margin-right: auto;
 }
 
-/* Docked panels: the layers at the left, the inspector or the comments at the right; the page makes room (ui-host.js) */
+/* Docked panels: the layers at the left, the inspector or the comments at the right; the page makes room (ui-host.ts) */
 .tk-dock {
   position: fixed;
   top: 0;

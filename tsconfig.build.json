@@ -4,7 +4,8 @@
     "rootDir": ".",
     "noEmit": true,
     "lib": ["es2026", "dom", "dom.iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "/lib/*": ["./toolkit/lib/*"] }
   },
   "include": ["bin", "toolkit", "types"],
   "exclude": ["types/pure-globals.d.ts"]

@@ -7,9 +7,11 @@
 //   toast(text, { tone, action })         a confirmation or an error under the top
 //   setUiRoot(root)                       where dialogs and toasts go (a shadow root on the design's pages)
 //   applyAppearance(element)              dark, light or the system's, from the preferences (localStorage)
+// The `!`: an element read is in the markup the same function (or segmented) writes, a dialog has at least its close button,
+// and the action button of a toast is there only with an action.
 import { tt } from '/lib/toolkit-i18n.js';
 
-export const ICONS = {
+export const ICONS: Record<string, string> = {
   board: '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>',
   page: '<path d="M4 1.5h5.5L12 4v10.5H4z"/><path d="M9.5 1.5V4H12"/>',
   component: '<path d="M8 1.5 11 4.5 8 7.5 5 4.5z"/><path d="M8 8.5 11 11.5 8 14.5 5 11.5z"/><path d="M4.5 5 1.5 8l3 3"/><path d="M11.5 5l3 3-3 3"/>',
@@ -67,14 +69,25 @@ export const ICONS = {
   logo: '<path d="M2.5 2.5h6a5.5 5.5 0 0 1 0 11h-6z"/><path d="M6 6.5h2.5a1.5 1.5 0 0 1 0 3H6z" fill="currentColor"/>',
 };
 
-export function icon(name, size = 'md') {
+export function icon(name: string, size = 'md') {
   return `<svg class="tk-icon tk-icon--${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] ?? ICONS.dot}</svg>`;
 }
 
-export const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const esc = (text: unknown): string => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c as '&' | '<' | '>' | '"' | "'"]);
+
+export interface ButtonOptions {
+  label: string;
+  icon?: string;
+  variant?: string;
+  size?: string;
+  iconOnly?: boolean;
+  shortcut?: string;
+  attrs?: string;
+  href?: string;
+}
 
 // label: the text (already translated); iconOnly: the label becomes the name and the tooltip
-export function button({ label, icon: iconName, variant = 'secondary', size = 'md', iconOnly = false, shortcut, attrs = '', href }) {
+export function button({ label, icon: iconName, variant = 'secondary', size = 'md', iconOnly = false, shortcut, attrs = '', href }: ButtonOptions) {
   const classes = `tk-button tk-button--${variant} tk-button--${size}${iconOnly ? ' tk-button--icon' : ''}`;
   const name = iconOnly ? ` aria-label="${esc(label)}" title="${esc(label)}"` : '';
   const inner = `${iconName ? icon(iconName) : ''}${iconOnly ? '' : `<span class="tk-button__label">${esc(label)}</span>`}${shortcut ? `<kbd class="tk-button__shortcut">${esc(shortcut)}</kbd>` : ''}`;
@@ -82,21 +95,46 @@ export function button({ label, icon: iconName, variant = 'secondary', size = 'm
 }
 
 // A status badge; tone by status: draft neutral, review warning, validated success; open warning, resolved info, done success
-export const TONE = { __proto__: null, draft: 'neutral', review: 'warning', validated: 'success', open: 'warning', resolved: 'info', done: 'success' };
-export function badge(text, tone = 'neutral', dot = false) {
+// TONE has no prototype: "constructor" is a status it does not have (the type says so, past what an object has)
+export const TONE = { __proto__: null, draft: 'neutral', review: 'warning', validated: 'success', open: 'warning', resolved: 'info', done: 'success' } as object as { readonly constructor?: string; readonly [status: string]: string | undefined };
+export function badge(text: unknown, tone = 'neutral', dot = false) {
   return `<span class="tk-badge tk-badge--${tone}">${dot ? '<span class="tk-badge__dot"></span>' : ''}<span>${esc(text)}</span></span>`;
 }
 
-let uiRoot = document.body;
-export function setUiRoot(root) {
+let uiRoot: HTMLElement = document.body;
+export function setUiRoot(root: HTMLElement) {
   uiRoot = root;
 }
 
+interface DialogAction extends ButtonOptions {
+  value: string;
+}
+
+export interface InfoDialogOptions {
+  heading: string;
+  /** HTML */
+  body?: string;
+}
+
+export interface ConfirmDialogOptions extends InfoDialogOptions {
+  /** the label of the button that accepts */
+  action: string;
+  tone?: string;
+}
+
+export interface PromptDialogOptions extends InfoDialogOptions {
+  label: string;
+  value?: string;
+  action: string;
+  multiline?: boolean;
+  hint?: string;
+}
+
 // -- dialogs: the focus goes in, stays in (Tab, Shift+Tab), Escape and the backdrop cancel, the focus returns to the opener
-function openDialog({ heading, body = '', tone = 'default', actions }) {
-  const focusRoot = uiRoot.getRootNode(); // the shadow root on a design page, the document on a toolkit screen
-  const opener = focusRoot.activeElement ?? document.activeElement;
-  const backdrop = document.createElement('div');
+function openDialog({ heading, body = '', tone = 'default', actions }: InfoDialogOptions & { tone?: string; actions: DialogAction[] }): Promise<string | null> {
+  const focusRoot = uiRoot.getRootNode() as Document | ShadowRoot; // the shadow root on a design page, the document on a toolkit screen
+  const opener: (Element & { focus?: () => void }) | null = focusRoot.activeElement ?? document.activeElement;
+  const backdrop: HTMLDivElement & { dialog?: HTMLElement } = document.createElement('div');
   backdrop.className = 'tk-dialog-backdrop';
   backdrop.innerHTML = `
     <section class="tk-dialog tk-dialog--${tone}" role="dialog" aria-modal="true" aria-label="${esc(heading)}">
@@ -109,52 +147,52 @@ function openDialog({ heading, body = '', tone = 'default', actions }) {
       <footer class="tk-dialog__actions">${actions.map((action) => button({ ...action, attrs: `data-dialog-value="${esc(action.value)}"` })).join('')}</footer>
     </section>`;
   uiRoot.append(backdrop);
-  const dialog = backdrop.querySelector('.tk-dialog');
-  const focusables = () => [...dialog.querySelectorAll('button:not([disabled]), a[href], input, select, textarea')];
-  (dialog.querySelector('input, textarea, select') ?? dialog.querySelector('.tk-button--primary, .tk-button--danger') ?? focusables()[0])?.focus();
+  const dialog = backdrop.querySelector<HTMLElement>('.tk-dialog')!;
+  const focusables = () => [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input, select, textarea')];
+  (dialog.querySelector<HTMLElement>('input, textarea, select') ?? dialog.querySelector<HTMLElement>('.tk-button--primary, .tk-button--danger') ?? focusables()[0])?.focus();
   return new Promise((done) => {
-    const close = (value) => {
+    const close = (value: string | null) => {
       backdrop.remove();
       opener?.focus?.();
       done(value);
     };
     backdrop.addEventListener('click', (event) => {
       if (event.target === backdrop) return close(null);
-      const choice = event.target.closest('[data-dialog-value]');
+      const choice = (event.target as Element).closest<HTMLElement>('[data-dialog-value]');
       if (choice) close(choice.dataset.dialogValue || null);
     });
     backdrop.addEventListener('keydown', (event) => {
       event.stopPropagation();
       if (event.key === 'Escape') return close(null);
-      if (event.key === 'Enter' && event.target.matches('input')) {
+      if (event.key === 'Enter' && (event.target as Element).matches('input')) {
         // the Enter that validates must not also click the opener the focus returns to (it would open the dialog again)
         event.preventDefault();
-        return close(dialog.querySelector('.tk-button--primary')?.dataset.dialogValue ?? null);
+        return close(dialog.querySelector<HTMLElement>('.tk-button--primary')?.dataset.dialogValue ?? null);
       }
       if (event.key !== 'Tab') return;
       const items = focusables();
       const [first, last] = [items[0], items.at(-1)];
       const active = focusRoot.activeElement ?? document.activeElement;
-      if (event.shiftKey && active === first) (event.preventDefault(), last.focus());
-      else if (!event.shiftKey && active === last) (event.preventDefault(), first.focus());
+      if (event.shiftKey && active === first) (event.preventDefault(), last!.focus());
+      else if (!event.shiftKey && active === last) (event.preventDefault(), first!.focus());
     });
     backdrop.dialog = dialog;
   });
 }
 
 // What will change, said in the body; tone "warning" for a change that spreads, "danger" for a deletion
-export async function confirmDialog({ heading, body, action, tone = 'warning' }) {
+export async function confirmDialog({ heading, body, action, tone = 'warning' }: ConfirmDialogOptions): Promise<boolean> {
   const value = await openDialog({ heading, body, tone, actions: [{ label: tt('common.cancel'), value: '' }, { label: action, variant: tone === 'danger' ? 'danger' : 'primary', value: 'ok' }] });
   return value === 'ok';
 }
 
 // Information only (the shortcuts): one Close button
-export async function infoDialog({ heading, body }) {
+export async function infoDialog({ heading, body }: InfoDialogOptions) {
   await openDialog({ heading, body, tone: 'default', actions: [{ label: tt('common.close'), variant: 'primary', value: 'ok' }] });
 }
 
 // A text to type (a theme's name, a comment's text); null when cancelled
-export async function promptDialog({ heading, body = '', label, value = '', action, multiline = false, hint = '' }) {
+export async function promptDialog({ heading, body = '', label, value = '', action, multiline = false, hint = '' }: PromptDialogOptions): Promise<string | null> {
   let typed = value;
   const field = multiline
     ? `<textarea class="tk-input tk-dialog__textarea" rows="4" data-dialog-field>${esc(value)}</textarea>`
@@ -165,19 +203,26 @@ export async function promptDialog({ heading, body = '', label, value = '', acti
     body: `${body}<label class="tk-field"><span class="tk-field__label">${esc(label)}</span>${field}</label>${hint ? `<span class="tk-text-muted tk-mono" data-dialog-hint>${esc(hint)}</span>` : ''}`,
     actions: [{ label: tt('common.cancel'), value: '' }, { label: action, variant: 'primary', value: 'ok' }],
   });
-  const input = uiRoot.querySelector('.tk-dialog-backdrop:last-child [data-dialog-field]');
+  const input = uiRoot.querySelector<HTMLInputElement | HTMLTextAreaElement>('.tk-dialog-backdrop:last-child [data-dialog-field]');
   input?.addEventListener('input', () => (typed = input.value));
   return (await pending) === 'ok' && typed.trim() ? typed.trim() : null;
 }
 
 // The dialog's hint can follow what is typed (the file a new theme will be written to)
 export function dialogField() {
-  return uiRoot.querySelector('.tk-dialog-backdrop:last-child [data-dialog-field]');
+  return uiRoot.querySelector<HTMLInputElement | HTMLTextAreaElement>('.tk-dialog-backdrop:last-child [data-dialog-field]');
+}
+
+export type ToastTone = 'success' | 'info' | 'danger';
+
+export interface ToastOptions {
+  tone?: ToastTone;
+  action?: { label: string; run: () => void };
 }
 
 // -- toasts: success and info leave after 4 s, an error stays until closed
 const TOAST_ICON = { success: 'check', info: 'info', danger: 'warning' };
-export function toast(text, { tone = 'success', action } = {}) {
+export function toast(text: string, { tone = 'success', action }: ToastOptions = {}) {
   uiRoot.querySelector('.tk-toast')?.remove();
   const element = document.createElement('div');
   element.className = `tk-toast tk-toast--${tone}`;
@@ -186,7 +231,7 @@ export function toast(text, { tone = 'success', action } = {}) {
   uiRoot.append(element);
   element.querySelector('.tk-toast__action:not([data-toast-close])')?.addEventListener('click', () => {
     element.remove();
-    action.run();
+    action!.run();
   });
   element.querySelector('[data-toast-close]')?.addEventListener('click', () => element.remove());
   if (tone !== 'danger') setTimeout(() => element.remove(), 4000);
@@ -194,27 +239,44 @@ export function toast(text, { tone = 'success', action } = {}) {
 
 // The ✕ of a mode's panel: back to Preview (lib/toolbar.js listens)
 export const closeModeButton = () => button({ label: tt('mode.close'), icon: 'close', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-close-mode' });
-document.addEventListener('click', (event) => event.composedPath().some((node) => node.dataset && 'closeMode' in node.dataset) && dispatchEvent(new Event('tk-close-mode')));
+document.addEventListener('click', (event) => (event.composedPath() as Partial<HTMLElement>[]).some((node) => node.dataset && 'closeMode' in node.dataset) && dispatchEvent(new Event('tk-close-mode')));
+
+export interface SegmentedOption {
+  value: string;
+  label: string;
+  icon?: string;
+  shortcut?: string;
+}
+
+export interface SegmentedOptions {
+  label: string;
+  /** the value of the option that is picked */
+  value: string;
+  options: SegmentedOption[];
+  size?: string;
+  iconOnly?: boolean;
+  attrs?: string;
+}
 
 // -- segmented choices: <div class="tk-segmented">…<button class="tk-segmented__option" data-value aria-pressed>; a click picks
-export function segmented({ label, value, options, size = 'md', iconOnly = false, attrs = '' }) {
+export function segmented({ label, value, options, size = 'md', iconOnly = false, attrs = '' }: SegmentedOptions) {
   return `<div class="tk-segmented tk-segmented--${size}${iconOnly ? ' tk-segmented--icons' : ''}" role="group" aria-label="${esc(label)}" ${attrs}>${options
     .map((option) => `<button type="button" class="tk-segmented__option" data-value="${esc(option.value)}" aria-pressed="${option.value === value}"${iconOnly ? ` aria-label="${esc(option.label)}" title="${esc(option.label)}"` : ''}>${option.icon ? icon(option.icon) : ''}${iconOnly ? '' : `<span>${esc(option.label)}</span>`}${option.shortcut && !iconOnly ? `<kbd class="tk-segmented__key">${esc(option.shortcut)}</kbd>` : ''}</button>`)
     .join('')}</div>`;
 }
 
-export function onSegmented(root, handler) {
+export function onSegmented(root: Node, handler: (value: string, group: HTMLElement) => void) {
   root.addEventListener('click', (event) => {
-    const option = event.target.closest?.('.tk-segmented__option');
+    const option = (event.target as Element).closest?.<HTMLElement>('.tk-segmented__option');
     if (!option) return;
-    option.closest('.tk-segmented').querySelectorAll('.tk-segmented__option').forEach((other) => other.setAttribute('aria-pressed', String(other === option)));
-    handler(option.dataset.value, option.closest('.tk-segmented'));
+    option.closest('.tk-segmented')!.querySelectorAll('.tk-segmented__option').forEach((other) => other.setAttribute('aria-pressed', String(other === option)));
+    handler(option.dataset.value!, option.closest<HTMLElement>('.tk-segmented')!);
   });
 }
 
 // -- appearance of the toolkit: dark (default), light, or the system's; kept in this browser
 export const appearance = () => localStorage.getItem('design.toolkit-appearance') ?? 'dark';
-export function applyAppearance(element = document.documentElement) {
+export function applyAppearance(element: HTMLElement = document.documentElement) {
   const chosen = appearance();
   const light = chosen === 'light' || (chosen === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
   if (light) element.dataset.tkAppearance = 'light';
@@ -222,10 +284,10 @@ export function applyAppearance(element = document.documentElement) {
 }
 
 // -- dates written in ISO (comments' history), shown in the toolkit's language; a day without a time stays that day
-export function formatDate(value, language = document.documentElement.dataset.toolkitLang ?? 'en') {
+export function formatDate(value: string | null | undefined, language = document.documentElement.dataset.toolkitLang ?? 'en') {
   if (!value) return '';
   const withTime = value.includes('T');
-  const options = withTime ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' };
+  const options: Intl.DateTimeFormatOptions = withTime ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' };
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(language, options).format(date);
 }

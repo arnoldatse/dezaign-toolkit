@@ -235,7 +235,7 @@ describe('the typescript checker', () => {
   });
 
   test('a file that is there outside the sources is not read, by an absolute path or a reference', async () => {
-    const outside = `${ROOT.replaceAll('\\', '/')}toolkit/lib/component.js`;
+    const outside = `${ROOT.replaceAll('\\', '/')}dist/toolkit/lib/component.js`;
     assert.equal(readFileSync(outside, 'utf8').length > 0, true);
     assert.deepEqual(await problemsOf({
       'ui/a.ts': `/// <reference path="${ROOT.replaceAll('\\', '/')}package.json" />\nimport '${outside}';\n`,

@@ -4,15 +4,27 @@
 // In a space (lib/spaces.js), the tokens of every level of its chain: a lower level gives a token another value (the
 // token says from which space, "from") or adds tokens (in a group of the same name, or its own).
 import { parseTokens } from '/lib/core/tokens.js';
+import type { Token } from '/lib/core/tokens.js';
 import { chainOf, dirOf, spaceOfPath } from '/lib/spaces.js';
+import type { DescribedSpace } from '../tools/app/spaces/use-cases.mjs';
+
+/** A token as read in a space: `from` is the space that gives it, when it is not the shared one. */
+export type ReadToken = Token & { from?: string };
+
+export interface ReadTokenGroup {
+  name: string;
+  tokens: ReadToken[];
+}
+
+export type TokenKind = 'color' | 'length' | 'other';
 
 // the text of a stylesheet, empty when it is not there or the server cannot be reached
-export const readSheet = (url) => fetch(url, { cache: 'no-store' }).then((response) => (response.ok ? response.text() : ''), () => '');
+export const readSheet = (url: string) => fetch(url, { cache: 'no-store' }).then((response) => (response.ok ? response.text() : ''), () => '');
 
-export async function readTokens(space = spaceOfPath(location.pathname) ?? '') {
-  const groups = parseTokens(await readSheet('/tokens/tokens.css')).filter((group) => group.tokens.length);
+export async function readTokens(space = spaceOfPath(location.pathname) ?? ''): Promise<ReadTokenGroup[]> {
+  const groups: ReadTokenGroup[] = parseTokens(await readSheet('/tokens/tokens.css')).filter((group) => group.tokens.length);
   if (!space) return groups;
-  const described = await fetch('/__spaces').then((response) => (response.ok ? response.json() : []), () => []);
+  const described: DescribedSpace[] = await fetch('/__spaces').then((response) => (response.ok ? response.json() : []), () => []);
   for (const level of chainOf(space).slice(1)) {
     if (!described.find((item) => item.id === level)?.files.tokens) continue;
     for (const own of parseTokens(await readSheet(`/${dirOf(level)}tokens/tokens.css`))) {
@@ -31,7 +43,7 @@ export async function readTokens(space = spaceOfPath(location.pathname) ?? '') {
 }
 
 // One probe element resolves a token as a length, a color or a shadow.
-export function resolveToken(name) {
+export function resolveToken(name: string) {
   const probe = document.createElement('div');
   probe.style.cssText = `position:absolute;visibility:hidden;width:var(${name});color:var(${name});box-shadow:var(${name});font-size:var(${name});`;
   document.body.append(probe);
@@ -45,8 +57,8 @@ export function resolveToken(name) {
 // Several tokens can share a value (8px: --space-sm and --radius-sm): the caller filters by kind.
 export async function tokenIndex() {
   const groups = (await readTokens()).filter((group) => group.name !== 'Primitives');
-  const lengths = new Map();
-  const colors = new Map();
+  const lengths = new Map<string, string[]>();
+  const colors = new Map<string, string[]>();
   for (const { name } of groups.flatMap((group) => group.tokens)) {
     const kind = tokenKind(name);
     const resolved = resolveToken(name);
@@ -57,14 +69,14 @@ export async function tokenIndex() {
 }
 
 // 'color', 'length' or 'other', from the token's value once its var() references are substituted.
-export function tokenKind(name) {
+export function tokenKind(name: string): TokenKind {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   if (CSS.supports('color', value)) return 'color';
   if (CSS.supports('width', value)) return 'length';
   return 'other';
 }
 
-function add(map, key, name) {
+function add(map: Map<string, string[]>, key: string, name: string) {
   if (!key || key === 'auto' || key === '0px') return;
   map.set(key, [...(map.get(key) ?? []), name]);
 }

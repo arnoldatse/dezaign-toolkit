@@ -107,7 +107,8 @@ describe('a name every object has, in the browser', () => {
     const page = await open('/pages/home/?lang=en', 'html[data-ready]');
     const slot = await page.evaluate(async () => {
       const { defineComponent } = await import('/lib/component.js');
-      defineComponent('x-slots', ({ slots }) => slots.constructor);
+      // as: slots has no prototype, so "constructor" is a slot here; the types give the property every object has
+      defineComponent('x-slots', ({ slots }) => slots.constructor as unknown as string);
       const element = document.createElement('x-slots');
       element.innerHTML = '<b slot="constructor">A</b>';
       document.body.append(element);

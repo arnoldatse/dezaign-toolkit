@@ -13,9 +13,10 @@ shadow.innerHTML = `<link rel="stylesheet" href="/lib/toolkit.css"><link rel="st
 document.body.append(host);
 applyAppearance(host);
 
-export const ui = { host, shadow, root: shadow.querySelector('.tk-ui'), layer: shadow.querySelector('.tk-layer') };
+// !: both are in the HTML written just above
+export const ui = { host, shadow, root: shadow.querySelector<HTMLElement>('.tk-ui')!, layer: shadow.querySelector<HTMLElement>('.tk-layer')! };
 // The toolkit's stylesheets in the shadow root are loaded (the screenshots wait for them before measuring)
-export const stylesReady = Promise.all([...shadow.querySelectorAll('link')].map((link) => new Promise((done) => (link.sheet ? done() : link.addEventListener('load', done, { once: true }) || link.addEventListener('error', done, { once: true })))));
+export const stylesReady = Promise.all([...shadow.querySelectorAll('link')].map((link) => new Promise<Event | void>((done) => (link.sheet ? done() : (link.addEventListener('load', done, { once: true }) as unknown) || link.addEventListener('error', done, { once: true })))));
 setUiRoot(ui.root);
 
 // The page gives room to a docked panel: html gets a padding on that side (in the document, outside the shadow root)
@@ -26,8 +27,10 @@ document.head.insertAdjacentHTML('beforeend', `<style data-tk-dock>
   @media (max-width: 1023px) { html.tk-dock-left { padding-left: 0 !important; } html.tk-dock-right { padding-right: 0 !important; padding-bottom: 45vh !important; } }
 </style>`);
 
-const panels = {};
-export function openPanel(side, element) {
+export type PanelSide = 'left' | 'right';
+
+const panels: Partial<Record<PanelSide, HTMLElement>> = {};
+export function openPanel<Panel extends HTMLElement>(side: PanelSide, element: Panel): Panel {
   closePanel(side);
   element.classList.add('tk-dock', `tk-dock--${side}`);
   ui.root.append(element);
@@ -38,7 +41,7 @@ export function openPanel(side, element) {
   return element;
 }
 
-export function closePanel(side) {
+export function closePanel(side: PanelSide) {
   panels[side]?.remove();
   delete panels[side];
   document.documentElement.classList.remove(`tk-dock-${side}`);
@@ -46,7 +49,7 @@ export function closePanel(side) {
   dispatchEvent(new Event('resize'));
 }
 
-export const panelOf = (side) => panels[side] ?? null;
+export const panelOf = (side: PanelSide) => panels[side] ?? null;
 
 // An element of the toolkit (the event comes from inside the shadow root: its target is the host)
-export const isTool = (target) => target === host || Boolean(target?.closest?.('[data-tk-host], .design-overlay'));
+export const isTool = (target: EventTarget | null) => target === host || Boolean((target as Element | null)?.closest?.('[data-tk-host], .design-overlay'));
