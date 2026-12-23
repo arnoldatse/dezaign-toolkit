@@ -6,7 +6,8 @@
     "allowImportingTsExtensions": true,
     "useDefineForClassFields": true,
     "lib": ["es2026", "dom", "dom.iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "/lib/*": ["./dist/toolkit/lib/*"] }
   },
   "include": ["scripts", "tests"],
   "exclude": ["tests/fixtures"]

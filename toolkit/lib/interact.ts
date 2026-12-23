@@ -6,62 +6,64 @@
 //   [data-lang="fr"]     switches the language
 //   [data-goto="state"]  shows that state of the page (what a click leads to); [data-close] closes the overlay
 // In an embedded page (?embed=1) the close button, Cancel and Escape tell the parent to close the overlay.
+// The `!`: a trigger has a parent that holds its panel (what the design writes, not checked), a data-* attribute read is the one
+// matched or tested just before, and a frame that has loaded has a window.
 
-const closePanels = (except) =>
-  document.querySelectorAll('[data-toggle-panel][aria-expanded="true"]').forEach((trigger) => {
+const closePanels = (except: Element | null | undefined) =>
+  document.querySelectorAll<HTMLElement>('[data-toggle-panel][aria-expanded="true"]').forEach((trigger) => {
     if (trigger === except) return;
     trigger.setAttribute('aria-expanded', 'false');
-    trigger.parentElement.querySelector('.dropdown-panel, [data-panel]').hidden = true;
+    trigger.parentElement!.querySelector<HTMLElement>('.dropdown-panel, [data-panel]')!.hidden = true;
   });
 
 document.addEventListener('click', (event) => {
-  const trigger = event.target.closest?.('[data-toggle-panel]');
-  if (!trigger && !event.target.closest?.('.dropdown-panel, [data-panel]')) closePanels(null);
+  const trigger = (event.target as Element).closest?.<HTMLElement>('[data-toggle-panel]');
+  if (!trigger && !(event.target as Element).closest?.('.dropdown-panel, [data-panel]')) closePanels(null);
   if (trigger) {
     closePanels(trigger);
     const open = trigger.getAttribute('aria-expanded') !== 'true';
     trigger.setAttribute('aria-expanded', String(open));
-    const panel = trigger.parentElement.querySelector('.dropdown-panel, [data-panel]');
+    const panel = trigger.parentElement!.querySelector<HTMLElement>('.dropdown-panel, [data-panel]')!;
     panel.hidden = !open;
     if (open) placeUnder(trigger, panel);
     return;
   }
-  if (event.target.closest?.('[data-close-panel]')) {
+  if ((event.target as Element).closest?.('[data-close-panel]')) {
     closePanels(null);
     return;
   }
-  const go = event.target.closest?.('[data-goto]');
+  const go = (event.target as Element).closest?.<HTMLElement>('[data-goto]');
   if (go?.dataset.goto) {
     document.body.dataset.state = go.dataset.goto;
-    document.querySelectorAll('[data-show-in]').forEach((element) => {
-      element.hidden = !element.dataset.showIn.split(/\s+/).includes(go.dataset.goto);
+    document.querySelectorAll<HTMLElement>('[data-show-in]').forEach((element) => {
+      element.hidden = !element.dataset.showIn!.split(/\s+/).includes(go.dataset.goto!);
     });
     return;
   }
-  if (event.target.closest?.('[data-close]') && document.documentElement.dataset.embed) {
+  if ((event.target as Element).closest?.('[data-close]') && document.documentElement.dataset.embed) {
     parent.postMessage({ designOverlay: 'close' }, location.origin);
     return;
   }
-  const lang = event.target.closest?.('[data-lang]');
+  const lang = (event.target as Element).closest?.<HTMLElement>('[data-lang]');
   if (lang) {
-    localStorage.setItem('design.lang', lang.dataset.lang);
+    localStorage.setItem('design.lang', lang.dataset.lang!);
     const url = new URL(location.href);
-    url.searchParams.set('lang', lang.dataset.lang);
+    url.searchParams.set('lang', lang.dataset.lang!);
     location.href = url.href;
     return;
   }
-  const overlay = event.target.closest?.('[data-overlay]');
+  const overlay = (event.target as Element).closest?.<HTMLElement>('[data-overlay]');
   if (overlay) {
     event.preventDefault();
     closePanels(null);
-    openOverlay(overlay.dataset.overlay);
+    openOverlay(overlay.dataset.overlay!);
     return;
   }
-  if (document.documentElement.dataset.embed && isClosing(event.target)) parent.postMessage({ designOverlay: 'close' }, location.origin);
+  if (document.documentElement.dataset.embed && isClosing(event.target as Element)) parent.postMessage({ designOverlay: 'close' }, location.origin);
 });
 
 // A fixed panel (the notifications) opens under its button: its right edge on the button's right edge, kept inside the window.
-function placeUnder(trigger, panel) {
+function placeUnder(trigger: Element, panel: HTMLElement) {
   if (getComputedStyle(panel).position !== 'fixed') return;
   panel.style.left = '';
   panel.style.right = '';
@@ -83,14 +85,14 @@ function placeUnder(trigger, panel) {
   if (!Number.isNaN(wanted.top)) panel.style.top = `${wanted.top - (placed.top - wanted.top)}px`;
 }
 
-function isClosing(target) {
+function isClosing(target: Element) {
   const button = target.closest('button, a');
   if (target.classList?.contains('dialog-backdrop')) return true;
   if (!button) return false;
   return Boolean(button.closest('.dialog__header')) || button.querySelector('[data-i18n="common.cancel"], [data-i18n="common.close"]') !== null;
 }
 
-function openOverlay(path) {
+function openOverlay(path: string) {
   if (document.querySelector('.design-overlay')) return;
   const url = new URL(path, location.origin);
   url.searchParams.set('embed', '1');
@@ -100,14 +102,14 @@ function openOverlay(path) {
   frame.src = url.href;
   frame.title = 'Overlay';
   document.body.append(frame);
-  frame.addEventListener('load', () => frame.contentWindow.focus());
+  frame.addEventListener('load', () => frame.contentWindow!.focus());
 }
 
 const closeOverlay = () => document.querySelector('.design-overlay')?.remove();
-window.addEventListener('message', (event) => event.origin === location.origin && event.data?.designOverlay === 'close' && closeOverlay());
+window.addEventListener('message', (event: MessageEvent<{ designOverlay?: unknown } | null>) => event.origin === location.origin && event.data?.designOverlay === 'close' && closeOverlay());
 
 document.addEventListener('change', (event) => {
-  const select = event.target.closest?.('[data-lang-select]');
+  const select = (event.target as Element).closest?.<HTMLSelectElement>('[data-lang-select]');
   if (!select) return;
   localStorage.setItem('design.lang', select.value);
   const url = new URL(location.href);
@@ -123,4 +125,4 @@ document.addEventListener('keydown', (event) => {
 });
 
 // A fixed panel would drift away from its button when a list scrolls
-document.addEventListener('scroll', (event) => !event.target.closest?.('.dropdown-panel, [data-panel]') && closePanels(null), true);
+document.addEventListener('scroll', (event) => !(event.target as Element).closest?.('.dropdown-panel, [data-panel]') && closePanels(null), true);

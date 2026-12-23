@@ -1,15 +1,13 @@
-// What the functions run in the pages of the design (details/browser/playwright.mts) use from those pages. Types only, for the
-// build project: the pages are not converted yet (toolkit/lib is DT-19b's).
+// What the TypeScript of the toolkit uses in a page and nothing declares. Types only, for the build project: some pages are
+// not converted yet.
 
-// The module toolkit/lib/anchor.js, imported in the page by its public address. An ambient module cannot be named by a path that
-// starts with "/", so this is a pattern; its star is at the end, so that it matches only the public address.
-declare module '/lib/anchor.js*' {
-  type Anchor = import('../toolkit/tools/core/comments.mjs').Anchor;
-  export function anchorOf(element: Element): Anchor;
-  export function elementOf(comment: { anchor: Anchor }): Element | null;
-}
+// The registry of a design's components, imported by the runtime by its public address: a file of the design, not of the
+// toolkit. An ambient module cannot be named by a path that starts with "/", so this is a pattern; its star is at the end.
+declare module '/components/index.js*' {}
 
 // the measure overlay of toolkit/lib/measure.js, when the page has it
 interface Window {
   designMeasure?: (selector: string) => unknown;
+  /** what a page still loads: the screenshots wait for it */
+  designPending?: Promise<unknown>[];
 }

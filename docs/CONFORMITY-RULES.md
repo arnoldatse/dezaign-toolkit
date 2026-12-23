@@ -424,8 +424,8 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: an ambient module declared by a pattern writes the whole public address and puts the star at the end (`'/lib/x.js*'`), never at the start.
 - **Risk**: a wide pattern lets an import of a wrong path compile.
-- **Scope**: `types/`, `tests/types/`.
-- **Check**: `grep -rn "declare module '\*" types tests/types` finds nothing.
+- **Scope**: `types/`.
+- **Check**: `grep -rn "declare module '\*" types` finds nothing.
 - **Source**: the conformity guardian, 2026-12-22, DT-42b U4.
 
 ### CR-53 — A use case's result type is exported by its app feature
@@ -553,7 +553,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a text that comes from a request, a file or an option is put into a string with `replace(pattern, () => …)`, never as a replacement string.
 - **Risk**: `$&`, `$'`, `$1` or `$$` in the text is expanded and corrupts what is written, possibly after its check.
 - **Scope**: `toolkit/`.
-- **Check**: review of every `.replace(` whose second argument is not a literal or a function. Two known exceptions have tickets: `withAgentNote` in `toolkit/tools/core/setup.mts` and the draggable row of `toolkit/lib/folders.js`.
+- **Check**: review of every `.replace(` whose second argument is not a literal or a function. Two known exceptions have tickets: `withAgentNote` in `toolkit/tools/core/setup.mts` and the draggable row of `toolkit/lib/folders.ts`.
 - **Source**: the plan of DT-30 (2026-12-22).
 
 ### CR-69 — CSS text is read, cut and edited only by the reader and the writer
@@ -969,7 +969,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a screen that writes through the local API treats a rejected `fetch` like a refused request and says it to the user.
 - **Risk**: the change is lost without a word.
-- **Scope**: `toolkit/**/*.js` outside `toolkit/tools/`.
+- **Scope**: `toolkit/**/*.{js,ts}` outside `toolkit/tools/`.
 - **Check**: review.
 - **Source**: the reliability guardian's round 1 on DT-73 unit front-end details (2026-12-23).
 
@@ -980,3 +980,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/e2e/`.
 - **Check**: review.
 - **Source**: the test guardian's round 1 on DT-73 unit front-end details (2026-12-23).
+
+### CR-122 — The declaration of a public module of `toolkit/lib` imports no type from `toolkit/tools`
+
+- **Rule**: the generated declaration of `component`, `dom`, `runtime` or `interact` (the modules a design imports by their public address) imports no type from `toolkit/tools/`.
+- **Risk**: the `check` command of a design is given `toolkit/lib` only, so such a type becomes `any` there without any message.
+- **Scope**: these modules.
+- **Check**: `grep -l "\.\./tools/" dist/toolkit/lib/{component,dom,runtime,interact}.d.ts` finds nothing (after `npm run build`; `runtime` has a declaration once it is converted).
+- **Source**: the reliability guardian's round 1 on DT-42f unit U1 (2026-12-23).

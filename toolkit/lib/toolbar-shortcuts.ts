@@ -2,7 +2,7 @@
 import { tt } from '/lib/toolkit-i18n.js';
 import { esc } from '/lib/ui.js';
 
-export const SHORTCUTS = [
+export const SHORTCUTS: [label: string, keys: string[], otherKeys?: string[]][] = [
   ['mode.preview', ['P'], ['Esc']],
   ['mode.edit', ['E']],
   ['mode.measure', ['M']],
