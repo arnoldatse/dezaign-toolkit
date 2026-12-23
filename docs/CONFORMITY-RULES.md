@@ -814,3 +814,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `bin/`, `toolkit/tools/`.
 - **Check**: `grep -rn "env\.npm_config_\|env\.NPM_CONFIG_" bin toolkit/tools` finds nothing.
 - **Source**: the reliability guardian's round 1 on DT-77 unit 3 (2026-12-23).
+
+### CR-102 — A replacement of a folder's files deletes first, and removes the folders it empties
+
+- **Rule**: an operation that replaces the files of a folder with another version of them (a pull, a delivery), where a deleted name and a written name may differ by their letter case only, does every deletion before the first write, and skips none for that reason; between the two it removes the folders it has emptied, never the root of the part. A conversion that removes its source files is not concerned: it writes first (CR-75).
+- **Risk**: on Windows and macOS `page.md` and `Page.md` are one file, so deleting after writing loses it; an emptied folder stands in the way of a file of its name, or keeps the old letter case.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review; a test of the order; e2e of a file renamed by its case, of a folder become a file and of a folder renamed by its case, with a second run that finds no difference.
+- **Source**: the reliability, clean architecture and conformity guardians' reviews of DT-62 (2026-12-23).

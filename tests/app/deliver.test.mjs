@@ -458,10 +458,10 @@ test('pull lists what differs, replaces it after a yes, removes what they no lon
   await deliver(w, 'pull', 'ui');
   assert.deepEqual(w.output.lines, [
     `Reading ${REMOTE} (main) for ui…`,
-    `ui: 4 file(s) differ from the developers' version:\n  ${TARGET('ui/new/deep/x.md')}\n  ${TARGET('ui/screenshots/home.png')}\n  ${TARGET('ui/tokens/tokens.css')}\n  ${TARGET('ui/pages/home/page.md')}`,
+    `ui: 4 file(s) differ from the developers' version, 1 of them to be deleted here:\n  ${TARGET('ui/new/deep/x.md')}\n  ${TARGET('ui/screenshots/home.png')}\n  ${TARGET('ui/tokens/tokens.css')}\n  ${TARGET('ui/pages/home/page.md')} (to be deleted)`,
     'ui: pulled. Look at the change (git diff), run npm run check, and commit it here.',
   ]);
-  assert.deepEqual(w.prompt.questions, ["Replace them here with the developers' version? [y/N] "]);
+  assert.deepEqual(w.prompt.questions, ["Replace them here with the developers' version, and delete 1 file(s) here? [y/N] "]);
   assert.equal(w.design.text('ui/tokens/tokens.css'), ':root { --a: 2px; }\n');
   assert.deepEqual(w.design.files.get('ui/screenshots/home.png'), Uint8Array.from([1, 2, 0, 3]));
   assert.equal(w.design.text('ui/new/deep/x.md'), '# New\n');
@@ -890,6 +890,204 @@ test('a folder of the part that the developers do not have is an empty part, as 
   const w = deliverWorld({ remotes: { [REMOTE]: { 'design/readme.md': 'x' } } });
   await deliver(w, 'pull', 'ui', '--yes');
   assert.deepEqual(w.design.paths().filter((path) => path.startsWith('ui/')), []);
+  assert.deepEqual(w.output.lines, [
+    `Reading ${REMOTE} (main) for ui…`,
+    `ui: 5 file(s) differ from the developers' version, 3 of them to be deleted here:\n  ${TARGET('ui/pages/home/page.md')} (to be deleted)\n  ${TARGET('ui/screenshots/home.png')} (to be deleted)\n  ${TARGET('ui/tokens/tokens.css')} (to be deleted)\n  ${TARGET('design.json')}\n  ${TARGET('comments.json')}`,
+    'ui: the developers\' repository has no file in design/content/ui: the pull empties this part here. If that is not expected, check "delivery" in design.json.',
+    'ui: pulled. Look at the change (git diff), run npm run check, and commit it here.',
+  ]);
+});
+
+// the developers no longer have one page: a pull would really delete it here
+const withoutThePage = () => {
+  const { [TARGET('ui/pages/home/page.md')]: _page, ...theirs } = UI_FILES;
+  return theirs;
+};
+const ONE_DELETION = [
+  `Reading ${REMOTE} (main) for ui…`,
+  `ui: 1 file(s) differ from the developers' version, 1 of them to be deleted here:\n  ${TARGET('ui/pages/home/page.md')} (to be deleted)`,
+];
+const QUESTION_WITH_ONE = "Replace them here with the developers' version, and delete 1 file(s) here?";
+
+test('a pull that deletes says so in a dry run, before a no and without a terminal, and deletes nothing', async () => {
+  const remotes = { [REMOTE]: withoutThePage() };
+  const dry = deliverWorld({ remotes });
+  await deliver(dry, 'pull', 'ui', '--dry-run');
+  assert.deepEqual(dry.output.lines, [...ONE_DELETION, 'Dry run: nothing changed here.']);
+  const no = deliverWorld({ remotes, interactive: true, answers: ['n'] });
+  await refusedLater(() => deliver(no, 'pull', 'ui'), 'delivery-stopped-pull', 'stopped: nothing changed here.');
+  assert.deepEqual([no.output.lines, no.prompt.questions], [ONE_DELETION, [`${QUESTION_WITH_ONE} [y/N] `]]);
+  const quiet = deliverWorld({ remotes });
+  await refusedLater(() => deliver(quiet, 'pull', 'ui'), 'delivery-needs-yes', `${QUESTION_WITH_ONE}\nRun again with --yes to go on (an agent asks the owner first).`, { question: QUESTION_WITH_ONE });
+  assert.deepEqual(quiet.output.lines, ONE_DELETION);
+  for (const w of [dry, no, quiet]) assert.deepEqual([w.design.writes, w.design.text('ui/pages/home/page.md')], [[], '# Home\n']);
+});
+
+// the removals and the writes of files in the design, in the order they happen (the removals also in `events`)
+const recordChanges = (w) => {
+  const changes = [];
+  const [remove, write] = [w.design.removeFile.bind(w.design), w.design.writeBytes.bind(w.design)];
+  w.design.removeFile = (path) => {
+    changes.push(`remove:${path}`);
+    w.events.push(`remove:${path}`);
+    return remove(path);
+  };
+  w.design.writeBytes = (path, bytes) => {
+    changes.push(`write:${path}`);
+    return write(path, bytes);
+  };
+  return changes;
+};
+
+test('under --yes the deletion is said before it is done, and nothing is asked', async () => {
+  const w = deliverWorld({ remotes: { [REMOTE]: withoutThePage() } });
+  recordChanges(w);
+  await deliver(w, 'pull', 'ui', '--yes');
+  assert.deepEqual(w.output.lines, [...ONE_DELETION, 'ui: pulled. Look at the change (git diff), run npm run check, and commit it here.']);
+  assert.deepEqual(w.events.filter((event) => event === 'say' || event === 'ask' || event.startsWith('remove:')), ['say', 'say', 'remove:ui/pages/home/page.md', 'say']);
+});
+
+test('a pull deletes before it writes, so that a file renamed by its letter case only is not lost', async () => {
+  const w = deliverWorld({ remotes: { [REMOTE]: { ...withoutThePage(), [TARGET('ui/pages/home/Page.md')]: '# Home\n' } } });
+  const changes = recordChanges(w);
+  await deliver(w, 'pull', 'ui', '--yes');
+  assert.deepEqual(changes, ['remove:ui/pages/home/page.md', 'write:ui/pages/home/Page.md']);
+});
+
+test('a pull of the toolkit marks and removes the file of an owned folder, never a root file of the package', async () => {
+  const theirs = { 'design/toolkit/lib/runtime.js': '// runtime 2\n', 'design/.agents/skills/design-toolkit/SKILL.md': 'skill\n', 'design/package.json': '{"name":"dezaign-toolkit"}\n', 'design/README.md': '# Toolkit\n', 'design/README.fr.md': '# Boîte\n' };
+  const w = deliverWorld({ remotes: { [REMOTE]: theirs } });
+  await deliver(w, 'pull', 'toolkit', '--yes');
+  assert.deepEqual(w.output.lines, [
+    `Reading ${REMOTE} (main) for toolkit…`,
+    `toolkit: 2 file(s) differ from the developers' version, 1 of them to be deleted here:\n  design/toolkit/tools/a.mjs (to be deleted)\n  design/LICENSE`,
+    'toolkit: pulled. Look at the change (git diff), run npm run check, and commit it here.',
+  ]);
+  assert.deepEqual([w.toolkitPackage.files.has('toolkit/tools/a.mjs'), w.toolkitPackage.text('LICENSE')], [false, 'MIT\n']);
+  assert.deepEqual([await w.toolkitPackage.kind('toolkit/tools'), await w.toolkitPackage.kind('toolkit')], [null, 'folder']);
+});
+
+// a design with these documents, and developers who have those (`documents` is design/content/documents there)
+const documentsWorld = (ours, theirs) => {
+  const { 'documents/readme.md': _readme, ...rest } = designFiles();
+  return deliverWorld({
+    design: { ...rest, ...Object.fromEntries(Object.entries(ours).map(([path, text]) => [`documents/${path}`, text])) },
+    remotes: { [REMOTE]: { 'README.md': 'devs\n', ...Object.fromEntries(Object.entries(theirs).map(([path, text]) => [TARGET(`documents/${path}`), text])) } },
+  });
+};
+const documentsOf = (w) => w.design.paths().filter((path) => path.startsWith('documents/'));
+const PULLED_DOCUMENTS = 'documents: pulled. Look at the change (git diff), run npm run check, and commit it here.';
+
+test('a folder here that is a file there is replaced by it, and the next pull finds the same', async () => {
+  const w = documentsWorld({ 'notes/sub/a.md': 'a\n', 'old.md': 'old\n', 'z.md': 'z\n' }, { notes: 'file\n', 'z.md': 'Z\n' });
+  await deliver(w, 'pull', 'documents', '--yes');
+  assert.equal(w.output.lines.at(-1), PULLED_DOCUMENTS);
+  assert.deepEqual([documentsOf(w), w.design.text('documents/notes'), w.design.text('documents/z.md')], [['documents/notes', 'documents/z.md'], 'file\n', 'Z\n']);
+  await deliver(w, 'pull', 'documents');
+  assert.equal(w.output.lines.at(-1), "documents: already the same as the developers' version.");
+});
+
+test('a folder already empty gives way to their file, and the empty folders of the person elsewhere stay', async () => {
+  const w = documentsWorld({ 'z.md': 'z\n' }, { notes: 'file\n', 'z.md': 'z\n' });
+  await w.design.makeFolder('documents/notes/empty');
+  await w.design.makeFolder('documents/mine');
+  await deliver(w, 'pull', 'documents', '--yes');
+  assert.deepEqual([w.design.text('documents/notes'), await w.design.kind('documents/mine')], ['file\n', 'folder']);
+});
+
+test('a folder that holds what the pull does not delete is refused before anything is asked or removed, in a dry run too', async () => {
+  const temporary = '.a.01234567-89ab-cdef-0123-456789abcdef.tmp';
+  for (const [kept, shown] of [[temporary, temporary], ['.git/config', '.git']]) {
+    for (const args of [['--yes'], ['--dry-run']]) {
+      const w = documentsWorld({ 'notes/a.md': 'a\n', [`notes/${kept}`]: 'x', 'old.md': 'old\n' }, { notes: 'file\n' });
+      const before = documentsOf(w);
+      await refusedLater(() => deliver(w, 'pull', 'documents', ...args), 'delivery-folder-in-the-way', `documents: ${TARGET('documents/notes')} is a file in the developers' repository and a folder here that holds what the pull does not delete (${TARGET(`documents/notes/${shown}`)}): move it away, then pull again.`, { part: 'documents', target: TARGET('documents/notes'), kept: [TARGET(`documents/notes/${shown}`)] });
+      assert.deepEqual([documentsOf(w), w.design.writes], [before, []]);
+    }
+  }
+});
+
+test('an emptied part keeps its own folder and loses the folders emptied below it', async () => {
+  const w = documentsWorld({ 'sub/deep/a.md': 'a\n' }, {});
+  await deliver(w, 'pull', 'documents', '--yes');
+  assert.deepEqual([await w.design.kind('documents'), await w.design.kind('documents/sub')], ['folder', null]);
+});
+
+test('a delivery replaces their folder by our file', async () => {
+  const w = documentsWorld({ notes: 'file\n' }, { 'notes/a.md': 'a\n' });
+  await deliver(w, 'documents', '--yes', '--no-pr');
+  assert.deepEqual(w.commits[0].clone.filter((path) => path.startsWith(TARGET('documents/'))), [TARGET('documents/notes')]);
+});
+
+test('the pruning removes only empty folders: a file the same on both sides, an empty folder of the person and a file not delivered stay', async () => {
+  const temporary = 'temp/.a.01234567-89ab-cdef-0123-456789abcdef.tmp';
+  const same = { 'sub/keep.md': 'keep\n', 'sub/deep/keep.md': 'deep\n' };
+  const w = documentsWorld({ ...same, 'sub/deep/gone.md': 'g\n', 'other/gone.md': 'g\n', 'temp/gone.md': 'g\n', [temporary]: 'x' }, same);
+  await w.design.makeFolder('documents/other/mine');
+  await deliver(w, 'pull', 'documents', '--yes');
+  assert.deepEqual(documentsOf(w), ['documents/sub/deep/keep.md', 'documents/sub/keep.md', `documents/${temporary}`]);
+  assert.deepEqual([w.design.text('documents/sub/keep.md'), w.design.text('documents/sub/deep/keep.md'), await w.design.kind('documents/other/mine')], ['keep\n', 'deep\n', 'folder']);
+});
+
+// every folder removal of the design fails as when another program is in the folder
+const busyFolders = (w) => {
+  const failure = Object.assign(new Error('EBUSY: resource busy or locked, rmdir'), { code: 'EBUSY' });
+  w.design.removeFolder = async () => {
+    throw failure;
+  };
+  return failure;
+};
+const STOPPED = 'documents: the pull stopped before its end: some files may already be deleted or replaced here. Run it again once the cause is fixed.';
+
+test('an emptied folder that cannot be removed stays, and the pull goes on to its end', async () => {
+  const w = documentsWorld({ 'g/gone.md': 'g\n', 'h.md': 'h\n', 'm.md': 'm\n' }, { 'm.md': 'M\n' });
+  busyFolders(w);
+  await deliver(w, 'pull', 'documents', '--yes');
+  assert.equal(w.output.lines.at(-1), PULLED_DOCUMENTS);
+  assert.deepEqual([documentsOf(w), w.design.text('documents/m.md'), await w.design.kind('documents/g'), w.design.files.has('.delivery/documents.json')], [['documents/m.md'], 'M\n', 'folder', true]);
+});
+
+test('a defect of a folder removal while pruning is not taken for a busy folder: it stops the pull', async () => {
+  const w = documentsWorld({ 'g/gone.md': 'g\n' }, {});
+  const failure = new TypeError('not a function');
+  w.design.removeFolder = async () => {
+    throw failure;
+  };
+  await assert.rejects(() => deliver(w, 'pull', 'documents', '--yes'), (error) => error === failure);
+  assert.deepEqual([w.output.lines.at(-1), w.design.files.has('.delivery/documents.json')], [STOPPED, false]);
+});
+
+test('a folder that cannot be removed where their file goes stops the pull with its own error', async () => {
+  const w = documentsWorld({ 'z.md': 'z\n' }, { notes: 'file\n', 'z.md': 'z\n' });
+  await w.design.makeFolder('documents/notes');
+  const failure = busyFolders(w);
+  await assert.rejects(() => deliver(w, 'pull', 'documents', '--yes'), (error) => error === failure);
+  assert.deepEqual([w.output.lines.at(-1), w.design.files.has('.delivery/documents.json')], [STOPPED, false]);
+});
+
+test('a file that arrives in the folder after the first check is not removed with it', async () => {
+  const w = documentsWorld({ 'notes/a.md': 'a\n' }, { notes: 'file\n' });
+  const remove = w.design.removeFile.bind(w.design);
+  w.design.removeFile = async (path) => {
+    await w.design.write('documents/notes/new.md', 'new\n');
+    return remove(path);
+  };
+  const kept = TARGET('documents/notes/new.md');
+  await refusedLater(() => deliver(w, 'pull', 'documents', '--yes'), 'delivery-folder-in-the-way', `documents: ${TARGET('documents/notes')} is a file in the developers' repository and a folder here that holds what the pull does not delete (${kept}): move it away, then pull again.`, { part: 'documents', target: TARGET('documents/notes'), kept: [kept] });
+  assert.deepEqual([w.design.text('documents/notes/new.md'), w.output.lines.at(-1), w.design.files.has('.delivery/documents.json')], ['new\n', STOPPED, false]);
+});
+
+test('a pull that fails while it changes the files says so, throws the same error and records nothing', async () => {
+  const w = documentsWorld({ 'gone.md': 'gone\n' }, { 'a.md': 'a\n', 'm.md': 'm\n' });
+  const failure = new Error('EPERM');
+  const write = w.design.writeBytes.bind(w.design);
+  w.design.writeBytes = async (path, bytes) => {
+    if (path === 'documents/m.md') throw failure;
+    return write(path, bytes);
+  };
+  await assert.rejects(() => deliver(w, 'pull', 'documents', '--yes'), (error) => error === failure);
+  assert.equal(w.output.lines.at(-1), STOPPED);
+  assert.deepEqual([documentsOf(w), w.design.files.has('.delivery/documents.json')], [['documents/a.md'], false]);
 });
 
 // the clone on a system that takes no account of letter case: each name of a path is looked up whatever its case

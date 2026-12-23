@@ -221,6 +221,60 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
       stderr: '',
     });
   });
+
+  test('a pull that deletes files says which before it deletes them: dry run, without a terminal, then --yes', () => {
+    const file = join(state.design.dir, 'documents', 'features', 'home.md');
+    const said = `Reading ${state.bare} (main) for documents…\ndocuments: 1 file(s) differ from the developers' version, 1 of them to be deleted here:\n  design/content/documents/features/home.md (to be deleted)\ndocuments: the developers' repository has no file in design/content/documents: the pull empties this part here. If that is not expected, check "delivery" in design.json.\n`;
+    assert.deepEqual(deliver('pull', 'documents', '--dry-run'), { status: 0, stdout: `${said}Dry run: nothing changed here.\n`, stderr: '' });
+    assert.equal(existsSync(file), true);
+    assert.deepEqual(deliver('pull', 'documents'), {
+      status: 1,
+      stdout: said,
+      stderr: "deliver: Replace them here with the developers' version, and delete 1 file(s) here?\nRun again with --yes to go on (an agent asks the owner first).\n",
+    });
+    assert.equal(existsSync(file), true);
+    assert.deepEqual(deliver('pull', 'documents', '--yes'), { status: 0, stdout: `${said}documents: pulled. Look at the change (git diff), run npm run check, and commit it here.\n`, stderr: '' });
+    assert.equal(existsSync(file), false);
+  });
+
+  // one file on Windows and macOS, two names on Linux: the new name is there afterwards on each
+  test('a pull keeps a file the developers renamed by its letter case only', () => {
+    const documents = join(state.design.dir, 'documents');
+    mkdirSync(join(state.seed, 'design', 'content', 'documents'), { recursive: true });
+    writeFileSync(join(state.seed, 'design', 'content', 'documents', 'Page.md'), '# Page\n');
+    state.git(state.seed, 'add', '-A');
+    state.git(state.seed, 'commit', '--quiet', '-m', 'the developers add a page');
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
+    writeFileSync(join(documents, 'page.md'), '# Page\n');
+    assert.deepEqual(deliver('pull', 'documents', '--yes'), {
+      status: 0,
+      stdout: `Reading ${state.bare} (main) for documents…\ndocuments: 2 file(s) differ from the developers' version, 1 of them to be deleted here:\n  design/content/documents/Page.md\n  design/content/documents/page.md (to be deleted)\ndocuments: pulled. Look at the change (git diff), run npm run check, and commit it here.\n`,
+      stderr: '',
+    });
+    assert.deepEqual(readdirSync(documents, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name), ['Page.md']);
+    assert.equal(readFileSync(join(documents, 'Page.md'), 'utf8'), '# Page\n');
+  });
+
+  test('a pull follows a folder that became a file and a folder renamed by its letter case, and then finds the same', () => {
+    const documents = join(state.design.dir, 'documents');
+    const theirs = join(state.seed, 'design', 'content', 'documents');
+    mkdirSync(join(theirs, 'Feat'));
+    writeFileSync(join(theirs, 'Feat', 'x.md'), 'x\n');
+    writeFileSync(join(theirs, 'notes'), 'a file\n');
+    state.git(state.seed, 'add', '-A');
+    state.git(state.seed, 'commit', '--quiet', '-m', 'the developers add notes and a folder');
+    state.git(state.seed, 'push', '--quiet', 'origin', 'main');
+    mkdirSync(join(documents, 'feat'));
+    writeFileSync(join(documents, 'feat', 'x.md'), 'x\n');
+    mkdirSync(join(documents, 'notes'));
+    writeFileSync(join(documents, 'notes', 'a.md'), 'a\n');
+    writeFileSync(join(documents, 'Page.md'), '# Page, ours\n');
+    const result = deliver('pull', 'documents', '--yes');
+    assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-2)], [0, '', ['documents: pulled. Look at the change (git diff), run npm run check, and commit it here.', '']]);
+    assert.deepEqual(readdirSync(documents, { recursive: true }).map((path) => path.split('\\').join('/')).sort(), ['Feat', 'Feat/x.md', 'Page.md', 'notes']);
+    assert.equal(readFileSync(join(documents, 'notes'), 'utf8'), 'a file\n');
+    assert.deepEqual(deliver('pull', 'documents', '--yes'), { status: 0, stdout: `Reading ${state.bare} (main) for documents…\ndocuments: already the same as the developers' version.\n`, stderr: '' });
+  });
 });
 
 describe('deliver with npm\'s own --no-pr', { skip: hasGit ? false : 'git is not installed' }, () => {

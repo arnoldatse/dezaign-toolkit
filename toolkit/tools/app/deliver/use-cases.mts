@@ -9,18 +9,18 @@
 // the run ends (0.1.x left it behind after a refusal, with the repository address it holds).
 import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
 import {
-  NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PULL_QUESTION, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
+  NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
   baselineText, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, confirmPrompt, copyChanged, countLine, deliverDryRunLine, deliveryBody, deliveryTitle,
-  designFolder, differLines, differing, dryRunLines, errorLinesOf, groupParts, hashInput, isEmptySummary, isDeliverable, isOwned, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
-  openNotes, parseArguments, pullDryRunLine, pullRequestOpenedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
+  designFolder, differLines, differing, dryRunLines, emptiedLine, errorLinesOf, groupParts, hashInput, isEmptySummary, isDeliverable, isEmptiedByPull, isOwned, keptUnder, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
+  openNotes, ownedAndAbsent, parseArguments, pullDryRunLine, pullQuestion, pullRequestOpenedLine, pullStoppedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
 import { withCleanup } from '../shared/cleanup.mjs';
 import type { Cleanup } from '../shared/cleanup.mjs';
-import { exists, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
+import { exists, filesUnder, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import {
-  checkFailedError, copyChangedError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
+  checkFailedError, copyChangedError, folderInTheWayError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
   partUnreachableError, stoppedPullError, stoppedReplaceError,
 } from './errors.mjs';
 import type { Baseline, Hashes, NpmDeliveryOptions, Summary } from '../../core/delivery.mjs';
@@ -122,9 +122,9 @@ interface Sent {
   body: string;
 }
 
-/** What a pull changes. */
+/** What a pull changes: the targets that differ, and the ones of them it deletes here (as announced). */
 interface Difference {
-  owned: string[];
+  deleted: string[];
   ours: Map<string, Source>;
   remote: Hashes;
   changed: string[];
@@ -262,6 +262,22 @@ class DeliveryWork {
       if (part === 'ui') for (const name of [LAYOUT.designFile, LAYOUT.commentsFile]) if (await exists(this.design, name)) files.set(pathIn(this.designFolderOf(run, part), name), { store: this.design, path: name });
     }
     return { files, owned };
+  }
+
+  // a file removed, then the folders it leaves empty (git keeps none: one would stand in the way of a file of its name, or keep the
+  // old letter case of a renamed folder); never a root of the part (`roots`), which the next run needs
+  async removeAndPrune(store: ProjectFiles, path: string, roots: readonly string[]) {
+    await store.removeFile(path);
+    for (let folder = parentOf(path); isOwned(roots, folder) && !(await store.list(folder)).length; folder = parentOf(folder)) {
+      try {
+        await store.removeFolder(folder);
+      } catch (error) {
+        // this removal only tidies: a folder the system keeps (another program is in it: it has a `code`) stays, and the run goes on.
+        // Where their file needs its place, #replace removes it again and lets the failure stop the pull
+        if (!(error instanceof Error && 'code' in error)) throw error;
+        return;
+      }
+    }
   }
 
   // A file's fingerprint; a text file's line endings do not count (git may write CRLF on one side, LF on the other)
@@ -454,7 +470,7 @@ export class DeliverDesignUseCase {
 
   async #writeInClone(clone: Clone, plan: PlanItem[]) {
     for (const { files, owned, remote, local } of plan) {
-      for (const targetPath of Object.keys(remote)) if (!(targetPath in local) && isOwned(owned, targetPath)) await clone.files.removeFile(targetPath);
+      for (const targetPath of ownedAndAbsent(Object.keys(remote), local, owned)) await this.work.removeAndPrune(clone.files, targetPath, owned);
       for (const [targetPath, source] of files) {
         await clone.files.makeFolder(parentOf(targetPath));
         await clone.files.writeBytes(targetPath, await readExistingBytes(source.store, source.path));
@@ -504,10 +520,19 @@ export class PullDesignUseCase {
     const local = await this.work.hashes(ours);
     if (same(remote, local)) return this.#alreadySame(run, part, remote);
     const changed = differing(remote, local);
-    output.write(differLines(part, changed));
+    const deleted = ownedAndAbsent(changed, remote, owned);
+    output.write(differLines(part, changed, deleted));
+    if (isEmptiedByPull(remote, owned, deleted)) output.write(emptiedLine(part, owned));
+    const difference = { deleted, ours, remote, changed };
+    await this.#refuseFoldersInTheWay(run, part, difference);
     if (run.flags.has('--dry-run')) return output.write(pullDryRunLine(run.dryRunFromNpm));
-    if (!(await this.work.confirm(run, PULL_QUESTION))) throw stoppedPullError();
-    await this.#replace(run, part, clone, { owned, ours, remote, changed });
+    if (!(await this.work.confirm(run, pullQuestion(deleted.length)))) throw stoppedPullError();
+    try {
+      await this.#replace(run, part, clone, difference);
+    } catch (error) {
+      output.write(pullStoppedLine(part));
+      throw error;
+    }
     await this.work.writeBaseline(run, part, remote, remote);
     return output.write(pulledLine(part));
   }
@@ -523,13 +548,36 @@ export class PullDesignUseCase {
     return output.write(alreadySameLine(part));
   }
 
-  async #replace(run: Run, part: string, clone: Clone, { owned, ours, remote, changed }: Difference) {
-    for (const target of changed) {
+  // before anything is asked or removed: a folder here where their version has a file must hold nothing but what the pull deletes
+  async #refuseFoldersInTheWay(run: Run, part: string, { deleted, ours, remote, changed }: Difference) {
+    const gone = deleted.map((target) => this.#localOf(run, part, ours, target).path);
+    for (const target of changed.filter((name) => remote[name] !== undefined)) await this.#checkFolderAt(part, target, this.#localOf(run, part, ours, target), gone);
+  }
+
+  // whether a folder is at the place of their file; refused when it holds more than `gone`
+  async #checkFolderAt(part: string, target: string, { store, path }: Source, gone: string[]) {
+    if ((await store.kind(path)) !== 'folder') return false;
+    const kept = keptUnder(await filesUnder(store, path), gone);
+    if (kept.length) throw folderInTheWayError(part, target, kept.map((file) => `${target}${file.slice(path.length)}`));
+    return true;
+  }
+
+  // every deletion before the first write: where letter case does not count, a file renamed by its case only (page.md, Page.md) is one
+  // file, and deleting the old name after writing the new one would lose it
+  async #replace(run: Run, part: string, clone: Clone, { deleted, ours, remote, changed }: Difference) {
+    const roots = part === 'toolkit' ? TOOLKIT_FOLDERS : [part];
+    for (const target of deleted) {
       const here = this.#localOf(run, part, ours, target);
-      if (remote[target]) {
-        await here.store.makeFolder(parentOf(here.path));
-        await here.store.writeBytes(here.path, await readExistingBytes(clone.files, target));
-      } else if (isOwned(owned, target)) await here.store.removeFile(here.path);
+      await this.work.removeAndPrune(here.store, here.path, roots);
+    }
+    for (const target of changed) {
+      // a file they do not have is deleted above, or kept (design.json, a root file of the package)
+      if (remote[target] === undefined) continue;
+      const here = this.#localOf(run, part, ours, target);
+      // a folder left there holds no file any more (read again just before it is removed)
+      if (await this.#checkFolderAt(part, target, here, [])) await here.store.removeFolder(here.path);
+      await here.store.makeFolder(parentOf(here.path));
+      await here.store.writeBytes(here.path, await readExistingBytes(clone.files, target));
     }
   }
 
