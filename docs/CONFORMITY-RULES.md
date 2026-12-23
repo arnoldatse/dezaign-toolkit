@@ -940,3 +940,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/e2e/`, `tests/details/`.
 - **Check**: review.
 - **Source**: the conformity guardian's round 1 on DT-42e-6 unit U8 (2026-12-23).
+
+### CR-117 — A path removed from a clone's index, written again and ignored is added back by name, with `--force`
+
+- **Rule**: a path removed from the index of a delivery's clone and written again (under the same name, or the same but for letter case or the writing of an accent) is added back by its name with `git --literal-pathspecs add --force`, in batches, only if `git ls-files -z --others --ignored --exclude-standard` lists it; `--force` is never put on the `add --all`.
+- **Risk**: a file their repository tracks though its `.gitignore` covers it disappears from the branch without any error; a forced `add --all` sends what they ignore on purpose; a forced add of a path git does not ignore fails on a part folder that is a link.
+- **Scope**: `toolkit/tools/app/deliver`.
+- **Check**: tests with a tracked and ignored file (renamed, and removed by one part and written by another), a new ignored file that stays unsent, and a part folder that is a link.
+- **Source**: the reliability guardian's round 1 on DT-109 unit app (2026-12-23).
