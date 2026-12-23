@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mjs';
-import { makeDesignCopy, startToolkit } from './helpers/design-fixture.mjs';
+import { makeDesignCopy, startToolkit } from './helpers/design-fixture.mts';
 
 describe('a name every object has, in the browser', () => {
   const state = { errors: [] };

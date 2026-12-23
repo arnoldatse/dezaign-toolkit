@@ -13,7 +13,7 @@ import { runCheck } from '../../dist/toolkit/tools/details/cli/check.mjs';
 import { composeServer } from '../../dist/toolkit/tools/details/composition.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
 import { typeCheckerContract } from '../app/helpers/type-checker-contract.mjs';
-import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
 import { alive, running, watched } from './helpers/typescript-package.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));

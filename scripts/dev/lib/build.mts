@@ -1,7 +1,16 @@
 // Pure rules of the build (development tool, not shipped; no I/O): what is compiled, what is copied into dist/, what the
 // published package.json holds, what has to change in dist/, when a busy file is tried again and how the temporary folders of
-// stopped builds are removed. scripts/dev/build.mjs does the work.
-import { CODE_FOLDERS, DECLARATION, inPackage } from './rules.mjs';
+// stopped builds are removed. scripts/dev/build.mts does the work.
+import { CODE_FOLDERS, DECLARATION, inPackage } from './rules.mts';
+
+/** The path of every file of a folder and a hash of its content. */
+type Hashes = ReadonlyMap<string, string>;
+/** What a folder holds: every entry that is not a folder, and its folders. */
+export type Present = { files: Map<string, string>; folders: string[] };
+type Differences = { write: string[]; remove: string[]; folders: string[] };
+type CompilationResult = { status: number | null; error?: Error & { code?: string }; stdout?: string | null; stderr?: string | null };
+/** The folders of the root: their names, the time of the last change of one (undefined when it is gone), and its removal. */
+export type RootFolders = { list(): string[]; modified(name: string): number | undefined; remove(name: string): void; warn(message: string): void };
 
 const TYPE_SOURCE = /\.m?ts$/;
 /** The files of the folders that are compiled. */
@@ -20,70 +29,68 @@ export const TEMP_PREFIX = '.dist-tmp-';
 export const STALE_AFTER = 3_600_000;
 
 /** Whether a file is TypeScript that the compiler turns into JavaScript (a declaration file is not). */
-export const isTypeSource = (path) => TYPE_SOURCE.test(path) && !DECLARATION.test(path);
+export const isTypeSource = (path: string): boolean => TYPE_SOURCE.test(path) && !DECLARATION.test(path);
 
 /** Whether a file is compiled: a type source of bin/ or toolkit/. */
-export const isCompiled = (path) => COMPILED.test(path) && isTypeSource(path);
+export const isCompiled = (path: string): boolean => COMPILED.test(path) && isTypeSource(path);
 
 /** A compiled file of the toolkit's own texts, one per language; keys.js is not one. */
 const DICTIONARY = /^(toolkit\/lib\/i18n\/(?!keys\.)[^/.]+)\.js$/;
 
 /**
  * The JSON file the package holds in place of a compiled dictionary, or null for every other file.
- * @param {string} path a compiled file, relative to the output folder (with `/`)
+ * @param path a compiled file, relative to the output folder (with `/`)
  */
-export const dictionaryJsonPath = (path) => (DICTIONARY.test(path) ? path.replace(DICTIONARY, '$1.json') : null);
+export const dictionaryJsonPath = (path: string): string | null => (DICTIONARY.test(path) ? path.replace(DICTIONARY, '$1.json') : null);
 
-const isPlainObject = (value) => typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
+const isPlainObject = (value: unknown): value is object => typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 
 /**
  * The JSON file of a dictionary of the toolkit: its texts in their order, two spaces and a final newline.
- * @param {string} source the dictionary, as the failure names it
- * @param {unknown} texts what it exports by default
- * @returns {string}
- * @throws {Error} when that is not a non-empty plain object of texts
+ * @param source the dictionary, as the failure names it
+ * @param texts what it exports by default
+ * @throws when that is not a non-empty plain object of texts
  */
-export function dictionaryJson(source, texts) {
+export function dictionaryJson(source: string, texts: unknown): string {
   const values = isPlainObject(texts) ? Object.values(texts) : [];
   if (!values.length || !values.every((value) => typeof value === 'string')) throw new Error(`Build: ${source} does not export its texts by default`);
   return `${JSON.stringify(texts, null, 2)}\n`;
 }
 
 /** Whether a compiled file is also checked by the pure project. */
-export const isPureSource = (path) => isCompiled(path) && PURE.test(path);
+export const isPureSource = (path: string): boolean => isCompiled(path) && PURE.test(path);
 
 /**
  * Whether a file of the repository is copied into dist/ as it is (the package.json is made by publishedManifest).
- * @param {string} path relative to the root (with `/`)
+ * @param path relative to the root (with `/`)
  */
-export const isStaged = (path) => path !== 'package.json' && inPackage(path) && !isCompiled(path);
+export const isStaged = (path: string): boolean => path !== 'package.json' && inPackage(path) && !isCompiled(path);
 
 /**
  * The package.json of the published package.
- * @param {Record<string, unknown>} manifest the one of the repository
+ * @param manifest the one of the repository
  */
-export function publishedManifest(manifest) {
+export function publishedManifest(manifest: Record<string, unknown>): Record<string, unknown> {
   const { private: _private, scripts: _scripts, devDependencies: _devDependencies, ...published } = manifest;
   return published;
 }
 
 /** Why a compilation failed, from the answer of spawnSync, or null when it succeeded. */
-export function compilationFailure(tool, { status, error, stdout, stderr }) {
+export function compilationFailure(tool: string, { status, error, stdout, stderr }: CompilationResult): string | null {
   if (!error && status === 0) return null;
   if (error?.code === 'ETIMEDOUT') return `${tool}: the compilation took more than ${TSC_TIMEOUT / 1000} s`;
   return `${tool}: the compilation failed\n${error?.message ?? ''}${stdout ?? ''}${stderr ?? ''}`;
 }
 
 /** The outputs that two sources would write: a copied file and the compiled file of the same name. */
-export const writtenTwice = (copied, compiled) => compiled.filter((path) => copied.includes(path));
+export const writtenTwice = (copied: readonly string[], compiled: readonly string[]): string[] => compiled.filter((path) => copied.includes(path));
 
 /**
  * What has to change in dist/. A link is always removed: it is never written through.
- * @param {Map<string, string>} wanted path -> hash of every file dist/ must hold
- * @param {Map<string, string>} present path -> hash of every entry it holds that is not a folder (`link` for a link)
- * @returns {{ write: string[], remove: string[] }}
+ * @param wanted path -> hash of every file dist/ must hold
+ * @param present path -> hash of every entry it holds that is not a folder (`link` for a link)
  */
-export function syncPlan(wanted, present) {
+export function syncPlan(wanted: Hashes, present: Hashes): Pick<Differences, 'write' | 'remove'> {
   return {
     write: [...wanted.keys()].filter((path) => wanted.get(path) !== present.get(path)),
     remove: [...present.keys()].filter((path) => !wanted.has(path) || present.get(path) === 'link'),
@@ -92,11 +99,11 @@ export function syncPlan(wanted, present) {
 
 /**
  * The folders that hold no wanted file, the deepest first.
- * @param {string[]} folders relative to dist/ (with `/`)
- * @param {Iterable<string>} wanted the paths of the wanted files
+ * @param folders relative to dist/ (with `/`)
+ * @param wanted the paths of the wanted files
  */
-export function unwantedFolders(folders, wanted) {
-  const needed = new Set();
+export function unwantedFolders(folders: readonly string[], wanted: Iterable<string>): string[] {
+  const needed = new Set<string>();
   for (const path of wanted) {
     const parts = path.split('/');
     for (let length = 1; length < parts.length; length += 1) needed.add(parts.slice(0, length).join('/'));
@@ -106,13 +113,12 @@ export function unwantedFolders(folders, wanted) {
 
 /**
  * The plan of syncPlan with the folders to remove.
- * @param {Map<string, string>} wanted
- * @param {{ files: Map<string, string>, folders: string[] }} found what dist/ holds
+ * @param found what dist/ holds
  */
-export const differences = (wanted, found) => ({ ...syncPlan(wanted, found.files), folders: unwantedFolders(found.folders, wanted.keys()) });
+export const differences = (wanted: Hashes, found: Present): Differences => ({ ...syncPlan(wanted, found.files), folders: unwantedFolders(found.folders, wanted.keys()) });
 
 /** What is still wrong in dist/ after it was synchronized, as the message of the failure, or null. */
-export function leftOver(wanted, found) {
+export function leftOver(wanted: Hashes, found: Present): string | null {
   const { write, remove, folders } = differences(wanted, found);
   const wrong = [...write, ...remove, ...folders];
   return wrong.length ? `Build: dist/ is not what was built: ${wrong.join(', ')}` : null;
@@ -120,38 +126,32 @@ export function leftOver(wanted, found) {
 
 /**
  * What `work` returns, tried again while the file is busy, with a longer pause each time.
- * @template T
- * @param {() => T} work
- * @param {(milliseconds: number) => void} pause
- * @returns {T}
  */
-export function whenFree(work, pause) {
+export function whenFree<T>(work: () => T, pause: (milliseconds: number) => void): T {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return work();
     } catch (error) {
-      if (!BUSY.includes(error.code) || attempt === ATTEMPTS) throw error;
+      if (!BUSY.includes((error as NodeJS.ErrnoException).code as string) || attempt === ATTEMPTS) throw error;
       pause(attempt * 20);
     }
   }
 }
 
 /** Whether a folder of the root is the temporary folder of a stopped build: not changed for more than an hour. */
-export const isStaleTempFolder = (name, modified, now) => name.startsWith(TEMP_PREFIX) && now - modified > STALE_AFTER;
+export const isStaleTempFolder = (name: string, modified: number, now: number): boolean => name.startsWith(TEMP_PREFIX) && now - modified > STALE_AFTER;
 
 /**
  * Removes what stopped builds left. Housekeeping only: it never throws. A folder that is gone meanwhile (another build) is not
  * a failure, and a folder that cannot be removed is warned about without keeping the others.
- * @param {{ list: () => string[], modified: (name: string) => number | undefined, remove: (name: string) => void, warn: (message: string) => void }} files
- *   the folders of the root: their names, the time of the last change of one (undefined when it is gone), and its removal
- * @param {number} now
+ * @param files the folders of the root
  */
-export function removeStaleTempFolders(files, now) {
-  const guarded = (work) => {
+export function removeStaleTempFolders(files: RootFolders, now: number): void {
+  const guarded = (work: () => void) => {
     try {
       work();
     } catch (error) {
-      files.warn(`Build: an old temporary folder was not removed: ${error.message}`);
+      files.warn(`Build: an old temporary folder was not removed: ${(error as Error).message}`);
     }
   };
   guarded(() => {
@@ -165,4 +165,4 @@ export function removeStaleTempFolders(files, now) {
 }
 
 /** The JavaScript file a TypeScript file replaces (`x.mts` -> `x.mjs`, `x.ts` -> `x.js`), which is also its compiled name. */
-export const javaScriptPath = (path) => path.replace(/\.(m?)ts$/, '.$1js');
+export const javaScriptPath = (path: string): string => path.replace(/\.(m?)ts$/, '.$1js');

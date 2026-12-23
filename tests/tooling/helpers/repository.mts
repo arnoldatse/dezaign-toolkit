@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlink
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { childEnvironment } from '../../e2e/helpers/design-fixture.mjs';
+import { childEnvironment } from '../../e2e/helpers/design-fixture.mts';
 
 export const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 export const MANIFEST = {
@@ -13,7 +13,7 @@ export const MANIFEST = {
   scripts: { build: 'x' }, dependencies: { a: '1.0.0' }, devDependencies: { b: '1.0.0' },
 };
 
-export function write(root, files) {
+export function write(root: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -22,16 +22,15 @@ export function write(root, files) {
 
 /**
  * Runs `work` on a new repository holding `files`, then removes it (the link to node_modules first).
- * @param {Record<string, string>} files path -> text
- * @param {(root: string) => unknown} work
- * @param {{ copied?: string[], modules?: boolean }} [options] copied: more paths of this repository to copy (the scripts that
- *   find their root from their own location); modules: false leaves out the link to node_modules
+ * @param files path -> text
+ * @param options copied: more paths of this repository to copy (the scripts that find their root from their own location);
+ *   modules: false leaves out the link to node_modules
  */
-export async function repository(files, work, { copied = [], modules = true } = {}) {
+export async function repository<T>(files: Record<string, string>, work: (root: string) => T, { copied = [], modules = true }: { copied?: string[]; modules?: boolean } = {}): Promise<Awaited<T>> {
   const root = mkdtempSync(join(tmpdir(), 'dezaign-build-'));
   const link = join(root, 'node_modules');
   try {
-    for (const name of ['tsconfig.base.json', 'tsconfig.build.json', 'tsconfig.pure.json', 'types', ...copied]) cpSync(join(ROOT, name), join(root, name), { recursive: true });
+    for (const name of ['tsconfig.base.json', 'tsconfig.build.json', 'tsconfig.pure.json', 'tsconfig.dev.json', 'types', ...copied]) cpSync(join(ROOT, name), join(root, name), { recursive: true });
     if (modules) symlinkSync(join(ROOT, 'node_modules'), link, 'junction');
     write(root, { 'package.json': JSON.stringify(MANIFEST), ...files });
     return await work(root);
@@ -42,7 +41,7 @@ export async function repository(files, work, { copied = [], modules = true } = 
 }
 
 /** The environment of a script: childEnvironment, without what would tie a `node --test` of the script to this test run. */
-export function scriptEnvironment() {
+export function scriptEnvironment(): NodeJS.ProcessEnv {
   const env = childEnvironment();
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_PATH;
@@ -50,7 +49,7 @@ export function scriptEnvironment() {
 }
 
 /** Runs a script of node and gives its status and what it said. */
-export function runScript(script, args = [], env = scriptEnvironment()) {
+export function runScript(script: string, args: string[] = [], env: NodeJS.ProcessEnv = scriptEnvironment()): { status: number | null; stdout: string; stderr: string; output: string } {
   const result = spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8', timeout: 120000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, output: `${result.stdout}${result.stderr}` };
 }

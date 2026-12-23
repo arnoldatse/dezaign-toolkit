@@ -40,8 +40,9 @@
     "ai-agents"
   ],
   "scripts": {
-    "build": "node scripts/dev/build.mjs",
-    "check:package": "node scripts/dev/check-package.mjs",
+    "build": "node scripts/dev/build.mts",
+    "check:package": "node scripts/dev/check-package.mts",
+    "check:types": "npm run build && node scripts/dev/check-types.mts",
     "serve": "npm run build && node dist/toolkit/tools/serve.mjs",
     "check": "npm run build && node dist/toolkit/tools/check.mjs",
     "shoot": "npm run build && node dist/toolkit/tools/shoot.mjs",
@@ -53,16 +54,16 @@
     "diagrams": "npm run build && node dist/toolkit/tools/diagrams.mjs",
     "documents": "npm run build && node dist/toolkit/tools/documents.mjs",
     "skills": "npm run build && node dist/bin/dezaign.mjs skills",
-    "test": "node scripts/dev/test.mjs all",
-    "test:core": "node scripts/dev/test.mjs core",
-    "test:app": "node scripts/dev/test.mjs app",
-    "test:details": "node scripts/dev/test.mjs details",
-    "test:from-core": "node scripts/dev/test.mjs core --dependents",
-    "test:from-app": "node scripts/dev/test.mjs app --dependents",
-    "test:e2e": "node scripts/dev/test.mjs e2e",
-    "coverage": "node scripts/dev/coverage.mjs",
-    "traceability": "node scripts/dev/check-traceability.mjs",
-    "check:dev": "node scripts/dev/check-dev.mjs"
+    "test": "node scripts/dev/test.mts all",
+    "test:core": "node scripts/dev/test.mts core",
+    "test:app": "node scripts/dev/test.mts app",
+    "test:details": "node scripts/dev/test.mts details",
+    "test:from-core": "node scripts/dev/test.mts core --dependents",
+    "test:from-app": "node scripts/dev/test.mts app --dependents",
+    "test:e2e": "node scripts/dev/test.mts e2e",
+    "coverage": "node scripts/dev/coverage.mts",
+    "traceability": "node scripts/dev/check-traceability.mts",
+    "check:dev": "node scripts/dev/check-dev.mts"
   },
   "dependencies": {
     "playwright-core": "^1.66.0",

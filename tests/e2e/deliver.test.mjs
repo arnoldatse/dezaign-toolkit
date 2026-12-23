@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { childEnvironment, hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mjs';
+import { childEnvironment, hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mts';
 
 const designFiles = (dir) => readdirSync(join(dir, 'ui'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
   .map((entry) => `design/content/ui/${join(entry.parentPath, entry.name).slice(join(dir, 'ui').length + 1).split('\\').join('/')}`)

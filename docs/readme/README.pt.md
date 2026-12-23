@@ -54,7 +54,7 @@ Também serve para testar uma ideia de produto, prototipá-la e apresentar prot�
 
 ## Veja
 
-Capturas do toolkit trabalhando no seu design de exemplo (feitas com `node scripts/readme-images.mjs`). A aplicação dentro é um exemplo.
+Capturas do toolkit trabalhando no seu design de exemplo (feitas com `node scripts/readme-images.mts`). A aplicação dentro é um exemplo.
 
 **O quadro**: cada página e componente, ao vivo, com o seu status e comentários abertos; arraste para mover, roda para ampliar.
 

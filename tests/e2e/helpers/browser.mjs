@@ -1,6 +1,6 @@
 // The browser of the end-to-end tests (development tool, not shipped): Chrome or Edge (or DESIGN_BROWSER). A test that
 // finds none is skipped with that reason on a development machine, and fails in the CI, which must not stay green having
-// verified nothing. Apart from design-fixture.mjs: the other tests do not load Playwright.
+// verified nothing. Apart from design-fixture.mts: the other tests do not load Playwright.
 import { chromium } from 'playwright-core';
 import { launchChromium } from '../../../dist/toolkit/tools/details/browser/playwright.mjs';
 

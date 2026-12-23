@@ -4,6 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { request as httpRequest, createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,12 +20,25 @@ export const DIST = join(ROOT, 'dist');
 const BIN = join(DIST, 'bin', 'dezaign.mjs');
 const SERVE = join(DIST, 'toolkit', 'tools', 'serve.mjs');
 
+/** origin: the Origin header (default the server's own origin, null for none). */
+export type SendOptions = { headers?: Record<string, string>; body?: string | object; origin?: string | null };
+/** data: the body read as JSON, undefined when it is none. */
+export type HttpAnswer = { status: number; type: string | undefined; cache: string | undefined; text: string; data: unknown; buffer: Buffer };
+export type Toolkit = {
+  port: number;
+  host: string;
+  output: () => string;
+  stop: () => Promise<void>;
+  send: (method: string, path: string, options?: SendOptions) => Promise<HttpAnswer>;
+};
+/** How a program ended and what it said. */
+export type CliResult = { status: number | null; stdout: string; stderr: string };
+
 /**
  * A copy of a design folder (the example design by default) in a new temporary folder.
- * @param {string} [source] the design folder to copy
- * @returns {{ dir: string, cleanup: () => void }}
+ * @param source the design folder to copy
  */
-export function makeDesignCopy(source = EXAMPLE) {
+export function makeDesignCopy(source: string = EXAMPLE): { dir: string; cleanup: () => void } {
   const base = mkdtempSync(join(tmpdir(), 'dezaign-e2e-'));
   const dir = join(base, 'content');
   cpSync(source, dir, { recursive: true, filter: (path) => !/[\\/]screenshots([\\/]|$)/.test(path) });
@@ -38,14 +52,10 @@ export function makeTempFolder() {
 }
 
 /** Creates a folder (and its parents). */
-export const ensureFolder = (path) => mkdirSync(path, { recursive: true });
+export const ensureFolder = (path: string) => mkdirSync(path, { recursive: true });
 
-/**
- * Every file under a folder, as sorted paths relative to it, with `/`.
- * @param {string} dir
- * @returns {string[]}
- */
-export function listFiles(dir) {
+/** Every file under a folder, as sorted paths relative to it, with `/`. */
+export function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1).split('\\').join('/'))
@@ -56,9 +66,8 @@ export function listFiles(dir) {
  * The environment of a child process: ours, without what changes the toolkit's behavior (PORT, NODE_OPTIONS, the design
  * folder, npm's dry-run and pr options) and without the inherited GIT_* variables (a test started by git, from a hook or a rebase, would otherwise work on
  * the real repository instead of its copy); then `extra`, as given.
- * @param {Record<string, string>} [extra]
  */
-export function childEnvironment(extra = {}) {
+export function childEnvironment(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
   const dropped = ['PORT', 'NODE_OPTIONS', 'DEZAIGN_CONTENT', 'NPM_CONFIG_DRY_RUN', 'NPM_CONFIG_PR'];
   // in any case: Windows reads a variable whatever the case of its name
@@ -67,11 +76,12 @@ export function childEnvironment(extra = {}) {
 }
 
 export function freePort() {
-  return new Promise((done, fail) => {
+  return new Promise<number>((done, fail) => {
     const probe = createServer();
     probe.once('error', fail);
     probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
+      // a server that listens on a TCP port has an address object
+      const { port } = probe.address() as AddressInfo;
       probe.close(() => done(port));
     });
   });
@@ -79,18 +89,16 @@ export function freePort() {
 
 /**
  * Starts `node dist/toolkit/tools/serve.mjs` on a design folder and waits until it answers.
- * @param {string} dir the design folder (DEZAIGN_CONTENT)
- * @param {{ port?: number, arguments?: (port: number) => string[], env?: Record<string, string> }} [options] arguments: the
- *   command line after the script (default: --port <port>); env: more environment variables
- * @returns {Promise<{ port: number, host: string, output: () => string, stop: () => Promise<void>, send: Function }>}
+ * @param dir the design folder (DEZAIGN_CONTENT)
+ * @param options arguments: the command line after the script (default: --port <port>); env: more environment variables
  */
-export async function startToolkit(dir, { port: asked, arguments: argumentsOf = (value) => ['--port', String(value)], env = {} } = {}) {
+export async function startToolkit(dir: string, { port: asked, arguments: argumentsOf = (value) => ['--port', String(value)], env = {} }: { port?: number; arguments?: (port: number) => string[]; env?: Record<string, string> } = {}): Promise<Toolkit> {
   const port = asked ?? (await freePort());
   const child = spawn(process.execPath, [SERVE, ...argumentsOf(port)], { cwd: ROOT, env: childEnvironment({ ...env, DEZAIGN_CONTENT: dir }), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });
-  await new Promise((done, fail) => {
+  await new Promise<void>((done, fail) => {
     const timer = setTimeout(() => { child.kill(); fail(new Error(`the server did not start: ${output}`)); }, 15000);
     child.once('exit', () => { clearTimeout(timer); fail(new Error(`the server stopped: ${output}`)); });
     child.stdout.on('data', () => { if (output.includes('Design served on')) { clearTimeout(timer); done(); } });
@@ -100,7 +108,7 @@ export async function startToolkit(dir, { port: asked, arguments: argumentsOf = 
     port,
     host,
     output: () => output,
-    stop: () => new Promise((done) => {
+    stop: () => new Promise<void>((done) => {
       if (child.exitCode !== null) return done();
       child.once('exit', () => done());
       child.kill();
@@ -109,30 +117,22 @@ export async function startToolkit(dir, { port: asked, arguments: argumentsOf = 
   };
 }
 
-/**
- * One HTTP request to the local server, with full control of the headers (Origin, Host, content-type).
- * @param {number} port
- * @param {string} method
- * @param {string} path
- * @param {{ headers?: Record<string, string>, body?: string | object, json?: boolean, origin?: string | null, raw?: boolean }} [options]
- *   json (default true for a body object): sends application/json; origin: the Origin header (default the server's own
- *   origin, null for none)
- * @returns {Promise<{ status: number, type: string | undefined, cache: string | undefined, text: string, data: any, buffer: Buffer }>}
- */
-export function send(port, method, path, { headers = {}, body, origin = `http://127.0.0.1:${port}` } = {}) {
-  return new Promise((done, fail) => {
+/** One HTTP request to the local server, with full control of the headers (Origin, Host, content-type). */
+export function send(port: number, method: string, path: string, { headers = {}, body, origin = `http://127.0.0.1:${port}` }: SendOptions = {}): Promise<HttpAnswer> {
+  return new Promise<HttpAnswer>((done, fail) => {
     const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
-    const all = { ...(origin === null ? {} : { origin }), ...(payload !== undefined ? { 'content-type': 'application/json' } : {}), ...headers };
+    const all: Record<string, string | number> = { ...(origin === null ? {} : { origin }), ...(payload !== undefined ? { 'content-type': 'application/json' } : {}), ...headers };
     if (payload !== undefined) all['content-length'] = Buffer.byteLength(payload);
     const req = httpRequest({ host: '127.0.0.1', port, method, path, headers: all }, (res) => {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {
         const buffer = Buffer.concat(chunks);
         const text = buffer.toString('utf8');
-        let data;
+        let data: unknown;
         try { data = JSON.parse(text); } catch { data = undefined; }
-        done({ status: res.statusCode, type: res.headers['content-type'], cache: res.headers['cache-control'], text, data, buffer });
+        // the response of a request always has a status
+        done({ status: res.statusCode!, type: res.headers['content-type'], cache: res.headers['cache-control'], text, data, buffer });
       });
     });
     req.on('error', fail);
@@ -147,18 +147,17 @@ const DESIGN_COMMANDS = ['serve', 'check', 'shoot', 'status', 'comments', 'wiref
  * Runs `node dist/bin/dezaign.mjs <args>` as a real process. Without a folder to work in (content, --content or cwd) a command
  * that reads or writes a design is refused: it would find the design of this repository; every other command runs in a
  * fresh temporary folder.
- * @param {string[]} args
- * @param {{ content?: string, cwd?: string, env?: Record<string, string>, input?: string }} [options] content: DEZAIGN_CONTENT
- * @returns {{ status: number | null, stdout: string, stderr: string }}
+ * @param options content: DEZAIGN_CONTENT
  */
-export function runCli(args, { content, cwd, env = {}, input } = {}) {
+export function runCli(args: string[], { content, cwd, env = {}, input }: { content?: string; cwd?: string; env?: Record<string, string>; input?: string } = {}): CliResult {
   const command = args[0] === '--content' ? args[2] : args[0];
-  if (DESIGN_COMMANDS.includes(command) && !content && !cwd && !args.includes('--content')) throw new Error(`runCli(['${command}']) needs content or cwd: it would work on the design of this repository`);
+  if (DESIGN_COMMANDS.includes(command as string) && !content && !cwd && !args.includes('--content')) throw new Error(`runCli(['${command}']) needs content or cwd: it would work on the design of this repository`);
   const temp = cwd ? null : makeTempFolder();
   try {
     const base = childEnvironment(env);
     if (content) base.DEZAIGN_CONTENT = content;
-    const result = spawnSync(process.execPath, [BIN, ...args], { cwd: cwd ?? temp.dir, env: base, encoding: 'utf8', input, timeout: 120000 });
+    // temp is null only when cwd is given
+    const result = spawnSync(process.execPath, [BIN, ...args], { cwd: cwd ?? temp!.dir, env: base, encoding: 'utf8', input, timeout: 120000 });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   } finally {
     temp?.cleanup();
@@ -167,11 +166,10 @@ export function runCli(args, { content, cwd, env = {}, input } = {}) {
 
 /**
  * A function that runs a git command (for the delivery tests) with the given environment, and returns its trimmed stdout.
- * @param {Record<string, string>} [env] added to ours
- * @returns {(cwd: string, ...args: string[]) => string}
+ * @param env added to ours
  */
-export function makeGit(env = {}) {
-  return (cwd, ...args) => {
+export function makeGit(env: Record<string, string> = {}): (cwd: string, ...args: string[]) => string {
+  return (cwd: string, ...args: string[]) => {
     const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: childEnvironment(env) });
     if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
     return result.stdout.trim();
@@ -185,12 +183,9 @@ if (!hasGit && process.env.CI) throw new Error('the CI has no git');
 
 /**
  * Runs `node dist/toolkit/tools/serve.mjs <args>` until it stops (a server that cannot start).
- * @param {string} dir the design folder (DEZAIGN_CONTENT)
- * @param {string[]} args
- * @param {Record<string, string>} [env]
- * @returns {{ status: number | null, stdout: string, stderr: string }}
+ * @param dir the design folder (DEZAIGN_CONTENT)
  */
-export function runServe(dir, args, env = {}) {
+export function runServe(dir: string, args: string[], env: Record<string, string> = {}): CliResult {
   const result = spawnSync(process.execPath, [SERVE, ...args], { cwd: ROOT, env: childEnvironment({ ...env, DEZAIGN_CONTENT: dir }), encoding: 'utf8', timeout: 20000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }

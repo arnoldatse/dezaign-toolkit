@@ -54,7 +54,7 @@ It also serves to test a product idea, prototype it, and show clickable prototyp
 
 ## See it
 
-Screenshots of the toolkit at work on its example design (made by `node scripts/readme-images.mjs`). The application inside is a sample.
+Screenshots of the toolkit at work on its example design (made by `node scripts/readme-images.mts`). The application inside is a sample.
 
 **The board**: every page and component, live, with their status and open comments; drag to move, wheel to zoom.
 

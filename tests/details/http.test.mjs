@@ -15,7 +15,7 @@ import { makeRoutes } from '../../dist/toolkit/tools/details/http/routes.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
 import { json, readJson } from '../../dist/toolkit/tools/details/http/wire.mjs';
 import { DesignError, fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
-import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
 
 const TOOLKIT = fileURLToPath(new URL('../../dist/toolkit', import.meta.url));
 

@@ -1,4 +1,4 @@
-// The pure rules of the layer check (scripts/dev/lib/layers.mjs) and the script around them (scripts/dev/check-layers.mjs).
+// The pure rules of the layer check (scripts/dev/lib/layers.mts) and the script around them (scripts/dev/check-layers.mts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -6,9 +6,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LAYERS, checkLayers, importsOf, isLayerSource, layerOf, layerProblems, resolveRelative, scan } from '../../scripts/dev/lib/layers.mjs';
+import { LAYERS, checkLayers, importsOf, isLayerSource, layerOf, layerProblems, resolveRelative, scan } from '../../scripts/dev/lib/layers.mts';
 
-const SCRIPT = fileURLToPath(new URL('../../scripts/dev/check-layers.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../../scripts/dev/check-layers.mts', import.meta.url));
 
 test('the layers, lowest first', () => {
   assert.deepEqual(LAYERS, ['core', 'app', 'details']);
@@ -77,7 +77,7 @@ test('a string-named binding does not hide the module it comes from', () => {
 });
 
 test('every import() is a lone string literal, or it is reported as computed', () => {
-  const computed = (source) => assert.deepEqual(importsOf(source), { specifiers: [], computed: true }, source);
+  const computed = (source: string) => assert.deepEqual(importsOf(source), { specifiers: [], computed: true }, source);
   computed('const m = await import(path);');
   computed('const m = await import(`./${name}.js`);');
   computed("const m = await import('./a' + suffix);");
@@ -92,7 +92,7 @@ test('every import() is a lone string literal, or it is reported as computed', (
 });
 
 test('a regular expression, a template or a division does not hide the imports after it', () => {
-  const found = (source, specifiers) => assert.deepEqual(importsOf(source), { specifiers, computed: false }, source);
+  const found = (source: string, specifiers: string[]) => assert.deepEqual(importsOf(source), { specifiers, computed: false }, source);
   found("/'/.test(a); import x from './a.js'", ['./a.js']);
   found("return /'/;\nimport './b.js'", ['./b.js']);
   found("`${ {a:'x'} }`; import './c.js'", ['./c.js']);
@@ -145,7 +145,7 @@ test('tools/app imports tools/app, tools/core and lib/core, and nothing of the d
 
 test('an app feature imports its own folder, app/shared/ and the top of app/, never another feature (CR-13)', () => {
   const path = 'toolkit/tools/app/documents/use-cases.mjs';
-  const message = (to) => `an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature ${to}): inject the use case`;
+  const message = (to: string) => `an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature ${to}): inject the use case`;
   assert.deepEqual(layerProblems(path, "import { A } from './errors.mjs';\nimport { B } from '../shared/files.mjs';\nimport { C } from '../ports.mjs';\n"), []);
   assert.deepEqual(layerProblems(path, "import { D } from '../folders/use-cases.mjs';\n"), [`${path}: imports ../folders/use-cases.mjs: ${message('folders')}`]);
   assert.deepEqual(layerProblems(path, "/** @typedef {import('../folders/use-cases.mjs').X} X */\nexport {};\n"), []);
@@ -185,7 +185,7 @@ test('lib/core uses no document, no window and no fetch(, but may name them in a
 });
 
 test('a core or an app never reads the clock or randomness, but may build a date from a value it was given', () => {
-  const message = (layer) => `core and app never read the clock or randomness (${layer}): it comes in as a parameter`;
+  const message = (layer: string) => `core and app never read the clock or randomness (${layer}): it comes in as a parameter`;
   const core = 'toolkit/tools/core/dates.mjs';
   assert.deepEqual(layerProblems(core, 'const a = new Date();\nconst b = Date.now();\nconst c = Math.random();\n'), [`${core}: uses new Date(): ${message('tools/core')}`, `${core}: uses Date.now(: ${message('tools/core')}`, `${core}: uses Math.random(: ${message('tools/core')}`]);
   assert.deepEqual(layerProblems('toolkit/lib/core/x.js', 'const a = new  Date( );\n'), ['toolkit/lib/core/x.js: uses new Date(): ' + message('lib/core')]);
@@ -287,13 +287,13 @@ test('a report longer than a pipe buffer (64 KB) is written whole', () => {
   }
 });
 
-function write(root, path, text) {
+function write(root: string, path: string, text: string) {
   const file = join(root, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
 }
 
-function run(root) {
+function run(root: string) {
   const result = spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -304,7 +304,7 @@ test('the files the layer check reads: JavaScript and TypeScript, never a declar
 });
 
 const FILE = 'toolkit/tools/app/comments/a.mts';
-const OTHER_FEATURE = (specifier) => `${FILE}: imports ${specifier}: an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature documents): inject the use case`;
+const OTHER_FEATURE = (specifier: string) => `${FILE}: imports ${specifier}: an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature documents): inject the use case`;
 
 test('a type-only import may cross two app features', () => {
   const sources = [
@@ -362,7 +362,7 @@ test('a slash after the non-null ! of TypeScript is a division, and does not hid
 test('the typescript package is imported by toolkit/tools/details/typescript/ only, in a layer or not', () => {
   const source = "const a = () => import('typescript/async');\nimport 'typescript';\nimport b from 'typescript/fs';\nimport c from 'typescript-like';\n";
   assert.deepEqual(layerProblems('toolkit/tools/details/typescript/compiler.mts', source), []);
-  const refused = (path, specifier) => `${path}: imports "${specifier}": the typescript package is imported by toolkit/tools/details/typescript/ only`;
+  const refused = (path: string, specifier: string) => `${path}: imports "${specifier}": the typescript package is imported by toolkit/tools/details/typescript/ only`;
   for (const path of ['toolkit/tools/details/http/routes.mts', 'toolkit/tools/serve.mts', 'toolkit/lib/runtime.js']) {
     assert.deepEqual(layerProblems(path, source).filter((problem) => problem.includes('typescript package')), [refused(path, 'typescript'), refused(path, 'typescript/fs'), refused(path, 'typescript/async')], path);
   }

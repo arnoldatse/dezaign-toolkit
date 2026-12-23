@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { makeDesignCopy, childEnvironment, DIST } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, childEnvironment, DIST } from '../e2e/helpers/design-fixture.mts';
 
 test('journal.mjs and anchors.mjs export their functions, and the journal of the example design is read', () => {
   const copy = makeDesignCopy();

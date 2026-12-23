@@ -5,7 +5,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DIST, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
+import { DIST, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mts';
 
 const PLAIN = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
