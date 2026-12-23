@@ -1,6 +1,6 @@
 // The TypeScript scripts of a design (served as .js, never written compiled): which source answers a .js address, and the module
 // that stands for a source that does not compile. No I/O (app/scripts reads and compiles).
-import { isReadablePath, uiPath } from './layout.mjs';
+import { DESIGN_BASES, isReadablePath, joinPath } from './layout.mjs';
 
 /**
  * The longest source that is compiled, in characters (5 000 000, so 15 MB of UTF-8 at most): a longer one takes the compiler's
@@ -12,6 +12,20 @@ export const MAX_SOURCE_LENGTH = 5_000_000;
 export const isDeclaration = (path: string) => /\.d\.(ts|js)$/i.test(path);
 
 /**
+ * The .ts (declarations apart) whose .js is in the list: the server serves the .js, never them. The paths are all relative to
+ * the same folder, whichever it is.
+ */
+export function hiddenSources(paths: readonly string[]) {
+  const present = new Set(paths);
+  return new Set(paths.filter((path) => path.endsWith('.ts') && !isDeclaration(path) && present.has(`${path.slice(0, -'.ts'.length)}.js`)));
+}
+
+/** The .ts of the list the server can serve: no declaration, none its .js hides; in the order given. */
+export function servedSources(paths: readonly string[], hidden: ReadonlySet<string> = hiddenSources(paths)) {
+  return paths.filter((path) => path.endsWith('.ts') && !isDeclaration(path) && !hidden.has(path));
+}
+
+/**
  * The sources that could answer the URL path of a script (`/a/b.js`), in the order the server looks them up (the UI design,
  * then the design), as paths of the file ports; none for another file, a path the ports refuse or a declaration (`.d.ts`).
  */
@@ -19,7 +33,7 @@ export function scriptSourcesOf(pathname: string) {
   if (!pathname.startsWith('/') || !pathname.endsWith('.js') || isDeclaration(pathname)) return [];
   const source = `${pathname.slice(1, -'.js'.length)}.ts`;
   // each candidate is checked in its final form: under ui/ it may be too long when the source is not
-  return [uiPath(source), source].filter(isReadablePath);
+  return DESIGN_BASES.map((base) => joinPath(base, source)).filter(isReadablePath);
 }
 
 /** Why a script does not compile; `line` starts at 1. */

@@ -200,7 +200,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-25 — Every external program is started through `NodeProcessRunner`
 
-- **Rule**: an external program is run through the `ProcessRunner` adapter, which gives the system an absolute path on Windows. Outside it only `process.execPath` is spawned. One written exception (DT-42c, decision Q4): `toolkit/tools/details/typescript/` imports `typescript/async` (later `typescript/fs`), whose API starts the package's own `tsc` by its absolute path; no user argument, never `tsserverPath`, `cwd` is the toolkit folder, a time limit and `close` are mandatory, and `close` ends the program by force when it does not end by itself (CR-85). No other shipped file imports `typescript`.
+- **Rule**: an external program is run through the `ProcessRunner` adapter, which gives the system an absolute path on Windows. Outside it only `process.execPath` is spawned. One written exception (DT-42c, decision Q4): `toolkit/tools/details/typescript/` imports `typescript/async` and `typescript/fs`, whose API starts the package's own `tsc` by its absolute path; no user argument, never `tsserverPath`, `cwd` is the toolkit folder, a time limit and `close` are mandatory, and `close` ends the program by force when it does not end by itself (CR-85). No other shipped file imports `typescript`.
 - **Risk**: on Windows a program named without a path is looked for in the working folder first, so a file of a cloned repository runs instead of the installed program.
 - **Scope**: `toolkit/tools/details` and the entry points of `toolkit/tools`.
 - **Check**: `grep -rn "node:child_process" toolkit/tools` finds only the runner (and calls of `process.execPath`); `grep -rnE "(from|import\()\s*['\"]typescript" toolkit bin` finds only `details/typescript/` (the layer check of L1 refuses another import).
@@ -718,3 +718,35 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/details`.
 - **Check**: review of each `catch` that throws a `DesignError`; a test asserts `error.cause`.
 - **Source**: the conformity guardian's round 1 on DT-42c 2.details (2026-12-22).
+
+### CR-90 — A port added, or given a new use, updates every text that lists or describes it
+
+- **Rule**: the unit that adds a port, or gives an existing port a new use, updates in the same work the port's comment, the table of ports of `docs/ARCHITECTURE.md` and the lists of `dezaign-toolkit-conventions` (CR-51 covers renames only).
+- **Risk**: an agent that reads the text left behind is wrong about what the port covers.
+- **Scope**: `toolkit/tools/app/**/ports.mts`.
+- **Check**: `git grep` of the port's name in the three places; review.
+- **Source**: the conformity guardian's round 1 on DT-42c 3.app (2026-12-22).
+
+### CR-91 — A contract suite has a case for each promise of its port
+
+- **Rule**: the contract suite of a port has a case for each promise written in the port's comment that can be seen through the port (with CR-16: the fake gives no more, the suite asks no less).
+- **Risk**: a real adapter that forgets a promise passes the suite.
+- **Scope**: `tests/app/helpers/*-contract.mjs`.
+- **Check**: review, sentence by sentence of the port's comment.
+- **Source**: the test guardian's round 1 on DT-42c 3.app (2026-12-22).
+
+### CR-92 — What stands in for the server looks an address up as the server does
+
+- **Rule**: the order in which the server looks a path of a design up is written once, in the core (`DESIGN_BASES`, `sourceAddresses`), and read by the server, the compiler and the type checker; the checker is tested with each form of address (absolute, relative, an internal folder, a wrong case) against what the server answers, and any difference kept is written in "Known limits".
+- **Risk**: a sound design is refused, or a page that does not load passes `check`.
+- **Scope**: `toolkit/tools/details/typescript`, `toolkit/tools/details/http`, `toolkit/tools/core`.
+- **Check**: review (`grep` of the lists of bases); `tests/details/type-checker.test.mjs`.
+- **Source**: the test and clean architecture guardians' round 1 on DT-42c 3.details (2026-12-22).
+
+### CR-93 — A `finally` that closes a resource is tested with work that fails after it opened
+
+- **Rule**: a command or a use case that closes a resource in a `finally` has a test where the work fails after the resource was opened.
+- **Risk**: the path that succeeds does not prove the `finally`, and a program left running keeps the command from ending.
+- **Scope**: `toolkit/tools`.
+- **Check**: review by the test guardian; closing after the `try` without `finally` must fail a test.
+- **Source**: the test guardian's round 1 on DT-42c 3.details (2026-12-22).

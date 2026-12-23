@@ -5,7 +5,7 @@
 // commands that drive a browser is composition-browser.mts (the only one that imports playwright).
 import { join } from 'node:path';
 import { ownerOf } from '../core/comments.mjs';
-import { LAYOUT } from '../core/layout.mjs';
+import { DESIGN_BASES, LAYOUT } from '../core/layout.mjs';
 import { CheckDesignUseCase } from '../app/check/use-cases.mjs';
 import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReviewCommentsUseCase, SetCommentStatusUseCase } from '../app/comments/use-cases.mjs';
 import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase, WriteDiagramSvgUseCase } from '../app/diagrams/use-cases.mjs';
@@ -26,6 +26,7 @@ import { makeRoutes } from './http/routes.mjs';
 import { SystemClock } from './system/clock.mjs';
 import { ConsoleOutput } from './system/output.mjs';
 import { TypeScriptCompiler } from './typescript/compiler.mjs';
+import { TypeScriptTypeChecker } from './typescript/type-checker.mjs';
 import type { Output } from '../app/ports.mjs';
 
 /** The absolute design folder and toolkit folder. */
@@ -108,6 +109,7 @@ export function composeCanvases({ content, toolkit, output = new ConsoleOutput()
 /**
  * The use cases of the design files, wired on a design folder: those of `composeCanvases` and the ones that need the owner of the
  * comments, read from design.json. `output` is where `reportStatus` writes, and is given back for the command that writes.
+ * `closeChecker` stops the type checker of `checkDesign`: whoever runs the check calls it (nothing to stop when no type was checked).
  */
 export async function composeDesign({ content, toolkit, output = new ConsoleOutput() }: DesignWiring) {
   const owner = await readOwner(content);
@@ -121,6 +123,7 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
   const listComments = new ListCommentsUseCase(ports);
   const readChanges = new ReadChangesUseCase(ports);
   const readDecisions = new ReadDecisionsUseCase(ports);
+  const checker = new TypeScriptTypeChecker({ cwd: toolkit });
 
   return {
     ...canvases,
@@ -154,7 +157,8 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
     moveSpaceEntry: new MoveSpaceEntryUseCase({ files, relinkPages }),
     readChanges,
     readDecisions,
-    checkDesign: new CheckDesignUseCase({ ...ports, listShapes, listDocuments, readDocument, readChanges, readDecisions }),
+    checkDesign: new CheckDesignUseCase({ ...ports, listShapes, listDocuments, readDocument, readChanges, readDecisions, checker }),
+    closeChecker: () => checker.close(),
     reportStatus: new ReportStatusUseCase({ readChanges, readDecisions, listComments, clock: ports.clock, output }),
   };
 }
@@ -174,7 +178,7 @@ export function composeMigration({ content, toolkit, output = new ConsoleOutput(
  */
 export async function composeServer({ content, toolkit }: DesignFolders) {
   const useCases = await composeDesign({ content, toolkit });
-  const folders = { content, toolkit, bases: [toolkit, join(content, LAYOUT.ui), content], roots: [toolkit, content] };
+  const folders = { content, toolkit, bases: [toolkit, ...DESIGN_BASES.map((base) => (base ? join(content, base) : content))], roots: [toolkit, content] };
   const openAnswer = () => {
     const compiler = new TypeScriptCompiler({ cwd: toolkit });
     const compileScript = new CompileScriptUseCase({ files: new FsDesignFiles(content), compiler });

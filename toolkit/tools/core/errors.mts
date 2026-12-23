@@ -31,3 +31,6 @@ export const fileMissingError = (path: string, extra: Omit<FileMissingParams, 'p
  * damage it. `options.cause`: what the decoding failed with.
  */
 export const fileNotUtf8Error = (path: string, options?: ErrorOptions) => new DesignError('file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path }, options);
+
+/** The error of a TypeScript source longer than the server compiles (core/scripts.mts `MAX_SOURCE_LENGTH`). */
+export const sourceTooLargeError = () => new DesignError('source-too-large', 'The source is longer than 5 000 000 characters: it is not compiled');

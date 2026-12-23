@@ -7,7 +7,7 @@ import { RESERVED, chainOf, checkSpaceId, dirOf, parentOf, spaceOf } from '../..
 import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, cleanSegments, isReadablePath, joinPath } from './layout.mjs';
 import { FOLDER } from './folders.mjs';
 import { PLATFORMS } from './spaces-config.mjs';
-import { isDeclaration } from './scripts.mjs';
+import { hiddenSources } from './scripts.mjs';
 import type { FolderPart } from './layout.mjs';
 import type { DesignConfig, DesignEntry, RawDesign, Space } from '../../lib/core/design-config.js';
 
@@ -168,12 +168,7 @@ export function registrationErrors({ config, spaces, registries }: RegistrationI
  * @param files the files of the design's scripts, as the warnings show them
  */
 export function shadowedScriptWarnings(files: readonly string[]) {
-  const present = new Set(files);
-  return files
-    .filter((file) => file.endsWith('.ts') && !isDeclaration(file))
-    .map((source) => ({ source, served: `${source.slice(0, -'.ts'.length)}.js` }))
-    .filter(({ served }) => present.has(served))
-    .map(({ source, served }) => `${served}: served instead of ${source} (delete one of the two)`);
+  return [...hiddenSources(files)].map((source) => `${source.slice(0, -'.ts'.length)}.js: served instead of ${source} (delete one of the two)`);
 }
 
 /** The paths (relative to ui/) whose existence `specErrors` needs. */

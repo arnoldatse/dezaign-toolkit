@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isReadablePath, isTemporaryName, joinPath, temporaryName, textFile, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_BASES, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isReadablePath, isTemporaryName, joinPath, temporaryName, textFile, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../dist/toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
@@ -21,6 +21,7 @@ test('the names at the root of the design folder, frozen', () => {
     shapes: 'architecture/shapes',
     architectureDocs: 'architecture/docs',
     baseShapes: 'shapes',
+    toolkitLibrary: 'lib',
     delivery: '.delivery',
   });
   assert.equal(Object.isFrozen(LAYOUT), true);
@@ -64,6 +65,11 @@ test('the parts the delivery, the features and the folders talk about, frozen', 
   assert.deepEqual([...FEATURE_PARTS], ['ui', 'wireframes', 'architecture', 'documents']);
   assert.deepEqual([...FOLDER_PARTS], ['pages', 'components']);
   assert.deepEqual([DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS].map(Object.isFrozen), [true, true, true]);
+});
+
+test('the folders of the design a script is looked up in, in order, frozen', () => {
+  assert.deepEqual([...DESIGN_BASES], ['ui', '']);
+  assert.equal(Object.isFrozen(DESIGN_BASES), true);
 });
 
 test('a path joins its parts with / and leaves out the empty ones (the root, the shared space)', () => {

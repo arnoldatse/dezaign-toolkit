@@ -1,7 +1,7 @@
 // The error of the design rules (toolkit/tools/core/errors.mts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DesignError, fileMissingError, fileNotUtf8Error } from '../../dist/toolkit/tools/core/errors.mjs';
+import { DesignError, fileMissingError, fileNotUtf8Error, sourceTooLargeError } from '../../dist/toolkit/tools/core/errors.mjs';
 
 test('a DesignError is an Error with a name, a code, its message and its params (default none)', () => {
   const error = new DesignError('some-code', 'Some text', { a: 1 });
@@ -25,4 +25,9 @@ test('fileNotUtf8Error keeps the cause it is given, outside its params', () => {
   const cause = new TypeError('bad bytes');
   const error = fileNotUtf8Error('a.css', { cause });
   assert.deepEqual([error.cause === cause, error.params], [true, { path: 'a.css' }]);
+});
+
+test('sourceTooLargeError says the limit, with no params', () => {
+  const { code, message, params } = sourceTooLargeError();
+  assert.deepEqual([code, message, params], ['source-too-large', 'The source is longer than 5 000 000 characters: it is not compiled', {}]);
 });
