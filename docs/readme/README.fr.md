@@ -54,7 +54,7 @@ Il sert aussi à tester une idée de produit, à la prototyper et à présenter 
 
 ## Aperçu
 
-Captures de la boîte à outils au travail sur son design d'exemple (faites par `node scripts/readme-images.mjs`). L'application à l'intérieur est un exemple.
+Captures de la boîte à outils au travail sur son design d'exemple (faites par `node scripts/readme-images.mts`). L'application à l'intérieur est un exemple.
 
 **Le tableau** : chaque page et chaque composant, vivants, avec leur statut et leurs commentaires ouverts ; glissez pour vous déplacer, molette pour zoomer.
 

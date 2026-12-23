@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mjs';
-import { makeDesignCopy, runCli, startToolkit } from './helpers/design-fixture.mjs';
+import { makeDesignCopy, runCli, startToolkit } from './helpers/design-fixture.mts';
 
 const BROKEN = 'export function greet() {}\nexport const b = ;\n';
 const PROBLEM = 'ui/pages/home/helper.ts:2: Expression expected.';

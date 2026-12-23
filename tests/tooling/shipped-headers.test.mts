@@ -20,9 +20,12 @@ test('each value of a shipped header is one YAML reads as the text written', () 
   for (const file of SHIPPED) {
     const header = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(readFileSync(new URL(file, agents), 'utf8'));
     assert.notEqual(header, null, file);
-    const fields = header[1].split(/\r?\n/).filter((line) => !line.startsWith('#')).map((line) => /^([\w-]+): (.*)$/.exec(line));
+    // the assertion above: the header matched, and its group takes part in every match
+    const fields = header![1]!.split(/\r?\n/).filter((line) => !line.startsWith('#')).map((line) => /^([\w-]+): (.*)$/.exec(line));
     assert.equal(fields.every(Boolean), true, `${file}: a line that is no "key: value"`);
-    assert.equal(fields.some((field) => field[1] === 'description'), true, file);
-    for (const [, key, value] of fields) assert.match(value, /^["']/.test(value) ? QUOTED : PLAIN, `${file}: ${key}`);
+    // the assertion above: no field is null
+    assert.equal(fields.some((field) => field![1] === 'description'), true, file);
+    // both groups take part in every match
+    for (const [, key, value] of fields as RegExpExecArray[]) assert.match(value!, /^["']/.test(value!) ? QUOTED : PLAIN, `${file}: ${key}`);
   }
 });

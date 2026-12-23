@@ -5,7 +5,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { listFiles, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
+import { listFiles, makeDesignCopy, runCli } from './helpers/design-fixture.mts';
 import { skipWithoutBrowser } from './helpers/browser.mjs';
 
 const PNG = '89504e470d0a1a0a';

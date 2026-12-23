@@ -54,7 +54,7 @@ También sirve para probar una idea de producto, prototiparla y presentar protot
 
 ## Véalo
 
-Capturas del toolkit trabajando sobre su diseño de ejemplo (hechas con `node scripts/readme-images.mjs`). La aplicación de dentro es un ejemplo.
+Capturas del toolkit trabajando sobre su diseño de ejemplo (hechas con `node scripts/readme-images.mts`). La aplicación de dentro es un ejemplo.
 
 **El tablero**: cada página y componente, en vivo, con su estado y sus comentarios abiertos; arrastre para moverse, rueda para hacer zoom.
 

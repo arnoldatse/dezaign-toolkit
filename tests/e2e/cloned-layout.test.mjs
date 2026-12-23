@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DIST, EXAMPLE, childEnvironment, freePort, hasGit, makeGit, makeTempFolder, send } from './helpers/design-fixture.mjs';
+import { DIST, EXAMPLE, childEnvironment, freePort, hasGit, makeGit, makeTempFolder, send } from './helpers/design-fixture.mts';
 
 const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
 const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';

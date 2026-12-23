@@ -1,27 +1,28 @@
 // The build (development tool, not shipped), started with `npm run build`: stages the complete package in dist/ (git-ignored).
-//   node scripts/dev/build.mjs [root]      root: the repository to build (default: this one)
+//   node scripts/dev/build.mts [root]      root: the repository to build (default: this one)
 // The TypeScript of bin/ and toolkit/ is compiled, every other shipped file is copied as it is, and package.json loses what
 // only the repository needs. The toolkit's own texts, one TypeScript file per language, are published as JSON. dist/ is
 // synchronized, never emptied: other processes may be reading it, so a file is written only when its content changed (a
 // second build writes nothing), and every call on a busy file is tried again. After a successful build dist/ holds exactly
 // the wanted files; a build that fails before writing leaves dist/ untouched. The temporary folder of a build that was
-// stopped is removed by a later build, one hour after. The rules are in lib/build.mjs.
+// stopped is removed by a later build, one hour after. The rules are in lib/build.mts.
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { TEMP_PREFIX, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, leftOver, publishedManifest, removeStaleTempFolders, whenFree, writtenTwice } from './lib/build.mjs';
-import { slashed, walk } from './lib/files.mjs';
-import { PACKAGE_ROOTS } from './lib/rules.mjs';
-import { runTsc } from './lib/tsc.mjs';
+import { TEMP_PREFIX, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, leftOver, publishedManifest, removeStaleTempFolders, whenFree, writtenTwice } from './lib/build.mts';
+import type { Present, RootFolders } from './lib/build.mts';
+import { slashed, walk } from './lib/files.mts';
+import { PACKAGE_ROOTS } from './lib/rules.mts';
+import { runTsc } from './lib/tsc.mts';
 
 const ROOT = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../..', import.meta.url));
 const DIST = join(ROOT, 'dist');
 
-const pause = (milliseconds) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
-const free = (work) => whenFree(work, pause);
+const pause = (milliseconds: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+const free = <T,>(work: () => T) => whenFree(work, pause);
 
-const hashOf = (path) => free(() => createHash('sha1').update(readFileSync(path)).digest('hex'));
+const hashOf = (path: string) => free(() => createHash('sha1').update(readFileSync(path)).digest('hex'));
 
 /** The files of the folders and files the package is made of, relative to the root. */
 function repositoryFiles() {
@@ -33,7 +34,7 @@ function repositoryFiles() {
 }
 
 /** The compiled files, in a folder of their own; tsc refuses a project with no input, so none is run without a source. */
-function compileSources(sources, out) {
+function compileSources(sources: string[], out: string) {
   if (!sources.some(isCompiled)) return [];
   if (sources.some(isPureSource)) runTsc(['-p', 'tsconfig.pure.json'], ROOT, 'Build');
   // the project emits nothing when run by hand: nothing compiled is ever written beside a source (CR-41)
@@ -42,11 +43,11 @@ function compileSources(sources, out) {
 }
 
 /** The default export of a compiled dictionary; a failure names its source. */
-async function textsOf(compiled, source) {
+async function textsOf(compiled: string, source: string): Promise<unknown> {
   try {
-    return (await import(pathToFileURL(compiled).href)).default;
+    return (await import(pathToFileURL(compiled).href) as { default: unknown }).default;
   } catch (error) {
-    throw new Error(`Build: ${source} could not be loaded: ${error.message}`, { cause: error });
+    throw new Error(`Build: ${source} could not be loaded: ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -54,20 +55,21 @@ async function textsOf(compiled, source) {
  * The compiled files to publish, as [path in dist/, the file to copy there]. A dictionary of the toolkit is imported and
  * written as JSON in place of its .js and its declaration.
  */
-async function publishedOutputs(compiled, out, temp) {
+async function publishedOutputs(compiled: string[], out: string, temp: string): Promise<[string, string][]> {
   const dictionaries = compiled.filter(dictionaryJsonPath);
   const replaced = new Set(dictionaries.flatMap((path) => [path, path.replace(/js$/, 'd.ts')]));
-  const json = await Promise.all(dictionaries.map(async (path, index) => {
+  const json = await Promise.all(dictionaries.map(async (path, index): Promise<[string, string]> => {
     const source = path.replace(/js$/, 'ts');
     const file = join(temp, `dictionary-${index}.json`);
     writeFileSync(file, dictionaryJson(source, await textsOf(join(out, path), source)));
-    return [dictionaryJsonPath(path), file];
+    // the list holds only the files that have a JSON path
+    return [dictionaryJsonPath(path)!, file];
   }));
-  return [...compiled.filter((path) => !replaced.has(path)).map((path) => [path, join(out, path)]), ...json];
+  return [...compiled.filter((path) => !replaced.has(path)).map((path): [string, string] => [path, join(out, path)]), ...json];
 }
 
 /** path in dist/ -> the file to copy there and its hash. Everything is made in `temp` before dist/ is touched. */
-async function wantedFiles(temp) {
+async function wantedFiles(temp: string) {
   const sources = repositoryFiles();
   const out = join(temp, 'out');
   const compiled = compileSources(sources, out);
@@ -81,8 +83,8 @@ async function wantedFiles(temp) {
   const outputs = await publishedOutputs(compiled, out, temp);
   const both = writtenTwice(copied, outputs.map(([path]) => path));
   if (both.length) throw new Error(`Build: a JSON file and a dictionary give the same output: ${both.join(', ')}`);
-  const origins = [
-    ...copied.map((path) => [path, join(ROOT, path)]),
+  const origins: [string, string][] = [
+    ...copied.map((path): [string, string] => [path, join(ROOT, path)]),
     ...outputs,
     ['package.json', manifest],
   ];
@@ -90,12 +92,12 @@ async function wantedFiles(temp) {
 }
 
 /** What dist/ holds: every entry, a link included (it is never followed). Another build may remove an entry meanwhile. */
-function present(folder = DIST, found = { files: new Map(), folders: [] }) {
+function present(folder = DIST, found: Present = { files: new Map(), folders: [] }): Present {
   let entries;
   try {
     entries = free(() => readdirSync(folder, { withFileTypes: true }));
   } catch (error) {
-    if (error.code === 'ENOENT') return found;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return found;
     throw error;
   }
   for (const entry of entries) {
@@ -109,28 +111,28 @@ function present(folder = DIST, found = { files: new Map(), folders: [] }) {
   return found;
 }
 
-function addFile(found, path) {
+function addFile(found: Present, path: string) {
   try {
     found.files.set(slashed(DIST, path), hashOf(path));
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 }
 
-function removeFolderIfEmpty(path) {
+function removeFolderIfEmpty(path: string) {
   try {
     free(() => rmdirSync(path));
   } catch (error) {
     // another build removed it, or is writing into it: the last verification tells
-    if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && (error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error;
   }
 }
 
 /** A read-only file (the attribute of its source) could not be replaced on Windows. */
-const makeWritable = (path) => chmodSync(path, statSync(path).mode | 0o200);
+const makeWritable = (path: string) => chmodSync(path, statSync(path).mode | 0o200);
 
 /** The file is written whole, by a rename. */
-function writeFile(from, target, staged) {
+function writeFile(from: string, target: string, staged: string) {
   free(() => copyFileSync(from, staged));
   makeWritable(staged);
   free(() => mkdirSync(dirname(target), { recursive: true }));
@@ -141,18 +143,19 @@ function writeFile(from, target, staged) {
 }
 
 /** What is not wanted goes first: it may stand where a wanted file or folder goes. */
-function synchronize(wanted, temp) {
+function synchronize(wanted: Awaited<ReturnType<typeof wantedFiles>>, temp: string) {
   const hashes = new Map([...wanted].map(([path, file]) => [path, file.hash]));
   const { write, remove, folders } = differences(hashes, present());
   for (const path of remove) free(() => rmSync(join(DIST, path), { force: true }));
   for (const folder of folders) removeFolderIfEmpty(join(DIST, folder));
-  write.forEach((path, index) => writeFile(wanted.get(path).from, join(DIST, path), join(temp, `write-${index}`)));
+  // what is to be written comes from the wanted files
+  write.forEach((path, index) => writeFile(wanted.get(path)!.from, join(DIST, path), join(temp, `write-${index}`)));
   const wrong = leftOver(hashes, present());
   if (wrong) throw new Error(wrong);
 }
 
 /** The folders of the root, as the removal of the temporary folders of stopped builds reads and removes them. */
-const rootFolders = {
+const rootFolders: RootFolders = {
   list: () => readdirSync(ROOT, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name),
   modified: (name) => statSync(join(ROOT, name), { throwIfNoEntry: false })?.mtimeMs,
   remove: (name) => rmSync(join(ROOT, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }),
@@ -176,6 +179,6 @@ async function build() {
 try {
   await build();
 } catch (error) {
-  console.error(error.message);
+  console.error((error as Error).message);
   process.exitCode = 1;
 }

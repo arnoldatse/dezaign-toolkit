@@ -1,6 +1,6 @@
 // The toolkit's icon in PNG (docs/brand/logo-512.png, logo-256.png) and the repository's social preview
 // (docs/brand/social-preview.png, 1280 x 640: GitHub, Settings, Social preview), drawn from docs/brand/logo.svg.
-//   node scripts/brand-images.mjs
+//   node scripts/brand-images.mts
 // Needs Chrome or Edge (or DESIGN_BROWSER). Not part of the npm package.
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

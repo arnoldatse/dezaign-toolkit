@@ -5,15 +5,12 @@ import { join, relative } from 'node:path';
 const SKIPPED = new Set(['node_modules', '.git', 'screenshots', '.delivery']);
 
 /** The path of a file relative to a folder, with `/` on every system. */
-export const slashed = (base, path) => relative(base, path).split('\\').join('/');
+export const slashed = (base: string, path: string): string => relative(base, path).split('\\').join('/');
 
 /**
  * Every file under a folder, symbolic links skipped.
- * @param {string} dir
- * @param {string[]} [out]
- * @returns {string[]}
  */
-export function walk(dir, out = []) {
+export function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     if (SKIPPED.has(name)) continue;
     const path = join(dir, name);
@@ -26,15 +23,12 @@ export function walk(dir, out = []) {
 }
 
 /**
- * The test files (tests/<folder>/**.test.mjs) of the given folders, relative to the root.
- * @param {string} root
- * @param {string[]} folders
- * @returns {string[]}
+ * The test files (tests/<folder>/**.test.mjs and .test.mts) of the given folders, relative to the root.
  */
-export function testFiles(root, folders) {
+export function testFiles(root: string, folders: readonly string[]): string[] {
   return folders.flatMap((name) => {
     const dir = join(root, 'tests', name);
     if (!existsSync(dir)) return [];
-    return walk(dir).filter((file) => file.endsWith('.test.mjs')).map((file) => slashed(root, file));
+    return walk(dir).filter((file) => /\.test\.m[jt]s$/.test(file)).map((file) => slashed(root, file));
   });
 }

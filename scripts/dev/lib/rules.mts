@@ -2,18 +2,18 @@
 // and tests/tooling/ tests them.
 
 /** The layers of the project, lowest first: a layer is depended on by the ones after it. */
-export const ORDER = ['core', 'app', 'details'];
+export const ORDER: readonly string[] = ['core', 'app', 'details'];
 /** Test folders that are not layers. */
-export const OTHER = ['e2e', 'tooling'];
+export const OTHER: readonly string[] = ['e2e', 'tooling'];
 
 /**
  * The test folders to run for a layer name and its flags.
- * @param {string | undefined} layer core | app | details | e2e | tooling | all
- * @param {string[]} flags arguments before `--`; only `--dependents` exists
- * @returns {string[]} folder names under tests/
- * @throws {Error} on an unknown layer or flag, or `--dependents` on something that is not a layer
+ * @param layer core | app | details | e2e | tooling | all
+ * @param flags arguments before `--`; only `--dependents` exists
+ * @returns folder names under tests/
+ * @throws on an unknown layer or flag, or `--dependents` on something that is not a layer
  */
-export function layersFor(layer, flags = []) {
+export function layersFor(layer: string | undefined, flags: readonly string[] = []): string[] {
   const unknown = flags.filter((flag) => flag !== '--dependents');
   if (unknown.length) throw new Error(`Unknown argument: ${unknown.join(' ')}`);
   const dependents = flags.includes('--dependents');
@@ -21,22 +21,20 @@ export function layersFor(layer, flags = []) {
     if (dependents) throw new Error('--dependents applies to a layer (core, app, details)');
     return [...ORDER, ...OTHER];
   }
-  if (ORDER.includes(layer)) return dependents ? ORDER.slice(ORDER.indexOf(layer)) : [layer];
-  if (OTHER.includes(layer)) {
+  if (ORDER.includes(layer as string)) return dependents ? ORDER.slice(ORDER.indexOf(layer as string)) : [layer as string];
+  if (OTHER.includes(layer as string)) {
     if (dependents) throw new Error('--dependents applies to a layer (core, app, details)');
-    return [layer];
+    return [layer as string];
   }
   throw new Error(`Unknown layer: ${layer}`);
 }
 
 /**
  * The format problems of one file.
- * @param {string} path
- * @param {string} text
- * @returns {string[]} one message per problem
+ * @returns one message per problem
  */
-export function formatProblems(path, text) {
-  const problems = [];
+export function formatProblems(path: string, text: string): string[] {
+  const problems: string[] = [];
   const markdown = path.endsWith('.md');
   if (text.includes('\r')) problems.push(`format: ${path} has CR line ends`);
   if (text.length && !text.endsWith('\n')) problems.push(`format: ${path} has no final newline`);
@@ -63,38 +61,38 @@ export const DECLARATION = /\.d\.m?ts$/;
 /** Under the code folders only these kinds of files are published: no TypeScript source, only its declarations. */
 const PACKAGE_EXTENSIONS = /\.(mjs|js|css|html|svg|json)$/;
 
-const isIn = (folders, path) => folders.some((folder) => path.startsWith(`${folder}/`));
+const isIn = (folders: readonly string[], path: string) => folders.some((folder) => path.startsWith(`${folder}/`));
 
 /**
  * Whether a path belongs to the package, whatever its extension: package.json, README.md, LICENSE, bin/, toolkit/, content/
  * without screenshots and .delivery/, and the three shipped agent files.
- * @param {string} path relative to the root (with `/`)
+ * @param path relative to the root (with `/`)
  */
-export const inPackage = (path) => SHIPPED_AGENT_FILES.test(path)
+export const inPackage = (path: string): boolean => SHIPPED_AGENT_FILES.test(path)
   || ((SHIPPED_ROOT_FILES.includes(path) || isIn(SHIPPED_FOLDERS, path)) && !NEVER_SHIPPED.test(path));
 
-const hasShippedKind = (path) => !isIn(CODE_FOLDERS, path) || PACKAGE_EXTENSIONS.test(path) || DECLARATION.test(path);
+const hasShippedKind = (path: string) => !isIn(CODE_FOLDERS, path) || PACKAGE_EXTENSIONS.test(path) || DECLARATION.test(path);
 
 /**
  * The files of the npm package that must not be there (allow-list: what belongs to the package, and under bin/ and toolkit/
  * only the listed extensions and the declaration files).
- * @param {string[]} paths paths listed by `npm pack --dry-run`
- * @returns {string[]}
+ * @param paths paths listed by `npm pack --dry-run`
  */
-export function forbiddenPackagePaths(paths) {
+export function forbiddenPackagePaths(paths: readonly string[]): string[] {
   return paths.filter((path) => !(inPackage(path) && hasShippedKind(path)));
 }
 
+/** One package of the answer of `npm pack --dry-run --json`. */
+type Packed = { files?: { path: string }[] };
+
 /**
  * The files of an `npm pack --dry-run --json` answer (npm gives an array, other package managers an object).
- * @param {string} stdout
- * @returns {string[]}
- * @throws {Error} when the answer is not what npm gives
+ * @throws when the answer is not what npm gives
  */
-export function packedPaths(stdout) {
-  let parsed;
+export function packedPaths(stdout: string): string[] {
+  let parsed: Packed | Packed[];
   try { parsed = JSON.parse(stdout); } catch { throw new Error('the pack answer is not JSON'); }
-  const files = [].concat(parsed)[0]?.files;
+  const files = ([] as Packed[]).concat(parsed)[0]?.files;
   if (!Array.isArray(files)) throw new Error('the pack answer has no file list');
   return files.map((file) => file.path);
 }
@@ -104,17 +102,14 @@ export const REQUIREMENT = /\b(?:FEAT|REQ|NFR)-\d{3}\b/g;
 
 /**
  * The requirement IDs a FEATURES.md defines: at the start of a heading, a list item, a table row or a line (in bold or code).
- * @param {string} markdown
- * @returns {Set<string>}
  */
-export function definedRequirements(markdown) {
+export function definedRequirements(markdown: string): Set<string> {
   const start = /^\s*(?:#{1,6}\s+|[-*+]\s+|\|\s*)?[`*]*((?:FEAT|REQ|NFR)-\d{3})\b/gm;
-  return new Set([...markdown.matchAll(start)].map((match) => match[1]));
+  // the group is not optional: a match always has it
+  return new Set([...markdown.matchAll(start)].map((match) => match[1]!));
 }
 
 /**
  * The requirement IDs a test file cites.
- * @param {string} text
- * @returns {Set<string>}
  */
-export const citedRequirements = (text) => new Set(text.match(REQUIREMENT) ?? []);
+export const citedRequirements = (text: string): Set<string> => new Set(text.match(REQUIREMENT) ?? []);

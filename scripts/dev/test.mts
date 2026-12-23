@@ -1,14 +1,14 @@
 // Runs the unit tests of one layer, or of a layer and the layers that depend on it (development tool, not shipped).
-//   node scripts/dev/test.mjs <layer>                 core | app | details | e2e | tooling
-//   node scripts/dev/test.mjs <layer> --dependents    the layer and every layer above it (core -> core, app, details)
-//   node scripts/dev/test.mjs all                     every folder
+//   node scripts/dev/test.mts <layer>                 core | app | details | e2e | tooling
+//   node scripts/dev/test.mts <layer> --dependents    the layer and every layer above it (core -> core, app, details)
+//   node scripts/dev/test.mts all                     every folder
 // The package is built first (the tests run what ships, in dist/); --no-build skips it.
 // Extra arguments after "--" go to node --test.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { layersFor } from './lib/rules.mjs';
-import { testFiles } from './lib/files.mjs';
-import { runBuild } from './lib/run-build.mjs';
+import { layersFor } from './lib/rules.mts';
+import { testFiles } from './lib/files.mts';
+import { runBuild } from './lib/run-build.mts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const args = process.argv.slice(2);
@@ -17,11 +17,11 @@ const [layer, ...given] = split === -1 ? args : args.slice(0, split);
 const flags = given.filter((flag) => flag !== '--no-build');
 const extra = split === -1 ? [] : args.slice(split + 1);
 
-let folders;
+let folders: string[];
 try {
   folders = layersFor(layer, flags);
 } catch (error) {
-  console.error(`${error.message}\nUsage: node scripts/dev/test.mjs <core|app|details|e2e|tooling|all> [--dependents] [--no-build] [-- node --test args]`);
+  console.error(`${(error as Error).message}\nUsage: node scripts/dev/test.mts <core|app|details|e2e|tooling|all> [--dependents] [--no-build] [-- node --test args]`);
   process.exit(2);
 }
 const files = testFiles(ROOT, folders);

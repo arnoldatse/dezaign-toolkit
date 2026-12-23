@@ -8,7 +8,7 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mjs';
-import { DIST, TYPED_EXAMPLE, childEnvironment, listFiles, makeDesignCopy, makeTempFolder, runCli, startToolkit } from './helpers/design-fixture.mjs';
+import { DIST, TYPED_EXAMPLE, childEnvironment, listFiles, makeDesignCopy, makeTempFolder, runCli, startToolkit } from './helpers/design-fixture.mts';
 
 const PAGES = [['/pages/home/', 'default'], ['/pages/home/', 'empty'], ['/pages/settings/', 'default'], ['/components/app-shell/demo.html', 'default'], ['/components/button/demo.html', 'default']];
 

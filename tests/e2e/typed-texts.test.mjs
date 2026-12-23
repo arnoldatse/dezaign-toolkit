@@ -4,7 +4,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIXTURES, listFiles, makeDesignCopy, runCli, startToolkit } from './helpers/design-fixture.mjs';
+import { FIXTURES, listFiles, makeDesignCopy, runCli, startToolkit } from './helpers/design-fixture.mts';
 
 const answer = ({ status, type, cache, data }) => ({ status, type, cache, data });
 const found = (data) => ({ status: 200, type: 'application/json; charset=utf-8', cache: 'no-store', data });

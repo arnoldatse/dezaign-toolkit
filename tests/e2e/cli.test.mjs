@@ -5,7 +5,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { DIST, FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mjs';
+import { DIST, FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mts';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const today = () => new Date().toISOString().slice(0, 10);

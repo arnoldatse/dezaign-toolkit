@@ -18,7 +18,7 @@ import { sha1Fingerprint } from '../../dist/toolkit/tools/details/system/fingerp
 import { PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
 import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { isLocalHost } from '../../dist/toolkit/tools/details/http/wire.mjs';
-import { DIST, childEnvironment, makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
+import { DIST, childEnvironment, makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
 
 const TOOLKIT = join(DIST, 'toolkit');
 const link = (target, path) => symlinkSync(target, path, 'junction');

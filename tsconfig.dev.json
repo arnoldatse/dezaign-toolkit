@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "allowImportingTsExtensions": true,
+    "useDefineForClassFields": true,
+    "lib": ["es2026", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["scripts", "tests"],
+  "exclude": ["tests/fixtures"]
+}

@@ -6,12 +6,12 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { layersFor } from './lib/rules.mjs';
-import { testFiles } from './lib/files.mjs';
-import { runBuild } from './lib/run-build.mjs';
+import { layersFor } from './lib/rules.mts';
+import { testFiles } from './lib/files.mts';
+import { runBuild } from './lib/run-build.mts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const { include } = JSON.parse(readFileSync(join(ROOT, 'tests', 'coverage-scope.json'), 'utf8'));
+const { include }: { include: string[] } = JSON.parse(readFileSync(join(ROOT, 'tests', 'coverage-scope.json'), 'utf8'));
 if (!Array.isArray(include)) {
   console.error('tests/coverage-scope.json: "include" must be an array of globs.');
   process.exit(2);

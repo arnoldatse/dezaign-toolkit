@@ -1,9 +1,9 @@
-// The pure rules of the development tools (scripts/dev/lib/rules.mjs).
+// The pure rules of the development tools (scripts/dev/lib/rules.mts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { publishedManifest } from '../../scripts/dev/lib/build.mjs';
-import { CODE_FOLDERS, PACKAGE_ROOTS, inPackage, layersFor, formatProblems, forbiddenPackagePaths, packedPaths, definedRequirements, citedRequirements } from '../../scripts/dev/lib/rules.mjs';
+import { publishedManifest } from '../../scripts/dev/lib/build.mts';
+import { CODE_FOLDERS, PACKAGE_ROOTS, inPackage, layersFor, formatProblems, forbiddenPackagePaths, packedPaths, definedRequirements, citedRequirements } from '../../scripts/dev/lib/rules.mts';
 
 test('a layer alone, or with its dependents', () => {
   assert.deepEqual(layersFor('app'), ['app']);
@@ -53,7 +53,7 @@ test('under bin/ and toolkit/ only the listed extensions are published: declarat
   assert.deepEqual(forbiddenPackagePaths(forbidden), forbidden);
 });
 
-const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+const manifest: Record<string, unknown> & { private: boolean; files: string[] } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 
 test('what the package is made of is listed once, and holds every entry of package.json "files"', () => {
   assert.deepEqual([...CODE_FOLDERS], ['bin', 'toolkit']);
@@ -61,7 +61,8 @@ test('what the package is made of is listed once, and holds every entry of packa
   assert.deepEqual([CODE_FOLDERS, PACKAGE_ROOTS].map(Object.isFrozen), [true, true]);
   const entries = manifest.files.filter((entry) => !entry.startsWith('!'));
   assert.deepEqual(entries, ['bin/', 'toolkit/', 'content/', '.agents/skills/design-toolkit/', '.agents/skills/design-prototyping/', '.agents/agents/design-guardian.md']);
-  assert.deepEqual(entries.filter((entry) => !inPackage(entry) || !PACKAGE_ROOTS.includes(entry.split('/')[0])), []);
+  // split gives at least one part
+  assert.deepEqual(entries.filter((entry) => !inPackage(entry) || !PACKAGE_ROOTS.includes(entry.split('/')[0]!)), []);
 });
 
 test('the repository is private, so it cannot be published, and these keys of its manifest are published', () => {

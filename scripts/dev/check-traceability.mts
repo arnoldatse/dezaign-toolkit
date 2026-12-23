@@ -5,8 +5,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { citedRequirements, definedRequirements } from './lib/rules.mjs';
-import { testFiles } from './lib/files.mjs';
+import { citedRequirements, definedRequirements } from './lib/rules.mts';
+import { testFiles } from './lib/files.mts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const features = join(ROOT, 'docs', 'FEATURES.md');

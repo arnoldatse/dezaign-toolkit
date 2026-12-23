@@ -13,7 +13,7 @@ import { HttpPreviewServer } from '../../dist/toolkit/tools/details/http/preview
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
 import { compilerContract } from '../app/helpers/compiler-contract.mjs';
 import { alive, running, watched } from './helpers/typescript-package.mjs';
-import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
 
 const TOOLKIT = fileURLToPath(new URL('../../dist/toolkit', import.meta.url));
 const SOURCE = { path: 'ui/a.ts', text: 'export const a: number = 1;\n' };

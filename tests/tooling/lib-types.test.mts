@@ -6,11 +6,11 @@ import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runTsc } from '../../scripts/dev/lib/tsc.mjs';
+import { runTsc } from '../../scripts/dev/lib/tsc.mts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-const source = (design) => `import type { DesignConfig, DesignEntry } from './core/design-config.js';
+const source = (design: string) => `import type { DesignConfig, DesignEntry } from './core/design-config.js';
 import type { DiagramNode } from './core/diagram.js';
 import { entryOfPath } from './core/spaces.js';
 import type { WireframeElement } from './core/wireframe.js';

@@ -54,7 +54,7 @@ Es eignet sich auch, um eine Produktidee zu testen, sie zu prototypen und klickb
 
 ## So sieht es aus
 
-Screenshots des Toolkits bei der Arbeit an seinem Beispieldesign (erstellt mit `node scripts/readme-images.mjs`). Die Anwendung darin ist ein Beispiel.
+Screenshots des Toolkits bei der Arbeit an seinem Beispieldesign (erstellt mit `node scripts/readme-images.mts`). Die Anwendung darin ist ein Beispiel.
 
 **Das Board**: jede Seite und Komponente, live, mit Status und offenen Kommentaren; ziehen zum Verschieben, Mausrad zum Zoomen.
 

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { DIST, EXAMPLE, childEnvironment, makeTempFolder } from './helpers/design-fixture.mjs';
+import { DIST, EXAMPLE, childEnvironment, makeTempFolder } from './helpers/design-fixture.mts';
 
 const { version } = JSON.parse(readFileSync(join(DIST, 'package.json'), 'utf8'));
 const REFUSAL = 'dezaign: no design found in this folder nor in the ones above: name its folder with dezaign --content <folder> <command> (in the scripts of package.json too), or create a design with dezaign init\n';

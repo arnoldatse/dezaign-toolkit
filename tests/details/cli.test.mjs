@@ -25,7 +25,7 @@ import { CheckCommentAnchorsUseCase, ReanchorCommentUseCase } from '../../dist/t
 import { withCleanup } from '../../dist/toolkit/tools/app/shared/cleanup.mjs';
 import { composeDesign } from '../../dist/toolkit/tools/details/composition.mjs';
 import { ScriptedPrompt } from '../app/helpers/scripted-prompt.mjs';
-import { makeDesignCopy, makeGit, hasGit, childEnvironment, FIXTURES } from '../e2e/helpers/design-fixture.mjs';
+import { makeDesignCopy, makeGit, hasGit, childEnvironment, FIXTURES } from '../e2e/helpers/design-fixture.mts';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DIST = join(ROOT, 'dist');

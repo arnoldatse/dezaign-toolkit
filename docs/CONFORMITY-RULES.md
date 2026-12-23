@@ -10,7 +10,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: what a script of `scripts/dev/` decides (which layer a file is in, what a layer may import, which package files are allowed, which format problems a file has) is a pure function in `scripts/dev/lib/` that takes text or paths and returns values; the script only reads the files, calls the function and prints. Each function has tests in `tests/tooling/` with exact literal expectations, and its file is in `tests/coverage-scope.json`.
 - **Risk**: a check that is only a script cannot be tested without running the whole repository, so it silently stops checking (a wrong regular expression, a path that no longer matches) and L1 stays green.
-- **Scope**: `scripts/dev/*.mjs` and `scripts/dev/lib/*.mjs`.
+- **Scope**: `scripts/dev/*.mts` and `scripts/dev/lib/*.mts`.
 - **Check**: review; `npm run coverage` fails under 90 % on a listed file; a new rules file that is not in `tests/coverage-scope.json` is a finding.
 - **Source**: the tooling review of DT-18 (2026-12-18), applied to `rules.mjs` and `layers.mjs`.
 
@@ -18,7 +18,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a check on the content of the npm package, of `package.json` `files` or of `.gitignore` says what is allowed (the shipped paths) and flags everything else; it never lists what is forbidden. A new file is therefore refused until a ticket allows it.
 - **Risk**: a deny-list lets a new development file (a skill, an agent, a note) reach the public package or repository the day nobody thought to add it to the list.
-- **Scope**: `forbiddenPackagePaths` in `scripts/dev/lib/rules.mjs`, the `files` list of `package.json`, the ignore rules of `.gitignore`.
+- **Scope**: `forbiddenPackagePaths` in `scripts/dev/lib/rules.mts`, the `files` list of `package.json`, the ignore rules of `.gitignore`.
 - **Check**: `npm run check:dev` (package check on `npm pack --dry-run`); review of any change of these three places.
 - **Source**: the tooling review of DT-18 (2026-12-18).
 
@@ -32,10 +32,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-04 — Every `import()` in a layer is a lone string literal, or it is reported
 
-- **Rule**: in a file of a layer (`scripts/dev/lib/layers.mjs`), a dynamic `import(` takes one string literal (alone, or followed by import attributes) and is then checked like a static import; any other argument (a variable, a concatenation, a template with a hole, a condition, nothing) is reported as computed. A concatenation of literals counts as computed.
+- **Rule**: in a file of a layer (`scripts/dev/lib/layers.mts`), a dynamic `import(` takes one string literal (alone, or followed by import attributes) and is then checked like a static import; any other argument (a variable, a concatenation, a template with a hole, a condition, nothing) is reported as computed. A concatenation of literals counts as computed.
 - **Risk**: a computed specifier cannot be resolved, so a file can reach a forbidden layer or a `node:` module without the layer check seeing it.
 - **Scope**: every file of `toolkit/tools/{core,app,details}/` and `toolkit/lib/{core,app,details}/`.
-- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`); the cases are pinned in `tests/tooling/layers.test.mjs`.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mts`); the cases are pinned in `tests/tooling/layers.test.mts`.
 - **Source**: the guardians' round 1 on DT-19a unit 0 (2026-12-18).
 
 ### CR-05 — A core or an app never reads the clock or randomness
@@ -43,7 +43,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a file of `toolkit/tools/{core,app}/` or `toolkit/lib/{core,app}/` never calls `new Date()` without an argument, `Date.now(` or `Math.random(`; the date, the time or the random value comes in as a parameter (the `Clock` port of ADR-0001 D6, a function argument in a core).
 - **Risk**: a hidden clock makes a pure rule return a different result on each call, untestable with exact literals, and it bypasses the port.
 - **Scope**: `toolkit/tools/core`, `toolkit/tools/app`, `toolkit/lib/core`, `toolkit/lib/app`.
-- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`); the cases are pinned in `tests/tooling/layers.test.mjs`.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mts`); the cases are pinned in `tests/tooling/layers.test.mts`.
 - **Source**: the guardians' round 1 on DT-19a unit 1 (2026-12-18): `normalize` of the wireframe and the diagram took today's date itself.
 
 ### CR-06 — A wrapper converts only the expected error
@@ -107,7 +107,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mts`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
 - **Risk**: features that import each other become one block (a change in one breaks the other), and the copies of a helper drift (one keeps the CRLF of a file, another loses it).
 - **Scope**: `toolkit/tools/app/`.
-- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mjs`: an app feature that imports another feature at runtime is reported; pinned in `tests/tooling/layers.test.mjs`); review for the copies.
+- **Check**: `npm run check:dev` (`scripts/dev/check-layers.mts`: an app feature that imports another feature at runtime is reported; pinned in `tests/tooling/layers.test.mts`); review for the copies.
 - **Source**: the guardians' round 1 on DT-19a unit 2 (clean architecture To fix 1, conformity T3).
 
 ### CR-14 — An injected use case is typed by its real class, and one test wires the real one
@@ -282,13 +282,13 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a script of `scripts/dev/`, or a command of `toolkit/tools/`, that prints a report sets `process.exitCode` and ends by itself; it never calls `process.exit` right after writing. A remaining `process.exit` follows one short line at most, or passes on the status of a child process that wrote to the terminal itself.
 - **Risk**: on a pipe the end of the report is lost, so the CI hides what failed.
-- **Scope**: `scripts/dev/*.mjs`, `toolkit/tools/*.mts`. Still to change, in a Debt ticket (check first that nothing is left open): `toolkit/tools/check.mts`, `toolkit/tools/deliver.mts`.
-- **Check**: `grep -n "process.exit(" scripts/dev/*.mjs toolkit/tools/*.mts`; `tests/tooling/layers.test.mjs` and `tests/e2e/cli.test.mjs` (`migrate`) pin a report over 64 KB.
+- **Scope**: `scripts/dev/*.mts`, `toolkit/tools/*.mts`. Still to change, in a Debt ticket (check first that nothing is left open): `toolkit/tools/check.mts`, `toolkit/tools/deliver.mts`.
+- **Check**: `grep -n "process.exit(" scripts/dev/*.mts toolkit/tools/*.mts`; `tests/tooling/layers.test.mts` and `tests/e2e/cli.test.mjs` (`migrate`) pin a report over 64 KB.
 - **Source**: the reliability and conformity guardians' round 2 on DT-19a unit 0 (2026-12-22).
 
 ### CR-36 — A test that starts a program removes the inherited `GIT_*` variables
 
-- **Rule**: a test or a test helper that starts a program (the toolkit, git), or gives an environment to a command that starts one, removes the inherited variables whose name starts with `GIT_`, in any case, then adds the ones the test gives (`childEnvironment` of `tests/e2e/helpers/design-fixture.mjs`).
+- **Rule**: a test or a test helper that starts a program (the toolkit, git), or gives an environment to a command that starts one, removes the inherited variables whose name starts with `GIT_`, in any case, then adds the ones the test gives (`childEnvironment` of `tests/e2e/helpers/design-fixture.mts`).
 - **Risk**: a test started by git (a hook, `rebase --exec`) has `GIT_DIR` set to the real repository, and its `git init`, `add` and `commit` work there instead of on the throw-away copy.
 - **Scope**: `tests/**`.
 - **Check**: review; `tests/e2e/deliver.test.mjs` pins the helper.
@@ -306,24 +306,24 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a conversion to TypeScript adds no `?.`, `??`, guard or default: the type is corrected, not the code.
 - **Risk**: malformed data of an existing design would give another error or none, a change of behavior nobody asked for.
-- **Scope**: every converted file of `bin/` and `toolkit/`.
-- **Check**: `node scripts/dev/compare-emit.mjs <base-ref>` shows no difference but the parentheses of a removed cast; review.
+- **Scope**: every converted file of `bin/`, `toolkit/`, `scripts/` and `tests/`.
+- **Check**: `node scripts/dev/compare-emit.mts <base-ref>` shows no difference but the parentheses of a removed cast; review.
 - **Source**: the plan DT-42 (2026-12-22), section 2.8.
 
 ### CR-39 — JSON gets its type once, where it is parsed
 
 - **Rule**: a parsed JSON value is typed at the `JSON.parse` or `parsedJson` call (`const design: DesignConfig = JSON.parse(text)`, `const file: CommentsFile = parsedJson(path, text)`), not cast again further on.
 - **Risk**: casts spread through the code can disagree, and hide a wrong shape.
-- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Scope**: the TypeScript of `bin/`, `toolkit/`, `scripts/` and `tests/`.
 - **Check**: review.
 - **Source**: the plan DT-42 (2026-12-22), section 2.8.
 
 ### CR-40 — Import specifiers use the output extension
 
-- **Rule**: a TypeScript file imports `./x.mjs` or `./x.js`, the name of the compiled file.
+- **Rule**: a TypeScript file imports `./x.mjs` or `./x.js`, the name of the compiled file. Exception: between the files of `scripts/` and `tests/`, which Node runs from their sources and nothing compiles, an import names the source (`./x.mts`); an import of `dist/` keeps `.mjs` or `.js`.
 - **Risk**: a source extension in a specifier breaks the shipped file or changes a public URL.
-- **Scope**: the TypeScript of `bin/` and `toolkit/`.
-- **Check**: the build (`npm run build`) and the tests on `dist/`; review.
+- **Scope**: the TypeScript of `bin/`, `toolkit/`, `scripts/` and `tests/`.
+- **Check**: the build (`npm run build`), the tests on `dist/` and the type check (`npm run check:types`); review.
 - **Source**: the plan DT-42 (2026-12-22), section 2.8.
 
 ### CR-41 — Nothing compiled is written next to a source
@@ -331,31 +331,31 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the compiler writes to a temporary folder and `dist/` only.
 - **Risk**: a compiled file beside its source goes stale, and agents read the wrong one.
 - **Scope**: `scripts/dev/`, the tsconfig files.
-- **Check**: the build refuses a JavaScript and a TypeScript file with the same output; `tsconfig.build.json` has `noEmit`, so a run of `tsc` by hand writes nothing (`tests/tooling/build.test.mjs`); `git status` after a build.
+- **Check**: the build refuses a JavaScript and a TypeScript file with the same output; `tsconfig.build.json` has `noEmit`, so a run of `tsc` by hand writes nothing (`tests/tooling/build.test.mts`); `git status` after a build.
 - **Source**: the plan DT-42 (2026-12-22), section 2.8.
 
 ### CR-42 — What the package ships is listed once
 
-- **Rule**: what the npm package is made of is written in `scripts/dev/lib/rules.mjs` and every tool reads it there.
+- **Rule**: what the npm package is made of is written in `scripts/dev/lib/rules.mts` and every tool reads it there.
 - **Risk**: a path missing from one copy is silently not published.
 - **Scope**: `scripts/dev/`, `package.json` `files`.
-- **Check**: a tooling test compares the lists with the entries of `files` (`tests/tooling/rules.test.mjs`).
+- **Check**: a tooling test compares the lists with the entries of `files` (`tests/tooling/rules.test.mts`).
 - **Source**: the conformity guardian, 2026-12-22, DT-42a U0.
 
 ### CR-43 — A script that filters or gates is tested by running it
 
 - **Rule**: a script of `scripts/dev/` that filters (which files it reads) or gates (whether it goes on after a failure) has a test that runs the script itself, with a fixture that each branch of the gate changes.
 - **Risk**: a tested rule that the script does not call, or calls with an old filter, lets a check stop silently while L1 stays green.
-- **Scope**: `scripts/dev/*.mjs`.
+- **Scope**: `scripts/dev/*.mts`.
 - **Check**: review by the test guardian; `tests/tooling/`.
 - **Source**: the test guardian, 2026-12-22, DT-42a U0.
 
 ### CR-44 — Every call on `dist/` is tried again while the file is busy
 
-- **Rule**: every call of a development tool that reads or changes `dist/` goes through `whenFree` (`scripts/dev/lib/build.mjs`).
+- **Rule**: every call of a development tool that reads or changes `dist/` goes through `whenFree` (`scripts/dev/lib/build.mts`).
 - **Risk**: on Windows another build or a reader makes a call fail for a moment with `EPERM` or `EBUSY`.
 - **Scope**: `scripts/dev/`.
-- **Check**: review of the `*Sync` calls of `scripts/dev/build.mjs`.
+- **Check**: review of the `*Sync` calls of `scripts/dev/build.mts`.
 - **Source**: the reliability guardian, 2026-12-22, DT-42a U0.
 
 ### CR-45 — A public address kept by a façade has a test that aims at the façade
@@ -400,7 +400,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: an `as` or a `!` is kept only if compilation fails without it, or if it replaces an `any` or makes a returned type precise.
 - **Risk**: a useless assertion hides a future type error and makes a reader think there is a risk.
-- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Scope**: the TypeScript of `bin/`, `toolkit/`, `scripts/` and `tests/`.
 - **Check**: review; remove the assertion on a copy and run `tsc` again.
 - **Source**: the conformity guardian, 2026-12-22, DT-42b U2.
 
@@ -408,7 +408,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a type parameter of a function appears in its parameters too, not only in what it returns.
 - **Risk**: the caller names the type it wants and gets it unchecked: an assertion the searches of CR-49 do not see.
-- **Scope**: the TypeScript of `bin/` and `toolkit/`.
+- **Scope**: the TypeScript of `bin/`, `toolkit/`, `scripts/` and `tests/`.
 - **Check**: review.
 - **Source**: the conformity guardian, 2026-12-22, DT-42b U3.
 
@@ -777,7 +777,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: an unquoted value of the header of a shipped skill or agent holds no colon followed by a space (nor ends with a colon) and no space followed by `#`, and starts with no YAML indicator (`[ ] { } & * ! | > % @`, backtick, comma); a quoted value ends with its quote.
 - **Risk**: a tool that reads YAML strictly ignores the whole file without saying so.
 - **Scope**: `.agents/`.
-- **Check**: `tests/tooling/shipped-headers.test.mjs`.
+- **Check**: `tests/tooling/shipped-headers.test.mts`.
 - **Source**: the conformity guardian's round 1 on DT-42d-2 (2026-12-23).
 
 ### CR-97 — What a long plan went through is read again when it is written
@@ -867,3 +867,27 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app`.
 - **Check**: a test with a damaged file: the project is unchanged, and a second run succeeds once the file is corrected.
 - **Source**: the reliability guardian's round 1 on DT-113 unit app (2026-12-23).
+
+### CR-108 — A fake of a port declares that it implements it
+
+- **Rule**: a fake of a port written in TypeScript declares `implements <Port>`, the port imported with `import type`.
+- **Risk**: a port changes, the fake keeps the old shape and the tests of the use cases stay green against a port that no longer exists (CR-16).
+- **Scope**: the fakes of `tests/`.
+- **Check**: the type check (`npm run check:types`); review that the clause is there.
+- **Source**: the plan DT-42e (2026-12-23), section 2.7.
+
+### CR-109 — A subclass redeclares a field of its parent only with `declare`
+
+- **Rule**: a class never declares again a field its parent declares, but with `declare` (a narrower type, no value).
+- **Risk**: Node removes the types and keeps the field, so the subclass resets the parent's value to `undefined`.
+- **Scope**: `scripts/`, `tests/`.
+- **Check**: the type check (`useDefineForClassFields` in `tsconfig.dev.json`: TS2612).
+- **Source**: the plan DT-42e (2026-12-23), section 2.5.
+
+### CR-110 — Test data that breaks its type says so where it is declared
+
+- **Rule**: deliberately malformed data is cast `as unknown as <Type>` at its declaration, with a short comment saying what is wrong; a forbidden argument in one call has `// @ts-expect-error: <what is wrong>` above it. A missing field is never added to satisfy a type.
+- **Risk**: a reader takes the fault for a mistake and corrects it, or a field added to please the compiler changes what the test proves.
+- **Scope**: `tests/`.
+- **Check**: review.
+- **Source**: the plan DT-42e (2026-12-23), section 2.4.

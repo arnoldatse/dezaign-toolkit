@@ -1,19 +1,19 @@
-// The build (scripts/dev/build.mjs, its rules in scripts/dev/lib/build.mjs) and the emit comparison (compare-emit.mjs), run as
+// The build (scripts/dev/build.mts, its rules in scripts/dev/lib/build.mts) and the emit comparison (compare-emit.mts), run as
 // real processes on small repositories in temporary folders, with the real tsconfig files.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { ATTEMPTS, BUSY, STALE_AFTER, TSC_TIMEOUT, compilationFailure, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, isTypeSource, javaScriptPath, leftOver, publishedManifest, isStaleTempFolder, removeStaleTempFolders, syncPlan, unwantedFolders, whenFree, writtenTwice } from '../../scripts/dev/lib/build.mjs';
-import { childEnvironment, hasGit, makeGit, makeTempFolder } from '../e2e/helpers/design-fixture.mjs';
-import { ROOT, repository, runScript, scriptEnvironment, write } from './helpers/repository.mjs';
+import { ATTEMPTS, BUSY, STALE_AFTER, TSC_TIMEOUT, compilationFailure, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, isTypeSource, javaScriptPath, leftOver, publishedManifest, isStaleTempFolder, removeStaleTempFolders, syncPlan, unwantedFolders, whenFree, writtenTwice } from '../../scripts/dev/lib/build.mts';
+import { childEnvironment, hasGit, makeGit, makeTempFolder } from '../e2e/helpers/design-fixture.mts';
+import { ROOT, repository, runScript, scriptEnvironment, write } from './helpers/repository.mts';
 
-const BUILD = join(ROOT, 'scripts', 'dev', 'build.mjs');
-const COMPARE = join(ROOT, 'scripts', 'dev', 'compare-emit.mjs');
+const BUILD = join(ROOT, 'scripts', 'dev', 'build.mts');
+const COMPARE = join(ROOT, 'scripts', 'dev', 'compare-emit.mts');
 const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 /** The files of the smallest repository with no TypeScript. */
-const PLAIN = {
+const PLAIN: Record<string, string> = {
   'bin/x.mjs': '#!/usr/bin/env node\nconsole.log(1);\n',
   'toolkit/lib/plain.js': 'export const plain  =  1;\n',
   'toolkit/lib/style.css': 'a { b: c; }\n',
@@ -37,10 +37,10 @@ const TYPED = {
 };
 
 /** Texts of the toolkit: the keys and two languages, in the form of the real ones. */
-const keysSource = (...keys) => `export const StringKeys = {\n${keys.map((key) => `  '${key}': '${key}',\n`).join('')}} as const;
+const keysSource = (...keys: string[]) => `export const StringKeys = {\n${keys.map((key) => `  '${key}': '${key}',\n`).join('')}} as const;
 export type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];
 export type StringsType = Record<StringKeys, string>;\n`;
-const textsSource = (lang, texts) => `import type { StringsType } from './keys.js';
+const textsSource = (lang: string, texts: Record<string, string>) => `import type { StringsType } from './keys.js';
 const ${lang}: StringsType = {
 ${Object.entries(texts).map(([key, value]) => `  '${key}': '${value}',\n`).join('')}};
 export default ${lang};\n`;
@@ -50,19 +50,19 @@ const TEXTS = {
   'toolkit/lib/i18n/fr.ts': textsSource('fr', { 'b.title': "L\\'été", 'a.count': '{n} éléments' }),
 };
 
-const build = (root) => {
+const build = (root: string) => {
   const { status, output } = runScript(BUILD, [root]);
   return { status, output };
 };
-const built = (root) => assert.deepEqual(build(root), { status: 0, output: '' });
-const listed = (root, kind) => readdirSync(join(root, 'dist'), { recursive: true, withFileTypes: true })
+const built = (root: string) => assert.deepEqual(build(root), { status: 0, output: '' });
+const listed = (root: string, kind?: 'folders') => readdirSync(join(root, 'dist'), { recursive: true, withFileTypes: true })
   .filter((entry) => (kind === 'folders' ? entry.isDirectory() : entry.isFile()))
   .map((entry) => join(entry.parentPath, entry.name).slice(join(root, 'dist').length + 1).split('\\').join('/'))
   .sort();
-const read = (root, path) => readFileSync(join(root, path), 'utf8');
-const leftovers = (root) => readdirSync(root).filter((name) => name.startsWith('.dist-tmp-'));
+const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
+const leftovers = (root: string) => readdirSync(root).filter((name) => name.startsWith('.dist-tmp-'));
 
-const startBuild = (root) => new Promise((done) => {
+const startBuild = (root: string) => new Promise((done) => {
   const child = spawn(process.execPath, [BUILD, root], { env: scriptEnvironment(), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
@@ -231,7 +231,7 @@ describe('the build', () => {
 
   test('a link inside dist/ is removed without touching its target, a link where a folder goes too', () => repository(PLAIN, (root) => {
     const target = makeTempFolder();
-    const links = [join(root, 'dist', 'stray'), join(root, 'dist', 'toolkit')];
+    const links: [string, string] = [join(root, 'dist', 'stray'), join(root, 'dist', 'toolkit')];
     try {
       write(target.dir, { 'keep.txt': 'kept' });
       built(root);
@@ -273,7 +273,7 @@ describe('the build', () => {
   }));
 
   test('a run of tsc by hand with the build project writes nothing beside the sources', () => repository({ ...PLAIN, ...TYPED }, (root) => {
-    const entries = () => readdirSync(root, { recursive: true }).filter((path) => !path.startsWith('node_modules')).sort();
+    const entries = () => (readdirSync(root, { recursive: true }) as string[]).filter((path) => !path.startsWith('node_modules')).sort();
     const before = entries();
     const result = spawnSync(process.execPath, [TSC, '-p', 'tsconfig.build.json'], { cwd: root, encoding: 'utf8', env: scriptEnvironment() });
     assert.deepEqual([result.status, result.stdout], [0, '']);
@@ -281,14 +281,14 @@ describe('the build', () => {
   }));
 
   test('a DOM or Node global in any core or in the app is refused', () => {
-    const files = {};
-    const expected = [];
+    const files: Record<string, string> = {};
+    const expected: [path: string, code: string][] = [];
     for (const folder of ['toolkit/lib/core', 'toolkit/tools/core', 'toolkit/tools/app']) {
       for (const [name, text, code] of [
         ['env', 'export const home = (): unknown => process.env;\n', 'TS2591'],
         ['path', "import { join } from 'node:path';\nexport const joined: unknown = join;\n", 'TS2591'],
         ['dom', 'export const title = (): string => document.title;\n', 'TS2584'],
-      ]) {
+      ] as [name: string, text: string, code: string][]) {
         files[`${folder}/${name}.mts`] = text;
         expected.push([`${folder}/${name}.mts`, code]);
       }
@@ -321,13 +321,13 @@ describe('the build', () => {
   }));
 
   test('without the compiler the build says to run npm ci', () => repository({ ...PLAIN, ...TYPED }, (root) => {
-    const result = runScript(join(root, 'scripts', 'dev', 'build.mjs'));
+    const result = runScript(join(root, 'scripts', 'dev', 'build.mts'));
     assert.deepEqual([result.status, result.output], [1, 'Build: TypeScript is not installed; run npm ci first\n']);
   }, { copied: ['scripts/dev'], modules: false }));
 
   test('builds started together while dist/ holds folders to remove all succeed', () => repository(PLAIN, async (root) => {
     built(root);
-    const stray = {};
+    const stray: Record<string, string> = {};
     for (let index = 0; index < 40; index += 1) stray[`dist/old${index}/a/b/c.js`] = 'x';
     write(root, stray);
     const results = await Promise.all([1, 2, 3, 4, 5, 6].map(() => startBuild(root)));
@@ -379,7 +379,7 @@ describe('the rules of the build', () => {
 
   test('what is still wrong in dist/: each kind of difference, or nothing', () => {
     const wanted = new Map([['a/b', '1']]);
-    const found = (files, folders = ['a']) => ({ files: new Map(files), folders });
+    const found = (files: [string, string][], folders = ['a']) => ({ files: new Map(files), folders });
     assert.equal(leftOver(wanted, found([['a/b', '1']])), null);
     assert.equal(leftOver(wanted, found([])), 'Build: dist/ is not what was built: a/b');
     assert.equal(leftOver(wanted, found([['a/b', '2']])), 'Build: dist/ is not what was built: a/b');
@@ -389,8 +389,9 @@ describe('the rules of the build', () => {
   });
 
   test('a busy file is tried again with a longer pause each time, and the other errors are thrown at once', () => {
-    const failing = (code, failures) => {
-      const state = { calls: 0, pauses: [] };
+    const failing = (code: string, failures: number) => {
+      // error and run are set right below
+      const state = { calls: 0, pauses: [] as number[] } as { calls: number; pauses: number[]; error: Error; run: () => string };
       state.error = Object.assign(new Error(code), { code });
       state.run = () => whenFree(() => {
         state.calls += 1;
@@ -418,13 +419,13 @@ describe('the rules of the build', () => {
   test('a temporary folder is stale after one hour, not on the limit, and only a temporary folder', () => {
     assert.equal(STALE_AFTER, 3_600_000);
     const now = 1000 + STALE_AFTER;
-    assert.deepEqual([['.dist-tmp-old', 999], ['.dist-tmp-limit', 1000], ['toolkit', 0]].map(([name, modified]) => isStaleTempFolder(name, modified, now)), [true, false, false]);
+    assert.deepEqual(([['.dist-tmp-old', 999], ['.dist-tmp-limit', 1000], ['toolkit', 0]] as [string, number][]).map(([name, modified]) => isStaleTempFolder(name, modified, now)), [true, false, false]);
   });
 
   // the folders of a root in memory: the names listed, the time of each (none: gone meanwhile), the removals refused
-  const cleanUp = ({ names, gone = [], refused = [], unreadable = false }) => {
-    const removed = [];
-    const warnings = [];
+  const cleanUp = ({ names, gone = [], refused = [], unreadable = false }: { names: string[]; gone?: string[]; refused?: string[]; unreadable?: boolean }) => {
+    const removed: string[] = [];
+    const warnings: string[] = [];
     removeStaleTempFolders({
       list: () => {
         if (unreadable) throw new Error('EACCES root');
@@ -462,7 +463,7 @@ describe('the rules of the build', () => {
   });
 
   test('the folders each tsconfig compiles', () => {
-    const include = (name) => JSON.parse(readFileSync(join(ROOT, name), 'utf8')).include;
+    const include = (name: string) => (JSON.parse(readFileSync(join(ROOT, name), 'utf8')) as { include: string[] }).include;
     assert.deepEqual(include('tsconfig.build.json'), ['bin', 'toolkit', 'types']);
     assert.deepEqual(include('tsconfig.pure.json'), ['toolkit/lib/core', 'toolkit/tools/core', 'toolkit/tools/app', 'types/pure-globals.d.ts']);
   });
@@ -492,11 +493,11 @@ describe('the rules of the build', () => {
 
 describe('the emit comparison', { skip: hasGit ? false : 'git is not installed' }, () => {
   const OLD = '/** @param {number} value */\nexport const double = (value) => value * 2;\n';
-  const compare = (root, ...args) => {
+  const compare = (root: string, ...args: string[]) => {
     const result = spawnSync(process.execPath, [COMPARE, ...args, root], { encoding: 'utf8', env: childEnvironment() });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
-  const converted = (typed, work) => repository({ 'toolkit/lib/core/a.js': OLD }, (root) => {
+  const converted = <T,>(typed: string, work: (root: string) => T) => repository({ 'toolkit/lib/core/a.js': OLD }, (root) => {
     const git = makeGit({ GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test' });
     git(root, 'init', '--quiet');
     git(root, 'add', 'toolkit');
@@ -532,9 +533,25 @@ describe('the emit comparison', { skip: hasGit ? false : 'git is not installed' 
     assert.deepEqual(compare(root, 'HEAD'), { status: 0, stderr: '', stdout: 'compare-emit: 1 file(s) compared, 0 differ\n' });
   }));
 
+  test('the scripts and the tests are compared too, an import of a .mts as one of its .mjs; the fixtures are left out', () => repository({
+    'scripts/a.mjs': OLD, 'tests/core/b.test.mjs': "import { double } from '../../scripts/a.mjs';\nexport const four = double(2);\n",
+  }, (root) => {
+    const git = makeGit({ GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test' });
+    git(root, 'init', '--quiet');
+    git(root, 'add', 'scripts', 'tests');
+    git(root, 'commit', '--quiet', '-m', 'before');
+    for (const path of ['scripts/a.mjs', 'tests/core/b.test.mjs']) rmSync(join(root, path));
+    write(root, {
+      'scripts/a.mts': 'export const double = (value: number): number => value * 2;\n',
+      'tests/core/b.test.mts': "import { double } from '../../scripts/a.mts';\nexport const four: number = double(2);\n",
+      'tests/fixtures/c.mts': 'export const c: number = 1;\n',
+    });
+    assert.deepEqual(compare(root, 'HEAD'), { status: 0, stderr: '', stdout: 'compare-emit: 2 file(s) compared, 0 differ\n' });
+  }));
+
   test('the base must be named', () => {
     const result = spawnSync(process.execPath, [COMPARE], { encoding: 'utf8', env: childEnvironment() });
-    assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', 'Usage: node scripts/dev/compare-emit.mjs <base-ref> [root]\n']);
+    assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', 'Usage: node scripts/dev/compare-emit.mts <base-ref> [root]\n']);
   });
 
   test('a git that does not answer stops the comparison: a file is never taken for a new one', () => repository({}, (root) => {

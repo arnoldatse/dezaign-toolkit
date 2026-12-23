@@ -1,13 +1,13 @@
 // The layer check of L1 (development tool, not shipped): the files of toolkit/tools/ and toolkit/lib/ that are in a layer
-// (core, app, details) import only what their layer may import. The rules are in lib/layers.mjs (plan DT-19, decision D3).
-//   node scripts/dev/check-layers.mjs [root]      root: the repository to check (default: this one)
+// (core, app, details) import only what their layer may import. The rules are in lib/layers.mts (plan DT-19, decision D3).
+//   node scripts/dev/check-layers.mts [root]      root: the repository to check (default: this one)
 // The sources are read, not dist/: JavaScript and TypeScript, declaration files left out.
 // It passes while no layer folder exists yet.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slashed, walk } from './lib/files.mjs';
-import { checkLayers, isLayerSource } from './lib/layers.mjs';
+import { slashed, walk } from './lib/files.mts';
+import { checkLayers, isLayerSource } from './lib/layers.mts';
 
 const ROOT = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../..', import.meta.url));
 const files = ['toolkit/tools', 'toolkit/lib']
