@@ -433,20 +433,22 @@ test('init refuses before it writes anything: a cloned toolkit, a design that is
   assert.deepEqual(word.runner.calls, []);
 });
 
-test('init --dir uses another folder, written as the user wrote it in every text; `./design` is the folder design', async () => {
+test('init --dir uses another folder, written as the user wrote it in the messages and the note; `./design` is the folder design', async () => {
   const w = world();
   await init(w, '--yes', '--no-install', '--dir', 'ui-design///');
   assert.equal(w.project.paths().includes('ui-design/design.json'), true);
   assert.equal(w.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\nui-design/*/screenshots/*\nui-design/**/.dezaign-*\nui-design/node_modules/\n');
-  // the folder is reached by its normalised path (no `.` segment, `/` for a backslash); the texts keep the raw value
+  // the folder is reached by its normalised path (no `.` segment, `/` for a backslash), as in the .gitignore; `dir` keeps the raw value
   const dotted = world();
   const result = await init(dotted, '--yes', '--no-install', '--dir', '.\\ui//./design/');
   assert.equal(result.dir, '.\\ui//./design');
   assert.equal(dotted.project.paths().includes('ui/design/design.json'), true);
-  assert.equal(dotted.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\n.\\ui//./design/*/screenshots/*\nui/design/**/.dezaign-*\n.\\ui//./design/node_modules/\n');
+  // git applies no rule that starts with `./` or holds `\`: the three lines name the normalised path
+  assert.equal(dotted.project.text('.gitignore'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\nui/design/*/screenshots/*\nui/design/**/.dezaign-*\nui/design/node_modules/\n');
   const plain = world();
   assert.equal((await init(plain, '--yes', '--no-install', '--dir', './design')).dir, './design');
   assert.equal(plain.project.paths().includes('design/design.json'), true);
+  assert.equal(plain.project.text('.gitignore'), IGNORE_INSIDE);
 });
 
 test('a --dir that leaves the repository is refused with setup-dir before anything is read or written, by init and by adopt', async () => {
@@ -693,6 +695,18 @@ test('adopt removes the rule of the cloned layout from the .gitignore, and warns
   const none = world({ project: cloned() });
   await adopt(none, '--yes', '--no-install', '--root');
   assert.equal(none.project.text('.gitignore'), IGNORE_ROOT);
+});
+
+test('adopt --dir ./design finds the rule of the cloned layout by the normalised path, and warns when the .gitignore still names it', async () => {
+  const w = world({ project: { ...cloned(), '.gitignore': 'design/content/*/screenshots/*\n./design/content/other\n' } });
+  await adopt(w, '--yes', '--root', '--no-install', '--dir', './design');
+  assert.equal(w.output.lines[1], '.gitignore still names design/content/: look at those lines.');
+  assert.equal(w.project.text('.gitignore'), `./design/content/other\n\n${IGNORE_ROOT}`);
+  // a line naming the folder by its path only
+  const plain = world({ project: { ...cloned(), '.gitignore': 'design/content/other\n' } });
+  await adopt(plain, '--yes', '--root', '--no-install', '--dir', './design');
+  assert.equal(plain.output.lines[1], '.gitignore still names design/content/: look at those lines.');
+  assert.equal(plain.project.text('.gitignore'), `design/content/other\n\n${IGNORE_ROOT}`);
 });
 
 test('adopt does its steps in the order of 0.1.x: it asks, moves the design, removes the copies, cleans the .gitignore, then writes the scripts, the skills and the agent', async () => {

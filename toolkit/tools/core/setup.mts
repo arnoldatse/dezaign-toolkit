@@ -227,23 +227,30 @@ export const keptScriptsLine = (kept: string[], command: string) => `Kept the pr
 /** A line of the report of what was done: the verb, the path (from the repository, with `/`), and a note. */
 export const reportLine = (verb: string, shown: string, note = '') => `  ${verb.padEnd(9)} ${shown}${note ? `  (${note})` : ''}`;
 
+/** A folder path as a .gitignore pattern names it: `[ ] * ?`, and a `#` or `!` at its start, are taken as written. */
+export const ignorePatternPath = (path: string) => path.replace(/[[\]*?]/g, '\\$&').replace(/^[#!]/, '\\$&');
 /**
- * The .gitignore lines the design needs and the text has not got. The rule of the private files is made from `path`
- * (designDirPath): git applies no rule that starts with `./` or holds `\\`, as `dir` may (the two other lines are those of 0.1.x).
+ * The .gitignore lines the design needs and the text has not got, made from `path` (designDirPath): git applies no rule that
+ * starts with `./` or holds `\\`, as the value of --dir may. The folder is escaped (ignorePatternPath).
  */
-export const missingIgnoreLines = (text: string, dir: string, inside: boolean, path: string) => [`${dir}/*/${ARCHITECTURE_LAYOUT.screenshots}/*`, joinPath(path, `**/${PRIVATE_FILES}`), ...(inside ? [`${dir}/node_modules/`] : [])].filter((line) => !text.split(/\r?\n/).includes(line));
+export function missingIgnoreLines(text: string, inside: boolean, path: string) {
+  const folder = ignorePatternPath(path);
+  const needed = [joinPath(folder, `*/${ARCHITECTURE_LAYOUT.screenshots}/*`), joinPath(folder, `**/${PRIVATE_FILES}`), ...(inside ? [joinPath(folder, 'node_modules/')] : [])];
+  const written = text.split(/\r?\n/);
+  return needed.filter((line) => !written.includes(line));
+}
 /** The .gitignore with the block of the missing lines added (after a blank line). */
 export function withIgnoreBlock(text: string, lines: string[], inside: boolean) {
   const block = `# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (${PRIVATE_FILES}) are never committed${inside ? '; the package of design/' : ''}\n${lines.join('\n')}\n`;
   return `${text}${text && !text.endsWith('\n') ? '\n' : ''}${text ? '\n' : ''}${block}`;
 }
-/** The .gitignore of a cloned design without the rule of the cloned layout (it matches nothing once adopted); `changed` tells whether a line went. */
-export function withoutClonedRule(ignore: string, dir: string) {
-  const text = ignore.split(/\r?\n/).filter((line) => line.trim() !== `${dir}/content/*/${ARCHITECTURE_LAYOUT.screenshots}/*`).join('\n');
+/** The .gitignore of a cloned design (`path`: designDirPath) without the rule of the cloned layout (it matches nothing once adopted); `changed` tells whether a line went. */
+export function withoutClonedRule(ignore: string, path: string) {
+  const text = ignore.split(/\r?\n/).filter((line) => line.trim() !== `${path}/content/*/${ARCHITECTURE_LAYOUT.screenshots}/*`).join('\n');
   return { text, changed: text !== ignore.replace(/\r\n/g, '\n') };
 }
 /** The line telling that the .gitignore still names the cloned layout. */
-export const staleIgnoreLine = (dir: string) => `.gitignore still names ${dir}/content/: look at those lines.`;
+export const staleIgnoreLine = (path: string) => `.gitignore still names ${path}/content/: look at those lines.`;
 
 /** The names of the skills folders of the toolkit are copied to: the .agents/ convention, and Claude Code's own. */
 export const skillTargets = (tools: AgentTool[]) => ['.agents/skills', ...(tools.includes('claude') ? ['.claude/skills'] : [])];
@@ -306,7 +313,7 @@ export function finishLines(dir: string, run: string, tools: AgentTool[], noted:
 /** What `skills` says when no agent tool is found. */
 export const noToolLine = () => 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.';
 
-/** The folder name asked by --dir, without its closing slashes (design by default). It is the text the messages, the .gitignore line and the note for the agents show; the scripts use its path (designDirPath). */
+/** The folder name asked by --dir, without its closing slashes (design by default). It is the text the messages and the note for the agents show; the scripts and the .gitignore lines use its path (designDirPath). */
 export const designDirOption = (value: string | undefined) => (value ?? PACKAGED_DESIGN_DIR).replace(/[\\/]+$/, '');
 
 /** The folder name asked by --dir as a path of the file ports: `/` for `\\`, no empty segment, no `.` ('' is the root of the repository). */

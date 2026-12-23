@@ -5,7 +5,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
-import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/design-fixture.mts';
+import { EXAMPLE, ROOT, hasGit, listFiles, makeGit, makeTempFolder, runCli } from './helpers/design-fixture.mts';
 
 const { version }: { version: string } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const ARGS = ['--yes', '--no-install'];
@@ -233,9 +233,21 @@ describe('init --dir: a folder inside the repository (0.1.x wrote wherever it wa
       '  created   design/package.json  (scripts serve, check… and the devDependency dezaign-toolkit)',
       '  created   .gitignore',
     ]);
-    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\n./design/*/screenshots/*\ndesign/**/.dezaign-*\n./design/node_modules/\n');
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\ndesign/*/screenshots/*\ndesign/**/.dezaign-*\ndesign/node_modules/\n');
     assert.deepEqual(listFiles(dir).filter((path) => path === 'design/design.json'), ['design/design.json']);
   }));
+
+  // `#` starts a comment and `[b]` is a class of characters unless the written line escapes them
+  for (const [asked, folder] of [['./design', 'design'], ['#design', '#design'], ['a[b]c', 'a[b]c']] as const) {
+    test(`--dir ${asked}: git ignores the screenshots, the private files and node_modules`, { skip: hasGit ? false : 'git is not installed' }, () => withTemp((dir) => {
+      const git = makeGit({ GIT_CONFIG_GLOBAL: join(dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' });
+      git(dir, 'init', '--quiet');
+      assert.equal(runCli(['init', '--empty', '--inside', '--dir', asked, ...ARGS], { cwd: dir }).status, 0);
+      const ignored = [`${folder}/ui/screenshots/home.png`, `${folder}/.dezaign-credentials`, `${folder}/node_modules/a/index.js`];
+      // check-ignore prints the paths it ignores among those asked, existing or not
+      assert.equal(git(dir, 'check-ignore', '--', ...ignored, `${folder}/design.json`), ignored.join('\n'));
+    }));
+  }
 });
 
 describe('skills', () => {
