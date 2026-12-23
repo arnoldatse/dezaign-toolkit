@@ -277,6 +277,61 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
   });
 });
 
+describe('deliver to an address that holds a user name and a token', { skip: hasGit ? false : 'git is not installed' }, () => {
+  test('neither what is said nor what is kept holds them, and an old record is cleaned', () => {
+    const work = makeTempFolder();
+    const copy = makeDesignCopy();
+    try {
+      const env = {
+        GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+        GIT_CONFIG_GLOBAL: join(work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+      };
+      const git = makeGit(env);
+      const bare = join(work.dir, 'remote.git');
+      const seed = join(work.dir, 'seed');
+      mkdirSync(bare);
+      mkdirSync(seed);
+      git(bare, 'init', '--bare', '--quiet', '-b', 'main');
+      git(seed, 'init', '--quiet', '-b', 'main');
+      writeFileSync(join(seed, 'README.md'), 'devs\n');
+      git(seed, 'add', '-A');
+      git(seed, 'commit', '--quiet', '-m', 'first');
+      git(seed, 'push', '--quiet', bare, 'main');
+      // git reads the address with the credentials as the folder of the bare repository: no network
+      const address = 'https://ana:s3cr3t@git.example.test/';
+      git(work.dir, 'config', '--file', env.GIT_CONFIG_GLOBAL, `url.${work.dir.split('\\').join('/')}/.insteadOf`, address);
+      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: `${address}remote.git`, base: 'main', folder: 'design' };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      const clean = 'https://git.example.test/remote.git';
+      const result = runCli(['deliver', 'ui', '--no-pr', '--yes'], { content: copy.dir, env });
+      const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
+      assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-3)], [0, '', [`Sending the branch ${branch}…`, `Branch ${branch} sent to ${clean} (no pull request, as asked).`, '']]);
+      assert.equal(result.stdout.match(/s3cr3t|\bana\b/g), null);
+      const file = join(copy.dir, '.delivery', 'ui.json');
+      const kept = readFileSync(file, 'utf8');
+      assert.deepEqual([JSON.parse(kept).repository, kept.match(/s3cr3t|\bana\b/g)], [clean, null]);
+      // the record as 0.1.x wrote it
+      writeFileSync(file, kept.replace(clean, `${address}remote.git`));
+      const again = runCli(['deliver', 'ui', '--no-pr', '--yes'], { content: copy.dir, env });
+      assert.deepEqual([again.status, again.stderr, again.stdout], [0, '', `ui: the user name, password or token of the repository address was removed from .delivery/ui.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.\nReading ${clean} (main) for ui…\nui: already delivered (branch ${branch}), waiting for its merge.\n`]);
+      assert.equal(readFileSync(file, 'utf8'), kept);
+      // a record cut short inside the address: Node would quote the line with the password
+      const cut = `{\n  "repository": "${address}remote.git`;
+      writeFileSync(file, cut);
+      for (const flags of [['--dry-run'], ['--no-pr', '--yes']]) {
+        const damaged = runCli(['deliver', 'ui', ...flags], { content: copy.dir, env });
+        assert.deepEqual([damaged.status, `${damaged.stdout}${damaged.stderr}`.match(/s3cr3t|\bana\b/g)], [1, null], flags.join(' '));
+        assert.equal(damaged.stderr, 'deliver: .delivery/ui.json is not valid JSON: restore it from git, or remove it. It may hold a user name, password or token of the repository address.\n');
+      }
+      assert.equal(readFileSync(file, 'utf8'), cut);
+    } finally {
+      copy.cleanup();
+      work.cleanup();
+    }
+  });
+});
+
 describe('deliver with npm\'s own --no-pr', { skip: hasGit ? false : 'git is not installed' }, () => {
   test('the branch is sent and no pull request is asked for', () => {
     const work = makeTempFolder();

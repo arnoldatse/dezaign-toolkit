@@ -9,20 +9,21 @@
 // the run ends (0.1.x left it behind after a refusal, with the repository address it holds).
 import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
 import {
-  NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
-  baselineText, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, confirmPrompt, copyChanged, countLine, deliverDryRunLine, deliveryBody, deliveryTitle,
+  NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PARTS, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
+  baselineText, baselineUnreadLine, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, cleanedBaseline, confirmPrompt, copyChanged, countLine, credentialsKeptLine, credentialsRemovedLine, deliverDryRunLine, deliveryBody, deliveryTitle,
   designFolder, differLines, differing, dryRunLines, emptiedLine, errorLinesOf, groupParts, hashInput, isEmptySummary, isDeliverable, isEmptiedByPull, isOwned, keptUnder, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
   openNotes, ownedAndAbsent, parseArguments, pullDryRunLine, pullQuestion, pullRequestOpenedLine, pullStoppedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
 import { withCleanup } from '../shared/cleanup.mjs';
 import type { Cleanup } from '../shared/cleanup.mjs';
-import { exists, filesUnder, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
+import { checkUtf8, exists, filesUnder, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import {
-  checkFailedError, copyChangedError, folderInTheWayError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
+  baselineDamagedError, checkFailedError, copyChangedError, folderInTheWayError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
   partUnreachableError, stoppedPullError, stoppedReplaceError,
 } from './errors.mjs';
+import { DesignError } from '../../core/errors.mjs';
 import type { Baseline, Hashes, NpmDeliveryOptions, Summary } from '../../core/delivery.mjs';
 import type { Change } from '../../core/journal.mjs';
 import type { Delivery, DesignConfig } from '../../../lib/core/design-config.js';
@@ -67,6 +68,8 @@ export interface DeliveryResult {
 interface Clone {
   files: ProjectFiles;
   cwd: string;
+  /** the address of the repository, with the credentials it may hold */
+  url: string;
 }
 
 /** Where a file of a part is here. */
@@ -206,10 +209,10 @@ class DeliveryWork {
         const work = await this.tempFolders.make(WORK_PREFIX);
         const remove = () => work.remove().catch((error: unknown) => void notRemoved.push(() => Promise.reject(error)));
         await withCleanup(async () => {
-          const clone = { files: work.files, cwd: work.files.locate('') };
+          const clone = { files: work.files, cwd: work.files.locate(''), url: group.target.url };
           this.output.write(readingLine(group.target.repository, group.target.base, group.parts));
           // `--`: the address of the repository (design.json) is never taken for an option
-          await this.gitOk(clone.cwd, 'clone', '--quiet', '--depth', '1', '--branch', group.target.base, '--', group.target.url, clone.cwd);
+          await this.gitOk(clone, 'clone', '--quiet', '--depth', '1', '--branch', group.target.base, '--', group.target.url, clone.cwd);
           await each(group, clone);
         }, [remove]);
       }
@@ -237,9 +240,9 @@ class DeliveryWork {
     return result;
   }
 
-  async gitOk(cwd: string, ...command: string[]) {
+  async gitOk({ cwd, url }: Clone, ...command: string[]) {
     const result = await this.git(cwd, command);
-    if (result.status !== 0) throw gitFailedError(command, result.stderr || result.stdout);
+    if (result.status !== 0) throw gitFailedError(command, result.stderr || result.stdout, url);
     return result.stdout.trim();
   }
 
@@ -335,13 +338,53 @@ class DeliveryWork {
   readonly baselineFile = (part: string) => `${LAYOUT.delivery}/${part}.json`;
 
   async readBaseline(part: string): Promise<Baseline | null> {
-    return JSON.parse((await this.design.read(this.baselineFile(part))) ?? 'null');
+    const text = (await this.design.read(this.baselineFile(part))) ?? 'null';
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw baselineDamagedError(part, error);
+    }
   }
 
   async writeBaseline(run: Run, part: string, before: Hashes, delivered: Hashes, branch: string | null = null) {
     const { repository, base } = this.targetOf(run, part);
     await this.design.makeFolder(LAYOUT.delivery);
     await this.design.write(this.baselineFile(part), baselineText({ repository, base, branch, updated: isoOf(this.clock.now()), before, delivered }));
+  }
+
+  // the baselines an earlier version wrote with the credentials of the repository address: cleaned whatever part is asked, even when
+  // nothing is sent then. Every file is read before the first write (CR-72). `asked`: the parts this run sends or pulls
+  async cleanBaselines(run: Run, asked: string[]) {
+    if (run.flags.has('--dry-run')) return;
+    const cleaned: { part: string; text: string }[] = [];
+    for (const part of PARTS) {
+      await this.#tidy(asked.includes(part), (code) => baselineUnreadLine(part, code), async () => {
+        const kept = await this.design.read(this.baselineFile(part));
+        if (kept === null) return;
+        const text = cleanedBaseline(kept);
+        if (text === kept) return;
+        await checkUtf8(this.design, this.baselineFile(part));
+        cleaned.push({ part, text });
+      });
+    }
+    for (const { part, text } of cleaned) {
+      await this.#tidy(asked.includes(part), (code) => credentialsKeptLine(part, code), async () => {
+        await this.design.write(this.baselineFile(part), text);
+        this.output.write(credentialsRemovedLine(part));
+      });
+    }
+  }
+
+  // the record of a part this run neither sends nor pulls is only tidied: a system that refuses it is said and does not stop the run.
+  // That of an asked part stops it here: it could not be written after the branch is sent either
+  async #tidy(isAsked: boolean, refusedLine: (code: string) => string, work: () => Promise<void>) {
+    try {
+      await work();
+    } catch (error) {
+      if (isAsked || error instanceof DesignError || !(error instanceof Error && 'code' in error)) throw error;
+      this.output.write(refusedLine(String(error.code)));
+    }
   }
 }
 
@@ -367,6 +410,7 @@ export class DeliverDesignUseCase {
     const run = await this.work.open(input);
     const parts = await this.work.selectParts(run);
     const groups = this.work.groupsOf(run, parts);
+    await this.work.cleanBaselines(run, parts);
     await this.#ensureCheckPasses(parts);
     await this.#confirmOpenWork(run, parts);
     await this.work.inClones(groups, (group, clone) => this.#deliver(run, group, clone));
@@ -455,14 +499,14 @@ export class DeliverDesignUseCase {
     const { output } = this.work;
     const done = run.changes.filter((change) => change.status === 'done');
     const branch = branchName(parts, stampOf(isoOf(this.work.clock.now())), done);
-    await this.work.gitOk(clone.cwd, 'checkout', '--quiet', '-b', branch);
+    await this.work.gitOk(clone, 'checkout', '--quiet', '-b', branch);
     await this.#writeInClone(clone, plan);
-    await this.work.gitOk(clone.cwd, 'add', '--all'); // the clone holds nothing else than what was just written
+    await this.work.gitOk(clone, 'add', '--all'); // the clone holds nothing else than what was just written
     const title = deliveryTitle(run.customMessage, parts, done);
     const body = deliveryBody(run.asked, summary, done);
-    await this.work.gitOk(clone.cwd, 'commit', '--quiet', '-m', title, '-m', body);
+    await this.work.gitOk(clone, 'commit', '--quiet', '-m', title, '-m', body);
     output.write(sendingLine(branch));
-    await this.work.gitOk(clone.cwd, 'push', '--quiet', '-u', 'origin', branch);
+    await this.work.gitOk(clone, 'push', '--quiet', '-u', 'origin', branch);
     run.branches.push(branch);
     for (const { part, remote, local } of plan) await this.work.writeBaseline(run, part, remote, local, branch);
     return { branch, title, body };
@@ -482,7 +526,7 @@ export class DeliverDesignUseCase {
   async #openPullRequest(run: Run, target: Target, clone: Clone, { branch, title, body }: Sent) {
     const { output } = this.work;
     if (run.flags.has('--no-pr')) return output.write(sentNoPullRequestLine(branch, target.repository));
-    const origin = await this.work.gitOk(clone.cwd, 'remote', 'get-url', 'origin');
+    const origin = await this.work.gitOk(clone, 'remote', 'get-url', 'origin');
     const tool = pullRequestCommand(origin, target.base, branch, title, body);
     const created = tool && (await this.work.runner.run(tool[0], tool[1], { cwd: clone.cwd }));
     if (created && created.status === 0) return output.write(pullRequestOpenedLine(created.stdout));
@@ -506,6 +550,7 @@ export class PullDesignUseCase {
     const run = await this.work.open(input);
     const parts = await this.work.selectParts(run);
     const groups = this.work.groupsOf(run, parts);
+    await this.work.cleanBaselines(run, parts);
     await this.work.inClones(groups, async ({ parts: grouped }, clone) => {
       for (const part of grouped) await this.#pull(run, part, clone);
     });

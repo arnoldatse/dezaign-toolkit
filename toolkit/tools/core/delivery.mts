@@ -4,7 +4,7 @@
 import { flagsOf, isDryRunFromNpm, isNpmOptionOff, npmDryRunLine, readArguments, valueOf, wordsOf } from './command-line.mjs';
 import type { AcceptedArguments } from './command-line.mjs';
 import { DesignError } from './errors.mjs';
-import { DELIVERY_PARTS, UI_LAYOUT, cleanSegments, isGitFolder, joinPath, uiPath, isTemporaryName } from './layout.mjs';
+import { DELIVERY_PARTS, LAYOUT, UI_LAYOUT, cleanSegments, isGitFolder, joinPath, uiPath, isTemporaryName } from './layout.mjs';
 import type { Change } from './journal.mjs';
 import type { Delivery, DeliveryPart, DeliveryTarget, DesignConfig } from '../../lib/core/design-config.js';
 
@@ -229,7 +229,7 @@ export function deliveryBody(asked: string[], summaries: (Summary & { part: stri
 }
 
 /** The text of the baseline file of a part: what was there before, what was delivered, and where. */
-export const baselineText = ({ repository, base, branch, updated, before, delivered }: Baseline & { repository: string; base: string; branch: string | null; updated: string }) => `${JSON.stringify({ repository, base, branch, updated, before, delivered }, null, 2)}\n`;
+export const baselineText = ({ repository, base, branch, updated, before, delivered }: Baseline & { repository: string; base: string; branch: string | null; updated: string }) => `${JSON.stringify({ repository: withoutCredentials(repository), base, branch, updated, before, delivered }, null, 2)}\n`;
 
 // -- what the command says and asks (the texts of 0.1.x, one function per line; the use case only orders them)
 
@@ -240,9 +240,49 @@ export const confirmPrompt = (question: string) => `${question} [y/N] `;
 
 /**
  * A text without the user name and the token a repository URL may carry (`https://user:token@host/x` shows `https://host/x`): every
- * message that shows a repository goes through it, so a secret kept in design.json is never printed.
+ * message that shows a repository goes through it, so a secret kept in design.json is never printed. What a delivery keeps goes
+ * through it too. It cuts from :// up to the last @ before the first /, an ASCII space, a tab or a line break, so a password written
+ * with an @ or a Unicode space is wholly removed. A third slash is passed over, except after `file` (the path of a local file). No scheme
+ * is scanned, so the time stays linear.
  */
-export const withoutCredentials = (text: string) => text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1');
+export const withoutCredentials = (text: string) => text.replace(/((?<!\bfile):\/\/\/?|:\/\/)[^\t-\r /]+@/gi, '$1');
+
+/** The text of a baseline file without the credentials an earlier version kept in its repository address (the rest as it is). */
+export const cleanedBaseline = (text: string) =>
+  text.replace(/("repository"\s*:\s*)("(?:[^"\\]|\\.)*")/g, (_, key: string, value: string) => `${key}${withoutCredentials(value)}`);
+
+/** The line said when the credentials an earlier version kept are removed. */
+export const credentialsRemovedLine = (part: string) =>
+  `${part}: the user name, password or token of the repository address was removed from ${LAYOUT.delivery}/${part}.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.`;
+
+const percentDecoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    return text;
+  }
+};
+
+/**
+ * What a program that was given `address` said, without the credentials: those of the addresses it writes with their scheme, and the
+ * `user:password@` of `address` that it repeats without one (ssh names whom it refuses so), as written and with its %xx read. A user
+ * name alone stays there (`git@github.com: Permission denied`).
+ */
+export const withoutSecretsOf = (output: string, address: string) => {
+  const said = withoutCredentials(output);
+  const written = /:\/\/([^\t-\r /]+)@/.exec(address)?.[1];
+  if (!written?.includes(':')) return said;
+  return [written, percentDecoded(written)].reduce((text, userInfo) => text.replaceAll(`${userInfo}@`, ''), said);
+};
+
+/** The line said when a record that holds credentials, of a part not asked, cannot be written (`code`: the system's). */
+export const credentialsKeptLine = (part: string, code: string) =>
+  `${part}: ${LAYOUT.delivery}/${part}.json still holds the user name, password or token of the repository address and could not be written (${code}): remove it by hand.`;
+
+/** The line said when the record of a part not asked cannot be read (`code`: the system's). */
+export const baselineUnreadLine = (part: string, code: string) =>
+  `${part}: ${LAYOUT.delivery}/${part}.json could not be read (${code}), so it was not checked for a user name, password or token of the repository address.`;
 
 /** The lines of the output of the check that are errors (they start with `error`). */
 export const errorLinesOf = (output: string) => output.split('\n').filter((line) => line.startsWith('error'));
@@ -291,7 +331,7 @@ export const sendingLine = (branch: string) => `Sending the branch ${branch}…`
 /** The line of a branch sent with no pull request asked for. */
 export const sentNoPullRequestLine = (branch: string, repository: string) => `Branch ${branch} sent to ${withoutCredentials(repository)} (no pull request, as asked).`;
 /** The line of a pull request opened (its address as the tool printed it). */
-export const pullRequestOpenedLine = (output: string) => `Pull request opened: ${output.trim()}`;
+export const pullRequestOpenedLine = (output: string) => `Pull request opened: ${withoutCredentials(output.trim())}`;
 /** The line of a branch sent whose pull request the person opens (`program` is the tool that was tried, or null). */
 export const branchSentLine = (branch: string, base: string, program: string | null, repository: string) => `Branch ${branch} sent. Open its pull request into ${base}${program ? ` (${program} is not installed or not signed in)` : ''} on ${withoutCredentials(repository)}.`;
 
