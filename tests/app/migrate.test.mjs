@@ -139,3 +139,70 @@ test('what the file system refuses stays refused: a move whose folder cannot be 
   assert.deepEqual(calls, []);
   assert.deepEqual(pathsOf(files), ['pages/home.md', 'tokens/t.css']);
 });
+
+const contentsOf = (files) => [...files.files.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+const DRY = 'Dry run: nothing changed.';
+const REMOVE = 'Would remove: screenshots (nothing left in it)';
+
+test('a dry run says what would move and go and changes nothing; the run that follows does just that', async () => {
+  const { files, calls } = recorded({
+    'design.json': '{}',
+    'pages/home/page.md': 'home',
+    'tokens/tokens.css': ':root{}',
+    'screenshots/.gitkeep': '',
+    'screenshots/pages/home.png': 'png',
+    'screenshots/diagrams/d.png': 'png',
+  });
+  const before = contentsOf(files);
+  const useCase = new MigrateDesignUseCase({ files });
+  const preview = await useCase.execute({ dryRun: true });
+  assert.deepEqual(preview, {
+    moved: ['pages', 'tokens', 'screenshots/pages → ui/screenshots/pages', 'screenshots/diagrams → architecture/screenshots/diagrams'],
+    skipped: [],
+    lines: ['Would move: pages, tokens, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams', REMOVE, DRY],
+  });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(files.writes, []);
+  assert.deepEqual(contentsOf(files), before);
+  const run = await useCase.execute();
+  assert.deepEqual([run.moved, run.skipped], [['pages', 'tokens', 'screenshots/pages → ui/screenshots/pages', 'screenshots/diagrams → architecture/screenshots/diagrams'], []]);
+  assert.equal(calls.at(-1), 'removeFolder screenshots');
+});
+
+test('a dry run: a place taken, a current layout, a folder left with .gitkeep only or with a kind that stays', async () => {
+  const cases = [
+    [{ 'pages/a.md': 'a', 'ui/pages/b.md': 'b' }, [], ['pages'], ['Would stay in place (already in their new place, merge them by hand): pages', DRY]],
+    [{ 'ui/pages/b.md': 'b' }, [], [], ['Nothing to move: the design is already in the current layout.', DRY]],
+    [{ 'screenshots/.gitkeep': '' }, [], [], ['Nothing to move: the design is already in the current layout.', REMOVE, DRY]],
+    [{ 'screenshots/spec/s.png': 's', 'ui/screenshots/spec/t.png': 't' }, [], ['screenshots/spec'], ['Would stay in place (already in their new place, merge them by hand): screenshots/spec', DRY]],
+    [{ screenshots: 'a file' }, [], [], ['Nothing to move: the design is already in the current layout.', DRY]],
+  ];
+  assert.equal(cases.length, 5);
+  for (const [contents, moved, skipped, lines] of cases) {
+    const { files, calls } = recorded(contents);
+    const before = contentsOf(files);
+    assert.deepEqual(await new MigrateDesignUseCase({ files }).execute({ dryRun: true }), { moved, skipped, lines });
+    assert.deepEqual(calls, []);
+    assert.deepEqual(contentsOf(files), before);
+  }
+});
+
+test("a dry run from npm's option says how to migrate", async () => {
+  const { files, calls } = recorded({ 'pages/a.md': 'a' });
+  const { lines } = await new MigrateDesignUseCase({ files }).execute({ dryRun: true, fromNpm: true });
+  assert.deepEqual(lines, ['Would move: pages', "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)"]);
+  assert.deepEqual(calls, []);
+});
+
+test('a picture that arrives during the moves is not removed with the old screenshots folder', async () => {
+  const { files, calls } = recorded({ 'screenshots/.gitkeep': '', 'screenshots/pages/a.png': 'a' });
+  const move = files.move;
+  files.move = async (from, to) => {
+    await move(from, to);
+    await files.makeFolder('screenshots/pages');
+    await files.write('screenshots/pages/x.png', 'x');
+  };
+  await new MigrateDesignUseCase({ files }).execute();
+  assert.deepEqual(calls.filter((call) => call.startsWith('removeFolder')), []);
+  assert.deepEqual(pathsOf(files), ['screenshots/.gitkeep', 'screenshots/pages/x.png', 'ui/screenshots/pages/a.png']);
+});

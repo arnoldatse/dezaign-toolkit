@@ -598,3 +598,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/details/links.test.mjs`, `tests/details/file-ports.test.mjs`, `toolkit/tools/details/fs/`.
 - **Check**: review; each read method of the port appears in both suites.
 - **Source**: the test guardian's round 1 on DT-66 unit U3 (completes CR-27).
+
+### CR-75 — A recursive removal is decided on the state read again, never on a forecast
+
+- **Rule**: a removal of a folder is decided on what is read just before it, after the writes of the operation; a rule that forecasts a state (a dry run) never decides a real removal.
+- **Risk**: what arrived meanwhile (a screenshot being taken) is deleted with the folder.
+- **Scope**: `toolkit/tools/app`. Known exceptions, ticketed ([ticket](https://app.notion.com/p/43f81c63584b810fab0ce29ddaacb3b4)): `app/folders/use-cases.mts:181` and `app/setup/use-cases.mts:399`.
+- **Check**: review of every `removeFolder(`; a test where a file appears during the operation.
+- **Source**: the conformity and reliability guardians' round 1 on DT-67 unit 1 (2026-12-22).
