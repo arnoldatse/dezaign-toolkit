@@ -1,14 +1,16 @@
 // Preferences (design: design/pages/preferences, DC-001): the toolkit's language, appearance, toolbar, shortcuts.
+// The `!`: an element or a data-* attribute read is the one of the markup written here (or in index.html) or of the selector
+// just matched.
 import { tt, translateTooling, TOOLKIT_LANGUAGES, toolkitLanguage } from '/lib/toolkit-i18n.js';
 import { appearance, applyAppearance, button, esc, infoDialog, onSegmented, segmented, toast } from '/lib/ui.js';
 import { PARTS, config, enabledParts, hiddenParts, startShell } from '/lib/shell.js';
 import { shortcutsTable } from '/lib/toolbar-shortcuts.js';
 
-const on = (key, fallback) => (localStorage.getItem(key) ?? fallback) === '1';
-const row = (label, hint, control) => `<div class="tk-preferences__row"><div><p class="tk-preferences__label">${esc(label)}</p><p class="tk-text-muted">${esc(hint)}</p></div>${control}</div>`;
-const toggle = (label, hint, key, checked) => `<label class="tk-preferences__row tk-preferences__switch-row"><span><span class="tk-preferences__label">${esc(label)}</span><span class="tk-text-muted tk-preferences__hint">${esc(hint)}</span></span><input type="checkbox" class="tk-preferences__switch" role="switch" data-setting="${key}"${checked ? ' checked' : ''}></label>`;
+const on = (key: string, fallback: string) => (localStorage.getItem(key) ?? fallback) === '1';
+const row = (label: string, hint: string, control: string) => `<div class="tk-preferences__row"><div><p class="tk-preferences__label">${esc(label)}</p><p class="tk-text-muted">${esc(hint)}</p></div>${control}</div>`;
+const toggle = (label: string, hint: string, key: string, checked: boolean) => `<label class="tk-preferences__row tk-preferences__switch-row"><span><span class="tk-preferences__label">${esc(label)}</span><span class="tk-text-muted tk-preferences__hint">${esc(hint)}</span></span><input type="checkbox" class="tk-preferences__switch" role="switch" data-setting="${key}"${checked ? ' checked' : ''}></label>`;
 
-document.querySelector('.tk-preferences').innerHTML = `
+document.querySelector('.tk-preferences')!.innerHTML = `
   <header class="tk-preferences__header"><h1>${esc(tt('preferences.title'))}</h1><p class="tk-text-secondary">${esc(tt('preferences.lead'))}</p></header>
   <section class="tk-preferences__section" aria-labelledby="pref-interface">
     <h2 id="pref-interface">${esc(tt('preferences.interface'))}</h2>
@@ -41,11 +43,11 @@ document.querySelector('.tk-preferences').innerHTML = `
   </section>`;
 
 const saved = () => toast(tt('preferences.saved'), { tone: 'info' });
-document.querySelector('[data-language]').addEventListener('change', (event) => {
-  localStorage.setItem('design.toolkit-lang', event.target.value);
+document.querySelector('[data-language]')!.addEventListener('change', (event) => {
+  localStorage.setItem('design.toolkit-lang', (event.target as HTMLSelectElement).value);
   location.reload();
 });
-onSegmented(document.querySelector('.tk-preferences'), (value, group) => {
+onSegmented(document.querySelector('.tk-preferences')!, (value, group) => {
   if (group.matches('[data-appearance]')) {
     localStorage.setItem('design.toolkit-appearance', value);
     applyAppearance();
@@ -53,12 +55,12 @@ onSegmented(document.querySelector('.tk-preferences'), (value, group) => {
   if (group.matches('[data-position]')) { localStorage.setItem('design.toolbar-position', value); localStorage.removeItem('design.toolbar-place'); }
   saved();
 });
-document.querySelector('.tk-preferences').addEventListener('change', (event) => {
-  const part = event.target.closest('[data-part]');
+document.querySelector('.tk-preferences')!.addEventListener('change', (event) => {
+  const part = (event.target as Element).closest<HTMLInputElement>('[data-part]');
   if (part) {
     const hidden = new Set(hiddenParts());
-    if (part.checked) hidden.delete(part.dataset.part);
-    else hidden.add(part.dataset.part);
+    if (part.checked) hidden.delete(part.dataset.part!);
+    else hidden.add(part.dataset.part!);
     // at least one part stays shown
     if (enabledParts().every((name) => hidden.has(name))) {
       part.checked = true;
@@ -67,13 +69,13 @@ document.querySelector('.tk-preferences').addEventListener('change', (event) => 
     localStorage.setItem('design.hidden-parts', JSON.stringify([...hidden]));
     return location.reload(); // the navigation follows
   }
-  const setting = event.target.closest('[data-setting]');
+  const setting = (event.target as Element).closest<HTMLInputElement>('[data-setting]');
   if (!setting) return;
   if (setting.dataset.setting === 'design.toolbar-keys') localStorage.setItem('design.toolbar-keys', setting.checked ? 'on' : 'off');
-  else localStorage.setItem(setting.dataset.setting, setting.checked ? '1' : '0');
+  else localStorage.setItem(setting.dataset.setting!, setting.checked ? '1' : '0');
   saved();
 });
-document.querySelector('[data-shortcuts]').addEventListener('click', () => infoDialog({ heading: tt('shortcuts.heading'), body: shortcutsTable() }));
+document.querySelector('[data-shortcuts]')!.addEventListener('click', () => infoDialog({ heading: tt('shortcuts.heading'), body: shortcutsTable() }));
 if (new URLSearchParams(location.search).get('state') === 'shortcuts') infoDialog({ heading: tt('shortcuts.heading'), body: shortcutsTable() });
 
 startShell();
