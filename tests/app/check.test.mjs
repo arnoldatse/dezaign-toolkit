@@ -14,6 +14,7 @@ import { CONFIG, validDesign } from './helpers/check-design.mjs';
 import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { CHANGE, DONE, SCENARIOS } from './helpers/check-scenarios.mjs';
 import { refusedLater } from './helpers/refused.mjs';
+import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 
 const clock = new FixedClock();
 const withoutNulls = (files) => Object.fromEntries(Object.entries(files).filter(([, text]) => text !== null));
@@ -325,8 +326,119 @@ test('check: a typed text file that is not UTF-8 is an error, as for the server;
   const { design, check } = setup({ files: typed });
   const readToEdit = design.readToEdit.bind(design);
   design.readToEdit = async (path) => {
-    if (path === 'ui/i18n/fr.ts') throw new Error('EACCES');
+    if (path === 'ui/i18n/fr.ts') throw failure;
     return readToEdit(path);
   };
+  let failure = new Error('EACCES');
   await assert.rejects(check.execute({ designDir: 'content' }), { message: 'EACCES' });
+  failure = fileMissingError('ui/i18n/fr.ts');
+  await assert.rejects(check.execute({ designDir: 'content' }), { code: 'file-missing' });
+});
+
+// -- the TypeScript scripts of a design
+
+const latinScript = Buffer.from('// \u00e9\n', 'latin1');
+const TYPED_COMPONENT = { 'ui/components/index.js': null, 'ui/components/index.ts': "import './button/button.js';\n", 'ui/components/button/button.js': null, 'ui/components/button/button.ts': 'export {};\n' };
+
+test('check: a component and its registry in TypeScript are accepted; an index.ts that misses one is named', async () => {
+  const sound = await setup({ files: TYPED_COMPONENT }).check.execute({ designDir: 'content' });
+  assert.deepEqual([sound.errors, sound.warnings], [[], [NO_SHOTS]]);
+  const missing = await setup({ files: { ...TYPED_COMPONENT, 'ui/components/index.ts': '' } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(missing.errors, ['components/index.ts: button not imported']);
+  // index.js is the registry when both are there
+  const both = await setup({ files: { 'ui/components/index.ts': '' } }).check.execute({ designDir: 'content' });
+  assert.deepEqual([both.errors, both.warnings], [[], ['components/index.js: served instead of components/index.ts (delete one of the two)', NO_SHOTS]]);
+});
+
+test('check: a .ts is read for the text keys and the components it uses', async () => {
+  const config = { ...CONFIG, spaces: [{ id: 'client', title: 'Client' }, { id: 'other', title: 'Other' }], components: [...CONFIG.components, { id: 'card', space: 'client', status: 'draft' }] };
+  const files = {
+    'ui/client/components/index.js': "import './card/card.js';\n",
+    'ui/client/components/components.css': "@import url('/client/components/card/card.css');\n",
+    'ui/client/components/card/card.js': '',
+    'ui/client/components/card/card.css': '',
+    'ui/client/components/card/card.md': '# Card\n\n## How the design builds it\n\n## Implementing it\n',
+    'ui/client/components/card/demo.html': '',
+    'ui/client/components/card/screens.json': '[]\n',
+    'ui/components/button/more.ts': "export const markup = `<ds-card></ds-card><p data-i18n=\"button.label\"></p>`;\n",
+  };
+  const { errors } = await setup({ config, files }).check.execute({ designDir: 'content' });
+  assert.deepEqual(errors, [
+    'ui/components/button/more.ts: text key button.label not in the en.json of i18n/',
+    'ui/components/button/more.ts: uses ds-card, a component of client, not seen from the shared space (move it up to a space both see)',
+  ]);
+});
+
+test('check: a picture older than a .ts of its component is out of date', async () => {
+  const shot = 'ui/screenshots/components/button/desktop.png';
+  const run = (changed) => setup({ files: { [shot]: 'png', 'ui/components/button/more.ts': '' }, times: { ...Object.fromEntries(Object.keys(validDesign(CONFIG)).map((path) => [path, 1000])), [shot]: 2000, 'ui/components/button/more.ts': changed } }).check.execute({ designDir: 'content' });
+  const stale = (result) => result.warnings.filter((text) => text.includes('button'));
+  assert.equal(stale(await run(1500)).length, 0);
+  assert.equal(stale(await run(3000)).length, 1);
+});
+
+test('check: a script that is not UTF-8 is an error, as for the server; a declaration and a .js are read as before', async () => {
+  const config = { ...CONFIG, spaces: [{ id: 'client', title: 'Client' }] };
+  const run = async (files) => (await setup({ config, files }).check.execute({ designDir: 'content' })).errors;
+  assert.deepEqual(await run({ 'ui/lib/dom.ts': latinScript, 'ui/client/lib/dom.ts': latinScript }), [
+    'lib/dom.ts is not UTF-8 text: save it as UTF-8 first',
+    'client/lib/dom.ts is not UTF-8 text: save it as UTF-8 first',
+  ]);
+  assert.deepEqual(await run({ 'ui/lib/dom.d.ts': latinScript, 'ui/lib/dom.js': latinScript }), []);
+  // another failure of the read is not said to be a matter of encoding
+  const { design, check } = setup({ files: { 'ui/lib/dom.ts': '' } });
+  const readToEdit = design.readToEdit.bind(design);
+  design.readToEdit = async (path) => {
+    if (path === 'ui/lib/dom.ts') throw failure;
+    return readToEdit(path);
+  };
+  let failure = new Error('EACCES');
+  await assert.rejects(check.execute({ designDir: 'content' }), { message: 'EACCES' });
+  failure = fileMissingError('ui/lib/dom.ts');
+  await assert.rejects(check.execute({ designDir: 'content' }), { code: 'file-missing' });
+});
+
+test('check: an empty index.js is the registry: the index.ts beside it does not count', async () => {
+  const { errors } = await setup({ files: { 'ui/components/index.js': '', 'ui/components/index.ts': "import './button/button.js';\n" } }).check.execute({ designDir: 'content' });
+  assert.deepEqual(errors, ['components/index.js: button not imported']);
+});
+
+test('check: a .ts its .js hides is not read, so its encoding is not an error', async () => {
+  const { errors, warnings } = await setup({ files: { 'ui/lib/a.ts': latinScript, 'ui/lib/a.js': '' } }).check.execute({ designDir: 'content' });
+  assert.deepEqual([errors, warnings], [[], ['lib/a.js: served instead of lib/a.ts (delete one of the two)', NO_SHOTS]]);
+});
+
+test('check: a declaration is no script: its keys, its components and its time are not looked at', async () => {
+  const shot = 'ui/screenshots/components/button/desktop.png';
+  const declaration = 'ui/components/button/button.d.ts';
+  const times = { ...Object.fromEntries(Object.keys(validDesign(CONFIG)).map((path) => [path, 1000])), [shot]: 2000, [declaration]: 3000 };
+  const config = { ...CONFIG, spaces: [{ id: 'client', title: 'Client' }], components: [...CONFIG.components, { id: 'card', space: 'client', status: 'draft' }] };
+  const files = { [shot]: 'png', [declaration]: 'export const markup: \'<ds-card></ds-card><p data-i18n="no.key"></p>\';\n' };
+  const { errors, warnings } = await setup({ config, files, times }).check.execute({ designDir: 'content' });
+  assert.deepEqual([...errors, ...warnings].filter((text) => /no\.key|ds-card|older than the design/.test(text)), []);
+});
+
+test('check: a .d.js is not a declaration to leave out: its keys are looked at, as in 0.1.x', async () => {
+  const files = { 'ui/components/button/x.d.js': '<p data-i18n="no.key"></p>' };
+  const { errors } = await setup({ files }).check.execute({ designDir: 'content' });
+  assert.deepEqual(errors, ['ui/components/button/x.d.js: text key no.key not in the en.json of i18n/']);
+});
+
+test('check: in i18n/, only the typed texts the text checks read are left to them; every other .ts that is not UTF-8 is said, once', async () => {
+  const keys = "export const StringKeys = {\n  'home.title': 'home.title',\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n";
+  const lang = (code) => `import type { StringsType } from './keys.js';\nconst ${code}: StringsType = {\n  'home.title': 'x',\n};\nexport default ${code};\n`;
+  const notUtf8 = (path) => `${path} is not UTF-8 text: save it as UTF-8 first`;
+  const typed = { 'ui/i18n/keys.ts': keys, 'ui/i18n/en.ts': lang('en'), 'ui/i18n/fr.ts': lang('fr'), 'ui/i18n/en.json': null, 'ui/i18n/fr.json': null };
+  // a shared space and one of its own, the second also with an id written with a slash
+  for (const id of ['client', 'client/']) {
+    const config = { ...CONFIG, spaces: [{ id, title: 'Client' }] };
+    const errorsOf = async (files) => (await setup({ config, files }).check.execute({ designDir: 'content' })).errors.filter((text) => text.includes('UTF-8'));
+    assert.deepEqual(await errorsOf({ ...typed, 'ui/i18n/helper.ts': latinScript }), [notUtf8('i18n/helper.ts')]);
+    assert.deepEqual(await errorsOf({ ...typed, 'ui/i18n/de.ts': latinScript }), [notUtf8('i18n/de.ts')]);
+    assert.deepEqual(await errorsOf({ 'ui/i18n/helper.ts': latinScript }), [notUtf8('i18n/helper.ts')]);
+    assert.deepEqual(await errorsOf({ 'ui/i18n/fr.ts': latinScript }), [notUtf8('i18n/fr.ts')]);
+    assert.deepEqual(await errorsOf({ ...typed, 'ui/client/i18n/fr.ts': latinScript }), [notUtf8('client/i18n/fr.ts')]);
+    const own = await errorsOf({ 'ui/client/i18n/keys.ts': keys, 'ui/client/i18n/en.ts': lang('en'), 'ui/client/i18n/fr.ts': latinScript });
+    assert.equal(own.length, 1, own.join('\n'));
+  }
 });

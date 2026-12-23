@@ -1,5 +1,6 @@
 // Pure helpers shared by the rules that work on trees of paths and keys: whether a path is under a folder or a space, where a path
-// goes when its folder is renamed, a dictionary with its keys in alphabetical order, the line ending of a text. No I/O.
+// goes when its folder is renamed, a dictionary with its keys in alphabetical order, the line ending of a text, a markup
+// without its comments. No I/O.
 
 /** Whether a path is the folder (or space) itself or under it. */
 export const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
@@ -19,3 +20,19 @@ export const jsonText = (value: unknown, newline = '\n') => `${JSON.stringify(va
 
 /** The line ending of a text: CRLF when it holds one, else LF (a file is written back with the line endings it had). */
 export const newlineOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n');
+
+/**
+ * A text without its `<!-- … -->` comments; one that is not closed stays. Read with indexOf: a pattern would read to the end
+ * for each `<!--` that nothing closes.
+ */
+export function withoutMarkupComments(text: string) {
+  let kept = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', at);
+    const close = open < 0 ? -1 : text.indexOf('-->', open + '<!--'.length);
+    if (close < 0) return kept + text.slice(at);
+    kept += text.slice(at, open);
+    at = close + '-->'.length;
+  }
+}

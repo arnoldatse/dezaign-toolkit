@@ -260,6 +260,61 @@ describe('comments', () => {
   }));
 });
 
+describe('the compiler of the commands that drive a browser', () => {
+  const programs = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
+  // the program's handle may be closed a little after its end
+  async function none(before) {
+    for (let time = 0; time < 100 && programs() > before; time += 1) await new Promise((done) => setTimeout(done, 20));
+    return programs() === before;
+  }
+  /** A browser whose pages ask the server for a script compiled from TypeScript, as a page of the design would. */
+  function askingChromium(asked) {
+    const page = () => ({
+      on() {},
+      goto: async (url) => asked.push(await (await fetch(new URL('/pages/home/helper.js', url))).text()),
+      waitForSelector: async () => {},
+      // the anchor of a selector (computeAnchor gives a text); nothing for the rest
+      evaluate: async (fn, argument) => (typeof argument === 'string' ? { selector: argument } : null),
+      screenshot: async () => Buffer.from([1]),
+      close: async () => {},
+    });
+    const context = { newPage: async () => page(), close: async () => {} };
+    return { launch: async () => ({ newPage: async () => page(), newContext: async () => context, close: async () => {} }) };
+  }
+  const typed = (dir) => writeFileSync(join(dir, 'ui', 'pages', 'home', 'helper.ts'), 'export const a: number = 1;\n');
+
+  test('the anchors check leaves no program running', () => withDesign(async (dir) => {
+    typed(dir);
+    const asked = [];
+    const before = programs();
+    const { checkAnchors } = await composeAnchors({ content: dir, toolkit, environment: {}, chromium: askingChromium(asked) });
+    await checkAnchors.execute({ comments: [comment('C-001', 'open')] });
+    assert.deepEqual(asked, ['export const a = 1;\n']);
+    assert.equal(await none(before), true);
+  }));
+
+  test('two sessions of one composition both get the compiled script, and leave no program running', () => withDesign(async (dir) => {
+    typed(dir);
+    const asked = [];
+    const before = programs();
+    const { checkAnchors, computeAnchor } = await composeAnchors({ content: dir, toolkit, environment: {}, chromium: askingChromium(asked) });
+    await checkAnchors.execute({ comments: [comment('C-001', 'open')] });
+    assert.deepEqual(await computeAnchor.execute({ comment: comment('C-001', 'open'), selector: 'h1' }), { selector: 'h1' });
+    assert.deepEqual(asked, ['export const a = 1;\n', 'export const a = 1;\n']);
+    assert.equal(await none(before), true);
+  }));
+
+  test('shoot leaves no program running', () => withDesign(async (dir, output) => {
+    typed(dir);
+    writeFileSync(join(dir, 'ui', 'pages', 'home', 'screens.json'), '[{ "name": "default", "viewports": ["mobile"] }]');
+    const asked = [];
+    const before = programs();
+    await runShoot({ content: dir, toolkit, designDir: 'design', args: ['pages/home', '--lang', 'en'], output, chromium: askingChromium(asked), environment: {} });
+    assert.deepEqual(asked, ['export const a = 1;\n']);
+    assert.equal(await none(before), true);
+  }));
+});
+
 describe('wireframes, diagrams, documents', () => {
   test('wireframes: the list, one, the images again', () => withDesign(async (dir, output) => {
     const run = (args, out) => runWireframes({ content: dir, toolkit, designDir: 'design', args, output: out });

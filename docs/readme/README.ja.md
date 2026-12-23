@@ -169,7 +169,7 @@ npx dezaign skills                # skills とレビューエージェントを�
 | 場所 | 内容 |
 |---|---|
 | `design/` | **あなたのデザイン**：`design.json`（登録簿）、`ui/`（`tokens/`、`styles/`、`components/`、`pages/`、`i18n/`、`spec/`、`DECISIONS.md`、`changes/`、`wireframes/`、そしてスペース）、`architecture/`（図、図形、ドキュメント）、`documents/`、`comments.json`。`screenshots/` フォルダーは生成物で、コミットしません |
-| `node_modules/dezaign-toolkit/` | ツールキット：board、エディターと各画面、ランタイム（ツールバー、編集・計測・コメントモード）、ツール（Node。依存は `playwright-core` のみ）。リポジトリにもアプリケーションにもコピーされません |
+| `node_modules/dezaign-toolkit/` | ツールキット：board、エディターと各画面、ランタイム（ツールバー、編集・計測・コメントモード）、ツール（Node。依存は `playwright-core` と `typescript`）。リポジトリにもアプリケーションにもコピーされません |
 | `.agents/`、`.claude/`、`.codex/` | エージェントツール用の skills とレビューエージェント |
 
 **デザインを共有する**には `design/` をコピーします。

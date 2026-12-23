@@ -44,3 +44,9 @@ The format is written in the users' designs, so it is costly to undo (plan `docs
 - `keys.ts` and each `<lang>.ts` have a fixed format (the `StringKeys` object and the `StringsType` type of the skill `typed-keys-internationalization`). The toolkit reads them without executing them and edits one literal in place.
 - JSON texts stay accepted in 0.2.x; `dezaign migrate` converts them, all or none.
 - Set aside: importing the dictionaries in Node (runs a design's code in the server), and `tsc -p` on the design folder (reads the disk through links and needs a configuration file in the design).
+
+## Amendment (2026-12-22, DT-42c part 2): TypeScript is a runtime dependency
+
+- `typescript` 7.1.2, exact, moves from `devDependencies` to `dependencies`: the server compiles a design's `.ts` when its `.js` is asked (nothing compiled is written in a design, and there is no cache). The install grows by about 35 MB (the package and the compiler of one platform), under the Apache-2.0 licence.
+- Only `toolkit/tools/details/typescript/` imports it (`typescript/async`), and only at the first `.ts` asked. It starts its own `tsc` program: a written exception to CR-25, with no `tsserverPath`, the toolkit folder as `cwd`, a time limit per call and `close`. `close` is final and waits for the end of the program, killed when it does not end by itself: the package only closes its input, so the adapter reads its internal `client.process` (admitted because the version is exact; a test fails if it moves). The program inherits the standard error: a crash of the compiler prints its trace there.
+- Set aside: `module.stripTypeScriptTypes` of Node (experimental, errors with no line) and `typescript/sync` (blocks the server).

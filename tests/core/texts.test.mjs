@@ -51,4 +51,5 @@ test('a key is found as a whole name only', () => {
 
 test('only the scripts and markup of pages and components may use texts', () => {
   assert.deepEqual(['pages/home/page.js', 'client/components/x/x.html', 'pages/home/page.css', 'screenshots/pages/a.js', 'lib/x.js', 'components/x/x.js'].map(mayUseTexts), [true, true, false, false, false, true]);
+  assert.deepEqual(['components/x/x.ts', 'client/pages/home/data.ts', 'lib/x.ts', 'screenshots/pages/a.ts', 'i18n/en.ts', 'components/x/x.d.ts'].map(mayUseTexts), [true, true, false, false, false, false]);
 });

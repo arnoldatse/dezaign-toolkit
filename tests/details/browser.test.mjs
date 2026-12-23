@@ -358,7 +358,7 @@ describe('the Screenshots port', () => {
 
 describe('the PreviewServer port', () => {
   const answer = async (request, response) => response.end('hello');
-  for (const [name, server] of [['the fake', new FakePreviewServer([])], ['the adapter', new HttpPreviewServer(answer)]]) {
+  for (const [name, server] of [['the fake', new FakePreviewServer([])], ['the adapter', new HttpPreviewServer(() => ({ answer, close: async () => {} }))]]) {
     test(`${name}: start gives an origin with no final slash, stop resolves`, async () => {
       const preview = await server.start();
       assert.match(preview.url, /^http:\/\/localhost:\d+$/);
@@ -374,7 +374,7 @@ describe('the PreviewServer port', () => {
     const arrived = new Promise((done) => {
       asked = done;
     });
-    const preview = await new HttpPreviewServer(async () => asked()).start();
+    const preview = await new HttpPreviewServer(() => ({ answer: async () => asked(), close: async () => {} })).start();
     const failed = assert.rejects(fetch(preview.url, { signal: client.signal }), { message: 'fetch failed' });
     await arrived;
     await preview.stop();
@@ -382,8 +382,8 @@ describe('the PreviewServer port', () => {
   });
 
   test('the adapter serves its answer on a free port, two at once, until stopped', async () => {
-    const one = await new HttpPreviewServer(answer).start();
-    const two = await new HttpPreviewServer(answer).start();
+    const one = await new HttpPreviewServer(() => ({ answer, close: async () => {} })).start();
+    const two = await new HttpPreviewServer(() => ({ answer, close: async () => {} })).start();
     try {
       assert.notEqual(one.url, two.url);
       assert.equal(await (await fetch(one.url)).text(), 'hello');

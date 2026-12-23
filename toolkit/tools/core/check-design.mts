@@ -7,10 +7,11 @@ import { RESERVED, chainOf, checkSpaceId, dirOf, parentOf, spaceOf } from '../..
 import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, cleanSegments, isReadablePath, joinPath } from './layout.mjs';
 import { FOLDER } from './folders.mjs';
 import { PLATFORMS } from './spaces-config.mjs';
+import { isDeclaration } from './scripts.mjs';
 import type { FolderPart } from './layout.mjs';
 import type { DesignConfig, DesignEntry, RawDesign, Space } from '../../lib/core/design-config.js';
 
-const { pages: PAGES, components: COMPONENTS, spec: SPEC, themes: THEMES, screensFile: SCREENS, indexPage: INDEX_PAGE, componentsIndex: COMPONENTS_INDEX, componentsStyles: COMPONENTS_STYLES } = UI_LAYOUT;
+const { pages: PAGES, components: COMPONENTS, spec: SPEC, themes: THEMES, screensFile: SCREENS, indexPage: INDEX_PAGE, componentsIndex: COMPONENTS_INDEX, componentsIndexTyped: COMPONENTS_INDEX_TYPED, componentsStyles: COMPONENTS_STYLES } = UI_LAYOUT;
 
 // The functions take design.json not checked: what they read without looking for it (the pages, the components, the languages)
 // is typed as there, and a design without it stops the check, as in 0.1.x. The content of the entries is not checked either:
@@ -37,8 +38,12 @@ export const inSpaces = (spaces: SpaceRef[], folders: string[]) => spaces.map((s
 /** The files a page or a component folder must hold. */
 export const requiredFiles = (kind: FolderPart, id: string) => (kind === PAGES ? [INDEX_PAGE, 'page.md', SCREENS] : [`${id}.js`, `${id}.css`, `${id}.md`, 'demo.html', SCREENS]);
 
+// the files any of which stands for a required file: a component's script is in JavaScript or in TypeScript
+const standingFor = (kind: FolderPart, id: string, file: string) => (kind === COMPONENTS && file === `${id}.js` ? [file, `${id}.ts`] : [file]);
+
 /** The paths (relative to ui/) of the required files of every declared page or component, for `folderErrors`. */
-export const folderProbes = (kind: FolderPart, entries: DesignEntry[]) => entries.flatMap((entry) => requiredFiles(kind, entry.id).map((file) => joinPath(spaceOf(entry), kind, entry.id, file)));
+export const folderProbes = (kind: FolderPart, entries: DesignEntry[]) =>
+  entries.flatMap((entry) => requiredFiles(kind, entry.id).flatMap((file) => standingFor(kind, entry.id, file)).map((file) => joinPath(spaceOf(entry), kind, entry.id, file)));
 
 export interface FolderInput {
   kind: FolderPart;
@@ -63,7 +68,8 @@ export function folderErrors({ kind, entries, spaces, present, existing }: Folde
     for (const id of declared) {
       if (!found.has(id)) errors.push(`${dir}${kind}/${id}: declared in design.json, folder missing`);
       for (const file of requiredFiles(kind, id)) {
-        if (found.has(id) && !existing.has(joinPath(space.id, kind, id, file))) errors.push(`${dir}${kind}/${id}/${file}: missing`);
+        const there = standingFor(kind, id, file).some((name) => existing.has(joinPath(space.id, kind, id, name)));
+        if (found.has(id) && !there) errors.push(`${dir}${kind}/${id}/${file}: missing`);
       }
     }
     for (const id of found) if (!declared.has(id)) errors.push(`${dir}${kind}/${id}: folder not declared in design.json${space.id ? ` (with "space": "${space.id}")` : ''}`);
@@ -134,8 +140,8 @@ export function spaceProblems({ config, spaceFolders, directories }: SpaceInput)
 export interface RegistrationInput {
   config: Pick<DesignConfig, 'components'>;
   spaces: SpaceRef[];
-  /** the two texts by space ('' when a file is not there) */
-  registries: ReadonlyMap<string, { scripts: string; styles: string }>;
+  /** the two texts by space ('' when a file is not there); `typedScripts`: the scripts are those of index.ts, not of index.js */
+  registries: ReadonlyMap<string, { scripts: string; styles: string; typedScripts?: boolean }>;
 }
 
 /**
@@ -147,13 +153,27 @@ export function registrationErrors({ config, spaces, registries }: RegistrationI
     const own = config.components.filter((component) => spaceOf(component) === space.id);
     if (!own.length) continue;
     const dir = dirOf(space.id);
-    const { scripts, styles } = registries.get(space.id) ?? { scripts: '', styles: '' };
+    const { scripts, styles, typedScripts } = registries.get(space.id) ?? { scripts: '', styles: '' };
+    const index = typedScripts ? COMPONENTS_INDEX_TYPED : COMPONENTS_INDEX;
     for (const { id } of own) {
-      if (!scripts.includes(`./${id}/${id}.js`)) errors.push(`${dir}components/${COMPONENTS_INDEX}: ${id} not imported`);
+      if (!scripts.includes(`./${id}/${id}.js`)) errors.push(`${dir}components/${index}: ${id} not imported`);
       if (!styles.includes(`/${dir}components/${id}/${id}.css`)) errors.push(`${dir}components/${COMPONENTS_STYLES}: ${id} not imported`);
     }
   }
   return errors;
+}
+
+/**
+ * A script that is there in JavaScript and in TypeScript: the .js is served, the .ts beside it never is. Returns warnings.
+ * @param files the files of the design's scripts, as the warnings show them
+ */
+export function shadowedScriptWarnings(files: readonly string[]) {
+  const present = new Set(files);
+  return files
+    .filter((file) => file.endsWith('.ts') && !isDeclaration(file))
+    .map((source) => ({ source, served: `${source.slice(0, -'.ts'.length)}.js` }))
+    .filter(({ served }) => present.has(served))
+    .map(({ source, served }) => `${served}: served instead of ${source} (delete one of the two)`);
 }
 
 /** The paths (relative to ui/) whose existence `specErrors` needs. */

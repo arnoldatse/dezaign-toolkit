@@ -232,3 +232,39 @@ test('typed texts: a file that is not UTF-8 is said, and its keys are not compar
   assert.deepEqual(of({ ...typed(keysTs('a.b'), { en: langTs('a.b'), fr: '' }), notUtf8: ['fr.ts'] }), ['s/i18n/fr.ts is not UTF-8 text: save it as UTF-8 first']);
   assert.deepEqual(of({ ...typed('', { en: langTs('a.b'), fr: langTs('a.b') }), notUtf8: ['keys.ts'] }), ['s/i18n/keys.ts is not UTF-8 text: save it as UTF-8 first']);
 });
+
+test('in a .ts file the markup keys are uses as in a .js, the other literals are marked literal, each key once', () => {
+  const source = "// 'c.line'\nconst a = StringKeys['home.title'];\nconst b = [\"n\", `back`, 'home.title', 'not a key', './x.js'];\n<p data-i18n=\"page.h\"></p>";
+  const use = { file: 'components/x/x.ts', space: '' };
+  const literal = { ...use, literal: true };
+  assert.deepEqual([...usedKeys([{ ...use, text: source }])], [['page.h', [use]], ['home.title', [literal]], ['n', [literal]], ['back', [literal]]]);
+  assert.deepEqual([...usedKeys([{ file: 'components/x/x.js', space: '', text: source }])], [['page.h', [{ file: 'components/x/x.js', space: '' }]]]);
+});
+
+test('only whole-line and markup comments are left out: a block or a trailing comment still counts (known limit)', () => {
+  const source = "/* 'blk.key' */\nconst a = 1; // 'trail.key'\n\n\n  // 'line.key'\n<!-- 'html.key' --><!-- 'open.key'";
+  assert.deepEqual([...usedKeys([{ file: 'x.ts', space: '', text: source }]).keys()], ['blk.key', 'trail.key', 'open.key']);
+});
+
+test('in a .ts file a key written in markup and not defined is an error; a literal never is, and keeps its key used (a plural by its base)', () => {
+  const config = { languages: ['en'], defaultLanguage: 'en' };
+  const texts = new Map([['', { format: 'json', keys: null, files: new Map([['en', '{"a.used":"A","b.count.one":"1","b.count.other":"n","c.unused":"C"}']]) }]]);
+  const used = usedKeys([{ file: 'components/x/x.ts', space: '', text: "const k = ['a.used', 'b.count', 'z.absent'];\nrender(`<p data-i18n=\"y.absent\"></p>`);" }]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts, used }), { errors: ['components/x/x.ts: text key y.absent not in the en.json of i18n/'], warnings: ['i18n: c.unused is not used'] });
+});
+
+test('a literal of a .ts keeps its key used in its chain only', () => {
+  const config = { languages: ['en'], defaultLanguage: 'en' };
+  const one = { format: 'json', keys: null, files: new Map([['en', '{"k.same":"K"}']]) };
+  const used = usedKeys([{ file: 'a/components/x/x.ts', space: 'a', text: "const k = 'k.same';" }]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }, { id: 'a' }, { id: 'b' }], texts: new Map([['', one], ['a', one], ['b', one]]), used }), { errors: [], warnings: ['b/i18n: k.same is not used'] });
+});
+
+test('a literal of a .ts does not silence the error of a .js that uses the same key, in either order', () => {
+  const config = { languages: ['en'], defaultLanguage: 'en' };
+  const texts = new Map([['', { format: 'json', keys: null, files: new Map([['en', '{}']]) }]]);
+  const sources = [{ file: 'x.ts', space: '', text: "const k = 'z.absent';" }, { file: 'x.js', space: '', text: '<p data-i18n="z.absent"></p>' }];
+  for (const list of [sources, [...sources].reverse()]) {
+    assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts, used: usedKeys(list) }).errors, ['x.js: text key z.absent not in the en.json of i18n/']);
+  }
+});

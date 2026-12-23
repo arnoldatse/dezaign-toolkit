@@ -3,6 +3,7 @@
 // the name the check shows for it (`label`). No I/O.
 import { chainOf, spaceOf } from '../../lib/core/spaces.js';
 import { UI_LAYOUT, joinPath } from './layout.mjs';
+import { withoutMarkupComments } from './tree.mjs';
 import type { DesignConfig } from '../../lib/core/design-config.js';
 
 /** A file of the design: the name the check shows for it, and its text. */
@@ -33,7 +34,7 @@ export const inlineStyleErrors = ({ label, text }: Source) => (/\sstyle="/.test(
  */
 export function componentChainErrors({ label, space, text }: Source & { space: string }, spaceOfComponent: ReadonlyMap<string, string>) {
   const errors: string[] = [];
-  const markup = text.replace(/<!--[\s\S]*?-->/g, '');
+  const markup = withoutMarkupComments(text);
   // `!`: the group of the pattern is always there, and `has` comes before `get`
   for (const id of new Set([...markup.matchAll(/<ds-([a-z0-9-]+)/g)].map((match) => match[1]!))) {
     if (spaceOfComponent.has(id) && !chainOf(space).includes(spaceOfComponent.get(id)!)) errors.push(`${label}: uses ds-${id}, a component of ${spaceOfComponent.get(id)}, not seen from ${space || 'the shared space'} (move it up to a space both see)`);

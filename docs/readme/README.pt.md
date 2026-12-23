@@ -169,7 +169,7 @@ npx dezaign skills                # as skills e o agente de revisão, de novo (a
 | Onde | O quê |
 |---|---|
 | `design/` | **o seu design**: `design.json` (o registro), `ui/` (`tokens/`, `styles/`, `components/`, `pages/`, `i18n/`, `spec/`, `DECISIONS.md`, `changes/`, `wireframes/`, e os seus espaços), `architecture/` (diagramas, formas, documentos), `documents/`, `comments.json`; as pastas `screenshots/` são geradas, nunca commitadas |
-| `node_modules/dezaign-toolkit/` | o toolkit: o board, os editores e telas, o runtime (barra de ferramentas, modos Edição, Medida e Comentário), as ferramentas (Node; única dependência `playwright-core`); nunca copiado para o seu repositório nem para a aplicação |
+| `node_modules/dezaign-toolkit/` | o toolkit: o board, os editores e telas, o runtime (barra de ferramentas, modos Edição, Medida e Comentário), as ferramentas (Node; dependências `playwright-core` e `typescript`); nunca copiado para o seu repositório nem para a aplicação |
 | `.agents/`, `.claude/`, `.codex/` | as skills e o agente de revisão, para as suas ferramentas de agentes |
 
 **Compartilhe um design** copiando `design/`.

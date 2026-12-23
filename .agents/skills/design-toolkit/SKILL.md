@@ -61,7 +61,7 @@ design/
     shapes/                the base shapes of the diagrams (one SVG each)
     frame/, themes/, comments/, preferences/   the device frame, the themes page, the comments page, the toolkit's preferences
     lib/                   the runtime (toolbar, Edit, Measure and Comment modes, interactions), the toolkit's screens' shell and styles, and lib/i18n/, the toolkit's own texts: never copied into the application
-    tools/                 serve, check, shoot, status, comments, wireframes, diagrams, documents, deliver, migrate (Node; only dependency playwright-core)
+    tools/                 serve, check, shoot, status, comments, wireframes, diagrams, documents, deliver, migrate (Node; dependencies playwright-core and typescript)
   .agents/                 the skills and the review agent, copied into the project's agent folders
   package.json, README*.md, LICENSE   the toolkit's commands, short guide and license
 ```

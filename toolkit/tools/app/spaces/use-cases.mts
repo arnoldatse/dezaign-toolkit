@@ -11,7 +11,7 @@ import { rewriteCommentPages } from '../../core/comments.mjs';
 import { LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
 import { moved } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
-import { countFiles, exists, namesIn, parentOf, readDesign, writeJson } from '../shared/files.mjs';
+import { countFiles, exists, namesIn, parentOf, reachable, readDesign, readScriptRegistry, SCRIPT_REGISTRIES, writeJson } from '../shared/files.mjs';
 import { moveTexts, planTextsMove, textLanguages } from '../shared/texts.mjs';
 import type { CommentsFile } from '../../core/comments.mjs';
 import type { DesignConfig, Space } from '../../../lib/core/design-config.js';
@@ -105,7 +105,7 @@ export class DescribeSpacesUseCase {
         namesIn(files, `${base}/tokens/themes`, (name) => name.endsWith('.css')).then((names) => names.map((name) => name.slice(0, -4))),
         namesIn(files, `${base}/styles`, (name) => name.endsWith('.css')),
         textLanguages(files, cleanSegments(space.id)),
-        exists(files, `${base}/${UI_LAYOUT.components}/${UI_LAYOUT.componentsIndex}`),
+        reachable(files, SCRIPT_REGISTRIES.map((file) => `${base}/${UI_LAYOUT.components}/${file}`)).then((found) => found.length > 0),
         exists(files, `${base}/${UI_LAYOUT.spec}/${UI_LAYOUT.indexPage}`),
       ]);
       return { ...space, files: { tokens, themes, styles, i18n, components, spec } };
@@ -237,28 +237,29 @@ export class CreateSpaceSpecUseCase {
 
 // -- moving a page or a component into another space
 // The two registry files of a space (null when missing). A move rewrites them, so they are read with `readToEdit`, and before
-// anything moves: a file that is refused leaves the design as it was.
+// anything moves: a file that is refused leaves the design as it was. The scripts are those of index.js, else of index.ts;
+// `index` is the one read and written (index.js when there is neither).
 async function readRegistry(files: DesignFiles, space: string) {
   const folder = ui(space, UI_LAYOUT.components);
-  const [scripts, styles] = await Promise.all([UI_LAYOUT.componentsIndex, UI_LAYOUT.componentsStyles].map((file) => files.readToEdit(`${folder}/${file}`)));
-  // `!`: one text or null per file asked
-  return { folder, scripts: scripts!, styles: styles! };
+  const read = (file: string) => files.readToEdit(`${folder}/${file}`);
+  const [{ name: index, text: scripts }, styles] = await Promise.all([readScriptRegistry(read), read(UI_LAYOUT.componentsStyles)]);
+  return { folder, index, scripts, styles };
 }
 
 type Registry = Awaited<ReturnType<typeof readRegistry>>;
 
-async function unregister(files: DesignFiles, space: string, id: string, { folder, scripts, styles }: Registry) {
+async function unregister(files: DesignFiles, space: string, id: string, { folder, index, scripts, styles }: Registry) {
   const [nextScripts, nextStyles] = registry.withoutComponent(scripts ?? '', styles ?? '', space, id);
-  if (scripts !== null && nextScripts !== scripts) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
+  if (scripts !== null && nextScripts !== scripts) await files.write(`${folder}/${index}`, nextScripts);
   if (styles !== null && nextStyles !== styles) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
 }
 
-async function register(files: DesignFiles, space: string, id: string, { folder, ...found }: Registry) {
+async function register(files: DesignFiles, space: string, id: string, { folder, index, ...found }: Registry) {
   await files.makeFolder(folder);
   const scripts = found.scripts ?? registry.startScripts(space);
   const styles = found.styles ?? registry.startStyles(space);
   const [nextScripts, nextStyles] = registry.withComponent(scripts, styles, space, id);
-  if (nextScripts !== scripts) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
+  if (nextScripts !== scripts) await files.write(`${folder}/${index}`, nextScripts);
   if (nextStyles !== styles) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
 }
 

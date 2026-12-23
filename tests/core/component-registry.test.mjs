@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import * as r from '../../dist/toolkit/tools/core/component-registry.mjs';
 
 const clientScripts = "// Registers every component of this space (client). A new component adds its import here and its stylesheet in components.css.\n";
-const clientStyles = "/* Every component stylesheet of this space (client). A new component adds its line here and its import in index.js. */\n";
+const clientStyles = "/* Every component stylesheet of this space (client). A new component adds its line here and its import in the index file beside it. */\n";
 
 test('the starting texts name the space, or the shared one', () => {
   assert.equal(r.startScripts('client'), clientScripts);
   assert.equal(r.startStyles('client'), clientStyles);
   assert.equal(r.startScripts(''), "// Registers every component of this space (shared). A new component adds its import here and its stylesheet in components.css.\n");
-  assert.equal(r.startStyles(''), "/* Every component stylesheet of this space (shared). A new component adds its line here and its import in index.js. */\n");
+  assert.equal(r.startStyles(''), "/* Every component stylesheet of this space (shared). A new component adds its line here and its import in the index file beside it. */\n");
 });
 
 test('a component adds its two lines once, with a newline added when the file lacks one', () => {

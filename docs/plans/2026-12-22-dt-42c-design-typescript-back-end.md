@@ -11,6 +11,7 @@
 - **Q5**: `toolkit/lib/component.d.ts` stays in part 3, with a test comparing its exports with `component.js`; `dom.js` and `dom.d.ts` move to DT-42d, first unit (remove them from sections 1.4, 1.5 and 2.4; "the package holds the three `lib` files" no longer applies).
 - **Q6**: a design's `tsconfig.json` is decided in DT-42d; until then `check` ignores any `tsconfig.json` in or around the design, with a test.
 - **D2**: confirmed, no compile cache (amendment A14 of the parent plan).
+- **Text keys in a `.ts`** (unit 2.core, round 1, decision proxy): a key the markup patterns (`keysIn`) read is an ordinary use, checked as in a `.js`; only the other literals are marked `literal` (they count as used and are never "not defined"), and a key already read is not added again as a literal. The type check does not see what is written inside a markup string. [Decision](https://app.notion.com/p/43f81c63584b8159ac17e05ef2c52a2b).
 
 # 1. Plan
 
@@ -199,9 +200,9 @@ export default fr;
   - `scriptSourcesOf(pathname): string[]`: `/a/b.js` → `ui/a/b.ts`, then `a/b.ts`; `[]` when it does not end in `.js`, is not a readable path, or would name a `.d.ts`
   - `interface ScriptProblem { path; line; message }`
   - `exportedNames(source): string[]`: best effort, `export const|let|var|function|class name`, `export { a as b }`, `export default`
-  - `errorModule(problems, names): string`: panel built with `textContent`, data put in with `JSON.stringify`, system colours, `console.warn`, and each name exported as `undefined`
+  - `errorModule(problems, names): string`: panel built with `textContent`, data put in with `JSON.stringify`, system colours, `console.warn` (first, also without a `document`), at most 20 problems then "… and N more", and each name exported as `undefined`
 - `core/check-design.mts`: a component's script is `<id>.js` or `<id>.ts`; the "missing" message is unchanged. New warning: `x.js` beside `x.ts` ("the .js is served, delete one").
-- `core/texts.mts` `mayUseTexts`: `.ts` too. `core/check-texts.mts`: in a `.ts`, any literal equal to a known key counts as used; it never raises "undefined key" (the type check does that).
+- `core/texts.mts` `mayUseTexts`: `.ts` too. `core/check-texts.mts`: in a `.ts`, a key the markup patterns read is checked as in a `.js`; any other literal equal to a known key counts as used and never raises "undefined key" (see Decisions).
 - `core/layout.mts`: `index.ts`. `component-registry.mts` needs no change: specifiers stay `.js`.
 
 ### app
@@ -210,6 +211,14 @@ export default fr;
 - `app/scripts/use-cases.mts`: `CompileScriptUseCase.execute({pathname}): Promise<string | null>`. Reads through `files.readToEdit` (links, git folder and UTF-8 are covered). `null` = no source. A `DesignError` becomes an error module; any other error propagates (500).
 - `app/spaces/use-cases.mts`: `readRegistry` uses `index.js`, else `index.ts`, else creates `index.js`; the chosen name is kept in `Registry`, so writing goes to the same file. `components` in `/__spaces` is true for either.
 - `app/check/use-cases.mts`: `.ts` added where `.js` is listed (`textChecks`, `componentChainErrors`, registration, screenshot sources).
+
+**Choices of unit 2.app** (2026-12-22)
+- A `ScriptProblem` needs a line: a problem of the whole file (not UTF-8, compiler missing or silent) is given line 1.
+- Message of `compiler-silent`: "TypeScript did not answer: load the page again".
+- Port: `close` is final, a `compile` after it rejects with `compiler-silent` and starts nothing (changed by the reliability guardian's round 1 on 2.details; it first started the compiler again). Its suite is `tests/app/helpers/compiler-contract.mjs`, to run on the real adapter in 2.details.
+- `check` also refuses a `.ts` of `ui/` that is not UTF-8, as the server does (CR-80). Left out: a `.d.ts` (also left out of the keys, components and screenshot sources), a `.ts` its `.js` hides (never read by the server), and exactly the typed texts the text checks read (`keys.ts` and the declared languages of a typed space), not the rest of `i18n/`.
+- The shadowed-script warning looks at every `.js` and `.ts` of `ui/`, helpers outside `pages/` and `components/` included.
+- **For 2.details** (port promises, `app/scripts/ports.mts`, pinned by the contract suite): calls may overlap; `compile` always settles in a bounded time (`compiler-silent` past `COMPILE_TIMEOUT`); a call in flight when `close` is called rejects with `compiler-silent`, the compiler's own "Client is closed" included. Run `compilerContract(name, make, makeSilent)` on the real adapter (`makeSilent`: an injected API that never answers, with a short time), and test there that the type annotations are gone.
 
 ### details
 - `details/typescript/compiler.mts` (new), `TypeScriptCompiler implements ScriptCompiler`:
@@ -229,6 +238,18 @@ export default fr;
 - details: real compiler, valid file, syntax error with its line, 20 parallel calls and one process, call after `close`, call never answered (injected API) → error, then recovery. HTTP: `.js` wins; `.ts` compiled; content type; link outside → 404; edit then reload gives the new code.
 - browser: a broken component and a **broken helper imported by name** both show the panel, and `shoot` prints the warning.
 - end to end: `shoot` ends (no process left); `cloned-layout` (no `node_modules`) passes unchanged; a JS design never imports `typescript`.
+
+**Choices of unit 2.details** (2026-12-22)
+- `close` is final and waits for the end of every program the adapter started: the package only closes the program's input, so the adapter reads `client.process` (internal, exact version), kills it with `SIGKILL` after `END_GRACE` (1 s), and abandons its calls as soon as it ends. A start that never ends is waited for `COMPILE_TIMEOUT` + `END_GRACE`.
+- A source longer than `MAX_SOURCE_LENGTH` (5 000 000 characters, `core/scripts.mts`) is not compiled: `CompileScriptUseCase` answers `source-too-large` at line 1 (conformity, round 2).
+- `composeServer` gives `openAnswer`: each server session has its own compiler, so a server started again still compiles while `close` stays final (clean architecture, round 2).
+- The compiler errors take `ErrorOptions`: the failure is their `cause`, never shown.
+- `makeRoutes` takes the use cases and `compileScript`; `HttpPreviewServer` takes what opens a session.
+- The layer check also judges files in no layer, for the `typescript` import only.
+
+**Debt to ticket** (conformity, round 1 on 2.details): `details/browser/playwright.mts` (`launchChromium`) drops the error of a browser that fails to launch (CR-89); keep it as the cause. Priority low.
+
+**Release note** (part 2): a design may now hold TypeScript scripts (`x.js` is served from `x.ts`); `typescript` 7.1.2 becomes a runtime dependency (about +35 MB installed, Apache-2.0).
 
 ## 2.4 Part 42c-3, check types
 
@@ -346,3 +367,4 @@ L1 and all tests green, guardians CLEAN, end-to-end expectations unchanged excep
 
 - After a save in a typed space, the editor's toast still names `i18n/<lang>.json`, which is not there (the undo message too): `toolkit/lib/editor.js` lines 7 and 502. The answer of `PATCH /__texts` does not say which file was written: either add a `file` field to `SetTextResult`, or word the message with the language only.
 - The shipped skill `design-prototyping` names only `i18n/<lang>.json`: `.agents/skills/design-prototyping/SKILL.md` lines 55 and 153, and `references/implementing.md` line 32 (ticketed; DT-42d).
+- DT-42c-2, end of side: the DT-42d skills must say that `x.ts` is served as `x.js`, that imports are written with `.js`, that a type is imported with `import type`, and that `enum` is not allowed. DT-42c-3: one test for each of the two designer mistakes that give a dead page with no panel (an import written `./x.ts`; a type imported without `import type`), inferred from the code and not reproduced.

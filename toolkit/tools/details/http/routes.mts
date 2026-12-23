@@ -1,5 +1,6 @@
 // The routes of the local server (the frozen HTTP API of docs/ARCHITECTURE.md): each one reads the request, calls a use case and
-// writes the answer; they are grouped in routes/. The files of the design and of the toolkit are served as they are.
+// writes the answer; they are grouped in routes/. The files of the design and of the toolkit are served as they are; a .js address
+// that no file answers is compiled from its .ts source (app/scripts).
 import { routeKinds } from './route.mjs';
 import { canvasRoutes } from './routes/canvases.mjs';
 import { commentRoute } from './routes/comments.mjs';
@@ -7,9 +8,9 @@ import { dictionaryAnswer, dictionaryAsked } from './routes/dictionaries.mjs';
 import { documentRoutes } from './routes/documents.mjs';
 import { editRoutes } from './routes/edits.mjs';
 import { spaceRoute } from './routes/spaces.mjs';
-import { fileFinder, staticFiles } from './static.mjs';
-import { urlOf } from './wire.mjs';
-import type { UseCases } from '../composition.mjs';
+import { fileFinder, sendFile, sendScript, staticFinder } from './static.mjs';
+import { send, urlOf } from './wire.mjs';
+import type { ServerUseCases } from '../composition.mjs';
 import type { Route } from './route.mjs';
 import type { Answer } from './server.mjs';
 
@@ -21,9 +22,9 @@ export interface RouteFolders {
   roots: string[];
 }
 
-export function makeRoutes(useCases: UseCases, { content, toolkit, bases, roots }: RouteFolders): Answer {
+export function makeRoutes(useCases: ServerUseCases, { content, toolkit, bases, roots }: RouteFolders): Answer {
   const kinds = routeKinds(content);
-  const files = staticFiles(bases, roots);
+  const find = staticFinder(bases, roots);
   const toolkitFile = fileFinder([toolkit], roots);
   const dictionary = dictionaryAnswer(useCases);
   const comments = commentRoute(useCases, kinds);
@@ -44,6 +45,10 @@ export function makeRoutes(useCases: UseCases, { content, toolkit, bases, roots 
     // the toolkit's own file, then the typed texts, then the design's files: a space named `lib` never hides the toolkit's texts
     const asked = dictionaryAsked(path);
     if (asked && !(await toolkitFile(path)) && (await dictionary(response, asked))) return;
-    return files(response, path);
+    // a file wins over a TypeScript source: a .js that is there is served as it is
+    const file = await find(path);
+    if (file) return sendFile(response, file);
+    const script = await useCases.compileScript.execute({ pathname: path });
+    return script === null ? send(response, 404, 'Not found') : sendScript(response, script);
   };
 }

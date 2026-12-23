@@ -3,7 +3,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { leadsOutside } from '../fs/links.mjs';
-import { send } from './wire.mjs';
 import type { ServerResponse } from 'node:http';
 
 const TYPES: Record<string, string> = {
@@ -48,16 +47,24 @@ export function fileFinder(bases: string[], roots: string[]) {
   };
 }
 
-/** Answers with the file of a URL path, or 404 (the folders: see fileFinder). */
-export function staticFiles(bases: string[], roots: string[]) {
+/** The static file a URL path asks, null when there is none (the folders: see fileFinder). */
+export function staticFinder(bases: string[], roots: string[]) {
   const resolvePath = fileFinder(bases, roots);
-  return async (response: ServerResponse, pathname: string): Promise<void> => {
-    // The toolkit's icon, for the browsers that ask /favicon.ico whatever the page says (unless the design has its own)
-    const path = (await resolvePath(pathname)) ?? (pathname === '/favicon.ico' ? await resolvePath('/lib/favicon.svg') : null);
-    if (!path) return send(response, 404, 'Not found');
-    // read before the answer starts: a file that cannot be read is a 500, never a half answer
-    const bytes = await readFile(path);
-    response.writeHead(200, { 'content-type': contentType(extname(path)), 'cache-control': 'no-store' });
-    response.end(bytes);
-  };
+  // The toolkit's icon, for the browsers that ask /favicon.ico whatever the page says (unless the design has its own)
+  return async (pathname: string) => (await resolvePath(pathname)) ?? (pathname === '/favicon.ico' ? await resolvePath('/lib/favicon.svg') : null);
 }
+
+// no-store: a file of the design changes while the server runs
+function answerWith(response: ServerResponse, extension: string, content: Buffer | string) {
+  response.writeHead(200, { 'content-type': contentType(extension), 'cache-control': 'no-store' });
+  response.end(content);
+}
+
+/** Answers with a file found (staticFinder). */
+export async function sendFile(response: ServerResponse, path: string): Promise<void> {
+  // read before the answer starts: a file that cannot be read is a 500, never a half answer
+  answerWith(response, extname(path), await readFile(path));
+}
+
+/** Answers with a script that is not a file (compiled from its TypeScript source). */
+export const sendScript = (response: ServerResponse, code: string) => answerWith(response, '.js', code);

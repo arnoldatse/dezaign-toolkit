@@ -7,6 +7,7 @@ import { UI_LAYOUT, textFile } from './layout.mjs';
 import { dictionaryOf, readKeysFile, readTextsFile } from './text-files.mjs';
 import type { TextFormat } from './layout.mjs';
 import type { DesignConfig } from '../../lib/core/design-config.js';
+import { withoutMarkupComments } from './tree.mjs';
 import type { Dictionary } from './tree.mjs';
 import type { Problems, SpaceRef } from './check-design.mjs';
 
@@ -14,6 +15,8 @@ import type { Problems, SpaceRef } from './check-design.mjs';
 export interface KeyUse {
   file: string;
   space: string;
+  /** a literal of a TypeScript source that no markup pattern reads (the type check judges those): it only counts as used */
+  literal?: true;
 }
 /** The languages of design.json. */
 export type Languages = Pick<DesignConfig, 'languages' | 'defaultLanguage'>;
@@ -30,9 +33,16 @@ const KEY_PATTERNS = [
 /** The options of a segmented control: options="value|key|icon|shortcut; …". */
 const OPTION_KEYS = /\soptions="([^"]+)"/g;
 
-/** The text keys a page or component source uses, in the order they are found (comments left out). */
-export function keysIn(source: string) {
-  const text = source.replace(/^\s*\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+// whole-line `//` comments and markup comments (the blank before `//` stays on its line: linear on many empty lines)
+const withoutComments = (source: string) => withoutMarkupComments(source.replace(/^[^\S\r\n]*\/\/.*$/gm, ''));
+
+/** A literal that could be a text key: in TypeScript a key is often written alone (StringKeys['home.title']). */
+const LITERAL = /(['"`])([\w.-]+)\1/g;
+// `!`: the groups of the pattern are always there
+const literalsIn = (text: string) => [...text.matchAll(LITERAL)].map((match) => match[2]!);
+
+// the keys the markup patterns read in a source without its comments, in the order they are found
+function markupKeys(text: string) {
   const keys: string[] = [];
   // `!`: every pattern has its group
   for (const pattern of KEY_PATTERNS) {
@@ -48,14 +58,24 @@ export function keysIn(source: string) {
   return keys;
 }
 
+/** The text keys a page or component source uses, in the order they are found (comments left out). */
+export const keysIn = (source: string) => markupKeys(withoutComments(source));
+
 /**
- * Where each key is used.
- * @param sources the .html and .js of the pages and components, `file` as shown
+ * Where each key is used. In a .ts file, a literal that could be a key and that no markup pattern reads is one more use,
+ * marked `literal`.
+ * @param sources the .html, .js and .ts of the pages and components, `file` as shown
  */
 export function usedKeys(sources: (KeyUse & { text: string })[]) {
   const used = new Map<string, KeyUse[]>();
   for (const { file, space, text } of sources) {
-    for (const key of keysIn(text)) used.set(key, [...(used.get(key) ?? []), { file, space }]);
+    const code = withoutComments(text);
+    const keys = markupKeys(code);
+    const add = (key: string, use: KeyUse) => used.set(key, [...(used.get(key) ?? []), use]);
+    for (const key of keys) add(key, { file, space });
+    if (!file.endsWith('.ts')) continue;
+    const read = new Set(keys);
+    for (const key of new Set(literalsIn(code))) if (!read.has(key)) add(key, { file, space, literal: true });
   }
   return used;
 }
@@ -173,7 +193,7 @@ function undefinedKeyErrors(config: Languages, levels: Levels, used: ReadonlyMap
   const seen = (space: string): Dictionary => Object.assign({}, ...chainOf(space).map((level) => levels.keys[level] ?? {}));
   const listedIn = (space: string) => [...new Set(chainOf(space).map((level) => levels.names[level]).filter(Boolean))].join(' or ') || textFile(config.defaultLanguage, 'json');
   for (const [key, uses] of used) {
-    for (const { file, space } of uses) {
+    for (const { file, space } of uses.filter((use) => !use.literal)) {
       const reference = seen(space);
       const has = (name: string) => Object.hasOwn(reference, name);
       const defined = has(key) || (has(`${key}.one`) && has(`${key}.other`));

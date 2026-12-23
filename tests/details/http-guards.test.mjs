@@ -74,7 +74,7 @@ describe('the files served through a link', () => {
     link(join(content, 'documents'), join(content, 'ui', 'docs-of-the-design'));
     mkdirSync(join(content, 'ui', 'pages', 'linked'));
     link(outside.dir, join(content, 'ui', 'pages', 'linked', 'index.html'));
-    const { answer } = await composeServer({ content, toolkit: TOOLKIT });
+    const { answer } = (await composeServer({ content, toolkit: TOOLKIT })).openAnswer();
     const server = await listen(answer, 0);
     try {
       const get = async (path) => {
@@ -108,7 +108,7 @@ describe('the UI folder of the design is a link', () => {
     const [copy, outside] = [makeDesignCopy(), outsideFolder()];
     try {
       const content = prepare(copy.dir, outside.dir) ?? copy.dir;
-      const { answer } = await composeServer({ content, toolkit: TOOLKIT });
+      const { answer } = (await composeServer({ content, toolkit: TOOLKIT })).openAnswer();
       const server = await listen(answer, 0);
       try {
         const statuses = [];
@@ -158,7 +158,7 @@ describe('a style write through a link', () => {
     const css = '.out {\n  color: blue;\n}\n';
     writeFileSync(join(outside.dir, 'out.css'), css);
     link(outside.dir, join(copy.dir, 'ui', 'components', 'out'));
-    const { answer } = await composeServer({ content: copy.dir, toolkit: TOOLKIT });
+    const { answer } = (await composeServer({ content: copy.dir, toolkit: TOOLKIT })).openAnswer();
     const server = await listen(answer, 0);
     try {
       const body = { file: 'components/out/out.css', selector: '.out', property: 'color', value: 'red' };
@@ -289,7 +289,7 @@ describe('the text of a missing file, behind a link', () => {
 
   test('a read of a document behind a link that leads outside answers 404 with the message alone', async () => {
     const [copy, outside] = [makeDesignCopy(), outsideFolder()];
-    const { answer } = await composeServer({ content: copy.dir, toolkit: TOOLKIT });
+    const { answer } = (await composeServer({ content: copy.dir, toolkit: TOOLKIT })).openAnswer();
     link(outside.dir, join(copy.dir, 'documents', 'out'));
     const server = await listen(answer, 0);
     try {

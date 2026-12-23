@@ -8,7 +8,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { composeDesign, readOwner } from '../../dist/toolkit/tools/details/composition.mjs';
+import { composeDesign, composeServer, readOwner } from '../../dist/toolkit/tools/details/composition.mjs';
 import { errorText } from '../../dist/toolkit/tools/details/error-text.mjs';
 import { routeKinds } from '../../dist/toolkit/tools/details/http/route.mjs';
 import { makeRoutes } from '../../dist/toolkit/tools/details/http/routes.mjs';
@@ -28,7 +28,7 @@ async function served(prepare = () => {}) {
   const copy = makeDesignCopy();
   const content = copy.dir;
   prepare(content);
-  const answer = makeRoutes(await composeDesign({ content, toolkit: TOOLKIT }), { content, toolkit: TOOLKIT, bases: [TOOLKIT, join(content, 'ui'), content], roots: [TOOLKIT, content] });
+  const { answer, close: stopCompiler } = (await composeServer({ content, toolkit: TOOLKIT })).openAnswer();
   const server = await listen(answer, 0);
   const port = server.address().port;
   return {
@@ -37,6 +37,7 @@ async function served(prepare = () => {}) {
     send: (method, path, body) => send(port, method, path, { body }),
     stop: async () => {
       await close(server);
+      await stopCompiler();
       copy.cleanup();
     },
   };
