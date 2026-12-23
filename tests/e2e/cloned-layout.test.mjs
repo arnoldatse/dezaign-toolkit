@@ -106,6 +106,6 @@ describe('the cloned layout', () => {
     config.delivery = { repository: join(dir, 'nowhere.git'), base: 'main', folder: 'design' };
     writeFileSync(designFile, `${JSON.stringify(config, null, 2)}\n`);
     const result = spawnSync(process.execPath, [join(dir, 'dist', 'bin', 'dezaign.mjs'), 'deliver', 'toolkit', '--dry-run'], { cwd: dir, env: childEnvironment(), encoding: 'utf8', timeout: 120000 });
-    assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', 'deliver: the toolkit is installed as a package here: the developers update it with npm (npm update dezaign), it is not delivered\n']);
+    assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', 'deliver: the toolkit is installed as a package here: the developers update it with npm (npm install --save-dev dezaign-toolkit@latest in the folder of the package.json that has the toolkit), it is not delivered\n']);
   });
 });
