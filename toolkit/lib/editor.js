@@ -4,8 +4,9 @@
 // the page's page.css or styles/base.css), so every use of the class gets it; a change that spreads beyond the page (a
 // component's or a shared stylesheet) asks first; every save ends with a toast naming the files, with Undo.
 // Texts: the inspector's Texts group shows the text keys of the selected element (and of what it holds) in every language
-// of the design; a change shows at once in the page (in the language shown) and is saved in i18n/<lang>.json. A key is the
-// one source of its text: a key used beyond this page (a component's, common.*) asks first, like a shared stylesheet.
+// of the design; a change shows at once in the page (in the language shown) and is saved in that language's file of i18n/
+// (<lang>.ts, or <lang>.json). A key is the one source of its text: a key used beyond this page (a component's, common.*)
+// asks first, like a shared stylesheet.
 // Needs `npm run serve` (PATCH /__styles, tools/app/styles/; GET and PATCH /__texts, tools/app/texts/).
 // Design: design/pages/edit-mode (DC-001).
 import { readTokens } from '/lib/tokens.js';
@@ -499,7 +500,7 @@ async function save() {
   textInfo.clear(); // read again: the files now hold the new texts
   render();
   if (selected) loadTexts(textKeysOf(selected));
-  const files = [...new Set([...changes.map((change) => change.file), ...texts.map((change) => `i18n/${change.lang}.json`)])].join(', ');
+  const files = [...new Set([...changes.map((change) => change.file), ...texts.map((change) => `i18n/${change.lang}`)])].join(', ');
   const count = changes.length + texts.length;
   toast(tt(count === 1 ? 'edit.saved.one' : 'edit.saved.other', { n: count, files }), {
     action: {

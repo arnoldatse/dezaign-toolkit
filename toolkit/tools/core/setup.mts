@@ -85,7 +85,7 @@ export const SCREENSHOT_FOLDERS = Object.freeze([...new Set(Object.values(SHOT_F
 /** The folders of the example that an empty design does not keep (each gets a .gitkeep). */
 export const EXAMPLE_FOLDERS = Object.freeze([uiPath(UI_LAYOUT.pages), uiPath(UI_LAYOUT.components), LAYOUT.wireframes, LAYOUT.diagrams, LAYOUT.architectureDocs, LAYOUT.documents]);
 /** The components index of an empty design. */
-export const EMPTY_COMPONENTS_INDEX = '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n';
+export const EMPTY_COMPONENTS_INDEX = '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n';
 /** The components stylesheet of an empty design. */
 export const EMPTY_COMPONENTS_CSS = '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n';
 
@@ -192,12 +192,22 @@ export const isInsideAnswer = (answer: string) => answer.toLowerCase().startsWit
 /** The answer when nobody is asked. */
 export const defaultPlace = (isJs: boolean) => (isJs ? 'root' : 'inside');
 
-/** What `init` says after its report, from what was found (`noted`: how many instructions files have the note). */
-export function finishLines(run: string, tools: AgentTool[], noted: number) {
+/** The end of the advice about a tsconfig.json of the project, shared with `migrate`. */
+export const TSCONFIG_ADVICE_END = '(if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
+
+/** What `init` and `adopt` say when the repository has a tsconfig.json of its own: its type check would read the design. */
+export const typescriptProjectLine = (dir: string) => `This project has a tsconfig.json: if it covers ${dir}/, add "${dir}" to its "exclude" ${TSCONFIG_ADVICE_END}`;
+
+/**
+ * What `init` and `adopt` say after its report, from what was found (`noted`: how many instructions files have the note;
+ * `typescriptLine`: the line of typescriptProjectLine, when the repository has a tsconfig.json).
+ */
+export function finishLines(run: string, tools: AgentTool[], noted: number, typescriptLine?: string) {
   return [
     `\nNext: ${run}, then open http://localhost:4300/`,
     ...(!tools.length ? ['No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.'] : []),
     ...(!noted ? ['No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.'] : []),
+    ...(typescriptLine ? [typescriptLine] : []),
     'Nothing was committed: look at the change (git status), then commit it.',
   ];
 }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page: home</title>
+    <link rel="stylesheet" href="/tokens/tokens.css" />
+    <link rel="stylesheet" href="/styles/base.css" />
+    <link rel="stylesheet" href="page.css" />
+    <script type="module" src="/lib/runtime.js"></script>
+    <script type="module" src="page.js"></script>
+  </head>
+  <body data-states="default empty">
+    <ds-app-shell current="home">
+      <!-- [home.header] -->
+      <header class="home__header">
+        <h1 data-i18n="home.title"></h1>
+        <ds-button variant="primary" label="home.add"></ds-button>
+      </header>
+
+      <!-- [home.list] state default: the items -->
+      <section class="card" data-show-in="default" data-i18n-attr="aria-label:home.list.label">
+        <p class="text-secondary" data-i18n="home.list.count" data-i18n-args='{"count":3}'></p>
+        <ul class="home__list">
+          <li class="home__item">Alpha</li>
+          <li class="home__item">Beta</li>
+          <li class="home__item">Gamma</li>
+        </ul>
+      </section>
+
+      <!-- [home.empty] state empty: no item yet -->
+      <section class="card home__empty" data-show-in="empty">
+        <h2 data-i18n="home.empty.title"></h2>
+        <p class="text-secondary" data-i18n="home.empty.hint"></p>
+        <ds-button variant="ghost" label="nav.settings" href="/pages/settings/"></ds-button>
+      </section>
+    </ds-app-shell>
+  </body>
+</html>

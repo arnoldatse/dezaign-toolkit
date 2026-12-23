@@ -5,6 +5,7 @@
     "dist/toolkit/lib/core/shape-content.js",
     "dist/toolkit/lib/core/markdown.js",
     "dist/toolkit/lib/core/wireframe.js",
+    "dist/toolkit/lib/dom.js",
     "dist/toolkit/tools/core/tree.mjs",
     "dist/toolkit/tools/core/css.mjs",
     "dist/toolkit/tools/core/css-reader.mjs",

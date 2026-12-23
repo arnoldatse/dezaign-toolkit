@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DIST, childEnvironment, freePort, hasGit, makeGit, makeTempFolder, send } from './helpers/design-fixture.mjs';
+import { DIST, EXAMPLE, childEnvironment, freePort, hasGit, makeGit, makeTempFolder, send } from './helpers/design-fixture.mjs';
 
+const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
 const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';
 
 describe('the cloned layout', () => {
@@ -17,9 +18,10 @@ describe('the cloned layout', () => {
   before(() => {
     state.temp = makeTempFolder();
     state.dir = join(state.temp.dir, 'clone');
-    for (const name of ['bin', 'toolkit', 'content', 'package.json']) {
-      cpSync(join(DIST, name), join(state.dir, name), { recursive: true, filter: (path) => !/[\\/](screenshots|\.delivery)([\\/]|$)/.test(path) });
+    for (const name of ['bin', 'toolkit', 'package.json']) {
+      cpSync(join(DIST, name), join(state.dir, name), { recursive: true });
     }
+    cpSync(EXAMPLE, join(state.dir, 'content'), { recursive: true });
     state.designFile = join(state.dir, 'content', 'design.json');
     const config = JSON.parse(readFileSync(state.designFile, 'utf8'));
     config.name = 'The design of the clone';
@@ -33,7 +35,16 @@ describe('the cloned layout', () => {
   };
 
   test('check passes on content/, and its messages name it content/', () => {
-    assert.deepEqual(dezaign(['check']), { status: 0, stdout: `${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
+    assert.deepEqual(dezaign(['check']), { status: 0, stdout: `${JSON_TEXTS}${NO_SHOTS}\nDesign check: OK\n`, stderr: '' });
+  });
+
+  test('check on the typed example design fails: the typescript package is not installed here', () => {
+    const dir = join(state.temp.dir, 'typed-clone');
+    for (const name of ['bin', 'toolkit', 'content', 'package.json']) {
+      cpSync(join(DIST, name), join(dir, name), { recursive: true });
+    }
+    const result = spawnSync(process.execPath, [join(dir, 'bin', 'dezaign.mjs'), 'check'], { cwd: dir, env: childEnvironment(), encoding: 'utf8', timeout: 120000 });
+    assert.deepEqual([result.status, result.stdout, result.stderr], [1, `${NO_SHOTS}error: TypeScript is not installed: the types are not checked, run npm install\n\n1 error(s)\n`, '']);
   });
 
   test('serve answers /design.json with the design of the copy', async () => {

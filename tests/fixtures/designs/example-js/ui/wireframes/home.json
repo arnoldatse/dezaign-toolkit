@@ -1,0 +1,71 @@
+{
+  "id": "home",
+  "title": "Home (example)",
+  "page": "home",
+  "width": 375,
+  "height": 812,
+  "note": "Example wireframe of the starter kit: the home page on a phone. Replace it with yours.",
+  "elements": [
+    {
+      "id": "e1",
+      "type": "box",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "h": 96,
+      "text": "Navigation",
+      "note": "The app-shell component: brand, then Home and Settings."
+    },
+    {
+      "id": "e2",
+      "type": "heading",
+      "x": 16,
+      "y": 120,
+      "w": 200,
+      "h": 40,
+      "text": "Home",
+      "note": ""
+    },
+    {
+      "id": "e3",
+      "type": "button",
+      "x": 263,
+      "y": 120,
+      "w": 96,
+      "h": 40,
+      "text": "Add",
+      "note": "Adds an item at the end of the list."
+    },
+    {
+      "id": "e4",
+      "type": "text",
+      "x": 16,
+      "y": 184,
+      "w": 200,
+      "h": 20,
+      "text": "3 items",
+      "note": ""
+    },
+    {
+      "id": "e5",
+      "type": "list",
+      "x": 16,
+      "y": 216,
+      "w": 343,
+      "h": 160,
+      "text": "Alpha\nBeta\nGamma\nDelta",
+      "note": ""
+    },
+    {
+      "id": "e6",
+      "type": "note",
+      "x": 16,
+      "y": 408,
+      "w": 343,
+      "h": 72,
+      "text": "When the list is empty, show a card that invites to set up the preferences.",
+      "note": ""
+    }
+  ],
+  "updated": "2026-12-12"
+}

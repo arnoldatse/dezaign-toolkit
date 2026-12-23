@@ -223,18 +223,28 @@ export interface TextInput {
   used: ReadonlyMap<string, KeyUse[]>;
 }
 
+/** The one warning that names every space whose texts are still in JSON (in the order of the spaces). */
+function jsonTextsWarnings(spaces: readonly string[]) {
+  if (!spaces.length) return [];
+  const folders = spaces.map((space) => `${dirOf(space)}${I18N}/`).join(', ');
+  return [`${folders}: texts in JSON, still read; the migrate command converts them to typed texts`];
+}
+
 /** The texts of every space and language, and the keys the design uses. */
 export function textProblems({ config, spaces, texts, used }: TextInput): Problems {
   const errors: string[] = [];
   const warnings: string[] = [];
   const levels: Levels = { keys: {}, names: {} };
+  const inJson: string[] = [];
   for (const space of spaces) {
-    const found = checkSpaceTexts(config, space, texts.get(space.id) ?? NO_TEXTS);
+    const spaceTexts = texts.get(space.id) ?? NO_TEXTS;
+    const found = checkSpaceTexts(config, space, spaceTexts);
+    if (spaceTexts.format === 'json' && found.name !== null) inJson.push(space.id);
     errors.push(...found.errors);
     warnings.push(...found.warnings);
     levels.keys[space.id] = found.level;
     levels.names[space.id] = found.name;
   }
   errors.push(...undefinedKeyErrors(config, levels, used));
-  return { errors, warnings: [...warnings, ...unusedKeyWarnings(spaces, levels.keys, used)] };
+  return { errors, warnings: [...jsonTextsWarnings(inJson), ...warnings, ...unusedKeyWarnings(spaces, levels.keys, used)] };
 }

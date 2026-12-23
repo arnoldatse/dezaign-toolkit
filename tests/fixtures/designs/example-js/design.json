@@ -1,0 +1,76 @@
+{
+  "name": "My application",
+  "owner": "Your name",
+  "platform": "web",
+  "target": {
+    "frontend": "web, React 19 with CSS Modules and react-i18next (example: replace it with your application's at setup)",
+    "rules": "the project's agent instructions (AGENTS.md or CLAUDE.md), section Front-end"
+  },
+  "features": {
+    "ui": true,
+    "wireframes": true,
+    "architecture": true,
+    "documents": true
+  },
+  "languages": [
+    "en",
+    "fr"
+  ],
+  "defaultLanguage": "en",
+  "viewports": {
+    "mobile": {
+      "width": 375,
+      "height": 812
+    },
+    "tablet": {
+      "width": 768,
+      "height": 1024
+    },
+    "desktop": {
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "breakpoints": {
+    "xs": 375,
+    "sm": 576,
+    "md": 768,
+    "lg": 1024,
+    "xl": 1280,
+    "xxl": 1536,
+    "fhd": 1920,
+    "qhd": 2560,
+    "uhd": 3840
+  },
+  "pages": [
+    {
+      "id": "home",
+      "title": "Home",
+      "status": "draft",
+      "validatedOn": null
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "status": "draft",
+      "validatedOn": null
+    }
+  ],
+  "components": [
+    {
+      "id": "app-shell",
+      "status": "draft",
+      "validatedOn": null
+    },
+    {
+      "id": "button",
+      "status": "draft",
+      "validatedOn": null
+    }
+  ],
+  "folders": {
+    "components": [
+      "test"
+    ]
+  }
+}

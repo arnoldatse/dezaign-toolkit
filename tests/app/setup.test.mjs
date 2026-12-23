@@ -17,6 +17,7 @@ const prefixedScripts = Object.fromEntries(SCRIPT_NAMES.map((name) => [`design:$
 const NO_AGENT_TOOL = 'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.';
 const NO_NOTE_FILE = 'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.';
 const COMMIT_LINE = 'Nothing was committed: look at the change (git status), then commit it.';
+const typescriptLine = (dir) => `This project has a tsconfig.json: if it covers ${dir}/, add "${dir}" to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.`;
 const NEXT_INSIDE = '\nNext: cd design && npm run serve, then open http://localhost:4300/';
 const SCREENSHOT_RULE = '# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed';
 const IGNORE_INSIDE = `${SCREENSHOT_RULE}; the package of design/\ndesign/*/screenshots/*\ndesign/node_modules/\n`;
@@ -123,7 +124,7 @@ test('init --empty keeps the tokens, the styles and the texts, drops the example
     'design/ui/tokens/tokens.css',
     'design/ui/wireframes/.gitkeep',
   ]);
-  assert.equal(w.project.text('design/ui/components/index.js'), '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n');
+  assert.equal(w.project.text('design/ui/components/index.js'), '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n');
   assert.equal(w.project.text('design/ui/components/components.css'), '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n');
   assert.equal(w.project.text('design/ui/i18n/en.json'), '{}\n');
   assert.equal(w.project.text('design/ui/i18n/fr.json'), '{}\n');
@@ -600,6 +601,38 @@ test('adopt does its steps in the order of 0.1.x: it asks, moves the design, rem
     'removeFile .agents/skills/design-toolkit',
     'write .agents/agents/design-guardian.md',
   ]);
+});
+
+test('init and adopt mention the tsconfig.json of the repository before the last line, naming the design folder, and never read nor write it', async () => {
+  // not JSON, and an exclude that already names the folder: the file is not looked into
+  for (const tsconfig of ['// not JSON {\n', '{"exclude":["design","dz"]}\n']) {
+    const w = world({ project: { 'tsconfig.json': tsconfig } });
+    await init(w, '--yes', '--no-install', '--dir', 'dz');
+    assert.deepEqual(w.output.lines.slice(-4), [NO_AGENT_TOOL, NO_NOTE_FILE, typescriptLine('dz'), COMMIT_LINE]);
+    assert.equal(w.project.text('tsconfig.json'), tsconfig);
+    assert.deepEqual([w.project.reads, w.project.writes].map((paths) => paths.includes('tsconfig.json')), [false, false]);
+  }
+  const adopted = world({ project: { ...cloned(), 'tsconfig.json': '{' } });
+  await adopt(adopted, '--yes', '--no-install');
+  assert.deepEqual(adopted.output.lines.slice(-4), [NO_AGENT_TOOL, NO_NOTE_FILE, typescriptLine('design'), COMMIT_LINE]);
+  assert.equal(adopted.project.text('tsconfig.json'), '{');
+  assert.deepEqual([adopted.project.reads, adopted.project.writes].map((paths) => paths.includes('tsconfig.json')), [false, false]);
+});
+
+test('the folder to exclude is written as a tsconfig.json reads it, however --dir is typed', async () => {
+  const w = world({ project: { 'tsconfig.json': '{}' } });
+  await init(w, '--yes', '--no-install', '--dir', '.\\ui//./design/');
+  assert.deepEqual(w.output.lines.filter((line) => line.startsWith('This project has a tsconfig.json')), [typescriptLine('ui/design')]);
+});
+
+test('init and adopt say nothing of TypeScript with no tsconfig.json at the root of the repository', async () => {
+  const fresh = world({ project: { 'app/tsconfig.json': '{}' } });
+  await init(fresh, '--yes', '--no-install');
+  assert.deepEqual(fresh.output.lines.slice(-4), [NEXT_INSIDE, NO_AGENT_TOOL, NO_NOTE_FILE, COMMIT_LINE]);
+  // the design's own tsconfig.json is not the repository's
+  const adopted = world({ project: cloned({ 'design/content/tsconfig.json': '{}' }) });
+  await adopt(adopted, '--yes', '--no-install');
+  assert.deepEqual(adopted.output.lines.slice(-4), [NEXT_INSIDE, NO_AGENT_TOOL, NO_NOTE_FILE, COMMIT_LINE]);
 });
 
 test('a file of the package that vanishes while it is copied is a missing file', async () => {

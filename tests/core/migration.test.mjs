@@ -199,15 +199,16 @@ test('conversion: a language that cannot name a file, or a default language that
   });
 });
 
+const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
 test('what the command says about the texts, in a dry run and after a run', () => {
   const converted = ['ui/i18n/en.json'];
   const problems = ['ui/i18n/fr.json: missing'];
-  assert.deepEqual(migrationPreview({ moved: [], skipped: [], emptied: false, fromNpm: false, converted }), ['Nothing to move: the design is already in the current layout.', 'Would convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json', 'Dry run: nothing changed.']);
+  assert.deepEqual(migrationPreview({ moved: [], skipped: [], emptied: false, fromNpm: false, converted }), ['Nothing to move: the design is already in the current layout.', 'Would convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json', TSCONFIG_LINE, 'Dry run: nothing changed.']);
   assert.deepEqual(migrationPreview({ moved: ['i18n'], skipped: [], emptied: false, fromNpm: false, problems }), ['Would move: i18n', 'Texts that would not be converted (none would be):', '  ui/i18n/fr.json: missing', 'Dry run: nothing changed.']);
-  assert.deepEqual(migrationReport(['i18n'], [], { converted }), ['Moved: i18n', 'Converted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json', 'Then: run the check command, and commit the change.']);
+  assert.deepEqual(migrationReport(['i18n'], [], { converted }), ['Moved: i18n', 'Converted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json', TSCONFIG_LINE, 'Then: run the check command, and commit the change.']);
   const left = ['ui/i18n/de.json', 'ui/s/i18n/en.json'];
   assert.deepEqual(migrationPreview({ moved: ['i18n'], skipped: [], emptied: false, fromNpm: false, left }), ['Would move: i18n', 'Would stay as JSON, not converted: ui/i18n/de.json, ui/s/i18n/en.json', 'Dry run: nothing changed.']);
-  assert.deepEqual(migrationReport([], [], { converted, left }), ['Nothing to move: the design is already in the current layout.', 'Converted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json', 'Left as JSON, not converted: ui/i18n/de.json, ui/s/i18n/en.json', 'Then: run the check command, and commit the change.']);
+  assert.deepEqual(migrationReport([], [], { converted, left }), ['Nothing to move: the design is already in the current layout.', 'Converted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json', 'Left as JSON, not converted: ui/i18n/de.json, ui/s/i18n/en.json', TSCONFIG_LINE, 'Then: run the check command, and commit the change.']);
   assert.deepEqual(migrationReport(['i18n'], [], { problems }), ['Moved: i18n', 'Texts not converted (none was):', '  ui/i18n/fr.json: missing', 'Then: npm run check, and commit the move (git sees it as renames).']);
 });
 

@@ -66,3 +66,7 @@ _Amended on DT-19a unit 3b (2026-12-22): D2 names one composition root, there ar
 - A top-level `toolkit/core/`, `toolkit/app/`, `toolkit/details/`: rejected (D1), a design may have a space with that name and the server serves `toolkit/` first.
 - One port per file group (`ComponentFiles`, `DocumentFiles`, ...): rejected (D6), it would repeat the same path confinement in every adapter and multiply the fakes.
 - Functions with a context object instead of classes: rejected (D5), the constructor makes the ports a use case needs visible and keeps the composition root the only place that wires them.
+
+## Amendment (2026-12-23, DT-42d)
+
+`/lib/dom.js` joins the public URLs of D4. Moving its source into a layer is left to DT-19b; the URL does not change.

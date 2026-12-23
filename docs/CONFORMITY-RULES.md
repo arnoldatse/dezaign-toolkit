@@ -750,3 +750,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools`.
 - **Check**: review by the test guardian; closing after the `try` without `finally` must fail a test.
 - **Source**: the test guardian's round 1 on DT-42c 3.details (2026-12-22).
+
+### CR-94 — A test skipped because a tool is missing fails in the CI
+
+- **Rule**: a test that skips when a tool is not there (a browser, git) fails instead when the `CI` variable is set.
+- **Risk**: the CI stays green having verified nothing.
+- **Scope**: `tests/`.
+- **Check**: review; `grep -rn "skip" tests` (a browser test skips through `tests/e2e/helpers/browser.mjs`).
+- **Source**: the test guardian's round 1 on DT-42d F2 (2026-12-23).
+
+### CR-95 — The browser tests of a file share one browser context
+
+- **Rule**: the browser tests of a file open their pages in one context, unless a need for isolation is written.
+- **Risk**: each new context cost about a second here, so a test nears its time limit and fails on a slower or busier machine.
+- **Scope**: `tests/e2e/`.
+- **Check**: review; `grep -rn "browser.newPage" tests/e2e` finds none.
+- **Source**: the test guardian's round 1 on DT-42d F2 (2026-12-23).

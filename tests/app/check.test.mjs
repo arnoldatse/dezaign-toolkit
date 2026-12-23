@@ -62,7 +62,7 @@ for (const { name, expected, exitCode, ...design } of SCENARIOS) {
 
 test('check: the warnings alone do not fail the check; one error does (exit 1, its count in the verdict)', async () => {
   const warned = await setup().check.execute({ designDir: 'content' });
-  assert.deepEqual({ errors: warned.errors, warnings: warned.warnings.length, exitCode: warned.exitCode }, { errors: [], warnings: 1, exitCode: 0 });
+  assert.deepEqual({ errors: warned.errors, warnings: warned.warnings.length, exitCode: warned.exitCode }, { errors: [], warnings: 2, exitCode: 0 });
   const failed = await setup({ files: { 'ui/spec/index.html': null } }).check.execute({ designDir: 'content' });
   assert.deepEqual({ errors: failed.errors, exitCode: failed.exitCode, verdict: failed.lines.at(-1) }, { errors: ['spec/index.html: missing (the design specification page)'], exitCode: 1, verdict: '\n1 error(s)' });
 });
@@ -97,10 +97,11 @@ test('check: no ui/ and no old pages is not the old layout: the check goes on; o
   assert.equal((await setup({ files: { 'pages/home/index.html': '<p></p>' } }).check.execute({ designDir: 'content' })).exitCode, 0);
 });
 
+const JSON_TEXTS = 'i18n/: texts in JSON, still read; the migrate command converts them to typed texts';
 const NO_SHOTS = 'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
 const UNREACHABLE = (path) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
 const SPEC_MISSING = 'spec/index.html: missing (the design specification page)';
-const resultWith = (errors, warnings = []) => ({ errors, warnings: [NO_SHOTS, ...warnings], lines: [...[NO_SHOTS, ...warnings].map((text) => `warning: ${text}`), ...errors.map((text) => `error: ${text}`), `\n${errors.length} error(s)`], exitCode: 1 });
+const resultWith = (errors, warnings = []) => ({ errors, warnings: [JSON_TEXTS, NO_SHOTS, ...warnings], lines: [...[JSON_TEXTS, NO_SHOTS, ...warnings].map((text) => `warning: ${text}`), ...errors.map((text) => `error: ${text}`), `\n${errors.length} error(s)`], exitCode: 1 });
 
 test('check: a missing tokens.css or DECISIONS.md is listed and the check goes on', async () => {
   const run = (files) => setup({ files: { 'ui/spec/index.html': null, ...files } }).check.execute({ designDir: 'content' });
@@ -200,6 +201,7 @@ test('check: each listed entry that cannot be reached is one warning, in path or
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.warnings, [
     ...['architecture', 'comments.json', 'documents/out.md', 'ui/assets/logo', 'ui/changes/DC-009-out.md', 'ui/pages/home/out.js', 'ui/screenshots/pages/home/out.png', 'ui/styles/out.css', 'ui/tokens/themes/out.css'].map(UNREACHABLE),
+    JSON_TEXTS,
     'components/button: no screenshot yet (npm run shoot)',
   ]);
 });
@@ -229,13 +231,13 @@ test('check: a required file behind a link that cannot be reached is reported wi
 test('check: a required file that is simply not there is one error, the links elsewhere stay warnings', async () => {
   const { check } = setup({ files: { 'ui/tokens/tokens.css': null }, links: ['ui/assets/logo'] });
   const result = await check.execute({ designDir: 'content' });
-  assert.deepEqual([result.errors, result.warnings, result.exitCode], [['No such file: ui/tokens/tokens.css'], [UNREACHABLE('ui/assets/logo'), NO_SHOTS], 1]);
+  assert.deepEqual([result.errors, result.warnings, result.exitCode], [['No such file: ui/tokens/tokens.css'], [UNREACHABLE('ui/assets/logo'), JSON_TEXTS, NO_SHOTS], 1]);
 });
 
 test('check: a link to a folder of the design is not warned about, and one named like a file to read does not stop the check', async () => {
   const folderLinks = ['ui/assets/inside', 'ui/styles/linked.css', 'documents/linked.md', 'ui/changes/DC-009-linked.md', 'ui/pages/home/linked.html'];
   const result = await setup({ folderLinks }).check.execute({ designDir: 'content' });
-  assert.deepEqual([result.errors, result.warnings, result.exitCode], [[], ['no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design'], 0]);
+  assert.deepEqual([result.errors, result.warnings, result.exitCode], [[], [JSON_TEXTS, 'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design'], 0]);
 });
 
 test('check: a wireframe, a diagram or a shape that cannot be reached keeps its error besides the warning', async () => {
@@ -243,6 +245,7 @@ test('check: a wireframe, a diagram or a shape that cannot be reached keeps its 
   const result = await setup({ links }).check.execute({ designDir: 'content' });
   assert.deepEqual(result.warnings, [
     ...['architecture/diagrams/d.json', 'architecture/shapes/s.svg', 'ui/wireframes/w.json'].map(UNREACHABLE),
+    JSON_TEXTS,
     'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design',
   ]);
   assert.deepEqual(result.errors, [
@@ -286,13 +289,14 @@ test('check: a file or a folder with a backslash in its name is warned about and
   assert.deepEqual([result.errors, result.exitCode], [[], 0]);
   assert.deepEqual(result.warnings, [
     ...['documents/a\\b.md', 'documents/c\\d', 'ui/changes/DC-009\\x.md', 'ui/changes/no\\te.txt', 'ui/styles/a\\b.css'].map(BACKSLASH),
+    JSON_TEXTS,
     NO_SHOTS,
   ]);
 });
 
 test('check: a wireframe or a diagram with a backslash in its name keeps its error besides the warning, and no time is asked', async () => {
   const result = await setup({ files: { 'ui/wireframes/a\\b.json': '{}', 'architecture/diagrams/a\\b.json': '{}' } }).check.execute({ designDir: 'content' });
-  assert.deepEqual(result.warnings, [...['architecture/diagrams/a\\b.json', 'ui/wireframes/a\\b.json'].map(BACKSLASH), NO_SHOTS]);
+  assert.deepEqual(result.warnings, [...['architecture/diagrams/a\\b.json', 'ui/wireframes/a\\b.json'].map(BACKSLASH), JSON_TEXTS, NO_SHOTS]);
   assert.deepEqual(result.errors, [
     'wireframes/a\\b.json: No such file: ui/wireframes/a\\b.json',
     'architecture/diagrams/a\\b.json: No such file: architecture/diagrams/a\\b.json',
@@ -350,12 +354,12 @@ const TYPED_COMPONENT = { 'ui/components/index.js': null, 'ui/components/index.t
 
 test('check: a component and its registry in TypeScript are accepted; an index.ts that misses one is named', async () => {
   const sound = await setup({ files: TYPED_COMPONENT }).check.execute({ designDir: 'content' });
-  assert.deepEqual([sound.errors, sound.warnings], [[], [NO_SHOTS]]);
+  assert.deepEqual([sound.errors, sound.warnings], [[], [JSON_TEXTS, NO_SHOTS]]);
   const missing = await setup({ files: { ...TYPED_COMPONENT, 'ui/components/index.ts': '' } }).check.execute({ designDir: 'content' });
   assert.deepEqual(missing.errors, ['components/index.ts: button not imported']);
   // index.js is the registry when both are there
   const both = await setup({ files: { 'ui/components/index.ts': '' } }).check.execute({ designDir: 'content' });
-  assert.deepEqual([both.errors, both.warnings], [[], ['components/index.js: served instead of components/index.ts (delete one of the two)', NO_SHOTS]]);
+  assert.deepEqual([both.errors, both.warnings], [[], ['components/index.js: served instead of components/index.ts (delete one of the two)', JSON_TEXTS, NO_SHOTS]]);
 });
 
 test('check: a .ts is read for the text keys and the components it uses', async () => {
@@ -413,7 +417,7 @@ test('check: an empty index.js is the registry: the index.ts beside it does not 
 
 test('check: a .ts its .js hides is not read, so its encoding is not an error', async () => {
   const { errors, warnings } = await setup({ files: { 'ui/lib/a.ts': latinScript, 'ui/lib/a.js': '' } }).check.execute({ designDir: 'content' });
-  assert.deepEqual([errors, warnings], [[], ['lib/a.js: served instead of lib/a.ts (delete one of the two)', NO_SHOTS]]);
+  assert.deepEqual([errors, warnings], [[], ['lib/a.js: served instead of lib/a.ts (delete one of the two)', JSON_TEXTS, NO_SHOTS]]);
 });
 
 test('check: a declaration is no script: its keys, its components and its time are not looked at', async () => {
@@ -547,7 +551,7 @@ test('check: a type checker that is missing or silent is an error beside the oth
     [typeCheckerSilentError(), 'TypeScript did not answer: the types are not checked, run the check again'],
   ]) {
     const { errors, warnings, exitCode } = await checkOf(setup({ files: { ...BAD_CHANGE, [HELPER]: '' }, checker: new FakeTypeChecker({ failure }) }));
-    assert.deepEqual({ errors, warnings, exitCode }, { errors: ['changes/DC-001-first.md: status must be in-progress | done', message], warnings: ['no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design'], exitCode: 1 });
+    assert.deepEqual({ errors, warnings, exitCode }, { errors: ['changes/DC-001-first.md: status must be in-progress | done', message], warnings: [JSON_TEXTS, 'no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design'], exitCode: 1 });
   }
 });
 

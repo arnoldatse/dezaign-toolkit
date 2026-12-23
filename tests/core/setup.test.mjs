@@ -98,7 +98,7 @@ test('the example design is copied without its screenshots and delivery records'
   assert.deepEqual([...s.SCREENSHOT_FOLDERS], ['ui/screenshots', 'architecture/screenshots']);
   assert.deepEqual([...s.EXAMPLE_FOLDERS], ['ui/pages', 'ui/components', 'ui/wireframes', 'architecture/diagrams', 'architecture/docs', 'documents']);
   assert.deepEqual([Object.isFrozen(s.SCREENSHOT_FOLDERS), Object.isFrozen(s.EXAMPLE_FOLDERS), Object.isFrozen(s.NOTE_FILES)], [true, true, true]);
-  assert.equal(s.EMPTY_COMPONENTS_INDEX, '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n');
+  assert.equal(s.EMPTY_COMPONENTS_INDEX, '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n');
   assert.equal(s.EMPTY_COMPONENTS_CSS, '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n');
 });
 
@@ -182,6 +182,16 @@ test('what init says at the end: the next command, what is missing, the last lin
   assert.deepEqual(s.finishLines('x', [], 1), [
     '\nNext: x, then open http://localhost:4300/',
     'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
+    'Nothing was committed: look at the change (git status), then commit it.',
+  ]);
+  // a repository with a tsconfig.json: its line comes after the others and before the last one
+  const typescriptLine = 'This project has a tsconfig.json: if it covers dz/, add "dz" to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
+  assert.equal(s.typescriptProjectLine('dz'), typescriptLine);
+  assert.deepEqual(s.finishLines('x', [], 0, typescriptLine), [
+    '\nNext: x, then open http://localhost:4300/',
+    'No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.',
+    'No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.',
+    typescriptLine,
     'Nothing was committed: look at the change (git status), then commit it.',
   ]);
   assert.equal(s.noToolLine(), 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.');

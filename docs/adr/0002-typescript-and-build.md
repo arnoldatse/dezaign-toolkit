@@ -58,3 +58,7 @@ The format is written in the users' designs, so it is costly to undo (plan `docs
 - The checker's options are the toolkit's, never a design's `tsconfig.json`: a check says the same on every machine, and an editor's configuration cannot silence it.
 - `toolkit/lib/component.d.ts` is written by hand beside `component.js` (a test compares their exports) until DT-19b converts the module.
 - Set aside: `tsc -p` on the design folder (see the amendment of part 1) and a checker kept by the server (the type errors are the `check` command's; a page shows syntax errors only).
+
+## Amendment (2026-12-23, DT-42d): the `tsconfig.json` of a new design
+
+A new design has a static `tsconfig.json` at its root, never in `ui/`, which is delivered to another repository. Its `paths` find the toolkit in `../node_modules`, `./node_modules` or `../toolkit`; it resolves as a bundler, so it accepts an import with no extension, which `check` refuses. A design in a nested folder adapts `paths`.

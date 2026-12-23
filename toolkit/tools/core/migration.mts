@@ -9,6 +9,7 @@ import { isLanguageCode, keysFile, textsFile } from './text-files.mjs';
 import { inside, moved as movedPath, newlineOf } from './tree.mjs';
 import type { Dictionary } from './tree.mjs';
 import type { RawDesign } from '../../lib/core/design-config.js';
+import { TSCONFIG_ADVICE_END } from './setup.mjs';
 
 /** The names of the old layout (the design before `ui/`), kept as they were whatever the current layout calls its own. */
 export const OLD_LAYOUT = Object.freeze({
@@ -270,6 +271,9 @@ const convertedLine = (verb: string, converted: readonly string[]) => (converted
 const leftLine = (verb: string, left: readonly string[]) => (left.length ? [`${verb} as JSON, not converted: ${left.join(', ')}`] : []);
 const refusedLines = (title: string, problems: readonly string[]) => (problems.length ? [title, ...problems.map((problem) => `  ${problem}`)] : []);
 
+// a project with a tsconfig.json of its own would now type-check the typed texts of the design
+const typescriptProjectLines = (converted: readonly string[]) => (converted.length ? [`If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" ${TSCONFIG_ADVICE_END}`] : []);
+
 const NOTHING_TO_MOVE = 'Nothing to move: the design is already in the current layout.';
 
 /** What a dry run found: the labels of what would move and stay, and whether the old screenshots folder would go. */
@@ -291,6 +295,7 @@ export function migrationPreview({ moved, skipped, emptied, fromNpm, converted =
     ...convertedLine('Would convert', converted),
     ...leftLine('Would stay', left),
     ...refusedLines('Texts that would not be converted (none would be):', problems),
+    ...typescriptProjectLines(converted),
     fromNpm ? "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)" : 'Dry run: nothing changed.',
   ];
 }
@@ -304,6 +309,7 @@ export function migrationReport(moved: string[], skipped: string[], { converted 
     ...convertedLine('Converted', converted),
     ...leftLine('Left', left),
     ...refusedLines('Texts not converted (none was):', problems),
+    ...typescriptProjectLines(converted),
     ...(moved.length && !converted.length ? ['Then: npm run check, and commit the move (git sees it as renames).'] : []),
     ...(converted.length ? ['Then: run the check command, and commit the change.'] : []),
   ];

@@ -21,11 +21,11 @@ Inside `app-shell` (`current="home"`).
 | `empty` | The empty card replaces the list |
 
 ## Interactions and navigation
-- "Add": opens the creation form (not designed yet). **Live** (`page.js`): in the design, "Add" adds an item at the end of the list and the count follows; nothing is stored.
+- "Add": opens the creation form (not designed yet). **Live** (`page.ts`, loaded as `page.js`): in the design, "Add" adds an item at the end of the list and the count follows; nothing is stored.
 - The empty card's button goes to `settings`.
 
 ## Texts
-Keys `home.*` and `nav.*` in `i18n/<lang>.json`. `home.list.count` is counted (`.one` / `.other`).
+Keys `home.*` and `nav.*` in `i18n/keys.ts`, their texts in `i18n/<lang>.ts`. `home.list.count` is counted (`.one` / `.other`).
 
 ## Responsive
 Mobile: the header wraps, the button goes under the title. Desktop: the sidebar of `app-shell`.
