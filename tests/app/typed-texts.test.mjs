@@ -8,9 +8,9 @@ import { MigrateDesignUseCase } from '../../dist/toolkit/tools/app/migrate/use-c
 import { readSpaceTexts, writeTexts } from '../../dist/toolkit/tools/app/shared/texts.mjs';
 import { readTextsToConvert } from '../../dist/toolkit/tools/app/shared/texts.mjs';
 import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
-import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
-import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
-import { refusedLater } from './helpers/refused.mjs';
+import { MemoryDesignFiles } from './helpers/memory-design-files.mts';
+import { LinkedDesignFiles } from './helpers/linked-design-files.mts';
+import { refusedLater } from './helpers/refused.mts';
 
 const keys = (...names) => `export const StringKeys = {
 ${names.map((name) => `  '${name}': '${name}',\n`).join('')}} as const;

@@ -67,8 +67,8 @@ Create sub-tickets `DT-42e-1` to `DT-42e-6`, as was done for 42c and 42d. All ta
 | PR | Branch | Units (each has its own review loop) | Lines | Status |
 |---|---|---|---|---|
 | **1** | `refactor/DT-42e-1-typescript-scripts` | **U1** `scripts/`, type check in L1, docs. **U2** `tests/tooling` + `tests/e2e/helpers/design-fixture` | ~2,730 | done (#24) |
-| **2** | `refactor/DT-42e-2-core-tests` | **U3** `tests/core` + its helper | ~5,770 | in progress |
-| **3** | `refactor/DT-42e-3-app-tests` | **U4** `tests/app/helpers` + `fakes.test`. **U5** app tests except the four of PR 4 | ~5,450 | to do |
+| **2** | `refactor/DT-42e-2-core-tests` | **U3** `tests/core` + its helper | ~5,770 | done (#27) |
+| **3** | `refactor/DT-42e-3-app-tests` | **U4** `tests/app/helpers` + `fakes.test`. **U5** app tests except the four of PR 4 | ~5,450 | in progress |
 | **4** | `refactor/DT-42e-4-app-tests-large` | **U6** `deliver`, `not-utf8`, `setup`, `typed-texts` | ~3,360 | to do |
 | **5** | `refactor/DT-42e-5-details-tests` | **U7** `tests/details` + its helper | ~4,650 | to do |
 | **6** | `refactor/DT-42e-6-e2e-tests` | **U8** `tests/e2e` + `helpers/browser`. **U9** remove `compare-emit`, close the docs | ~3,450 | to do |

@@ -12,10 +12,10 @@ import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, Describ
 import { ReadTextUseCase, SetTextUseCase } from '../../dist/toolkit/tools/app/texts/use-cases.mjs';
 import { CreateThemeUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from '../../dist/toolkit/tools/app/themes/use-cases.mjs';
 import { ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
-import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
-import { MemoryFileTimes } from './helpers/memory-file-times.mjs';
-import { packageFiles, world } from './helpers/setup-world.mjs';
-import { refusedLater, refusedNotJson } from './helpers/refused.mjs';
+import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mts';
+import { MemoryFileTimes } from './helpers/memory-file-times.mts';
+import { packageFiles, world } from './helpers/setup-world.mts';
+import { refusedLater, refusedNotJson } from './helpers/refused.mts';
 
 const clock = new FixedClock();
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;

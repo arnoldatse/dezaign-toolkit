@@ -10,11 +10,11 @@ import { AddCommentUseCase } from '../../dist/toolkit/tools/app/comments/use-cas
 import { walk } from '../../dist/toolkit/tools/app/shared/files.mjs';
 import { FsDesignFiles, nothingThere, readOnlyFiles } from '../../dist/toolkit/tools/details/fs/design-files.mjs';
 import { FsProjectFiles } from '../../dist/toolkit/tools/details/fs/project-files.mjs';
-import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from '../app/helpers/memory-design-files.mjs';
-import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mjs';
-import { deliverWorld } from '../app/helpers/deliver-world.mjs';
-import { LinkedDesignFiles } from '../app/helpers/linked-design-files.mjs';
-import { refusedLater } from '../app/helpers/refused.mjs';
+import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from '../app/helpers/memory-design-files.mts';
+import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mts';
+import { deliverWorld } from '../app/helpers/deliver-world.mts';
+import { LinkedDesignFiles } from '../app/helpers/linked-design-files.mts';
+import { refusedLater } from '../app/helpers/refused.mts';
 
 const onDisk = (Adapter) => (content) => {
   const root = mkdtempSync(join(tmpdir(), 'dezaign-files-'));
@@ -319,7 +319,7 @@ describe('symbolic links', () => {
   }
 });
 
-// The links of the fake (tests/app/helpers/linked-design-files.mjs) against the adapters, so that the fake says what they do: a
+// The links of the fake (tests/app/helpers/linked-design-files.mts) against the adapters, so that the fake says what they do: a
 // broken link and a link that leads outside the design are nothing there, a link to a folder of the design is a folder.
 const LINKED = { 'kept/a.txt': 'alpha', 'other.txt': 'o' };
 const onDiskWithLinks = (Adapter) => () => {

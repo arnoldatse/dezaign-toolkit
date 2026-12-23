@@ -649,7 +649,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the check reads a file with the decoding of whoever serves or rewrites it: a file the server refuses as not UTF-8 is read with `readToEdit` and reported.
 - **Risk**: a design said "OK" whose page does not show.
 - **Scope**: `toolkit/tools/app/check`.
-- **Check**: review and a test (`tests/app/check.test.mjs`, typed texts). A file `check` only reads and the server shows despite wrong bytes (a JSON file, a Markdown document) keeps `read` and gets no message; a warning for it is a Debt ticket (https://app.notion.com/p/43f81c63584b81c2a7f8ed1023ee181e).
+- **Check**: review and a test (`tests/app/check.test.mts`, typed texts). A file `check` only reads and the server shows despite wrong bytes (a JSON file, a Markdown document) keeps `read` and gets no message; a warning for it is a Debt ticket (https://app.notion.com/p/43f81c63584b81c2a7f8ed1023ee181e).
 - **Source**: the feature guardian's end-of-side review of DT-42c part 1 (2026-12-22).
 
 ### CR-81 — A fake of the DOM finds an element by the argument it receives
@@ -737,7 +737,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: the contract suite of a port has a case for each promise written in the port's comment that can be seen through the port (with CR-16: the fake gives no more, the suite asks no less).
 - **Risk**: a real adapter that forgets a promise passes the suite.
-- **Scope**: `tests/app/helpers/*-contract.mjs`.
+- **Scope**: `tests/app/helpers/*-contract.mts`.
 - **Check**: review, sentence by sentence of the port's comment.
 - **Source**: the test guardian's round 1 on DT-42c 3.app (2026-12-22).
 

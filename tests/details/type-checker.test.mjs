@@ -12,7 +12,7 @@ import { CHECK_TIMEOUT, TypeScriptTypeChecker, startTypeScriptChecker } from '..
 import { runCheck } from '../../dist/toolkit/tools/details/cli/check.mjs';
 import { composeServer } from '../../dist/toolkit/tools/details/composition.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
-import { typeCheckerContract } from '../app/helpers/type-checker-contract.mjs';
+import { typeCheckerContract } from '../app/helpers/type-checker-contract.mts';
 import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
 import { alive, running, watched } from './helpers/typescript-package.mjs';
 
