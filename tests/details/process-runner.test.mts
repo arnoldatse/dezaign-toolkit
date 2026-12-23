@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { dirname, delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MAX_OUTPUT, NodeProcessRunner } from '../../dist/toolkit/tools/details/system/process-runner.mjs';
 import type { RunOptions } from '../../dist/toolkit/tools/app/ports.mjs';
@@ -302,6 +302,13 @@ describe('a program of the working folder is never run', { skip: process.platfor
     assert.deepEqual(await run('npm', ['--version'], installed), notInstalled('npm'));
   });
 
+  test('what a script calls by its bare name is not looked for in the working folder', async () => {
+    writeFileSync(join(scripts, 'yarn.cmd'), '@node -p 1+1\r\n');
+    writeFileSync(join(working, 'node.cmd'), '@echo planted\r\n');
+    const result = await run('yarn', [], scripts, dirname(node));
+    assert.deepEqual([result.status, result.stdout.trim()], [0, '2']);
+  });
+
   test('without COMSPEC the script runs in the cmd.exe of the system, not in one of the working folder', async () => {
     copyFileSync(node, join(working, 'cmd.exe'));
     const bare = new NodeProcessRunner({ env: { SystemRoot: process.env.SystemRoot, PATH: scripts } });
@@ -362,6 +369,14 @@ describe('a program that is only a .cmd script on Windows (npm)', { skip: proces
 
   test('an argument with a newline is refused, never split', async () => {
     assert.deepEqual(await runner.run('npm', ['a\nb']), { status: null, stdout: '', stderr: '', error: 'npm: an argument with a newline cannot reach a .cmd script' });
+  });
+
+  test('pnpm, yarn and bun are found as scripts too', async () => {
+    for (const manager of ['pnpm', 'yarn', 'bun']) {
+      writeFileSync(join(dir, `${manager}.cmd`), `@echo ${manager}\r\n`);
+      const result = await runner.run(manager, ['install'], { cwd: dir });
+      assert.deepEqual([result.status, result.stdout.trim()], [0, manager]);
+    }
   });
 
   test('another program is never run through cmd.exe: a .cmd of its name is not found', async () => {

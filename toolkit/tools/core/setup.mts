@@ -97,7 +97,7 @@ export function codexAgent({ fields, body }: Agent) {
   ].join('\n');
 }
 
-// -- what init, adopt and skills decide (texts and lists; app/setup does the files, the git and npm calls and the questions)
+// -- what init, adopt and skills decide (texts and lists; app/setup does the files, the git and package manager calls and the questions)
 
 /** The commands of the toolkit that get a script in the package.json of the project. */
 export const TOOL_SCRIPTS = Object.freeze(['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills']);
@@ -161,10 +161,64 @@ export function scriptChanges(existing: Record<string, unknown>, wanted: Record<
   return { set, kept };
 }
 
+/** The name of the toolkit among the dependencies of a package.json. */
+export const TOOLKIT_PACKAGE = 'dezaign-toolkit';
 /** The devDependencies with the toolkit at the version written. */
-export const withToolkit = (devDependencies: Record<string, string> | undefined, spec: string) => ({ ...(devDependencies ?? {}), 'dezaign-toolkit': spec });
-/** The note of the report for the package.json. */
-export const scriptsNote = (inside: boolean) => `scripts ${inside ? 'serve, check…' : 'design, design:check…'} and the devDependency dezaign-toolkit`;
+export const withToolkit = (devDependencies: Record<string, string> | undefined, spec: string) => ({ ...(devDependencies ?? {}), [TOOLKIT_PACKAGE]: spec });
+
+// what a version or a tag of the registry is made of (what starts with a dot is a folder)
+const REGISTRY_SPEC = /^(?!\.)[\w .+^~<>=|*,-]*$/;
+const TARBALL_NAME = /\.(tgz|tar|tar\.gz)$/i;
+// another package of the registry
+const NPM_ALIAS = /^npm:/i;
+const isRegistrySpec = (spec: string) => NPM_ALIAS.test(spec) || (REGISTRY_SPEC.test(spec) && !TARBALL_NAME.test(spec));
+
+/**
+ * Whether a declared toolkit stays as it is: it does not come from the registry (file:, link:, workspace:, catalog:, git, a URL,
+ * a path).
+ * @param declared the "dezaign-toolkit" of a list of dependencies, not checked
+ * @param explicit a version was asked by DEZAIGN_SPEC: it is written whatever is declared
+ */
+export const keepsToolkit = (declared: unknown, explicit: boolean): declared is string => !explicit && typeof declared === 'string' && !isRegistrySpec(declared.trim());
+
+/** The version to write for the toolkit: the declared one when it is kept (keepsToolkit), else `written`. */
+export const toolkitSpec = (declared: unknown, written: string, explicit: boolean) => (keepsToolkit(declared, explicit) ? declared : written);
+
+/**
+ * The devDependencies to write for the toolkit, or null when the one "dependencies" declares is kept: none is added. With an
+ * explicit version, that of "dependencies" stays as it is and the asked one is added to the devDependencies.
+ * @param dependencies the "dependencies" of the package.json, not checked
+ * @param written the version to write when no declared one is kept
+ */
+export function devDependenciesWithToolkit(dependencies: Record<string, unknown> | undefined, devDependencies: Record<string, string> | undefined, written: string, explicit: boolean) {
+  if (keepsToolkit(dependencies?.[TOOLKIT_PACKAGE], explicit)) return null;
+  return withToolkit(devDependencies, toolkitSpec(devDependencies?.[TOOLKIT_PACKAGE], written, explicit));
+}
+
+/** The package managers that can install what the package.json asks. */
+export const PACKAGE_MANAGERS = Object.freeze(['npm', 'pnpm', 'yarn', 'bun'] as const);
+export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
+
+/** The lock files that show a package manager other than npm (the names the command looks for). */
+export const LOCK_FILES = Object.freeze({ pnpm: Object.freeze(['pnpm-lock.yaml']), yarn: Object.freeze(['yarn.lock']), bun: Object.freeze(['bun.lock', 'bun.lockb']) } satisfies Partial<Record<PackageManager, readonly string[]>>);
+/** Every one of those names. */
+export const LOCK_FILE_NAMES: readonly string[] = Object.freeze(Object.values(LOCK_FILES).flat());
+
+/**
+ * The package manager of the folder of a package.json: the one its "packageManager" names (`<name>@<version>`), else the one of
+ * its lock file (pnpm, yarn, then bun), else npm.
+ * @param declared the "packageManager" of the package.json, not checked
+ * @param has tells whether a name of LOCK_FILES is in that folder
+ */
+export function packageManagerOf(declared: unknown, has: (name: string) => boolean): PackageManager {
+  const name = typeof declared === 'string' ? declared.split('@', 1)[0] : undefined;
+  const named = PACKAGE_MANAGERS.find((manager) => manager === name);
+  if (named) return named;
+  return PACKAGE_MANAGERS.find((manager) => manager !== 'npm' && LOCK_FILES[manager].some(has)) ?? 'npm';
+}
+
+/** The note of the report for the package.json; `added`: false when the toolkit it declares elsewhere is kept. */
+export const scriptsNote = (inside: boolean, added = true) => `scripts ${inside ? 'serve, check…' : 'design, design:check…'}${added ? ' and the devDependency dezaign-toolkit' : ''}`;
 /** The command that starts the design. */
 export const runCommand = (inside: boolean, dir: string) => (inside ? `cd ${dir} && npm run serve` : 'npm run design');
 /** The line saying which scripts of the project were kept; `command` is that of dezaignCommand. */
@@ -294,7 +348,7 @@ export const nothingToAdoptError = (dir: string) => new DesignError('setup-nothi
 export const adoptClashError = (dir: string, clash: string[]) => new DesignError('setup-adopt-clash', `${dir}/ already has ${clash.join(', ')} next to content/: move them first`, { dir, clash });
 
 /** What goes from a cloned design/: the copy of the toolkit and its repository files (`content` stays: it is what moves up). */
-export const adoptedCopies = (names: string[]) => names.filter((name) => name !== 'content' && /^(toolkit|\.agents|node_modules|README.*\.md|LICENSE|package(-lock)?\.json|pnpm-lock\.yaml|\.gitignore|\.gitattributes)$/.test(name));
+export const adoptedCopies = (names: string[]) => names.filter((name) => name !== 'content' && (/^(toolkit|\.agents|node_modules|README.*\.md|LICENSE|package(-lock)?\.json|\.gitignore|\.gitattributes)$/.test(name) || LOCK_FILE_NAMES.includes(name)));
 /** The entries of content/ that would clash with what design/ holds already. */
 export const adoptClash = (entries: string[], hasInDesign: (name: string) => boolean) => entries.filter((name) => hasInDesign(name) && name !== 'content');
 /** What `adopt` is about to do. */
@@ -322,8 +376,14 @@ export const adoptDryRunLine = (fromNpm: boolean) => (fromNpm ? npmDryRunLine('n
 /** The line when the owner stops `adopt`. */
 export const ADOPT_STOPPED_LINE = 'Stopped: nothing changed.';
 /** The line before the packages are installed in a folder. */
-export const npmInstallLine = (cwd: string) => `npm install in ${cwd}…`;
-/** The line when npm did not finish. */
-export const NPM_INSTALL_FAILED_LINE = 'npm install did not finish: run it again there.';
+export const installLine = (manager: PackageManager, cwd: string) => `${manager} install in ${cwd}…`;
+/**
+ * The line when the install failed.
+ * @param status the exit code of the package manager, null when it did not start or was stopped
+ * @param error then why (it is not installed, a signal)
+ */
+export const installProblemLine = (manager: PackageManager, cwd: string, status: number | null, error?: string) => (status === null && error
+  ? `${manager} install could not run (${error}): install ${manager} if it is missing, then run ${manager} install in ${cwd}.`
+  : `${manager} install did not finish: run it again there.`);
 /** The line before the report of what was done. */
 export const DONE_LINE = '\nDone:';

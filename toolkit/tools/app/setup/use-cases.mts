@@ -1,8 +1,8 @@
 // The use cases of `dezaign init`, `adopt` and `skills` (behavior of toolkit/tools/setup.mjs of 0.1.x): installing the design in a
 // repository when the toolkit is used as a package. The rules (the options, the scripts, the .gitignore lines, the agent files, the
 // texts) are in core/setup.mts; this orchestrates them through the ports: the repository's files (ProjectFiles, rooted at the
-// repository), the package of the toolkit (PackageFiles: its `content/` template, `.agents/skills` and `.agents/agents`), git and npm
-// (ProcessRunner), the questions (Prompt) and what it says (Output, line by line as it goes). A refusal is the DesignError of
+// repository), the package of the toolkit (PackageFiles: its `content/` template, `.agents/skills` and `.agents/agents`), git and the
+// package manager (ProcessRunner), the questions (Prompt) and what it says (Output, line by line as it goes). A refusal is the DesignError of
 // core/setup.mts or, for the arguments, core/command-line.mts (the command printed its message and stopped). Where the repository
 // is (git's top level, else the folder that holds design.json's folder) is found by the composition root, which roots `project`
 // there.
@@ -12,14 +12,15 @@ import { fileMissingError } from '../../core/errors.mjs';
 import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
 import { parsedJson } from '../../core/tree.mjs';
 import {
-  ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
-  NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptDryRunLine, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
-  agentFiles, agentNote, agentTargets, askPrompt, checkScriptDir, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError, dezaignCommand,
-  designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, newPackageJson,
-  noToolLine, nothingToAdoptError, npmInstallLine, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError, setupOptions,
-  skillTargets, staleIgnoreLine, typescriptProjectLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
+  ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS, LOCK_FILE_NAMES,
+  NOTE_FILES, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptDryRunLine, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
+  agentFiles, agentNote, agentTargets, askPrompt, checkScriptDir, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError, devDependenciesWithToolkit,
+  dezaignCommand,
+  designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, installLine, installProblemLine, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines,
+  newPackageJson, noToolLine, nothingToAdoptError, packageManagerOf, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError, setupOptions,
+  skillTargets, staleIgnoreLine, typescriptProjectLine, wantedScripts, withAgentNote, withIgnoreBlock, withoutClonedRule,
 } from '../../core/setup.mjs';
-import type { AgentTool } from '../../core/setup.mjs';
+import type { AgentTool, PackageManager } from '../../core/setup.mjs';
 import type { RawDesign } from '../../../lib/core/design-config.js';
 import type { Output, PackageFiles, ProcessRunner, ProjectFiles, Prompt } from '../ports.mjs';
 import { checkUtf8, exists, jsonText, parentOf, pathIn, readExistingBytes } from '../shared/files.mjs';
@@ -38,6 +39,8 @@ export interface DesignPorts extends AgentPorts {
   prompt: Prompt;
   /** the version written in the project's package.json (`^<version>` or DEZAIGN_SPEC) */
   spec: string;
+  /** DEZAIGN_SPEC asked for `spec`: it is written in the devDependencies whatever the package.json declares */
+  explicit: boolean;
   /** the name of the repository's folder */
   projectName: string;
 }
@@ -52,7 +55,9 @@ interface Folder {
 interface PackageJson {
   name?: string;
   scripts?: Record<string, unknown>;
+  dependencies?: Record<string, unknown>;
   devDependencies?: Record<string, string>;
+  packageManager?: unknown;
 }
 
 /** What was done, said at the end. */
@@ -63,12 +68,13 @@ interface Report {
 
 type Options = ReturnType<typeof setupOptions>;
 
-/** What the end of an install needs: where the scripts go, the flags, the report and the agents. */
+/** What the end of an install needs: where the scripts go, the flags, the report, the agents and the package manager. */
 interface Finish {
   inside: boolean;
   flags: Options['flags'];
   report: Report;
   agents: PreparedAgents;
+  manager: PackageManager;
 }
 
 /** The agent tools and the review agents of the package, read and checked before anything is written. */
@@ -213,6 +219,7 @@ class DesignInstall {
   readonly prompt: Prompt;
   readonly output: Output;
   readonly spec: string;
+  readonly explicit: boolean;
   readonly projectName: string;
   readonly agents: AgentInstall;
 
@@ -223,6 +230,7 @@ class DesignInstall {
     this.prompt = ports.prompt;
     this.output = ports.output;
     this.spec = ports.spec;
+    this.explicit = ports.explicit;
     this.projectName = ports.projectName;
     this.agents = new AgentInstall(ports);
   }
@@ -278,9 +286,10 @@ class DesignInstall {
     data.scripts ??= {};
     const { set, kept } = scriptChanges(data.scripts, wantedScripts(inside, path));
     for (const [name, command] of set) data.scripts[name] = command;
-    data.devDependencies = withToolkit(data.devDependencies, this.spec);
+    const devDependencies = devDependenciesWithToolkit(data.dependencies, data.devDependencies, this.spec, this.explicit);
+    if (devDependencies) data.devDependencies = devDependencies;
     await writeJsonLf(this.project, file, data);
-    report.add(created ? REPORT_VERBS.created : REPORT_VERBS.changed, file, scriptsNote(inside));
+    report.add(created ? REPORT_VERBS.created : REPORT_VERBS.changed, file, scriptsNote(inside, devDependencies !== null));
     if (kept.length) this.output.write(keptScriptsLine(kept, dezaignCommand(inside, path)));
     return { file, run: runCommand(inside, dir) };
   }
@@ -311,10 +320,28 @@ class DesignInstall {
     return files.length;
   }
 
-  async npmInstall(cwd: string) {
-    this.output.write(npmInstallLine(cwd));
-    const result = await this.runner.run('npm', ['install'], { cwd, show: true });
-    if (result.status !== 0) this.output.write(NPM_INSTALL_FAILED_LINE);
+  // the package manager of the package.json that will be written: `source` is where its content is now, `folders` those where a
+  // lock file says something of it, the first that holds one decides (asked before adopt moves or removes anything)
+  async packageManager(source: string, folders: string[]) {
+    const data = await readJson<PackageJson | null>(this.project, source, null);
+    const found = await this.#lockFiles(folders);
+    return packageManagerOf(data?.packageManager, (name) => found.includes(name));
+  }
+
+  async #lockFiles(folders: string[]) {
+    for (const folder of folders) {
+      const found: string[] = [];
+      for (const name of LOCK_FILE_NAMES) if (await exists(this.project, pathIn(folder, name))) found.push(name);
+      if (found.length) return found;
+    }
+    return [];
+  }
+
+  // no other manager is tried when this one is missing or fails: npm in a pnpm project would break its install
+  async installPackages(manager: PackageManager, cwd: string) {
+    this.output.write(installLine(manager, cwd));
+    const result = await this.runner.run(manager, ['install'], { cwd, show: true });
+    if (result.status !== 0) this.output.write(installProblemLine(manager, cwd, result.status, result.error));
   }
 
   // every file of the repository the install writes back or copies from, refused before anything is copied, moved or written:
@@ -339,12 +366,12 @@ class DesignInstall {
     return isInsideAnswer(await this.ask(flags, placeQuestion(dir, isJs), defaultPlace(isJs)));
   }
 
-  async finish(folder: Folder, { inside, flags, report, agents }: Finish): Promise<Installed> {
+  async finish(folder: Folder, { inside, flags, report, agents, manager }: Finish): Promise<Installed> {
     const scripts = await this.addScripts(folder, inside, report);
     await this.ignoreFiles(folder, inside, report);
     const tools = await this.agents.install(agents, report);
     const noted = await this.noteForAgents(folder.dir, inside, report);
-    if (!flags.has('no-install')) await this.npmInstall(this.project.locate(parentOf(scripts.file)));
+    if (!flags.has('no-install')) await this.installPackages(manager, this.project.locate(parentOf(scripts.file)));
     this.output.write(DONE_LINE);
     report.say();
     const typescriptLine = (await exists(this.project, TSCONFIG_JSON)) ? typescriptProjectLine(folder.path) : undefined;
@@ -382,11 +409,12 @@ export class InitUseCase {
     // the repository's package.json even with --inside: its name is copied into design.json
     await this.install.refuseUnusable(PACKAGE_JSON);
     const agents = await this.install.agents.prepare(named);
+    const manager = await this.install.packageManager(inside ? pathIn(path, PACKAGE_JSON) : PACKAGE_JSON, [inside ? path : '']);
     const report = makeReport(output);
     await this.install.copyTemplate(path, flags.has('empty'));
     await this.install.describe(path);
     report.add(REPORT_VERBS.created, path, designNote(flags.has('empty')));
-    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, report, agents })) };
+    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, report, agents, manager })) };
   }
 }
 
@@ -426,12 +454,15 @@ export class AdoptUseCase {
     }
     const inside = await this.install.placeOf({ dir, path }, flags);
     // with --inside, the package.json of content/ becomes the design's own
-    await this.install.refuseUnusable(inside ? `${path}/content/${PACKAGE_JSON}` : PACKAGE_JSON);
+    const packageSource = inside ? `${path}/content/${PACKAGE_JSON}` : PACKAGE_JSON;
+    await this.install.refuseUnusable(packageSource);
     const agents = await this.install.agents.prepare(named);
+    // before the move: it removes the lock files of design/; that of content/ stays, so it is looked for first
+    const manager = await this.install.packageManager(packageSource, inside ? [`${path}/content`, path] : ['']);
     const report = makeReport(output);
     await this.#move(dir, path, entries, copies, report);
     await this.#forgetClonedRule(dir);
-    await this.install.finish({ dir, path }, { inside, flags, report, agents });
+    await this.install.finish({ dir, path }, { inside, flags, report, agents, manager });
     return { adopted: true };
   }
 

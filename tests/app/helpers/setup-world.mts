@@ -1,6 +1,7 @@
 // The world of the setup tests: a fake package of the toolkit (a small example design, two skills, one review agent), a fake repository,
-// a runner that knows `git config user.name` and `npm install`, and the other ports. The files are small on purpose; the binary one
+// a runner that knows `git config user.name` and each package manager's `install`, and the other ports. The files are small on purpose; the binary one
 // proves that the bytes are not touched.
+import { PACKAGE_MANAGERS } from '../../../dist/toolkit/tools/core/setup.mjs';
 import { FakeProcessRunner, notInstalled } from './fake-process-runner.mts';
 import { MemoryProjectFiles } from './memory-project-files.mts';
 import { RecordingOutput, ScriptedPrompt } from './scripted-prompt.mts';
@@ -40,7 +41,9 @@ export type WorldOptions = {
   package?: Record<string, string | Uint8Array>;
   /** what `git config user.name` says (null: git is not installed) */
   owner?: string | null;
-  npm?: { status: number | null; error?: string };
+  /** what `<package manager> install` says, whichever the manager */
+  install?: { status: number | null; error?: string };
+  explicit?: boolean;
   interactive?: boolean;
   answers?: string[];
 };
@@ -50,10 +53,10 @@ export function world(options: WorldOptions = {}) {
   const toolkitPackage = new MemoryProjectFiles(options.package ?? packageFiles(), 'P:/pkg');
   const runner = new FakeProcessRunner(({ command, args }) => {
     if (command === 'git' && args.join(' ') === 'config user.name') return options.owner === null ? notInstalled('git') : { stdout: `${options.owner ?? 'Ada Lovelace'}\n` };
-    if (command === 'npm' && args.join(' ') === 'install') return options.npm ?? { status: 0 };
+    if (PACKAGE_MANAGERS.some((manager) => manager === command) && args.join(' ') === 'install') return options.install ?? { status: 0 };
     return undefined;
   });
   const prompt = new ScriptedPrompt(options.answers ?? [], options.interactive ?? false);
   const output = new RecordingOutput();
-  return { project, toolkitPackage, runner, prompt, output, spec: '^9.9.9', projectName: 'my-app' };
+  return { project, toolkitPackage, runner, prompt, output, spec: '^9.9.9', explicit: options.explicit ?? false, projectName: 'my-app' };
 }

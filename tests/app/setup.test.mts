@@ -221,16 +221,85 @@ test('init runs npm install where the package.json it wrote is, shows its output
   const inside = world();
   await init(inside, '--yes');
   assert.deepEqual(inside.runner.calls.at(-1), { command: 'npm', args: ['install'], cwd: 'R:/repo/design', show: true });
-  const root = world({ project: { 'package.json': '{"name":"shop"}\n' }, npm: { status: 1 } });
+  const root = world({ project: { 'package.json': '{"name":"shop"}\n' }, install: { status: 1 } });
   await init(root, '--yes');
   assert.deepEqual(root.runner.calls.at(-1), { command: 'npm', args: ['install'], cwd: 'R:/repo', show: true });
   assert.deepEqual(root.output.lines.slice(0, 3), ['npm install in R:/repo…', 'npm install did not finish: run it again there.', '\nDone:']);
-  const missing = world({ npm: { status: null, error: 'spawn npm ENOENT' } });
+  const missing = world({ install: { status: null, error: 'spawn npm ENOENT' } });
   await init(missing, '--yes');
-  assert.equal(missing.output.lines[1], 'npm install did not finish: run it again there.');
+  assert.equal(missing.output.lines[1], 'npm install could not run (spawn npm ENOENT): install npm if it is missing, then run npm install in R:/repo/design.');
   const skipped = world();
   await init(skipped, '--yes', '--no-install');
   assert.deepEqual(skipped.runner.calls.map((call) => call.command), ['git']);
+});
+
+const installs = (w: World) => w.runner.calls.filter((call) => call.command !== 'git');
+const installIn = (command: string, cwd: string) => ({ command, args: ['install'], cwd, show: true });
+
+test('init installs with the package manager of the folder of the package.json it writes: "packageManager" first, else the lock file', async () => {
+  for (const [files, manager] of [
+    [{ 'package.json': '{"packageManager":"yarn@4.0.0"}', 'pnpm-lock.yaml': '' }, 'yarn'],
+    [{ 'package.json': '{}', 'pnpm-lock.yaml': '' }, 'pnpm'],
+    [{ 'package.json': '{}', 'yarn.lock': '' }, 'yarn'],
+    [{ 'package.json': '{}', 'bun.lock': '' }, 'bun'],
+    [{ 'package.json': '{}', 'bun.lockb': '' }, 'bun'],
+    [{ 'package.json': '{}', 'sub/pnpm-lock.yaml': '' }, 'npm'],
+  ] satisfies [Record<string, string>, string][]) {
+    const w = world({ project: files });
+    await init(w, '--yes', '--root');
+    assert.deepEqual(installs(w), [installIn(manager, 'R:/repo')]);
+    assert.equal(w.output.lines[0], `${manager} install in R:/repo…`);
+  }
+  // design/package.json is written: the files of the repository's root say nothing about it
+  const inside = world({ project: { 'package.json': '{"packageManager":"pnpm@10.0.0"}', 'pnpm-lock.yaml': '' } });
+  await init(inside, '--yes', '--inside');
+  assert.deepEqual(installs(inside), [installIn('npm', 'R:/repo/design')]);
+});
+
+test('a package manager that is missing or fails is named, and no other one is run', async () => {
+  for (const [install, line] of [
+    [{ status: 1 }, 'pnpm install did not finish: run it again there.'],
+    [{ status: null, error: 'spawn pnpm ENOENT' }, 'pnpm install could not run (spawn pnpm ENOENT): install pnpm if it is missing, then run pnpm install in R:/repo.'],
+  ] satisfies [{ status: number | null; error?: string }, string][]) {
+    const w = world({ project: { 'package.json': '{}', 'pnpm-lock.yaml': '' }, install });
+    await init(w, '--yes', '--root');
+    assert.deepEqual(installs(w), [installIn('pnpm', 'R:/repo')]);
+    assert.deepEqual(w.output.lines.slice(0, 3), ['pnpm install in R:/repo…', line, '\nDone:']);
+  }
+});
+
+type Manifest = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+const written = (w: World) => JSON.parse(w.project.text('package.json')!) as Manifest;
+const manifest = (data: Manifest) => world({ project: { 'package.json': JSON.stringify(data) } });
+const note = (w: World) => w.output.lines.join('\n').split('\n').find((line) => line.startsWith('  changed   package.json'));
+const ADDED_NOTE = '  changed   package.json  (scripts design, design:check… and the devDependency dezaign-toolkit)';
+
+test('a declared toolkit that does not come from the registry is kept, in "dependencies" too, unless DEZAIGN_SPEC asked a version', async () => {
+  const linked = manifest({ devDependencies: { 'dezaign-toolkit': 'file:../dz', other: '1' } });
+  await init(linked, '--yes', '--root', '--no-install');
+  assert.deepEqual(written(linked).devDependencies, { 'dezaign-toolkit': 'file:../dz', other: '1' });
+  assert.equal(note(linked), ADDED_NOTE);
+
+  const old = manifest({ devDependencies: { 'dezaign-toolkit': '^0.1.0' } });
+  await init(old, '--yes', '--root', '--no-install');
+  assert.deepEqual(written(old).devDependencies, { 'dezaign-toolkit': '^9.9.9' });
+
+  const runtime = manifest({ dependencies: { 'dezaign-toolkit': 'workspace:*' } });
+  await init(runtime, '--yes', '--root', '--no-install');
+  assert.deepEqual([written(runtime).dependencies, written(runtime).devDependencies], [{ 'dezaign-toolkit': 'workspace:*' }, undefined]);
+  assert.equal(note(runtime), '  changed   package.json  (scripts design, design:check…)');
+
+  const registry = manifest({ dependencies: { 'dezaign-toolkit': '^0.1.0' } });
+  await init(registry, '--yes', '--root', '--no-install');
+  assert.deepEqual(written(registry).devDependencies, { 'dezaign-toolkit': '^9.9.9' });
+
+  for (const data of [{ devDependencies: { 'dezaign-toolkit': 'file:../dz' } }, { dependencies: { 'dezaign-toolkit': 'file:../dz' } }]) {
+    const asked = world({ project: { 'package.json': JSON.stringify(data) }, explicit: true });
+    await init(asked, '--yes', '--root', '--no-install');
+    assert.deepEqual(written(asked).devDependencies, { 'dezaign-toolkit': '^9.9.9' });
+    assert.deepEqual(written(asked).dependencies, data.dependencies);
+    assert.equal(note(asked), ADDED_NOTE);
+  }
 });
 
 test('init chooses the agent tools it finds in the repository and writes the note for the agents, once', async () => {
@@ -539,6 +608,28 @@ function assertUntouched(w: World, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) assert.equal(w.project.text(path), text);
   assert.deepEqual([w.project.writes, w.runner.calls], [[], []]);
 }
+
+test('adopt reads the package manager before the move removes the lock files and moves the package.json of content/', async () => {
+  for (const [args, files, manager, cwd] of [
+    // the lock file of design/ is removed with the copy of the toolkit
+    [['--inside'], { 'design/pnpm-lock.yaml': '' }, 'pnpm', 'R:/repo/design'],
+    // content/ brings the package.json that stays, and its lock file
+    [['--inside'], { 'design/content/package.json': '{"packageManager":"yarn@4.0.0"}', 'design/pnpm-lock.yaml': '' }, 'yarn', 'R:/repo/design'],
+    [['--inside'], { 'design/content/bun.lock': '' }, 'bun', 'R:/repo/design'],
+    // the package.json of the copy of the toolkit goes: its "packageManager" says nothing
+    [['--inside'], { 'design/package.json': '{"packageManager":"pnpm@10.0.0"}' }, 'npm', 'R:/repo/design'],
+    // the lock file that stays comes before the one that is removed
+    [['--inside'], { 'design/pnpm-lock.yaml': '', 'design/content/yarn.lock': '' }, 'yarn', 'R:/repo/design'],
+    [['--root'], { 'design/pnpm-lock.yaml': '', 'yarn.lock': '' }, 'yarn', 'R:/repo'],
+  ] satisfies [string[], Record<string, string>, string, string][]) {
+    const project: Record<string, string> = cloned(files);
+    // next to one in content/, a package.json of design/ is a clash
+    if (files['design/content/package.json'] !== undefined) delete project['design/package.json'];
+    const w = world({ project });
+    await adopt(w, '--yes', ...args);
+    assert.deepEqual(installs(w), [installIn(manager, cwd)], `${args.join(' ')} ${Object.keys(files).join(' ')}`);
+  }
+});
 
 test('adopt --dry-run says what it would do and changes nothing; an answer other than y stops it, --yes goes on', async () => {
   const dry = world({ project: cloned() });

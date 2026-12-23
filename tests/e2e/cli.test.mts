@@ -20,7 +20,7 @@ Set up (npx dezaign-toolkit <command> before the package is installed)
   dezaign init        creates design/ (the design), adds the scripts, installs the skills and the review agent
                         --root | --inside   package.json at the repository's root (JS project) or in design/ (any other)
                         --yes               no question (the default answers)   --empty   no example pages
-                        --no-install        does not run npm install            --dir <name>   another folder than design
+                        --no-install        does not install packages           --dir <name>   another folder than design
                         --agents <list>     claude, codex (default: the tools found in the repository)
   dezaign adopt       turns a design/ cloned from the toolkit into this install (keeps the design, removes the copy)
                         --dry-run           only says what would change   --yes   no question

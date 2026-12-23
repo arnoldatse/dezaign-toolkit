@@ -1,5 +1,5 @@
 // The composition of the commands that drive other programs: the delivery (git, gh, glab and a check of the design) and the
-// setup (git and npm in the repository the toolkit is installed in).
+// setup (git and the package manager in the repository the toolkit is installed in).
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -92,6 +92,7 @@ export async function composeSetup({ packageFolder, current = process.cwd(), env
     output,
     // the version written in the project's package.json (DEZAIGN_SPEC: another one, e.g. file:../dezaign-toolkit while testing)
     spec: environment.DEZAIGN_SPEC ?? `^${version}`,
+    explicit: environment.DEZAIGN_SPEC !== undefined,
     projectName: basename(root),
   };
   return { init: new InitUseCase(ports), adopt: new AdoptUseCase(ports), skills: new InstallSkillsUseCase(ports) };
