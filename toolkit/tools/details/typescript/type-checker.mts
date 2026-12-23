@@ -2,6 +2,8 @@
 // compiler reads nothing else but its own lib files), each at the address the server serves it (`core/check-types.mts`), so
 // that an import, `/…` or relative, finds there what it finds in the page. The program, its time limit and its end are in
 // session.mts.
+import { realpathSync } from 'node:fs';
+import { dirname, isAbsolute } from 'node:path';
 import { typeCheckerMissingError, typeCheckerSilentError } from '../../app/check/errors.mjs';
 import { TAKEN_FOLDER, sourceAddresses } from '../../core/check-types.mjs';
 import { LAYOUT } from '../../core/layout.mjs';
@@ -63,6 +65,22 @@ function sourcesOf({ design, toolkit }: TypeCheckInput) {
   return { files, paths };
 }
 
+// The package opens the lib files to its program at the address it started it from; the program looks for them where that
+// address really leads. The two differ on Windows when a link is on the way (pnpm links every package): both are opened.
+function librariesOf(executable: string) {
+  // the package gives an absolute path (CR-25): a name alone would be looked for, and opened, from the current folder
+  if (!isAbsolute(executable)) throw new Error('typescript: the executable of the program is not an absolute path');
+  let real: string;
+  try {
+    real = realpathSync.native(executable);
+  } catch {
+    // some drives give no real path (a RAM disk): the package has opened its own address, and nothing more is opened
+    return {};
+  }
+  const folder = dirname(real).replaceAll('\\', '/');
+  return { symlinks: { [folder]: { target: folder, host: true } } };
+}
+
 // the problem of a diagnostic of the design or of no file (design.json); none for a file of the toolkit or of the compiler
 const problemOf = (paths: ReadonlyMap<string, string>) => ({ fileName, startPosition, code, text }: Diagnostic): TypeProblem[] => {
   const path = fileName === undefined ? LAYOUT.designFile : paths.get(fileName);
@@ -74,12 +92,12 @@ const problemOf = (paths: ReadonlyMap<string, string>) => ({ fileName, startPosi
  * @param cwd the toolkit's folder
  */
 export async function startTypeScriptChecker(cwd: string, load: () => Promise<TypeScript> = loadTypeScript): Promise<Diagnoser> {
-  const { typescript, api, whileRunning, close } = await startProgram(cwd, load, ERRORS);
+  const { typescript, api, executable, whileRunning, close } = await startProgram(cwd, load, ERRORS);
   const options = compilerOptions(typescript);
 
   async function diagnose(input: TypeCheckInput) {
     const { files, paths } = sourcesOf(input);
-    const fileSystem = typescript.createFileSystemWithLib(files);
+    const fileSystem = typescript.createFileSystemWithLib(files, librariesOf(executable));
     const rootFiles = [...paths.keys()].filter((address) => address.endsWith('.ts'));
     const snapshot = await api.createSnapshot({ fileSystem, createPrograms: [{ rootFiles, compilerOptions: options }] });
     try {

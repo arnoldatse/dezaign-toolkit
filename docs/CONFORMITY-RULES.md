@@ -948,3 +948,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app/deliver`.
 - **Check**: tests with a tracked and ignored file (renamed, and removed by one part and written by another), a new ignored file that stays unsent, and a part folder that is a link.
 - **Source**: the reliability guardian's round 1 on DT-109 unit app (2026-12-23).
+
+### CR-118 — The fix of a defect of one system also has a test that fails without it on the system of the CI
+
+- **Rule**: the fix of a defect that only one operating system shows also has a test that fails without the fix on the system of the CI (Linux); the test that reproduces the defect on its own system says in a comment that it detects it there only.
+- **Risk**: the CI stays green when the fix disappears.
+- **Scope**: `tests/`.
+- **Check**: review; with the fix removed, a test fails under Linux.
+- **Source**: the test guardian's round 1 on DT-105 unit details (2026-12-23).

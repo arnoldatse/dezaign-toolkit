@@ -5,9 +5,10 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CHECK_TIMEOUT, TypeScriptTypeChecker, startTypeScriptChecker } from '../../dist/toolkit/tools/details/typescript/type-checker.mjs';
 import type { StartDiagnoser } from '../../dist/toolkit/tools/details/typescript/type-checker.mjs';
 import type { DesignError } from '../../dist/toolkit/tools/core/errors.mjs';
@@ -50,6 +51,52 @@ function shippedLibrary() {
 /** A keys.ts with these keys. */
 const keysOf = (...keys: string[]) => `export const StringKeys = { ${keys.map((key) => `'${key}': '${key}'`).join(', ')} } as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\n`;
 
+/** What the checker asks of the compiler for one check. */
+type Asked = {
+  createPrograms: { rootFiles: string[]; compilerOptions: Record<string, unknown> }[];
+  fileSystem: { kind: string; files: Record<string, string>; symlinks: Record<string, unknown> };
+};
+
+/**
+ * A stand-in of the package: its program says it was started from `spawnfile`, what it is asked is kept in `asked`.
+ * Only what the checker calls of the package is there.
+ */
+const standInPackage = (spawnfile: string, asked: Asked[], disposed = () => {}) => (async () => ({
+  ...(await import('typescript/async')),
+  ...(await import('typescript/fs')),
+  API: class {
+    declare client: { connect: () => Promise<void>; process?: unknown };
+    declare close: () => Promise<void>;
+
+    constructor() {
+      const program = Object.assign(new EventEmitter(), { spawnfile, exitCode: null as number | null, signalCode: null, stdin: null, kill: () => {} });
+      this.client = { connect: async () => { this.client.process = program; } };
+      this.close = async () => { program.exitCode = 0; program.emit('exit'); };
+    }
+    async createSnapshot(params: Asked) {
+      asked.push(params);
+      const created = {
+        getProgramDiagnostics: async () => [{ category: 1, code: 1, text: 'no file' }, { category: 0, code: 2, text: 'a warning' }],
+        getGlobalDiagnostics: async () => [],
+        getSyntacticDiagnostics: async () => [{ category: 1, code: 3, text: 'of the toolkit', fileName: '/lib/x.js' }],
+        getSemanticDiagnostics: async () => [{ category: 1, code: 4, text: 'no position', fileName: '/a.ts' }],
+      };
+      return { operation: { createdPrograms: [created] }, dispose: async () => { disposed(); } };
+    }
+  },
+})) as unknown as Load;
+
+/** One check by a stand-in started from `spawnfile`; what it was asked is kept in `asked`. */
+async function checkedFrom(spawnfile: string, asked: Asked[]) {
+  const load = standInPackage(spawnfile, asked);
+  const checker = new TypeScriptTypeChecker({ cwd: TOOLKIT, start: () => startTypeScriptChecker(TOOLKIT, load) });
+  try {
+    return await checker.check(SOURCE);
+  } finally {
+    await checker.close();
+  }
+}
+
 /** The places and codes of the problems the real checker finds in `design`. */
 async function problemsOf(design: Record<string, string>, toolkit?: Record<string, string>) {
   const checker = real();
@@ -67,6 +114,61 @@ describe('the typescript checker', () => {
       'ui/pages/home/extension.ts': "import { name } from './helper.ts';\nexport const a = name;\n",
       'ui/pages/home/typed.ts': "import { Name } from './helper.js';\nexport const b: Name = 'b';\n",
     }), [['ui/pages/home/extension.ts', 1, 5097], ['ui/pages/home/typed.ts', 1, 1484]]);
+  });
+
+  // pnpm: the platform package of the compiler is a link beside the package (a junction on Windows, where the bug was: the
+  // package gives the address of the link, the program reads its lib files where it leads). It detects the defect on Windows
+  // only: elsewhere the package gives the real path itself; what is asked of it is checked on every system further down
+  test('a compiler installed through a link, as pnpm installs it, finds its lib files', async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'dezaign-linked-'));
+    const platform = `@typescript/typescript-${process.platform}-${process.arch}`;
+    const installed = join(root, 'node_modules', 'typescript');
+    const link = join(root, 'node_modules', platform);
+    let checker: TypeScriptTypeChecker | undefined;
+    t.after(async () => {
+      await checker?.close();
+      // the link first: what it leads to is never removed
+      rmSync(link, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
+    mkdirSync(join(root, 'node_modules', '@typescript'), { recursive: true });
+    cpSync(join(ROOT, 'node_modules', 'typescript'), installed, { recursive: true });
+    symlinkSync(join(ROOT, 'node_modules', platform), link, 'junction');
+    const from = (file: string) => import(pathToFileURL(join(installed, 'dist', 'api', file)).href);
+    const load = async () => ({ ...(await from('async/api.js')), ...(await from('fs.js')) });
+    checker = new TypeScriptTypeChecker({ cwd: TOOLKIT, start: () => startTypeScriptChecker(TOOLKIT, load) });
+    assert.deepEqual(await checker.check(inputOf({ 'ui/a.ts': "export const a: unknown = JSON.parse('1');\n" })), []);
+  });
+
+  test('the real folder of the executable is opened to the compiler, beside the address the package gives', async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'dezaign-spawnfile-'));
+    const link = join(root, 'link');
+    t.after(() => {
+      rmSync(link, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    });
+    mkdirSync(join(root, 'real'));
+    writeFileSync(join(root, 'real', 'tsc'), '');
+    symlinkSync(join(root, 'real'), link, 'junction');
+    const asked: Asked[] = [];
+    await checkedFrom(join(link, 'tsc'), asked);
+    // the temporary folder may itself be a link or a short name
+    const folder = realpathSync.native(join(root, 'real')).replaceAll('\\', '/');
+    assert.deepEqual(asked[0]!.fileSystem.symlinks[folder], { target: folder, host: true });
+  });
+
+  test('an executable that has no real path adds no folder', async () => {
+    const asked: Asked[] = [];
+    await checkedFrom(join(tmpdir(), 'dezaign-no-such-folder', 'tsc'), asked);
+    const { createFileSystemWithLib } = await import('typescript/fs');
+    const own = createFileSystemWithLib([]) as unknown as Asked['fileSystem'];
+    assert.deepEqual(Object.keys(asked[0]!.fileSystem.symlinks), Object.keys(own.symlinks));
+  });
+
+  test('an executable given by a name alone is refused, and the compiler is asked nothing', async () => {
+    const asked: Asked[] = [];
+    await assert.rejects(checkedFrom('tsc', asked), { code: 'type-checker-silent' });
+    assert.equal(asked.length, 0);
   });
 
   test('an enum is refused; two scripts without import or export are two modules, as they are served', async () => {
@@ -211,37 +313,9 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
 
   test('a problem of no file is one of design.json at line 1; only errors count, and what is asked is closed and in memory', async () => {
     // what the checker asks of a snapshot, as far as it is read here
-    type Asked = {
-      createPrograms: { rootFiles: string[]; compilerOptions: Record<string, unknown> }[];
-      fileSystem: { kind: string; files: Record<string, string> };
-    };
     const asked: Asked[] = [];
     let disposed = 0;
-    // only what the checker calls of the package is there
-    const answering = (async () => ({
-      ...(await import('typescript/async')),
-      ...(await import('typescript/fs')),
-      API: class {
-        declare client: { connect: () => Promise<void>; process?: unknown };
-        declare close: () => Promise<void>;
-
-        constructor() {
-          const program = Object.assign(new EventEmitter(), { exitCode: null as number | null, signalCode: null, stdin: null, kill: () => {} });
-          this.client = { connect: async () => { this.client.process = program; } };
-          this.close = async () => { program.exitCode = 0; program.emit('exit'); };
-        }
-        async createSnapshot(params: Asked) {
-          asked.push(params);
-          const created = {
-            getProgramDiagnostics: async () => [{ category: 1, code: 1, text: 'no file' }, { category: 0, code: 2, text: 'a warning' }],
-            getGlobalDiagnostics: async () => [],
-            getSyntacticDiagnostics: async () => [{ category: 1, code: 3, text: 'of the toolkit', fileName: '/lib/x.js' }],
-            getSemanticDiagnostics: async () => [{ category: 1, code: 4, text: 'no position', fileName: '/a.ts' }],
-          };
-          return { operation: { createdPrograms: [created] }, dispose: async () => { disposed += 1; } };
-        }
-      },
-    })) as unknown as Load;
+    const answering = standInPackage(process.execPath, asked, () => { disposed += 1; });
     const checker = new TypeScriptTypeChecker({ cwd: TOOLKIT, start: () => startTypeScriptChecker(TOOLKIT, answering) });
     assert.deepEqual(await checker.check(SOURCE), [{ path: 'design.json', line: 1, code: 1, message: 'no file' }, { path: 'ui/a.ts', line: 1, code: 4, message: 'no position' }]);
     await checker.close();
