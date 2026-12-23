@@ -32,6 +32,8 @@ export interface ProgramErrors {
 
 // what is used of the program the package starts (a child process of Node)
 interface Program {
+  /** the executable it was started from */
+  readonly spawnfile: string;
   readonly exitCode: number | null;
   readonly signalCode: string | null;
   readonly stdin: { on: (event: 'error', listener: () => void) => unknown } | null;
@@ -110,6 +112,7 @@ export async function startProgram<Loaded extends Package>(cwd: string, load: ()
   return {
     typescript,
     api,
+    executable: started.spawnfile,
     whileRunning: program.whileRunning,
     async close() {
       // not waited for: what counts is the end of the program, which the package only asks

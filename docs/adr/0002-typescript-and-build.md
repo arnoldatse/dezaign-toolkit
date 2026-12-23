@@ -53,7 +53,7 @@ The format is written in the users' designs, so it is costly to undo (plan `docs
 
 ## Amendment (2026-12-22, DT-42c part 3): `check` types a design's TypeScript
 
-- `details/typescript/` also imports `typescript/fs`: the sources are given to the compiler in a file system in memory (`createFileSystemWithLib`: they and the compiler's own lib files, nothing else of the disk). The compiler and the checker share the start, time limit, kill and close of the program (`session.mts`).
+- `details/typescript/` also imports `typescript/fs`: the sources are given to the compiler in a file system in memory (`createFileSystemWithLib`: they and the compiler's own lib files, nothing else of the disk). The lib folder is opened at the address the package gives and at the real one, read from the `spawnfile` of the program: on Windows, a link on the way (pnpm) makes them differ (DT-105). The compiler and the checker share the start, time limit, kill and close of the program (`session.mts`).
 - The checker resolves as NodeNext (in a module scope of its own, `/package.json` in memory), not as a bundler: a browser needs the extension in an import.
 - The checker's options are the toolkit's, never a design's `tsconfig.json`: a check says the same on every machine, and an editor's configuration cannot silence it.
 - `toolkit/lib/component.d.ts` is written by hand beside `component.js` (a test compares their exports) until DT-19b converts the module.
