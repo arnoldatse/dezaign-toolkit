@@ -151,7 +151,7 @@ Children: an element with `slot="actions"` goes to `slots.actions`, the rest to 
 ### Adding a component
 
 1. Create the folder and its five files (copy `button/` as a model).
-2. Add `import './<id>/<id>.js';` (also for `<id>.ts`) to `components/index.js` and `@import url('/components/<id>/<id>.css');` to `components/components.css`.
+2. Add `import './<id>/<id>.js';` (also for `<id>.ts`) to `components/index.ts` (or the `components/index.js` the design has) and `@import url('/components/<id>/<id>.css');` to `components/components.css`.
 3. Add `{ "id": "<id>", "status": "draft", "validatedOn": null }` to `design.json`.
 4. `npm run check`, then `npm run shoot -- components/<id>`.
 
@@ -210,7 +210,7 @@ A component, a page script or a helper is written in TypeScript.
 - **A syntax error** shows in a panel in the page. **A type error** shows only in `check`, which fails (the scripts of `ui/`; a `.js` is not type-checked).
 - **Types describe attributes, variants and sample data**, nothing more. The exported attributes type is the component's contract: it types the component's own code and does not check each use of the element in HTML. `StringKeys` holds the keys of one `keys.ts`. With JSON texts there is no `keys.ts`: do not import `StringKeys`, type such an attribute `string` (no `CountedKey<StringKeys>` either).
 - **No `as` nor `!`**: `/lib/dom.js` gives `element(selector, root?, kind?)`, which returns an `HTMLElement` (or the `kind` given, after a `root`) and throws when there is none or it is of another kind, and `copy(node, deep = true)`, a clone of the same type. `/lib/component.js` gives `defineComponent` and `CountedKey<StringKeys>`, the keys that have plural forms.
-- **A JavaScript design keeps working**: write new scripts in TypeScript; an existing `.js` stays until the owner asks to convert it or it is wholly rewritten; a conversion deletes the `.js` in the same change. `components/index.js` stays JavaScript.
+- **A JavaScript design keeps working**: write new scripts in TypeScript; an existing `.js` stays until the owner asks to convert it or it is wholly rewritten; a conversion deletes the `.js` in the same change. The registry of the components is `components/index.ts` in a new design; a `components/index.js` stays as it is and, when both are there, is the one read.
 
 `components/tag/tag.ts`:
 

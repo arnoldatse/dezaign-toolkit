@@ -16,8 +16,8 @@ const PAGES = [['/pages/home/', 'default'], ['/pages/home/', 'empty'], ['/pages/
 test('check: the shipped example design is OK, with no type error and no warning about its texts', () => {
   const copy = makeDesignCopy(TYPED_EXAMPLE);
   try {
-    // its scripts are all typed, but for the index of the components, which holds imports only
-    assert.deepEqual(listFiles(join(copy.dir, 'ui')).filter((path) => path.endsWith('.js')), ['components/index.js']);
+    // its scripts are all typed
+    assert.deepEqual(listFiles(join(copy.dir, 'ui')).filter((path) => path.endsWith('.js')), []);
     const { status, stdout, stderr } = runCli(['check'], { content: copy.dir });
     assert.deepEqual({ status, stderr }, { status: 0, stderr: '' });
     assert.deepEqual(stdout.split('\n').filter((line) => /^error|JSON|i18n|Design check/.test(line)), ['Design check: OK']);
