@@ -149,7 +149,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       <div class="tk-panel__body tk-docs__about">
         <p class="tk-mono tk-docs__path">content/${esc(doc.path)}</p>
         ${rendered.headings.length > 1 ? `<nav class="tk-docs__outline" aria-label="${esc(tt('docs.outline'))}"><p class="tk-eyebrow">${esc(tt('docs.outline'))}</p>${rendered.headings.map((heading) => `<a href="#${heading.id}" data-heading="${heading.id}" class="tk-docs__outline-item tk-docs__outline-item--h${Math.min(heading.level, 4)}">${esc(heading.text)}</a>`).join('')}</nav>` : ''}
-        ${rendered.embeds.length ? `<div class="tk-docs__embeds"><p class="tk-eyebrow">${esc(tt('docs.shows'))}</p>${rendered.embeds.map((embed) => `<a class="tk-docs__embed-link" href="${editorOf(embed)}">${icon(embed.kind === 'page' ? 'page' : embed.kind === 'diagram' ? 'diagram' : 'wireframe', 'sm')}<span>${esc(embed.alt || `${embed.kind} ${embed.id}`)}</span></a>`).join('')}</div>` : ''}
+        ${rendered.embeds.length ? `<div class="tk-docs__embeds"><p class="tk-eyebrow">${esc(tt('docs.shows'))}</p>${rendered.embeds.map((embed) => `<a class="tk-docs__embed-link" href="${esc(editorOf(embed))}">${icon(embed.kind === 'page' ? 'page' : embed.kind === 'diagram' ? 'diagram' : 'wireframe', 'sm')}<span>${esc(embed.alt || `${embed.kind} ${embed.id}`)}</span></a>`).join('')}</div>` : ''}
         <label class="tk-field"><span class="tk-field__label">${esc(tt('docs.place'))}</span><input class="tk-input tk-input--sm tk-mono" data-doc-place value="${esc(folder)}"><span class="tk-text-muted tk-docs__hint">${esc(tt('docs.place-hint'))}</span></label>
         <div class="tk-docs__row">${button({ label: tt('docs.move'), icon: 'folder', variant: 'ghost', size: 'sm', attrs: 'data-doc-move' })}${button({ label: tt('docs.delete'), icon: 'trash', variant: 'ghost', size: 'sm', attrs: 'data-doc-delete' })}</div>
       </div></section>`;
@@ -168,7 +168,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
       // in the visual editor a canvas is one block: kept as its Markdown line, never edited as text
       figure.contentEditable = 'false';
       figure.dataset.md = kind === 'page' ? `[${slot.dataset.alt}](${slot.dataset.src} "dezaign:page/${id}${embed.query}")` : `![${slot.dataset.alt}](${slot.dataset.src} "dezaign:${kind}/${id}")`;
-      const head = `<figcaption class="tk-embed__bar"><span class="tk-embed__title">${icon(kind === 'page' ? 'page' : kind === 'diagram' ? 'diagram' : 'wireframe', 'sm')}<span>${esc(embed.alt || `${kind} ${id}`)}</span></span><span class="tk-embed__actions">${kind === 'page' ? '' : `${button({ label: tt('zoom.out'), icon: 'minus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-embed-zoom="-1"' })}${button({ label: tt('zoom.fit'), icon: 'fit', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-embed-zoom="0"' })}${button({ label: tt('zoom.in'), icon: 'plus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-embed-zoom="1"' })}`}<a class="tk-embed__open" href="${editorOf(embed)}">${icon('external', 'sm')}<span>${esc(tt('docs.open-canvas'))}</span></a></span></figcaption>`;
+      const head = `<figcaption class="tk-embed__bar"><span class="tk-embed__title">${icon(kind === 'page' ? 'page' : kind === 'diagram' ? 'diagram' : 'wireframe', 'sm')}<span>${esc(embed.alt || `${kind} ${id}`)}</span></span><span class="tk-embed__actions">${kind === 'page' ? '' : `${button({ label: tt('zoom.out'), icon: 'minus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-embed-zoom="-1"' })}${button({ label: tt('zoom.fit'), icon: 'fit', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-embed-zoom="0"' })}${button({ label: tt('zoom.in'), icon: 'plus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-embed-zoom="1"' })}`}<a class="tk-embed__open" href="${esc(editorOf(embed))}">${icon('external', 'sm')}<span>${esc(tt('docs.open-canvas'))}</span></a></span></figcaption>`;
       if (kind === 'page') {
         const url = new URL(pageUrlOf(id), location.origin);
         new URLSearchParams(query).forEach((value, name) => url.searchParams.set(name, value));
@@ -176,7 +176,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
         url.searchParams.set('lang', localStorage.getItem('design.lang') ?? config.defaultLanguage);
         figure.innerHTML = `${head}<div class="tk-embed__frame"><iframe src="${esc(url.pathname + url.search)}" title="${esc(embed.alt || id)}" loading="lazy"></iframe></div>`;
       } else {
-        figure.innerHTML = `${head}<div class="tk-embed__view" tabindex="0" aria-label="${esc(tt('docs.canvas-help'))}"><img src="/${EMBED_FILES[kind](id).replace(/^ui\//, '')}?v=${Date.now()}" alt="${esc(embed.alt || id)}" draggable="false"></div>`;
+        figure.innerHTML = `${head}<div class="tk-embed__view" tabindex="0" aria-label="${esc(tt('docs.canvas-help'))}"><img src="/${esc(EMBED_FILES[kind](id).replace(/^ui\//, ''))}?v=${Date.now()}" alt="${esc(embed.alt || id)}" draggable="false"></div>`;
         startViewer(figure);
       }
       slot.replaceWith(figure);
@@ -522,6 +522,16 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     visualChanged();
   }
 
+  // the caret at a point of the window
+  function rangeAt(x, y) {
+    if (!document.caretPositionFromPoint) return document.caretRangeFromPoint(x, y);
+    const position = document.caretPositionFromPoint(x, y);
+    if (!position) return null;
+    const range = document.createRange();
+    range.setStart(position.offsetNode, position.offset);
+    return range;
+  }
+
   // the + at the left of the block under the pointer, and its menu
   function showAdder(block) {
     const adder = main.querySelector('[data-doc-adder]');
@@ -658,6 +668,31 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     if (!visual()?.contains(event.target)) return;
     event.preventDefault();
     document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+  });
+  // a drop from elsewhere is plain text too, at the point of the drop; what is dragged inside the editor (the document or
+  // its Markdown) is left to the browser, which moves it with its formatting
+  let dragsOwn = false;
+  const dragOver = () => (dragsOwn = false);
+  main.addEventListener('dragstart', (event) => {
+    if (!visual()?.contains(event.target) && event.target !== source()) return;
+    dragsOwn = true;
+    // on what is dragged too: an element taken out of the page no longer reaches the document
+    event.target.addEventListener('dragend', dragOver, { once: true });
+  });
+  // Chrome may end the drag of a text on an element around it, not on the text node
+  document.addEventListener('dragend', dragOver, true);
+  main.addEventListener('drop', (event) => {
+    const own = dragsOwn;
+    dragsOwn = false;
+    if (own || !visual()?.contains(event.target)) return;
+    event.preventDefault();
+    const range = rangeAt(event.clientX, event.clientY);
+    const text = event.dataTransfer.getData('text/plain');
+    if (!range || !text) return;
+    visual().focus({ preventScroll: true });
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    document.execCommand('insertText', false, text);
   });
   main.addEventListener('mousemove', (event) => {
     if (!doc || mode === 'read' || !main.querySelector('.tk-docs__adder-menu')?.hidden) return;
