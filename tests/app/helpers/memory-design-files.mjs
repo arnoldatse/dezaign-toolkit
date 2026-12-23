@@ -5,14 +5,26 @@
 // does not allow (helpers/confined.mjs): a leading slash, an empty segment, `.`, `..` or a backslash.
 // It records the paths given to `read` (`reads`) and to `write` (`writes`), in call order, so that a test can prove what a use
 // case read or wrote, and in which order (CR-17).
+import { fileNotUtf8Error } from '../../../dist/toolkit/tools/core/errors.mjs';
 import { confined, inGit, pathNotAllowed } from './confined.mjs';
 
-/** The fake design folder: `files` is { 'design.json': '...' }, the folders above the files exist. */
+// a file given as bytes (one that is not UTF-8) is read as Node reads it, the byte order mark kept
+const textOf = (content) => (content instanceof Uint8Array ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(content) : content);
+const isUtf8 = (bytes) => {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The fake design folder: `files` is { 'design.json': '...' | Uint8Array }, the folders above the files exist. */
 export class MemoryDesignFiles {
   constructor(files = {}) {
     this.files = new Map();
     this.folders = new Set(['']);
-    /** @type {string[]} the paths given to `read`, in call order */
+    /** @type {string[]} the paths given to `read` and `readToEdit`, in call order */
     this.reads = [];
     /** @type {string[]} the paths given to `write`, in call order (refused writes included) */
     this.writes = [];
@@ -36,11 +48,21 @@ export class MemoryDesignFiles {
     if (this.#hidden(checked)) throw pathNotAllowed(path);
   }
 
-  async read(path) {
+  #contentAt(path) {
     confined(path);
     this.reads.push(path);
-    if (this.#hidden(path)) return null;
-    return this.files.get(path) ?? null;
+    return this.#hidden(path) ? null : (this.files.get(path) ?? null);
+  }
+
+  async read(path) {
+    return textOf(this.#contentAt(path));
+  }
+
+  async readToEdit(path) {
+    const content = this.#contentAt(path);
+    const text = textOf(content);
+    if ((content instanceof Uint8Array && !isUtf8(content)) || text?.includes('\0')) throw fileNotUtf8Error(path);
+    return text;
   }
 
   async write(path, text) {

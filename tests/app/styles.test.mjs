@@ -81,3 +81,27 @@ test('a missing stylesheet in a folder that exists is written from nothing; an e
   assert.deepEqual([...design.files.keys()], ['ui/client/pages/home/page.css']);
   assert.deepEqual([...design.folders], ['', 'ui', 'ui/client', 'ui/client/pages', 'ui/client/pages/home', 'ui/styles']);
 });
+
+const PATH = 'ui/components/button/button.css';
+
+// the refusal, then: nothing written, and the file as it was
+async function refusedUntouched(content, request, ...refusal) {
+  const { design, style } = setup({ [PATH]: content });
+  await refusedLater(() => style.execute(request), ...refusal);
+  assert.deepEqual(design.writes, []);
+  assert.deepEqual([...design.files], [[PATH, content]]);
+}
+
+test('a damaged stylesheet is refused with its path, and nothing is written', async () => {
+  await refusedUntouched('.ds-button {\n  color: blue;\n', GOOD, 'css-unreadable', `${PATH} cannot be edited safely: a brace is not closed (line 1). Correct the file first`, { path: PATH, problem: 'block', line: 1 });
+});
+
+test('a stylesheet that is not UTF-8 is not rewritten', async () => {
+  await refusedUntouched(new Uint8Array(Buffer.from(`${BUTTON}/* é */\n`, 'latin1')), GOOD, 'file-not-utf8', `${PATH} is not UTF-8 text: save it as UTF-8 first`, { path: PATH });
+});
+
+test('a value that is not closed is refused before anything is read', async () => {
+  const { design, style } = setup();
+  for (const value of ['calc(1px', "'"]) await refusedLater(() => style.execute({ ...GOOD, value }), 'style-value', `Not an acceptable value: ${value}`, { value });
+  assert.deepEqual({ reads: design.reads, writes: design.writes }, { reads: [], writes: [] });
+});

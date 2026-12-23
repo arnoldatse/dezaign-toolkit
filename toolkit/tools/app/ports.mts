@@ -37,6 +37,11 @@ export type PathKind = 'file' | 'folder' | null;
 export interface DesignFiles {
   /** the text of a file (UTF-8), or null when there is no such file */
   read: (path: string) => Promise<string | null>;
+  /**
+   * the text of a file that is written back or copied into a written file: as `read`, but rejects (file-not-utf8) bytes that
+   * are not valid UTF-8, or that hold a NUL character (UTF-16 without a byte order mark): writing that text would damage it
+   */
+  readToEdit: (path: string) => Promise<string | null>;
   /** writes a file (its folder must exist, else it rejects) */
   write: (path: string, text: string) => Promise<void>;
   /** makes a folder and the folders above it (nothing when it exists) */

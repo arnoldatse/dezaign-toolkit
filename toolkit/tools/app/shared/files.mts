@@ -43,9 +43,18 @@ export async function filesAmong(files: Pick<DesignFiles, 'kind'>, paths: readon
 
 /** The text of a file that must be there, or the file-missing error (0.1.x let the file system error escape). */
 export async function readExisting(files: Pick<DesignFiles, 'read'>, path: string) {
-  const text = await files.read(path);
+  return present(await files.read(path), path);
+}
+
+// the text read, or the file-missing error when there was no file
+function present(text: string | null, path: string) {
   if (text === null) throw fileMissingError(path);
   return text;
+}
+
+/** `readExisting` for a file whose text is written back or copied into a written file: it must also be UTF-8 (`readToEdit`). */
+export async function readExistingToEdit(files: Pick<DesignFiles, 'readToEdit'>, path: string) {
+  return present(await files.readToEdit(path), path);
 }
 
 /**

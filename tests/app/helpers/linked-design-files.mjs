@@ -37,6 +37,11 @@ export class LinkedDesignFiles extends MemoryDesignFiles {
     return this.links.includes(path) ? null : text;
   }
 
+  async readToEdit(path) {
+    const text = await super.readToEdit(path);
+    return this.links.includes(path) ? null : text;
+  }
+
   async kind(path) {
     const kind = await super.kind(path);
     if (this.broken.has(path)) return null;

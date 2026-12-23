@@ -3,6 +3,7 @@
 // lead (links.mts): outside the root, or in git's folder, it is nothing there to read and is refused to write.
 import { mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { fileNotUtf8Error } from '../../core/errors.mjs';
 import { isPortPath } from '../../core/layout.mjs';
 import { mayReach } from './links.mjs';
 import { replaceFile } from './replace-file.mjs';
@@ -21,6 +22,23 @@ export const nothingThere = <T,>(fallback: T) => (error: NodeJS.ErrnoException):
 export const noSuchFile = (error: NodeJS.ErrnoException) => (error.code === 'EISDIR' ? null : nothingThere(null)(error));
 
 const pathNotAllowed = (path: unknown) => new Error(`Path not allowed: ${String(path)}`);
+
+// the text of bytes that are UTF-8, the byte order mark kept; only the decoding error is worded, another one is thrown again
+function decodeUtf8(path: string, bytes: Uint8Array) {
+  const text = decodeStrictly(path, bytes);
+  // UTF-16 without a byte order mark is valid UTF-8 full of NULs, which no text file holds
+  if (text.includes('\0')) throw fileNotUtf8Error(path);
+  return text;
+}
+
+function decodeStrictly(path: string, bytes: Uint8Array) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ERR_ENCODING_INVALID_ENCODED_DATA') throw error;
+    throw fileNotUtf8Error(path, { cause: error });
+  }
+}
 
 export interface FileOptions {
   /** links are followed wherever they lead: for the user's own repository, which `init`, `adopt` and `skills` set up */
@@ -74,6 +92,12 @@ export class FsDesignFiles implements DesignFiles {
   async read(path: string): Promise<string | null> {
     const target = await this.readablePath(path);
     return target === null ? null : readFile(target, 'utf8').catch(noSuchFile);
+  }
+
+  async readToEdit(path: string): Promise<string | null> {
+    const target = await this.readablePath(path);
+    const bytes = target === null ? null : await readFile(target).catch(noSuchFile);
+    return bytes === null ? null : decodeUtf8(path, bytes);
   }
 
   async write(path: string, text: string): Promise<void> {

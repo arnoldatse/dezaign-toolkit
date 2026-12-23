@@ -9,7 +9,7 @@ import * as core from '../../core/themes.mjs';
 import { chainOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
 import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
-import { parentOf, readDesign, readExisting, writeJson } from '../shared/files.mjs';
+import { exists, parentOf, readDesign, readExistingToEdit, writeJson } from '../shared/files.mjs';
 
 import type { CreatedTheme } from '../../core/themes.mjs';
 import type { DesignFiles, FilesPorts } from '../ports.mjs';
@@ -47,7 +47,7 @@ export interface ApplicationTheme {
 
 const CONFIG = LAYOUT.designFile;
 
-const fileOf = (theme: string, space = '') => uiPath(space, theme === 'base' ? UI_LAYOUT.tokensFile : `${UI_LAYOUT.themes}/${theme}.css`);
+const fileOf = (theme: string, space = '') => uiPath(space, theme === core.BASE_THEME ? UI_LAYOUT.tokensFile : `${UI_LAYOUT.themes}/${theme}.css`);
 
 /** Sets a token of a theme; in a space, an empty value removes the space's own value (the inherited one shows again). */
 export class SetThemeTokenUseCase {
@@ -57,15 +57,15 @@ export class SetThemeTokenUseCase {
     this.files = files;
   }
 
-  async execute({ theme = 'base', name, value, space = '' }: SetTokenInput): Promise<SetTokenResult> {
+  async execute({ theme = core.BASE_THEME, name, value, space = '' }: SetTokenInput): Promise<SetTokenResult> {
     core.checkName(name);
     if (space) return this.#setSpaceToken({ theme, name, value, space: checkedSpaceId(space) });
     const clean = core.checkValue(value);
     const config = await readDesign(this.files);
     core.knownTheme(config, theme);
     const file = fileOf(theme);
-    const text = await readExisting(this.files, file);
-    await this.files.write(file, core.setSharedToken(text, theme, name, value));
+    const text = await readExistingToEdit(this.files, file);
+    await this.files.write(file, core.setSharedToken({ path: file, theme, text }, name, value));
     return { theme, name, value: clean };
   }
 
@@ -75,15 +75,20 @@ export class SetThemeTokenUseCase {
     core.checkListedSpace(config, space);
     const clean = core.checkValue(value, true);
     // a token of the chain (the shared tokens or a space above): a space gives it its own value
-    const chain = await Promise.all(chainOf(space).map(async (level) => (await this.files.read(fileOf('base', level))) ?? ''));
+    const chain = await Promise.all(
+      chainOf(space).map(async (level) => {
+        const path = fileOf(core.BASE_THEME, level);
+        return { path, theme: core.BASE_THEME, text: (await this.files.read(path)) ?? '' };
+      }),
+    );
     core.checkTokenInChain(chain, name, space);
     const file = fileOf(theme, space);
-    const existing = await this.files.read(file);
+    const existing = await this.files.readToEdit(file);
     // removing from a stylesheet that is not there: no folder nor file to make
     if (existing === null && !clean) return { theme, name, value: clean, space };
     const text = existing ?? core.newSpaceSheet(space, theme);
     await this.files.makeFolder(parentOf(file));
-    await this.files.write(file, core.setSpaceToken(text, name, clean));
+    await this.files.write(file, core.setSpaceToken({ path: file, theme, text }, name, clean));
     return { theme, name, value: clean, space };
   }
 }
@@ -96,18 +101,43 @@ export class CreateThemeUseCase {
     this.files = files;
   }
 
-  async execute({ id, title, from = 'base' }: CreateThemeInput): Promise<CreatedTheme> {
+  async execute({ id, title, from = core.BASE_THEME }: CreateThemeInput): Promise<CreatedTheme> {
     core.checkThemeId(id);
     const config = await readDesign(this.files);
     core.checkNewTheme(config, id);
     core.knownTheme(config, from);
-    const baseText = await readExisting(this.files, fileOf('base'));
-    const sourceText = from === 'base' ? '' : await readExisting(this.files, fileOf(from));
+    const file = fileOf(id);
+    if (await exists(this.files, file)) throw core.themeFileExistsError(id, file);
+    const base = await this.#sheet(core.BASE_THEME);
+    const source = from === core.BASE_THEME ? base : await this.#sheet(from);
+    // made before the folder: a stylesheet that is refused leaves nothing behind
+    const sheet = core.newThemeSheet(id, title, base, source);
     await this.files.makeFolder(uiPath(UI_LAYOUT.themes));
-    await this.files.write(fileOf(id), core.newThemeSheet(id, title, from, baseText, sourceText));
-    const theme = core.addTheme(config, id, title);
-    await writeJson(this.files, CONFIG, config);
-    return theme;
+    try {
+      await this.files.write(file, sheet);
+      const theme = core.addTheme(config, id, title);
+      await writeJson(this.files, CONFIG, config);
+      return theme;
+    } catch (error) {
+      await this.#discard(file);
+      throw error;
+    }
+  }
+
+  // Removes the stylesheet of a theme that could not be listed, so that the next try is not refused. Only what is there now (a
+  // broken link of the user's, which the write refused, is nothing there and stays). A failure here must not hide the error of
+  // the write, which the caller throws: the next try then says what to do (theme-file-exists).
+  async #discard(file: string) {
+    try {
+      if (await exists(this.files, file)) await this.files.removeFile(file);
+    } catch {
+      // nothing more to do: see above
+    }
+  }
+
+  async #sheet(theme: string) {
+    const path = fileOf(theme);
+    return { path, theme, text: await readExistingToEdit(this.files, path) };
   }
 }
 

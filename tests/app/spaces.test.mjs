@@ -366,3 +366,20 @@ test('the real relink use case of the documents follows a renamed space and a mo
   await new MoveSpaceEntryUseCase({ files: moved, relinkPages: new RelinkPagesUseCase({ files: moved }) }).execute({ kind: 'pages', id: 'login', from: 'client/web', to: 'client' });
   assert.equal(moved.files.get('documents/guide.md'), '[Login](../ui/client/pages/login/index.html "dezaign:page/client/login") and [Home](../ui/pages/home/index.html "dezaign:page/home")');
 });
+
+test('a move of a component reads the four registry files first: one that is not UTF-8 leaves everything as it was', async () => {
+  const latin1 = new Uint8Array(Buffer.from('/* é */\n', 'latin1'));
+  for (const path of ['ui/components/index.js', 'ui/components/components.css', 'ui/client/components/index.js', 'ui/client/components/components.css']) {
+    const files = fixture({ [path]: latin1 });
+    const before = [[...files.files], [...files.folders]];
+    await refusedLater(() => new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'components', id: 'button', to: 'client' }), 'file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path });
+    assert.deepEqual(files.writes, [], path);
+    assert.deepEqual([[...files.files], [...files.folders]], before, path);
+  }
+});
+
+test('a registry of the old space that does not name the component is not written again', async () => {
+  const files = fixture({ 'ui/components/index.js': '', 'ui/components/components.css': '' });
+  await new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'components', id: 'button', to: 'client' });
+  assert.deepEqual(files.writes.filter((path) => path.startsWith('ui/components/')), []);
+});

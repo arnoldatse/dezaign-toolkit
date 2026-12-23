@@ -425,8 +425,12 @@ describe('/__styles and /__themes', () => {
       [{ ...good, selector: 'div' }, 'Only a single class selector can be edited: div'],
       [{ ...good, property: 'Color' }, 'Not a CSS property: Color'],
       [{ ...good, value: 'a;b' }, 'Not an acceptable value: a;b'],
+      [{ ...good, value: 'calc(1px' }, 'Not an acceptable value: calc(1px'],
+      [{ ...good, value: "'" }, "Not an acceptable value: '"],
     ];
+    const before = read(toolkit.dir, 'ui/components/button/button.css');
     for (const [body, text] of cases) assert.deepEqual(plain(await patch('/__styles', body)), reply(400, text));
+    assert.equal(read(toolkit.dir, 'ui/components/button/button.css'), before);
   });
 
   test('a valid style change writes the declaration in the component stylesheet under ui/', async () => {
@@ -447,14 +451,19 @@ describe('/__styles and /__themes', () => {
       ['PATCH', { theme: 'zz', name: '--x', value: '1', space: 'client' }, 'No theme zz'],
       ['PATCH', { name: '--x', value: '1', space: 'zz' }, 'No space zz'],
       ['PATCH', { name: '--x', value: 'a;b', space: 'client' }, 'Not an acceptable value: a;b'],
-      ['PATCH', { name: '--nope', value: '#000', space: 'client' }, 'No token --nope in the tokens of client: add it in a tokens.css first'],
+      ['PATCH', { name: '--nope', value: '#000', space: 'client' }, 'No token --nope in the :root rules of the tokens of client: add it or move it to the :root rule of a tokens.css first'],
       ['POST', { id: 'Dark' }, 'A theme id is lowercase letters, digits and dashes'],
       ['POST', { id: 'dark' }, 'The theme dark exists'],
       ['POST', { id: 'base' }, 'The theme base exists'],
       ['POST', { id: 'night', from: 'nope' }, 'No theme nope'],
       ['PUT', { id: 'nope' }, 'No theme nope'],
+      ['PATCH', { name: '--color-text', value: 'calc(1px' }, 'Not an acceptable value: calc(1px'],
+      ['PATCH', { name: '--color-text', value: "'", space: 'client' }, "Not an acceptable value: '"],
     ];
+    const state = () => [listFiles(toolkit.dir), read(toolkit.dir, 'ui/tokens/tokens.css'), read(toolkit.dir, 'design.json')];
+    const before = state();
     for (const [method, body, text] of cases) assert.deepEqual([method, body, plain(await toolkit.send(method, '/__themes', { body }))], [method, body, reply(400, text)]);
+    assert.deepEqual(state(), before);
   });
 
   test('the themes: a method the route does not know is 405', async () => {
@@ -528,6 +537,54 @@ describe('/__styles and /__themes', () => {
     assert.equal(readJson(toolkit.dir, 'design.json').theme, 'dark');
     assert.deepEqual(answer(await toolkit.send('PUT', '/__themes', { body: { id: 'base' } })), found(200, { theme: 'base' }));
     assert.equal(readJson(toolkit.dir, 'design.json').theme, 'base');
+  });
+});
+
+describe('/__styles and /__themes: a stylesheet that cannot be rewritten', () => {
+  const BUTTON = 'ui/components/button/button.css';
+  const BASE_STYLES = 'ui/styles/base.css';
+  const DAMAGED = 'ui/tokens/themes/dark.css';
+  const LATIN = 'ui/tokens/themes/latin.css';
+  const UNLISTED = 'ui/tokens/themes/night.css';
+  // a Latin-1 comment: not UTF-8
+  const latin1 = (text) => Buffer.from(`${text}/* é */\n`, 'latin1');
+  const toolkit = server((dir) => {
+    const design = readJson(dir, 'design.json');
+    design.themes = [{ id: 'dark', title: 'Dark' }, { id: 'latin', title: 'Latin' }];
+    writeFileSync(join(dir, 'design.json'), `${JSON.stringify(design, null, 2)}\n`);
+    mkdirSync(join(dir, 'ui/tokens/themes'), { recursive: true });
+    writeFileSync(join(dir, BUTTON), '.button {\n  color: red;\n');
+    writeFileSync(join(dir, BASE_STYLES), latin1('.button { color: red; }\n'));
+    writeFileSync(join(dir, DAMAGED), ":root[data-theme='dark'] {\n  --color-text: #eee;\n");
+    writeFileSync(join(dir, LATIN), latin1(":root[data-theme='latin'] {\n  --color-text: #eee;\n}\n"));
+    writeFileSync(join(dir, UNLISTED), ':root {\n  --mine: 1;\n}\n');
+  });
+  const damaged = (path) => `${path} cannot be edited safely: a brace is not closed (line 1). Correct the file first`;
+  const notUtf8 = (path) => `${path} is not UTF-8 text: save it as UTF-8 first`;
+  const style = (file) => ({ file, selector: '.button', property: 'color', value: 'blue' });
+
+  // the answer is 400 with the text, and every file keeps its bytes
+  async function refused(method, route, body, text) {
+    const bytes = () => listFiles(toolkit.dir).map((path) => [path, readFileSync(join(toolkit.dir, path))]);
+    const before = bytes();
+    assert.deepEqual(plain(await toolkit.send(method, route, { body })), reply(400, text));
+    assert.deepEqual(bytes(), before);
+  }
+
+  test('a damaged stylesheet: a style change, a token change and a theme creation are 400', async () => {
+    await refused('PATCH', '/__styles', style('components/button/button.css'), damaged(BUTTON));
+    await refused('PATCH', '/__themes', { theme: 'dark', name: '--color-text', value: '#000' }, damaged(DAMAGED));
+    await refused('POST', '/__themes', { id: 'dusk', from: 'dark' }, damaged(DAMAGED));
+  });
+
+  test('a stylesheet that is not UTF-8: a style change, a token change and a theme creation are 400', async () => {
+    await refused('PATCH', '/__styles', style('styles/base.css'), notUtf8(BASE_STYLES));
+    await refused('PATCH', '/__themes', { theme: 'latin', name: '--color-text', value: '#000' }, notUtf8(LATIN));
+    await refused('POST', '/__themes', { id: 'dusk', from: 'latin' }, notUtf8(LATIN));
+  });
+
+  test('a theme file design.json does not list is not written over', async () => {
+    await refused('POST', '/__themes', { id: 'night' }, `The file ${UNLISTED} exists and design.json does not list its theme: list it there, rename the file or delete it`);
   });
 });
 

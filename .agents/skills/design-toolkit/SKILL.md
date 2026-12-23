@@ -120,10 +120,10 @@ URL parameters: `theme=<id>` (show that theme), `lang=fr`, `state=empty`, `mode=
 `/themes/` (toolbar: **Themes**): every design token of a theme, by group, with its value (a color picker for colors), and a live preview of any page of the design at the right.
 
 - **Edit a token**: change its value (or its color); the preview follows at once and the value is **saved** into the theme's file (`tokens/tokens.css` for the base, `tokens/themes/<id>.css` for another); a toast confirms it, with **Undo**. Each row shows the token, its value or alias and the value it resolves to; search by name.
-- **Copy into a new theme**: a new theme with every value of the one shown (`tokens/themes/<new>.css`, `:root[data-theme='<new>'] { … }`, listed in `design.json`); then change what differs.
+- **Copy into a new theme**: a new theme with every token value that the `:root` rules of the base and of the one shown declare; a token declared only in another rule, such as `body`, is not copied (`tokens/themes/<new>.css`, `:root[data-theme='<new>'] { … }`, listed in `design.json`); then change what differs.
 - **Preview everywhere**: every page of the design shows that theme **in this browser only** (the toolbar's **Theme** select does the same from any page); the application and the screenshots are not affected.
 - **Make it the theme of the application**: `design.json` `"theme"` becomes that id (after a confirmation that says what changes). The screenshots use it, and a development session implements its values (the tokens of `tokens.css` overridden by the theme's file).
-- Tokens are created in `tokens.css` (a new name for a new need); a theme only gives existing tokens other values (`npm run check` warns otherwise). Writes go through the server (`/__themes`), same origin only.
+- Tokens are created in `tokens.css` (a new name for a new need); a theme only gives existing tokens other values (`npm run check` warns otherwise). Writes go through the server (`/__themes`), same origin only. A stylesheet that is damaged (something not closed) or not UTF-8 is refused and nothing is written; a `tokens/themes/<id>.css` that `design.json` does not list is never written over.
 
 ## Wireframes: the owner's sketch of a screen
 
@@ -229,7 +229,7 @@ Each property shows its token (or raw value) and the value it resolves to; its p
 - Only existing keys are changed (a missing translation of an existing key can be filled); new keys, and texts written as data in the markup (names, amounts: the group says so), are an agent's work.
 - Needs `npm run serve` (`GET` and `PATCH /__texts`).
 - Free positioning by dragging is not offered: positions in a page come from layout (gap, alignment, margins) and, for an overlay, from `position` and its offsets.
-- Writes go through the server (`PATCH /__styles { file, selector, property, value }`, same origin only), to `pages/*/page.css`, `components/*/*.css` and `styles/*.css` only.
+- Writes go through the server (`PATCH /__styles { file, selector, property, value }`, same origin only), to `pages/*/page.css`, `components/*/*.css` and `styles/*.css` only. A stylesheet that is damaged (something not closed) or not UTF-8 is refused with its path, and nothing is written: correct the file first.
 
 ## Review comments
 
