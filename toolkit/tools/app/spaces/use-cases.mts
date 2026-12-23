@@ -261,11 +261,17 @@ export class CreateSpaceSpecUseCase {
 // -- moving a page or a component into another space
 // The two registry files of a space (null when missing). A move rewrites them, so they are read with `readToEdit`, and before
 // anything moves: a file that is refused leaves the design as it was. The scripts are those of index.js, else of index.ts;
-// `index` is the one read and written (index.js when there is neither).
+// `index` is the one read and written. A space with neither takes the name of the shared space's registry, else index.js.
+async function sharedRegistryName(files: DesignFiles) {
+  const { name } = await readScriptRegistry((file) => files.read(ui(UI_LAYOUT.components, file)));
+  return name;
+}
+
 async function readRegistry(files: DesignFiles, space: string) {
   const folder = ui(space, UI_LAYOUT.components);
   const read = (file: string) => files.readToEdit(`${folder}/${file}`);
-  const [{ name: index, text: scripts }, styles] = await Promise.all([readScriptRegistry(read), read(UI_LAYOUT.componentsStyles)]);
+  const [{ name: ownName, text: scripts }, styles] = await Promise.all([readScriptRegistry(read), read(UI_LAYOUT.componentsStyles)]);
+  const index = scripts === null ? await sharedRegistryName(files) : ownName;
   return { folder, index, scripts, styles };
 }
 

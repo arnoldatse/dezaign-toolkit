@@ -122,15 +122,15 @@ test('init --empty keeps the tokens, the styles and the texts, drops the example
     'design/package.json',
     'design/ui/assets/logo.bin',
     'design/ui/components/components.css',
-    'design/ui/components/index.js',
+    'design/ui/components/index.ts',
     'design/ui/i18n/en.json',
     'design/ui/i18n/fr.json',
     'design/ui/pages/.gitkeep',
     'design/ui/tokens/tokens.css',
     'design/ui/wireframes/.gitkeep',
   ]);
-  assert.equal(w.project.text('design/ui/components/index.js'), '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n');
-  assert.equal(w.project.text('design/ui/components/components.css'), '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n');
+  assert.equal(w.project.text('design/ui/components/index.ts'), '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n');
+  assert.equal(w.project.text('design/ui/components/components.css'), '/* Every component stylesheet. A new component adds its line here and its import in index.ts. */\n');
   assert.equal(w.project.text('design/ui/i18n/en.json'), '{}\n');
   assert.equal(w.project.text('design/ui/i18n/fr.json'), '{}\n');
   assert.equal(w.project.text('design/ui/pages/.gitkeep'), '');

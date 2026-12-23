@@ -112,7 +112,7 @@ export const EXAMPLE_FOLDERS = Object.freeze([uiPath(UI_LAYOUT.pages), uiPath(UI
 /** The components index of an empty design. */
 export const EMPTY_COMPONENTS_INDEX = '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n';
 /** The components stylesheet of an empty design. */
-export const EMPTY_COMPONENTS_CSS = '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n';
+export const EMPTY_COMPONENTS_CSS = '/* Every component stylesheet. A new component adds its line here and its import in index.ts. */\n';
 
 /** The empty text of a text file of `i18n/` (keys.ts, <lang>.ts or a .json file), null for another file. */
 export function emptiedTextFile(name: string) {

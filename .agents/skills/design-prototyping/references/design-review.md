@@ -77,7 +77,7 @@ The change is made where it serves every user of it:
 | a raw value (color, size, shadow, blur, opacity) | a token in `tokens/tokens.css` (new semantic token or new value), never a value in a page |
 | the look of something every page has (a field, a card, a heading) | `styles/base.css` utility, or its component |
 | a piece a component renders | the component (`.ts` or `.js`, and `.css`), with a new attribute or variant when only some uses differ; never an override in a `page.css` |
-| a piece used on two pages or more, or a self-contained control | a component (registered in `design.json`, `components/index.js`, `components/components.css`) |
+| a piece used on two pages or more, or a self-contained control | a component (registered in `design.json`, `components/index.ts` or `index.js`, `components/components.css`) |
 | a layout that only this page has | the page |
 
 Findings:

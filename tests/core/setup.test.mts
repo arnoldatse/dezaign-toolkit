@@ -95,7 +95,7 @@ test('the example design is copied without its screenshots, delivery records and
   assert.deepEqual([...s.EXAMPLE_FOLDERS], ['ui/pages', 'ui/components', 'ui/wireframes', 'architecture/diagrams', 'architecture/docs', 'documents']);
   assert.deepEqual([Object.isFrozen(s.SCREENSHOT_FOLDERS), Object.isFrozen(s.EXAMPLE_FOLDERS), Object.isFrozen(s.NOTE_FILES)], [true, true, true]);
   assert.equal(s.EMPTY_COMPONENTS_INDEX, '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n// A component written in <id>.ts is imported as <id>.js: the local server compiles it.\n');
-  assert.equal(s.EMPTY_COMPONENTS_CSS, '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n');
+  assert.equal(s.EMPTY_COMPONENTS_CSS, '/* Every component stylesheet. A new component adds its line here and its import in index.ts. */\n');
 });
 
 test('a line of the report: the verb padded to 9, the path, the note', () => {

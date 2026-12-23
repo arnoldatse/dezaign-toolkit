@@ -421,17 +421,57 @@ test('describing: a space with an index.ts only has components', async () => {
   assert.deepEqual(spaces.map((space) => [space.id, space.files.components]), [['', true], ['client', false], ['other', true]]);
 });
 
-test('a component leaves and joins an index.ts, which keeps its name; a space with neither gets an index.js', async () => {
+test('a component leaves and joins an index.ts, which keeps its name; a space with neither gets an index.ts when the shared one is', async () => {
   const files = typedRegistry();
   await moveButton(files, '', 'client');
   assert.equal(files.files.get('ui/components/index.ts'), '');
   assert.equal(files.files.has('ui/components/index.js'), false);
-  assert.equal(files.files.get('ui/client/components/index.js'), `${START('client')}${TYPED_SCRIPTS}`);
-  assert.equal(files.files.has('ui/client/components/index.ts'), false);
+  assert.equal(files.files.get('ui/client/components/index.ts'), `${START('client')}${TYPED_SCRIPTS}`);
+  assert.equal(files.files.has('ui/client/components/index.js'), false);
   await moveButton(files, 'client', '');
   // the line comes back into the emptied file as into any file without a final line
   assert.equal(files.files.get('ui/components/index.ts'), `\n${TYPED_SCRIPTS}`);
   assert.equal(files.files.has('ui/components/index.js'), false);
+});
+
+test('a space with neither gets an index.js when the shared space has one, or none; its own index.ts is kept', async () => {
+  // index.js beside index.ts in the shared space: it is the registry, so a new one is index.js
+  const both = typedRegistry({ 'ui/components/index.js': TYPED_SCRIPTS });
+  await moveButton(both, '', 'client');
+  assert.deepEqual([both.files.get('ui/client/components/index.js'), both.files.has('ui/client/components/index.ts')], [`${START('client')}${TYPED_SCRIPTS}`, false]);
+  // a shared space with no registry
+  const none = new MemoryDesignFiles({ 'design.json': json({ languages: ['en'], spaces: [{ id: 'client', title: 'Client' }, { id: 'other', title: 'Other' }], pages: [], components: [{ id: 'button', space: 'client' }] }), 'ui/client/components/button/button.ts': '' });
+  await moveButton(none, 'client', 'other');
+  assert.deepEqual([none.files.get('ui/other/components/index.js'), none.files.has('ui/other/components/index.ts')], [`${START('other')}${TYPED_SCRIPTS}`, false]);
+  // a space that has its index.ts keeps it, whatever the shared one is
+  const own = typedRegistry({ 'ui/components/index.js': TYPED_SCRIPTS, 'ui/client/components/index.ts': '' });
+  await moveButton(own, '', 'client');
+  assert.deepEqual([own.files.get('ui/client/components/index.ts'), own.files.has('ui/client/components/index.js')], [`\n${TYPED_SCRIPTS}`, false]);
+});
+
+test("a space with no registry takes the name of the shared space's, not of the space it comes from or is in", async () => {
+  const files = typedRegistry({
+    'design.json': json({ languages: ['en'], spaces: [{ id: 'client', title: 'Client' }, { id: 'client/web', title: 'Web' }], pages: [], components: [{ id: 'button', space: 'client' }] }),
+    'ui/client/components/index.js': TYPED_SCRIPTS,
+    'ui/client/components/button/button.ts': '',
+  });
+  await moveButton(files, 'client', 'client/web');
+  assert.equal(files.files.get('ui/client/web/components/index.ts'), `${START('client/web')}${TYPED_SCRIPTS}`);
+  assert.equal(files.files.has('ui/client/web/components/index.js'), false);
+  assert.equal(files.files.get('ui/client/components/index.js'), '');
+  assert.equal(files.files.get('ui/components/index.ts'), TYPED_SCRIPTS);
+});
+
+test('a shared index.ts that is not UTF-8 does not stop a move that leaves it as it is', async () => {
+  const bytes = Buffer.from('// \u00e9\n', 'latin1');
+  const files = typedRegistry({
+    'design.json': json({ languages: ['en'], spaces: [{ id: 'client', title: 'Client' }, { id: 'other', title: 'Other' }], pages: [], components: [{ id: 'button', space: 'client' }] }),
+    'ui/components/index.ts': bytes,
+    'ui/client/components/button/button.ts': '',
+  });
+  await moveButton(files, 'client', 'other');
+  assert.equal(files.files.get('ui/other/components/index.ts'), `${START('other')}${TYPED_SCRIPTS}`);
+  assert.equal(files.files.get('ui/components/index.ts'), bytes);
 });
 
 test('with both, index.js is the registry and index.ts is left as it is', async () => {

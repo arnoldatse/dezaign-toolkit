@@ -258,7 +258,7 @@ class DesignInstall {
     }
     const components = pathIn(target, uiPath(UI_LAYOUT.components));
     await this.project.removeFile(`${components}/.gitkeep`);
-    await this.project.write(`${components}/${UI_LAYOUT.componentsIndex}`, EMPTY_COMPONENTS_INDEX);
+    await this.project.write(`${components}/${UI_LAYOUT.componentsIndexTyped}`, EMPTY_COMPONENTS_INDEX);
     await this.project.write(`${components}/${UI_LAYOUT.componentsStyles}`, EMPTY_COMPONENTS_CSS);
     const texts = pathIn(target, uiPath(UI_LAYOUT.i18n));
     for (const { name } of (await this.project.list(texts)).sort(byName)) {
