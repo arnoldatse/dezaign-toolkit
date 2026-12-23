@@ -35,7 +35,7 @@ test('the request is checked in order against the configuration', () => {
   refused(() => d.checkRequest({ ...ok, asked: [], pulling: true }), 'delivery-nothing-asked', 'say what to pull: ui, architecture, documents, toolkit, all (several: ui documents)');
   refused(() => d.checkRequest({ ...ok, asked: ['ui', 'x'] }), 'delivery-unknown-part', 'unknown part: x (ui, architecture, documents, toolkit, all)');
   refused(() => d.checkRequest({ ...ok, asked: ['toolkit', 'ui'] }), 'delivery-toolkit-alone', 'the toolkit goes alone, in its own pull request: npm run deliver -- toolkit');
-  refused(() => d.checkRequest({ ...ok, asked: ['toolkit'], packaged: true }), 'delivery-toolkit-packaged', 'the toolkit is installed as a package here: the developers update it with npm (npm update dezaign), it is not delivered');
+  refused(() => d.checkRequest({ ...ok, asked: ['toolkit'], packaged: true }), 'delivery-toolkit-packaged', 'the toolkit is installed as a package here: the developers update it with npm (npm install --save-dev dezaign-toolkit@latest in the folder of the package.json that has the toolkit), it is not delivered');
 });
 
 test('the parts considered, and what is said about a part with nothing here', () => {

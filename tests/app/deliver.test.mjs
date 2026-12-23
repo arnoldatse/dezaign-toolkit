@@ -38,7 +38,7 @@ test('a request that is wrong is refused before anything is cloned, run, asked o
   await refusedLater(() => deliver(w, 'pull'), 'delivery-nothing-asked', 'say what to pull: ui, architecture, documents, toolkit, all (several: ui documents)');
   await refusedLater(() => deliver(w, 'zap'), 'delivery-unknown-part', 'unknown part: zap (ui, architecture, documents, toolkit, all)');
   await refusedLater(() => deliver(w, 'toolkit', 'ui'), 'delivery-toolkit-alone', 'the toolkit goes alone, in its own pull request: npm run deliver -- toolkit');
-  await refusedLater(() => new DeliverDesignUseCase(w).execute({ args: ['toolkit'], packaged: true }), 'delivery-toolkit-packaged', 'the toolkit is installed as a package here: the developers update it with npm (npm update dezaign), it is not delivered');
+  await refusedLater(() => new DeliverDesignUseCase(w).execute({ args: ['toolkit'], packaged: true }), 'delivery-toolkit-packaged', 'the toolkit is installed as a package here: the developers update it with npm (npm install --save-dev dezaign-toolkit@latest in the folder of the package.json that has the toolkit), it is not delivered');
   const none = deliverWorld({ design: designFiles(null) });
   await refusedLater(() => deliver(none, 'ui'), 'delivery-config', 'no "delivery" in design.json: set { "repository": "<git URL or local path>", "base": "main", "folder": "design" } (skill design-toolkit, "Delivering the design")');
   assert.deepEqual([w.events, w.tempFolders.made, w.runner.calls, w.design.writes], [[], [], [], []]);

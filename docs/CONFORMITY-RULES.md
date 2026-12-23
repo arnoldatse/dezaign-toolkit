@@ -389,7 +389,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Risk**: a `^0.x` range does not cross a minor version, so the user stays on the old version with no message.
 - **Scope**: the READMEs, the shipped skills and the messages of the commands.
 - **Check**: `git grep -n "npm update dezaign"` on these files, then review.
-- **Source**: the conformity guardian, 2026-12-22, DT-42a end of side.
+- **Source**: the conformity guardian, 2026-12-22, DT-42a end of side (the command of `deliver`: DT-52).
 
 ### CR-49 — An `as` or a `!` is kept only when it is needed
 
