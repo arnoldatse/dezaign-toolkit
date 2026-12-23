@@ -16,6 +16,8 @@ export const UI_LAYOUT = Object.freeze({
   tokensFile: `${TOKENS}/tokens.css`,
   themes: `${TOKENS}/themes`,
   i18n: 'i18n',
+  /** In a space's `i18n/`: the list of the keys of its typed texts. A space that has it is typed, else JSON. */
+  textKeys: 'keys.ts',
   /** The UI screenshots (not committed). */
   screenshots: SCREENSHOTS,
   /** The wireframes of the owner. */
@@ -31,6 +33,12 @@ export const UI_LAYOUT = Object.freeze({
   componentsIndex: 'index.js',
   componentsStyles: 'components.css',
 });
+
+/** How the texts of a space are kept. */
+export type TextFormat = 'json' | 'typed';
+
+/** The name of the texts of a language, in `i18n/`. */
+export const textFile = (lang: string, format: TextFormat) => `${lang}.${format === 'typed' ? 'ts' : 'json'}`;
 
 /** The names inside the architecture (`architecture/`): paths relative to `architecture/`. */
 export const ARCHITECTURE_LAYOUT = Object.freeze({

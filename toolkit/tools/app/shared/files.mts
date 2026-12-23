@@ -2,7 +2,7 @@
 // folder, with `/`; behavior of the stores of 0.1.x): the paths, the read of a file that must be there, the walk of a folder,
 // design.json, the JSON written with the line endings of the file it replaces. A feature imports these, never another feature.
 import { DesignError, fileMissingError } from '../../core/errors.mjs';
-import { newlineOf } from '../../core/tree.mjs';
+import { jsonText, newlineOf } from '../../core/tree.mjs';
 import { LAYOUT, isGitFolder, isReadablePath, joinPath } from '../../core/layout.mjs';
 import { byName, byPath } from './names.mjs';
 import type { DesignFiles, ListedEntry, ProjectFiles } from '../ports.mjs';
@@ -80,8 +80,12 @@ export function unreadable(error: unknown): null {
 /** design.json, parsed, not checked (file-missing when there is none; its SyntaxError when it is not JSON, as in 0.1.x). */
 export const readDesign = async (files: Pick<DesignFiles, 'read'>): Promise<DesignConfig> => JSON.parse(await readExisting(files, DESIGN));
 
-/** A value as the design keeps its JSON files: 2 spaces, a final newline, with the line ending given (LF by default). */
-export const jsonText = (value: unknown, newline = '\n') => `${JSON.stringify(value, null, 2).replace(/\n/g, newline)}${newline}`;
+export { jsonText };
+
+/** The names in a folder that pass the test, sorted by code unit ([] when the folder is missing). */
+export async function namesIn(files: Pick<DesignFiles, 'list'>, folder: string, test: (name: string) => boolean = () => true) {
+  return (await files.list(folder)).map((entry) => entry.name).filter(test).sort();
+}
 
 /** Writes a JSON file, keeping the CRLF line endings of the file it replaces (LF for a new one). */
 export async function writeJson(files: Pick<DesignFiles, 'read' | 'write'>, path: string, value: unknown) {

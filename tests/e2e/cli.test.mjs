@@ -240,7 +240,7 @@ describe('migrate', () => {
       writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
         status: 0,
-        stdout: 'Moved: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams\nThen: npm run check, and commit the move (git sees it as renames).\n',
+        stdout: 'Moved: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\nThen: run the check command, and commit the change.\n',
         stderr: '',
       });
       assert.deepEqual(readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).filter((path) => !/^(ui|architecture|screenshots)$/.test(path)).sort(), [
@@ -251,7 +251,8 @@ describe('migrate', () => {
         'design.json',
         'ui/DECISIONS.md',
         'ui/i18n',
-        'ui/i18n/en.json',
+        'ui/i18n/en.ts',
+        'ui/i18n/keys.ts',
         'ui/pages',
         'ui/pages/home',
         'ui/pages/home/index.html',
@@ -277,7 +278,7 @@ describe('migrate', () => {
       writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
       const files = () => readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).sort();
       const before = files();
-      const would = 'Would move: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages\nWould remove: screenshots (nothing left in it)\n';
+      const would = 'Would move: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages\nWould remove: screenshots (nothing left in it)\nWould convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\n';
       const dry = { status: 0, stdout: `${would}Dry run: nothing changed.\n`, stderr: '' };
       assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), dry);
       assert.deepEqual(runCli(['migrate', '--dry-run', '--content', copy.dir]), dry);
@@ -293,17 +294,17 @@ describe('migrate', () => {
     }
   });
 
-  test('a design.json that is not JSON, or is null, does not stop migrate and stays as it is', () => {
-    const damaged = ['{ bad', 'null'];
+  test('a design.json that is not JSON, or is null, does not stop the moves of migrate, which ends on 1, and stays as it is', () => {
+    const damaged = [['{ bad', 'not valid JSON'], ['null', '"languages" is not a list']];
     assert.equal(damaged.length, 2);
-    for (const text of damaged) {
+    for (const [text, why] of damaged) {
       const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
       try {
         writeFileSync(join(copy.dir, 'design.json'), text);
-        assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), { status: 0, stdout: 'Would move: pages, tokens, i18n, DECISIONS.md\nDry run: nothing changed.\n', stderr: '' });
+        assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), { status: 1, stdout: `Would move: pages, tokens, i18n, DECISIONS.md\nTexts that would not be converted (none would be):\n  design.json: ${why}\nDry run: nothing changed.\n`, stderr: '' });
         assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
-          status: 0,
-          stdout: 'Moved: pages, tokens, i18n, DECISIONS.md\nThen: npm run check, and commit the move (git sees it as renames).\n',
+          status: 1,
+          stdout: `Moved: pages, tokens, i18n, DECISIONS.md\nTexts not converted (none was):\n  design.json: ${why}\nThen: npm run check, and commit the move (git sees it as renames).\n`,
           stderr: '',
         });
         assert.deepEqual(readdirSync(join(copy.dir, 'ui')).sort(), ['DECISIONS.md', 'i18n', 'pages', 'tokens']);
@@ -339,9 +340,29 @@ describe('migrate', () => {
     }
   });
 
-  test('a design that is already in the current layout has nothing to move', () => {
+  // over what a pipe holds at once: the command must end by itself, not by process.exit (CR-35)
+  test('a report over 64 KB comes out whole, exit 1', () => {
     const copy = makeDesignCopy();
     try {
+      const names = Array.from({ length: 2000 }, (_, at) => `k.${'x'.repeat(40)}.${at}`);
+      writeFileSync(join(copy.dir, 'ui', 'i18n', 'en.json'), JSON.stringify(Object.fromEntries(names.map((name) => [name, 'v']))));
+      writeFileSync(join(copy.dir, 'ui', 'i18n', 'fr.json'), '{}');
+      const report = ['Nothing to move: the design is already in the current layout.', 'Texts that would not be converted (none would be):', ...names.map((name) => `  ui/i18n/fr.json: missing ${name}`), 'Dry run: nothing changed.', ''].join('\n');
+      assert.equal(report.length > 65536, true);
+      assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), { status: 1, stdout: report, stderr: '' });
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('a design already in the current layout has its JSON texts converted, once', () => {
+    const copy = makeDesignCopy();
+    try {
+      assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
+        status: 0,
+        stdout: 'Nothing to move: the design is already in the current layout.\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json, ui/i18n/fr.json\nThen: run the check command, and commit the change.\n',
+        stderr: '',
+      });
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), { status: 0, stdout: 'Nothing to move: the design is already in the current layout.\n', stderr: '' });
     } finally {
       copy.cleanup();

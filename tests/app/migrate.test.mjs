@@ -7,6 +7,10 @@ import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 
 const pathsOf = (files) => [...files.files.keys()].sort();
 const MOVED_LINE = 'Then: npm run check, and commit the move (git sees it as renames).';
+const CHANGE_LINE = 'Then: run the check command, and commit the change.';
+/** What a result says of the texts when there is nothing to convert. */
+const NO_TEXTS = { converted: [], problems: [], failed: false };
+const ENGLISH = '{"languages":["en"],"defaultLanguage":"en"}';
 
 /** A design that records the moves and the folders made, in call order. */
 function recorded(contents) {
@@ -24,12 +28,12 @@ function recorded(contents) {
 
 test('the old layout moves into ui/, kind by kind, and the old screenshots folder goes once only its .gitkeep is left', async () => {
   const { files, calls } = recorded({
-    'design.json': '{}',
+    'design.json': ENGLISH,
     'comments.json': '[]',
     'pages/home/page.md': 'home',
     'components/button/page.md': 'button',
     'tokens/tokens.css': ':root{}',
-    'i18n/en.json': '{}',
+    'i18n/en.json': '{"home.title":"Home"}',
     'DECISIONS.md': 'decisions',
     'screenshots/.gitkeep': '',
     'screenshots/pages/home.png': 'png',
@@ -40,9 +44,12 @@ test('the old layout moves into ui/, kind by kind, and the old screenshots folde
   assert.deepEqual(result, {
     moved: ['pages', 'components', 'tokens', 'i18n', 'DECISIONS.md', 'screenshots/pages → ui/screenshots/pages', 'screenshots/wireframes → ui/screenshots/wireframes', 'screenshots/diagrams → architecture/screenshots/diagrams'],
     skipped: [],
+    ...NO_TEXTS,
+    converted: ['ui/i18n/en.json'],
     lines: [
       'Moved: pages, components, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/wireframes → ui/screenshots/wireframes, screenshots/diagrams → architecture/screenshots/diagrams',
-      MOVED_LINE,
+      'Converted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json',
+      CHANGE_LINE,
     ],
   });
   assert.deepEqual(pathsOf(files), [
@@ -51,7 +58,8 @@ test('the old layout moves into ui/, kind by kind, and the old screenshots folde
     'design.json',
     'ui/DECISIONS.md',
     'ui/components/button/page.md',
-    'ui/i18n/en.json',
+    'ui/i18n/en.ts',
+    'ui/i18n/keys.ts',
     'ui/pages/home/page.md',
     'ui/screenshots/pages/home.png',
     'ui/screenshots/wireframes/w.png',
@@ -67,6 +75,7 @@ test('the old layout moves into ui/, kind by kind, and the old screenshots folde
     'makeFolder ui/screenshots', 'move screenshots/pages -> ui/screenshots/pages',
     'makeFolder ui/screenshots', 'move screenshots/wireframes -> ui/screenshots/wireframes',
     'makeFolder architecture/screenshots', 'move screenshots/diagrams -> architecture/screenshots/diagrams',
+    'makeFolder ui/i18n', 'makeFolder ui/i18n',
     'removeFolder screenshots',
   ]);
 });
@@ -83,6 +92,7 @@ test('what is already in its new place stays where it was and is said; a second 
   assert.deepEqual(result, {
     moved: ['screenshots/spec → ui/screenshots/spec'],
     skipped: ['pages', 'screenshots/pages'],
+    ...NO_TEXTS,
     lines: [
       'Moved: screenshots/spec → ui/screenshots/spec',
       'Left in place (already in their new place, merge them by hand): pages, screenshots/pages',
@@ -93,25 +103,25 @@ test('what is already in its new place stays where it was and is said; a second 
   assert.deepEqual(pathsOf(files), ['pages/old.md', 'screenshots/pages/a.png', 'ui/pages/new.md', 'ui/screenshots/pages/b.png', 'ui/screenshots/spec/s.png']);
   // the second run: the moved one is not at the old place any more, the skipped ones still are
   const again = await new MigrateDesignUseCase({ files }).execute();
-  assert.deepEqual(again, { moved: [], skipped: ['pages', 'screenshots/pages'], lines: ['Left in place (already in their new place, merge them by hand): pages, screenshots/pages'] });
+  assert.deepEqual(again, { moved: [], skipped: ['pages', 'screenshots/pages'], ...NO_TEXTS, lines: ['Left in place (already in their new place, merge them by hand): pages, screenshots/pages'] });
 });
 
 test('a design already in the current layout has nothing to move and is left as it is', async () => {
   const { files, calls } = recorded({ 'design.json': '{}', 'ui/pages/home/page.md': 'home', 'architecture/diagrams/d.json': '{}' });
   const before = pathsOf(files);
-  assert.deepEqual(await new MigrateDesignUseCase({ files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(await new MigrateDesignUseCase({ files }).execute(), { moved: [], skipped: [], ...NO_TEXTS, lines: ['Nothing to move: the design is already in the current layout.'] });
   assert.deepEqual(calls, []);
   assert.deepEqual(pathsOf(files), before);
 });
 
 test('the old screenshots folder stays while it holds anything but its .gitkeep, and goes alone when only its .gitkeep is left', async () => {
   const kept = recorded({ 'screenshots/.gitkeep': '', 'screenshots/notes.txt': 'n' });
-  assert.deepEqual(await new MigrateDesignUseCase({ files: kept.files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(await new MigrateDesignUseCase({ files: kept.files }).execute(), { moved: [], skipped: [], ...NO_TEXTS, lines: ['Nothing to move: the design is already in the current layout.'] });
   assert.deepEqual(kept.calls, []);
   assert.deepEqual(pathsOf(kept.files), ['screenshots/.gitkeep', 'screenshots/notes.txt']);
 
   const alone = recorded({ 'screenshots/.gitkeep': '' });
-  assert.deepEqual(await new MigrateDesignUseCase({ files: alone.files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(await new MigrateDesignUseCase({ files: alone.files }).execute(), { moved: [], skipped: [], ...NO_TEXTS, lines: ['Nothing to move: the design is already in the current layout.'] });
   assert.deepEqual(alone.calls, ['removeFolder screenshots']);
   assert.deepEqual(pathsOf(alone.files), []);
 
@@ -125,7 +135,7 @@ test('the old screenshots folder stays while it holds anything but its .gitkeep,
 
 test('a file named like the old screenshots folder is left alone (0.1.x crashed reading it as a folder)', async () => {
   const { files, calls } = recorded({ screenshots: 'a file' });
-  assert.deepEqual(await new MigrateDesignUseCase({ files }).execute(), { moved: [], skipped: [], lines: ['Nothing to move: the design is already in the current layout.'] });
+  assert.deepEqual(await new MigrateDesignUseCase({ files }).execute(), { moved: [], skipped: [], ...NO_TEXTS, lines: ['Nothing to move: the design is already in the current layout.'] });
   assert.deepEqual(calls, []);
   assert.deepEqual(pathsOf(files), ['screenshots']);
 });
@@ -159,6 +169,7 @@ test('a dry run says what would move and go and changes nothing; the run that fo
   assert.deepEqual(preview, {
     moved: ['pages', 'tokens', 'screenshots/pages → ui/screenshots/pages', 'screenshots/diagrams → architecture/screenshots/diagrams'],
     skipped: [],
+    ...NO_TEXTS,
     lines: ['Would move: pages, tokens, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams', REMOVE, DRY],
   });
   assert.deepEqual(calls, []);
@@ -181,7 +192,7 @@ test('a dry run: a place taken, a current layout, a folder left with .gitkeep on
   for (const [contents, moved, skipped, lines] of cases) {
     const { files, calls } = recorded(contents);
     const before = contentsOf(files);
-    assert.deepEqual(await new MigrateDesignUseCase({ files }).execute({ dryRun: true }), { moved, skipped, lines });
+    assert.deepEqual(await new MigrateDesignUseCase({ files }).execute({ dryRun: true }), { moved, skipped, ...NO_TEXTS, lines });
     assert.deepEqual(calls, []);
     assert.deepEqual(contentsOf(files), before);
   }

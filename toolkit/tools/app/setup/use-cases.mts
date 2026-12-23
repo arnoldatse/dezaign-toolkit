@@ -14,7 +14,7 @@ import {
   ADOPT_DRY_RUN_LINE, ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
   NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
   agentFiles, agentNote, agentTargets, askPrompt, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError,
-  designNote, emptiedDesign, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, namedAgentTools, newPackageJson,
+  designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, namedAgentTools, newPackageJson,
   noToolLine, nothingToAdoptError, npmInstallLine, options, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError,
   skillTargets, staleIgnoreLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
 } from '../../core/setup.mjs';
@@ -232,7 +232,10 @@ class DesignInstall {
     await this.project.write(`${components}/${UI_LAYOUT.componentsIndex}`, EMPTY_COMPONENTS_INDEX);
     await this.project.write(`${components}/${UI_LAYOUT.componentsStyles}`, EMPTY_COMPONENTS_CSS);
     const texts = pathIn(target, uiPath(UI_LAYOUT.i18n));
-    for (const entry of (await this.project.list(texts)).sort(byName)) await writeJsonLf(this.project, `${texts}/${entry.name}`, {});
+    for (const { name } of (await this.project.list(texts)).sort(byName)) {
+      const empty = emptiedTextFile(name);
+      if (empty !== null) await this.project.write(`${texts}/${name}`, empty);
+    }
     const designFile = pathIn(target, LAYOUT.designFile);
     await writeJsonLf(this.project, designFile, emptiedDesign(await readJson<RawDesign>(this.project, designFile, {})));
   }

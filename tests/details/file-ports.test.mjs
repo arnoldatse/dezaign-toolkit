@@ -447,3 +447,16 @@ for (const [name, make] of LINK_KINDS) {
     }));
   });
 }
+
+test('a name the system cannot hold: nothing to read, and a write fails', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dezaign-long-'));
+  try {
+    const files = new FsDesignFiles(root);
+    const long = `${'a'.repeat(300)}/b.txt`;
+    assert.equal(await files.read(long), null);
+    assert.equal(await files.kind(long), null);
+    await assert.rejects(files.write(long, 'x'), Error);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,7 +1,11 @@
 // Pure rules of `npm run check`, texts: every space that has texts has them in every language with the same keys; a key a page or
-// a component uses is defined in its chain (the shared texts, those of the spaces above it and its own). No I/O.
+// a component uses is defined in its chain (the shared texts, those of the spaces above it and its own). The texts of a space are
+// JSON, or typed (then keys.ts lists its keys). No I/O.
 import { chainOf, dirOf } from '../../lib/core/spaces.js';
-import { UI_LAYOUT } from './layout.mjs';
+import { DesignError, fileNotUtf8Error } from './errors.mjs';
+import { UI_LAYOUT, textFile } from './layout.mjs';
+import { dictionaryOf, readKeysFile, readTextsFile } from './text-files.mjs';
+import type { TextFormat } from './layout.mjs';
 import type { DesignConfig } from '../../lib/core/design-config.js';
 import type { Dictionary } from './tree.mjs';
 import type { Problems, SpaceRef } from './check-design.mjs';
@@ -59,55 +63,121 @@ export function usedKeys(sources: (KeyUse & { text: string })[]) {
 /** The plural forms a key may be defined by (`<key>.one` and `<key>.other` define `<key>`). */
 const PLURAL_FORM = /\.(zero|one|two|few|many|other)$/;
 
-/**
- * The dictionaries of a space, one per language (the text of a missing file is null), and what is wrong with the files: the
- * shared space needs every language file; a space with texts has them in every language.
- * @param texts the text of each language file of the space
- */
-function dictionariesOf(config: Languages, space: SpaceRef, texts: ReadonlyMap<string, string | null> | undefined) {
-  const errors: string[] = [];
-  const dictionaries: Record<string, Dictionary> = {};
-  const dir = dirOf(space.id);
-  for (const code of config.languages) {
-    const text = texts?.get(code) ?? null;
-    if (text === null) {
-      if (!space.id) errors.push(`${I18N}/${code}.json: missing`);
-      continue;
-    }
-    try {
-      dictionaries[code] = JSON.parse(text);
-    } catch {
-      errors.push(`${dir}${I18N}/${code}.json: not valid JSON`);
-      dictionaries[code] = {};
-    }
+/** The texts of a space as they are on disk: the text of each language file, null when it is not there. */
+export type SpaceTexts =
+  | { format: 'json'; keys: null; files: ReadonlyMap<string, string | null> }
+  | {
+    format: 'typed';
+    /** the text of keys.ts */
+    keys: string;
+    files: ReadonlyMap<string, string | null>;
+    /** the names of the .json files still beside the typed ones */
+    leftover?: readonly string[];
+    /** the names of the files that are not UTF-8, which the server does not serve: their text is empty */
+    notUtf8?: readonly string[];
+  };
+
+const NO_TEXTS: SpaceTexts = Object.freeze({ format: 'json', keys: null, files: new Map<string, string | null>() });
+
+/** What a file gives: what it holds, or nothing and why. */
+function parsed(read: () => Dictionary, path: string): { dictionary: Dictionary; error?: string } {
+  try {
+    return { dictionary: read() };
+  } catch (error) {
+    if (error instanceof DesignError) return { dictionary: {}, error: error.message };
+    if (error instanceof SyntaxError) return { dictionary: {}, error: `${path}: not valid JSON` };
+    throw error;
   }
-  const missing = config.languages.filter((code) => !dictionaries[code]);
-  if (space.id && missing.length && missing.length < config.languages.length) errors.push(`${dir}${I18N}/: ${missing.map((code) => `${code}.json`).join(', ')} missing (a space with texts has them in every language)`);
-  for (const code of config.languages) dictionaries[code] ??= {};
-  return { dictionaries, errors };
 }
 
-/** Every language has the keys of the default language and no other. */
-function sameKeysErrors(config: Languages, dir: string, dictionaries: Record<string, Dictionary>) {
+/**
+ * The dictionaries of a space, one per language, and what is wrong with the files: the shared space needs every language
+ * file; a space with texts (typed: it has keys.ts) has them in every language.
+ */
+function dictionariesOf(config: Languages, space: SpaceRef, texts: SpaceTexts) {
   const errors: string[] = [];
-  // `!`: every language has its dictionary (dictionariesOf); a default language outside them stops the check, as in 0.1.x
-  const reference = dictionaries[config.defaultLanguage]!;
+  const dictionaries: Record<string, Dictionary> = {};
+  /** the languages whose file is not read: their keys are not compared */
+  const unread = new Set<string>();
+  const dir = dirOf(space.id);
+  const { format, files } = texts;
   for (const code of config.languages) {
-    for (const key of Object.keys(reference)) if (!(key in dictionaries[code]!)) errors.push(`${dir}${I18N}/${code}.json: missing ${key}`);
-    for (const key of Object.keys(dictionaries[code]!)) if (!(key in reference)) errors.push(`${dir}${I18N}/${code}.json: ${key} not in ${config.defaultLanguage}.json`);
+    const text = files.get(code) ?? null;
+    const name = textFile(code, format);
+    if (text === null) {
+      if (!space.id) errors.push(`${I18N}/${name}: missing`);
+      continue;
+    }
+    const path = `${dir}${I18N}/${name}`;
+    if (texts.format === 'typed' && texts.notUtf8?.includes(name)) {
+      dictionaries[code] = {};
+      unread.add(code);
+      errors.push(fileNotUtf8Error(path).message);
+      continue;
+    }
+    const { dictionary, error } = parsed(() => (format === 'typed' ? dictionaryOf(readTextsFile(path, text)) : JSON.parse(text)), path);
+    dictionaries[code] = dictionary;
+    if (error) errors.push(error);
+  }
+  const missing = config.languages.filter((code) => !dictionaries[code]);
+  const hasTexts = format === 'typed' || missing.length < config.languages.length;
+  if (space.id && missing.length && hasTexts) errors.push(`${dir}${I18N}/: ${missing.map((code) => textFile(code, format)).join(', ')} missing (a space with texts has them in every language)`);
+  for (const code of config.languages) dictionaries[code] ??= {};
+  return { dictionaries, unread, errors, hasTexts };
+}
+
+/** The keys every language of a space has, and the name of the file that says so; `keys` is null when keys.ts cannot be read. */
+function referenceOf(config: Languages, dir: string, texts: SpaceTexts, dictionaries: Record<string, Dictionary>) {
+  // `!`: every language has its dictionary (dictionariesOf); a default language outside them stops the check, as in 0.1.x
+  if (texts.format !== 'typed') return { name: textFile(config.defaultLanguage, 'json'), keys: dictionaries[config.defaultLanguage]!, errors: [] };
+  const path = `${dir}${I18N}/${UI_LAYOUT.textKeys}`;
+  if (texts.notUtf8?.includes(UI_LAYOUT.textKeys)) return { name: UI_LAYOUT.textKeys, keys: null, errors: [fileNotUtf8Error(path).message] };
+  const { dictionary, error } = parsed(() => dictionaryOf(readKeysFile(path, texts.keys)), path);
+  return { name: UI_LAYOUT.textKeys, keys: error ? null : dictionary, errors: error ? [error] : [] };
+}
+
+/** Every language has the keys of the reference and no other. */
+function sameKeysErrors(languages: readonly string[], dir: string, format: TextFormat, reference: { name: string; keys: Dictionary }, dictionaries: Record<string, Dictionary>) {
+  const errors: string[] = [];
+  for (const code of languages) {
+    const path = `${dir}${I18N}/${textFile(code, format)}`;
+    for (const key of Object.keys(reference.keys)) if (!Object.hasOwn(dictionaries[code]!, key)) errors.push(`${path}: missing ${key}`);
+    for (const key of Object.keys(dictionaries[code]!)) if (!Object.hasOwn(reference.keys, key)) errors.push(`${path}: ${key} not in ${reference.name}`);
   }
   return errors;
 }
 
+/** What one space has: the keys it defines, the name of the file that lists them (null without texts) and what is wrong. */
+function checkSpaceTexts(config: Languages, space: SpaceRef, texts: SpaceTexts) {
+  const dir = dirOf(space.id);
+  const { dictionaries, unread, errors, hasTexts } = dictionariesOf(config, space, texts);
+  const reference = referenceOf(config, dir, texts, dictionaries);
+  errors.push(...reference.errors);
+  // null: keys.ts cannot be read. A missing dictionary of the default language is not null: it stops the check below
+  if (reference.keys !== null) errors.push(...sameKeysErrors(config.languages.filter((code) => !unread.has(code)), dir, texts.format, { name: reference.name, keys: reference.keys }, dictionaries));
+  const warnings = texts.format === 'typed' ? (texts.leftover ?? []).map((file) => `${dir}${I18N}/${file}: not used (this space has typed texts), delete it`) : [];
+  // without its keys.ts, the keys of every language read stand for them, so that no key one of them has is said undefined
+  const level: Dictionary | undefined = reference.keys === null ? Object.assign({}, ...Object.values(dictionaries)) : reference.keys;
+  return { level, name: hasTexts ? reference.name : null, errors, warnings };
+}
+
+/** What the levels of a chain define: the keys of each, and the files that list them. */
+interface Levels {
+  keys: Record<string, Dictionary | undefined>;
+  names: Record<string, string | null>;
+}
+
 /** The text key of a use is defined in the chain of its space (a plural key by its `.one` and `.other` forms). */
-function undefinedKeyErrors(config: Languages, levels: Record<string, Dictionary | undefined>, used: ReadonlyMap<string, KeyUse[]>) {
+function undefinedKeyErrors(config: Languages, levels: Levels, used: ReadonlyMap<string, KeyUse[]>) {
   const errors: string[] = [];
-  const seen = (space: string): Dictionary => Object.assign({}, ...chainOf(space).map((level) => levels[level] ?? {}));
+  const seen = (space: string): Dictionary => Object.assign({}, ...chainOf(space).map((level) => levels.keys[level] ?? {}));
+  const listedIn = (space: string) => [...new Set(chainOf(space).map((level) => levels.names[level]).filter(Boolean))].join(' or ') || textFile(config.defaultLanguage, 'json');
   for (const [key, uses] of used) {
     for (const { file, space } of uses) {
       const reference = seen(space);
-      const defined = key in reference || (`${key}.one` in reference && `${key}.other` in reference);
-      if (!defined) errors.push(`${file}: text key ${key} not in the ${config.defaultLanguage}.json of ${space ? `its chain (${chainOf(space).map((level) => `${dirOf(level)}${I18N}`).join(', ')})` : `${I18N}/`}`);
+      const has = (name: string) => Object.hasOwn(reference, name);
+      const defined = has(key) || (has(`${key}.one`) && has(`${key}.other`));
+      if (!defined) errors.push(`${file}: text key ${key} not in the ${listedIn(space)} of ${space ? `its chain (${chainOf(space).map((level) => `${dirOf(level)}${I18N}`).join(', ')})` : `${I18N}/`}`);
     }
   }
   return errors;
@@ -129,20 +199,22 @@ function unusedKeyWarnings(spaces: SpaceRef[], levels: Record<string, Dictionary
 export interface TextInput {
   config: Languages;
   spaces: SpaceRef[];
-  /** for each space, the text of each language file (null when it is not there) */
-  texts: ReadonlyMap<string, ReadonlyMap<string, string | null>>;
+  texts: ReadonlyMap<string, SpaceTexts>;
   used: ReadonlyMap<string, KeyUse[]>;
 }
 
 /** The texts of every space and language, and the keys the design uses. */
 export function textProblems({ config, spaces, texts, used }: TextInput): Problems {
   const errors: string[] = [];
-  const levels: Record<string, Dictionary | undefined> = {};
+  const warnings: string[] = [];
+  const levels: Levels = { keys: {}, names: {} };
   for (const space of spaces) {
-    const { dictionaries, errors: fileErrors } = dictionariesOf(config, space, texts.get(space.id));
-    errors.push(...fileErrors, ...sameKeysErrors(config, dirOf(space.id), dictionaries));
-    levels[space.id] = dictionaries[config.defaultLanguage];
+    const found = checkSpaceTexts(config, space, texts.get(space.id) ?? NO_TEXTS);
+    errors.push(...found.errors);
+    warnings.push(...found.warnings);
+    levels.keys[space.id] = found.level;
+    levels.names[space.id] = found.name;
   }
   errors.push(...undefinedKeyErrors(config, levels, used));
-  return { errors, warnings: unusedKeyWarnings(spaces, levels, used) };
+  return { errors, warnings: [...warnings, ...unusedKeyWarnings(spaces, levels.keys, used)] };
 }

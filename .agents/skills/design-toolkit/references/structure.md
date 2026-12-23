@@ -200,13 +200,45 @@ Target: <design.json "target".frontend>. Guidance, not orders: the project's own
 - YYYY-MM-DD: decision (why).
 ```
 
-## Texts: i18n/<lang>.json
+## Texts: i18n/
 
-- One flat object per language, keys sorted, dot-separated by page or component: `savings-list.empty.title`, `common.save`, `nav.savings`.
+For both formats:
+
+- Keys are dot-separated by page or component: `savings-list.empty.title`, `common.save`, `nav.savings`.
 - The same keys in every language (the check refuses a missing or extra one).
 - Placeholders `{name}`; counted texts `key.one` / `key.other` (and `zero`, `two`, `few`, `many` for languages that use them), chosen with `Intl.PluralRules`.
 - A missing key shows `⟦key⟧` on the page and a console warning (also printed by the shoot).
 - Test the longest language: a screen is not validated until its screenshots in every language fit.
+
+### Typed: `keys.ts` is there
+
+`i18n/keys.ts` lists the keys, each with itself as value:
+
+```ts
+export const StringKeys = {
+  'common.save': 'common.save',
+  'home.title': 'home.title',
+} as const;
+export type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];
+export type StringsType = Record<StringKeys, string>;
+```
+
+One `i18n/<lang>.ts` per language, here `fr.ts` (the constant is the language without `-`: `ptBR`; a reserved word takes the suffix `Texts`):
+
+```ts
+import type { StringsType } from './keys.js';
+const fr: StringsType = {
+  'common.save': 'Enregistrer',
+  'home.title': 'Accueil',
+};
+export default fr;
+```
+
+The files are read without being run, so keep this form: quoted strings only, `//` comments allowed. Refused: a template literal, texts joined with `+`, a spread, a computed key, a key there twice, an entry without its comma (the last one too).
+
+### JSON: no `keys.ts`
+
+One flat object per language, `i18n/<lang>.json`, keys sorted.
 
 ## Tokens: tokens/tokens.css
 

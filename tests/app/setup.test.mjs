@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AdoptUseCase, InitUseCase, InstallSkillsUseCase } from '../../dist/toolkit/tools/app/setup/use-cases.mjs';
-import { AGENT, BINARY, world } from './helpers/setup-world.mjs';
+import { AGENT, BINARY, world, packageFiles } from './helpers/setup-world.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 import { AGENT_TOOL_MARKERS } from '../../dist/toolkit/tools/core/setup.mjs';
 
@@ -73,6 +73,17 @@ test('init copies the example design without its screenshots nor its delivery re
   assert.equal(w.project.text('design/design.json'), json({ name: 'my-app', pages: [{ id: 'home' }], components: [{ id: 'card' }], languages: ['en', 'fr'], owner: 'Ada Lovelace' }));
   assert.equal(w.project.text('.gitignore'), IGNORE_INSIDE);
   assert.equal(w.project.text('.agents/agents/design-guardian.md'), AGENT);
+});
+
+test('init --empty empties typed texts in their own format, never as JSON', async () => {
+  const keys = "export const StringKeys = {\n  'hello': 'hello',\n} as const;\n";
+  const w = world({ package: { ...packageFiles(), 'content/ui/i18n/keys.ts': keys, 'content/ui/i18n/en.ts': 'typed', 'content/ui/i18n/fr.ts': 'typed', 'content/ui/i18n/notes.md': 'mine' } });
+  await init(w, '--empty', '--yes', '--no-install');
+  assert.equal(w.project.text('design/ui/i18n/keys.ts'), 'export const StringKeys = {\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n');
+  assert.equal(w.project.text('design/ui/i18n/en.ts'), "import type { StringsType } from './keys.js';\nconst en: StringsType = {\n};\nexport default en;\n");
+  assert.equal(w.project.text('design/ui/i18n/en.json'), '{}\n');
+  assert.equal(w.project.text('design/ui/i18n/fr.ts'), "import type { StringsType } from './keys.js';\nconst fr: StringsType = {\n};\nexport default fr;\n");
+  assert.equal(w.project.text('design/ui/i18n/notes.md'), 'mine');
 });
 
 test('init puts the scripts and the dependency in design/package.json when the repository has none', async () => {

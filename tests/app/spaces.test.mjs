@@ -383,3 +383,9 @@ test('a registry of the old space that does not name the component is not writte
   await new MoveSpaceEntryUseCase({ files, relinkPages: relinker() }).execute({ kind: 'components', id: 'button', to: 'client' });
   assert.deepEqual(files.writes.filter((path) => path.startsWith('ui/components/')), []);
 });
+
+test('in a JSON space every .json file counts, as in 0.1.x; a folder named keys.ts does not make a space typed', async () => {
+  const files = fixture({ 'ui/client/i18n/a.b.json': '{}', 'ui/client/i18n/notes.md': '', 'ui/client/web/i18n/keys.ts/x.md': '' });
+  const spaces = await new DescribeSpacesUseCase({ files }).execute();
+  assert.deepEqual(spaces.map((space) => space.files.i18n), [['en', 'fr'], ['a.b'], ['en', 'fr']]);
+});

@@ -38,7 +38,7 @@ test('the uses of a key are listed with their file and space, in the order of th
   ]);
 });
 
-const texts = (entries) => new Map(Object.entries(entries).map(([space, langs]) => [space, new Map(Object.entries(langs))]));
+const texts = (entries) => new Map(Object.entries(entries).map(([space, langs]) => [space, { format: 'json', keys: null, files: new Map(Object.entries(langs)) }]));
 const json = (value) => JSON.stringify(value);
 const config = { languages: ['en', 'fr'], defaultLanguage: 'en' };
 
@@ -128,4 +128,107 @@ test('keys: an option with no key part gives none; a use from a space nothing de
 test('texts: a design that lists no language still gives the errors of the keys used, never a crash (0.1.x kept `?? {}`)', () => {
   const used = new Map([['home.title', [{ file: 'p.html', space: '' }]]]);
   assert.deepEqual(textProblems({ config: { languages: [], defaultLanguage: 'en' }, spaces: [{ id: '' }], texts: new Map(), used }), { errors: ['p.html: text key home.title not in the en.json of i18n/'], warnings: [] });
+});
+
+const lines = (...all) => `${all.join('\n')}\n`;
+const keysTs = (...names) => lines('export const StringKeys = {', ...names.map((name) => `  '${name}': '${name}',`), '} as const;', 'export type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];', 'export type StringsType = Record<StringKeys, string>;');
+const langTs = (...names) => lines("import type { StringsType } from './keys.js';", 'const x: StringsType = {', ...names.map((name) => `  '${name}': 'V',`), '};', 'export default x;');
+const typed = (keys, files, leftover) => ({ format: 'typed', keys, files: new Map(Object.entries(files)), leftover });
+
+test('typed texts: complete languages and every key used are fine', () => {
+  const spaces = new Map([['', typed(keysTs('a.b'), { en: langTs('a.b'), fr: langTs('a.b') })]]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: spaces, used: new Map([['a.b', [{ file: 'f', space: '' }]]]) }), { errors: [], warnings: [] });
+});
+
+test('typed texts: keys.ts is the reference, the files are named .ts, a left .json is a warning', () => {
+  const spaces = new Map([['', typed(keysTs('a.b', 'c.d'), { en: langTs('a.b', 'e.f'), fr: null }, ['en.json'])]]);
+  const used = new Map([['a.b', [{ file: 'f', space: '' }]], ['z.z', [{ file: 'f', space: '' }]]]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: spaces, used }), {
+    errors: [
+      'i18n/fr.ts: missing',
+      'i18n/en.ts: missing c.d',
+      'i18n/en.ts: e.f not in keys.ts',
+      'i18n/fr.ts: missing a.b',
+      'i18n/fr.ts: missing c.d',
+      'f: text key z.z not in the keys.ts of i18n/',
+    ],
+    warnings: ['i18n/en.json: not used (this space has typed texts), delete it', 'i18n: c.d is not used'],
+  });
+});
+
+test('typed texts: a file that cannot be read says why; without keys.ts the keys are not compared', () => {
+  const used = new Map([['a.b', [{ file: 'f', space: '' }]]]);
+  const broken = new Map([['', typed('nope', { en: langTs('a.b'), fr: 'nope' })]]);
+  // the key en.ts has is not said undefined
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: broken, used }).errors, [
+    'i18n/fr.ts cannot be read: it does not have the form of a text file (line 1)',
+    'i18n/keys.ts cannot be read: it does not have the form of a text file (line 1)',
+  ]);
+});
+
+test('typed texts: a typed space without any language misses them all; a chain of both formats names both', () => {
+  const spaces = new Map([
+    ['', { format: 'json', keys: null, files: new Map([['en', json({ 'a.b': 'A' })], ['fr', json({ 'a.b': 'A' })]]) }],
+    ['s', typed(keysTs(), { en: null, fr: null })],
+    ['t', { format: 'json', keys: null, files: new Map([['en', null], ['fr', null]]) }],
+  ]);
+  const used = new Map([['a.b', [{ file: 'f', space: '' }]], ['z.z', [{ file: 'g', space: 's' }, { file: 'h', space: 't' }]]]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }, { id: 's' }, { id: 't' }], texts: spaces, used }).errors, [
+    's/i18n/: en.ts, fr.ts missing (a space with texts has them in every language)',
+    'g: text key z.z not in the en.json or keys.ts of its chain (i18n, s/i18n)',
+    'h: text key z.z not in the en.json of its chain (i18n, t/i18n)',
+  ]);
+});
+
+test('typed texts: without keys.ts nor the default language, a key another language has is not said undefined', () => {
+  const spaces = new Map([['', typed('nope', { en: 'nope', fr: langTs('a.b') })]]);
+  const used = new Map([['a.b', [{ file: 'f', space: '' }]]]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: spaces, used }).errors, [
+    'i18n/en.ts cannot be read: it does not have the form of a text file (line 1)',
+    'i18n/keys.ts cannot be read: it does not have the form of a text file (line 1)',
+  ]);
+});
+
+test('typed texts of a space: every message names its folder', () => {
+  const spaces = new Map([['s', typed('nope', { en: 'nope', fr: langTs('a.b') }, ['en.json'])]]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: 's' }], texts: spaces, used: new Map([['a.b', [{ file: 'g', space: 's' }]]]) }), {
+    errors: [
+      's/i18n/en.ts cannot be read: it does not have the form of a text file (line 1)',
+      's/i18n/keys.ts cannot be read: it does not have the form of a text file (line 1)',
+    ],
+    warnings: ['s/i18n/en.json: not used (this space has typed texts), delete it'],
+  });
+});
+
+test('a default language outside the languages still stops the check of JSON texts, as in 0.1.x', () => {
+  const spaces = texts({ '': { fr: json({ 'a.b': 'A' }) } });
+  assert.throws(() => textProblems({ config: { languages: ['fr'], defaultLanguage: 'en' }, spaces: [{ id: '' }], texts: spaces, used: new Map() }), TypeError);
+});
+
+test('a key named as a property every object has is a key like another', () => {
+  const spaces = new Map([['', typed(keysTs('constructor'), { en: langTs(), fr: langTs('constructor', 'toString') })]]);
+  const used = new Map([['valueOf', [{ file: 'f', space: '' }]]]);
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: spaces, used }).errors, [
+    'i18n/en.ts: missing constructor',
+    'i18n/fr.ts: toString not in keys.ts',
+    'f: text key valueOf not in the keys.ts of i18n/',
+  ]);
+  const inJson = texts({ '': { en: json({ constructor: 'A' }), fr: json({ toString: 'B' }) } });
+  assert.deepEqual(textProblems({ config, spaces: [{ id: '' }], texts: inJson, used }).errors, [
+    'i18n/fr.json: missing constructor',
+    'i18n/fr.json: toString not in en.json',
+    'f: text key valueOf not in the en.json of i18n/',
+  ]);
+});
+
+test('an error that is not about the file is not turned into a message', () => {
+  const spaces = new Map([['', typed(undefined, { en: null, fr: null })]]);
+  assert.throws(() => textProblems({ config, spaces: [{ id: '' }], texts: spaces, used: new Map() }), TypeError);
+});
+
+test('typed texts: a file that is not UTF-8 is said, and its keys are not compared', () => {
+  const used = new Map([['a.b', [{ file: 'f', space: 's' }]]]);
+  const of = (texts) => textProblems({ config, spaces: [{ id: 's' }], texts: new Map([['s', texts]]), used }).errors;
+  assert.deepEqual(of({ ...typed(keysTs('a.b'), { en: langTs('a.b'), fr: '' }), notUtf8: ['fr.ts'] }), ['s/i18n/fr.ts is not UTF-8 text: save it as UTF-8 first']);
+  assert.deepEqual(of({ ...typed('', { en: langTs('a.b'), fr: langTs('a.b') }), notUtf8: ['keys.ts'] }), ['s/i18n/keys.ts is not UTF-8 text: save it as UTF-8 first']);
 });

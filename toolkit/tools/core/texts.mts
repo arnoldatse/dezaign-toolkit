@@ -1,6 +1,6 @@
-// Pure rules of the texts of the design (content/ui/i18n/<lang>.json): which keys and values are acceptable, which keys a
-// markup key stands for (plural forms), which placeholders a text must keep, how a dictionary is written back. No I/O
-// (app/texts reads and writes the files).
+// Pure rules of the texts of the design (content/ui/i18n/<lang>.json, or keys.ts and <lang>.ts): which keys and values are
+// acceptable, which keys a markup key stands for (plural forms), which placeholders a text must keep, how a JSON dictionary is
+// written back. No I/O (app/shared/texts.mts reads and writes the files).
 import { DesignError } from './errors.mjs';
 import { sortedKeys } from './tree.mjs';
 import type { Dictionary } from './tree.mjs';

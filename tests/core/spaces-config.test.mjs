@@ -127,3 +127,7 @@ test('textsFollowEntry: the texts follow unless the old space is the new one or 
     [false, false, false, true, true, true, true],
   );
 });
+
+test('the folder of a space, cleaned as a path is; null when it cannot name one', () => {
+  assert.deepEqual(['', 'client', 'client/', '/client', './client', 'Client_A', 'lib', '../x', 'a/../b', 'a\\b'].map(s.spaceFolder), ['', 'client', 'client', 'client', 'client', 'Client_A', 'lib', null, null, null]);
+});

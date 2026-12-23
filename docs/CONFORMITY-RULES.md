@@ -280,10 +280,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-35 — A script that prints a report ends with `process.exitCode`
 
-- **Rule**: a script of `scripts/dev/` that prints a report sets `process.exitCode` and ends by itself; it never calls `process.exit` right after writing. A remaining `process.exit` follows one short line at most, or passes on the status of a child process that wrote to the terminal itself.
+- **Rule**: a script of `scripts/dev/`, or a command of `toolkit/tools/`, that prints a report sets `process.exitCode` and ends by itself; it never calls `process.exit` right after writing. A remaining `process.exit` follows one short line at most, or passes on the status of a child process that wrote to the terminal itself.
 - **Risk**: on a pipe the end of the report is lost, so the CI hides what failed.
-- **Scope**: `scripts/dev/*.mjs`.
-- **Check**: `grep -n "process.exit(" scripts/dev/*.mjs`; `tests/tooling/layers.test.mjs` pins a report over 64 KB.
+- **Scope**: `scripts/dev/*.mjs`, `toolkit/tools/*.mts`. Still to change, in a Debt ticket (check first that nothing is left open): `toolkit/tools/check.mts`, `toolkit/tools/deliver.mts`.
+- **Check**: `grep -n "process.exit(" scripts/dev/*.mjs toolkit/tools/*.mts`; `tests/tooling/layers.test.mjs` and `tests/e2e/cli.test.mjs` (`migrate`) pin a report over 64 KB.
 - **Source**: the reliability and conformity guardians' round 2 on DT-19a unit 0 (2026-12-22).
 
 ### CR-36 — A test that starts a program removes the inherited `GIT_*` variables
@@ -377,10 +377,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-47 — An outside value is looked up in a table with `Object.hasOwn`, never with `in`
 
-- **Rule**: whether a value from a file or a request is a key of a table is asked with `Object.hasOwn`.
+- **Rule**: whether a value from a file or a request is a key of a table, or of a dictionary of texts, is asked with `Object.hasOwn`.
 - **Risk**: a name every object has (`constructor`, `toString`) passes the validation.
 - **Scope**: `toolkit/`.
-- **Check**: `grep -rnE " in [A-Z]" toolkit`; the existing occurrences are Debt tickets.
+- **Check**: `grep -rnE " in [A-Z]" toolkit` (the existing occurrences are Debt tickets), and `grep -nE "\bin (dictionaries|reference)" toolkit/tools/core/check-texts.mts` finds nothing.
 - **Source**: the reliability guardian, 2026-12-22, DT-42a U1.
 
 ### CR-48 — A documented update command reaches the next version from the range `init` writes
@@ -585,11 +585,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-73 — A use case that refuses a file already there removes the one it created when a later write fails
 
-- **Rule**: when a use case refuses to write over a file and a write after the creation of that file fails, it removes the file if something is there now, then throws the error of the write; a failure of the removal does not hide it.
+- **Rule**: when a use case refuses to write over a file and a write after the creation of that file fails, it removes the file if something is there now, then throws the error of the write; a failure of the removal does not hide it. What is there is seen in the listing of its folder, never on a `read` or a `kind` that gives null (a broken or leading-outside link and a folder read as nothing), and the clean-up removes only what that listing did not show before the write.
 - **Risk**: the leftover makes every later try refused, for a file the person did not write.
 - **Scope**: `toolkit/tools/app`.
-- **Check**: review; a test with a port whose second write fails, then a second try.
-- **Source**: the reliability guardian's round 1 on DT-66 unit U2 (decision proxy D3).
+- **Check**: review; a test with a port whose second write fails, then a second try; each roll-back test has a file that was created and a file that was already there; a link (`LinkedDesignFiles`) and a folder at a target.
+- **Source**: the reliability guardian's round 1 on DT-66 unit U2 (decision proxy D3); the reliability and test guardians' round 1 on DT-42c unit 1.app.
 
 ### CR-74 — Every read method of a file port is in the link and git-folder suites
 
@@ -601,8 +601,48 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-75 — A recursive removal is decided on the state read again, never on a forecast
 
-- **Rule**: a removal of a folder is decided on what is read just before it, after the writes of the operation; a rule that forecasts a state (a dry run) never decides a real removal.
+- **Rule**: a removal of a folder is decided on what is read just before it, after the writes of the operation; a rule that forecasts a state (a dry run) never decides a real removal. A source file removed once it is converted is read again and compared with the text converted before the switch to the new files.
 - **Risk**: what arrived meanwhile (a screenshot being taken) is deleted with the folder.
 - **Scope**: `toolkit/tools/app`. Known exceptions, ticketed ([ticket](https://app.notion.com/p/43f81c63584b810fab0ce29ddaacb3b4)): `app/folders/use-cases.mts:181` and `app/setup/use-cases.mts:399`.
-- **Check**: review of every `removeFolder(`; a test where a file appears during the operation.
-- **Source**: the conformity and reliability guardians' round 1 on DT-67 unit 1 (2026-12-22).
+- **Check**: review of every `removeFolder(` and of every removal of a converted source; a test where a file appears, or the source changes, during the operation.
+- **Source**: the conformity and reliability guardians' round 1 on DT-67 unit 1 (2026-12-22); the reliability guardian's round 1 on DT-42c unit 1.app.
+
+### CR-76 — A comparison skipped because a file cannot be read is decided on the read error or on `null`, never on a falsy value
+
+- **Rule**: a rule that skips a comparison because a file cannot be read decides it on the error of the read or on `null`, never on a value that is merely falsy.
+- **Risk**: data missing for another reason (`undefined`) passes in silence.
+- **Scope**: `toolkit/tools/core/check-*.mts`.
+- **Check**: review, and a test per cause.
+- **Source**: the conformity and clean architecture guardians' round 1 on DT-42c unit 1.core (2026-12-22).
+
+### CR-77 — A new message names a command of the toolkit, never an npm script
+
+- **Rule**: a message added to the toolkit names the command (`the migrate command`, `the check command`), never `npm run …`.
+- **Risk**: in an install at the root of a project the script is `design:<command>`, so the command shown does not exist.
+- **Scope**: `toolkit/tools`.
+- **Check**: the diff of `toolkit/tools` adds no `npm run` outside comments. The messages of 0.1.x are kept (a P3 ticket).
+- **Source**: the conformity guardian's round 1 on DT-42c unit 1.app (first decided on DT-67).
+
+### CR-78 — A rule that chooses by the space is tested with two spaces that give different answers
+
+- **Rule**: a test of a rule that reads or writes by space has two spaces whose answers differ (a format, texts, a problem in the second one only).
+- **Risk**: with one space, always reading the shared one stays green.
+- **Scope**: `tests/app`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-42c unit 1.app.
+
+### CR-79 — A file example of a shipped skill is read by the toolkit's reader in a test
+
+- **Rule**: an example of a file whose format the toolkit reads strictly, given by a shipped skill, is a whole file that a test takes from the skill and gives to the reader.
+- **Risk**: an example the toolkit refuses makes agents write files that cannot be used.
+- **Scope**: `.agents/skills/`.
+- **Check**: a test that extracts the code block and reads it (`tests/core/text-files.test.mjs` for the typed texts); review.
+- **Source**: the conformity guardian's round 1 on DT-42c unit 1.details (2026-12-22).
+
+### CR-80 — `check` decodes a file as the server does
+
+- **Rule**: the check reads a file with the decoding of whoever serves or rewrites it: a file the server refuses as not UTF-8 is read with `readToEdit` and reported.
+- **Risk**: a design said "OK" whose page does not show.
+- **Scope**: `toolkit/tools/app/check`.
+- **Check**: review and a test (`tests/app/check.test.mjs`, typed texts). JSON texts keep the reading of 0.1.x (DT-72).
+- **Source**: the feature guardian's end-of-side review of DT-42c part 1 (2026-12-22).

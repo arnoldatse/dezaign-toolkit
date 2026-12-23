@@ -1,4 +1,5 @@
 // `npm run migrate`: a design of an older toolkit moved into the current layout (app/migrate/use-cases.mts); gives the exit code.
+// 1 too when the texts could not be converted, in a dry run as well (the lines say why; the moves are made).
 // An argument it does not know is `migrate: <message>` on the standard error and 1, before anything is read or moved.
 import { DesignError } from '../../core/errors.mjs';
 import { migrateOptions } from '../../core/migration.mjs';
@@ -21,7 +22,7 @@ export async function runMigrate({ args, npmDryRun, ...wiring }: MigrateCommandI
     errors.write(`migrate: ${error.message}`);
     return 1;
   }
-  const { lines } = await migrateDesign.execute(options);
+  const { lines, failed } = await migrateDesign.execute(options);
   lines.forEach((line) => output.write(line));
-  return 0;
+  return failed ? 1 : 0;
 }
