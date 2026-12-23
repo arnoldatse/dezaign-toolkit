@@ -27,19 +27,19 @@ const NPM = [process.env.npm_execpath, join(dirname(process.execPath), 'node_mod
   .find((path) => path && /[\\/]npm-cli\.js$/.test(path) && existsSync(path));
 
 describe('a failed build stops what follows', () => {
-  test('test.mjs builds, then runs the tests', () => scripted({}, (root, script) => {
+  test('test.mts builds, then runs the tests', () => scripted({}, (root, script) => {
     const result = script('test.mts', 'core');
     assert.equal(result.status, 0, result.output);
     assert.deepEqual([ran(root), existsSync(join(root, 'dist', 'toolkit', 'tools', 'core', 'a.mjs'))], [true, true]);
   }));
 
-  test('coverage.mjs builds, then measures', () => scripted({}, (root, script) => {
+  test('coverage.mts builds, then measures', () => scripted({}, (root, script) => {
     const result = script('coverage.mts');
     assert.equal(result.status, 0, result.output);
     assert.deepEqual([ran(root), existsSync(join(root, 'dist', 'toolkit', 'tools', 'core', 'a.mjs'))], [true, true]);
   }));
 
-  test('check-dev.mjs goes on to what reads dist/ after a build that succeeds', { skip: NPM ? false : 'npm is not found' }, () => scripted({
+  test('check-dev.mts goes on to what reads dist/ after a build that succeeds', { skip: NPM ? false : 'npm is not found' }, () => scripted({
     'toolkit/tools/check.mjs': "import { writeFileSync } from 'node:fs';\n\nwriteFileSync('checked', 'checked');\n",
   }, (root) => {
     const result = runScript(join(root, 'scripts', 'dev', 'check-dev.mts'), [], { ...scriptEnvironment(), npm_execpath: NPM });
@@ -47,7 +47,7 @@ describe('a failed build stops what follows', () => {
     assert.deepEqual([ran(root), existsSync(join(root, 'checked'))], [true, true]);
   }));
 
-  test('check-dev.mjs reports the layers, the package, the design check and the tests that fail, each one', { skip: NPM ? false : 'npm is not found' }, () => scripted({
+  test('check-dev.mts reports the layers, the package, the design check and the tests that fail, each one', { skip: NPM ? false : 'npm is not found' }, () => scripted({
     'toolkit/tools/core/bad.mjs': "import { join } from 'node:path';\n\nexport const bad = join;\n",
     'toolkit/notes.md': 'not published\n',
     'toolkit/tools/check.mjs': 'process.exitCode = 1;\n',
@@ -60,27 +60,27 @@ describe('a failed build stops what follows', () => {
     assert.equal(ran(root), true);
   }));
 
-  test('test.mjs runs no test on an old dist/ after a failed build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'dist/old.js': 'x' }, (root, script) => {
+  test('test.mts runs no test on an old dist/ after a failed build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'dist/old.js': 'x' }, (root, script) => {
     const result = script('test.mts', 'core');
     assert.equal(result.status, 1);
     assert.match(result.output, /Build: the compilation failed/);
     assert.equal(ran(root), false);
   }));
 
-  test('test.mjs --no-build does not build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'dist/old.js': 'x' }, (root, script) => {
+  test('test.mts --no-build does not build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'dist/old.js': 'x' }, (root, script) => {
     const result = script('test.mts', 'core', '--no-build');
     assert.equal(result.status, 0, result.output);
     assert.equal(ran(root), true);
   }));
 
-  test('coverage.mjs measures nothing after a failed build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN }, (root, script) => {
+  test('coverage.mts measures nothing after a failed build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN }, (root, script) => {
     const result = script('coverage.mts');
     assert.equal(result.status, 1);
     assert.match(result.output, /Build: the compilation failed/);
     assert.equal(ran(root), false);
   }));
 
-  test('check-dev.mjs checks the sources, TypeScript included, and nothing of dist/ after a failed build', () => {
+  test('check-dev.mts checks the sources, TypeScript included, and nothing of dist/ after a failed build', () => {
     const spaced = 'export const b = 1; \n';
     return scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'toolkit/tools/details/b.mts': spaced, 'types/c.d.ts': spaced }, (root, script) => {
       const result = script('check-dev.mts');

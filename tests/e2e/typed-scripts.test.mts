@@ -1,12 +1,12 @@
 // A design with TypeScript scripts, through the real server and command line: the panel of a source that does not compile shows
 // in a browser and in the output of `shoot` (which ends), `check` reports the type errors (and ends), and a design in
 // JavaScript never loads the typescript package.
-// The browser tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mjs.
+// The browser tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mts.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mjs';
+import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mts';
 import { makeDesignCopy, runCli, startToolkit } from './helpers/design-fixture.mts';
 
 const BROKEN = 'export function greet() {}\nexport const b = ;\n';
@@ -14,7 +14,8 @@ const PROBLEM = 'ui/pages/home/helper.ts:2: Expression expected.';
 const BUTTON_PROBLEM = 'ui/components/button/button.ts:1: Expression expected.';
 
 describe('scripts that do not compile', () => {
-  const state = {};
+  // filled by before()
+  const state = {} as ReturnType<typeof makeDesignCopy>;
   before(() => {
     Object.assign(state, makeDesignCopy());
     const home = join(state.dir, 'ui', 'pages', 'home');

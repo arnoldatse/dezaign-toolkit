@@ -4,12 +4,12 @@
 // shoot is left out of the commands: it loads playwright-core, which this install does not have.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { DIST, EXAMPLE, childEnvironment, makeTempFolder } from './helpers/design-fixture.mts';
 
-const { version } = JSON.parse(readFileSync(join(DIST, 'package.json'), 'utf8'));
+const { version }: { version: string } = JSON.parse(readFileSync(join(DIST, 'package.json'), 'utf8'));
 const REFUSAL = 'dezaign: no design found in this folder nor in the ones above: name its folder with dezaign --content <folder> <command> (in the scripts of package.json too), or create a design with dezaign init\n';
 
 /** A new project with the toolkit installed; `run` calls the installed bin, `script` runs the text of a package.json script. */
@@ -31,17 +31,17 @@ function installedProject() {
   const path = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
   // the shim calls `node`, as npm's does: the one running the tests
   env[path] = [shims, dirname(process.execPath), env[path]].join(delimiter);
-  const answer = (result) => ({ status: result.status, stdout: result.stdout, stderr: result.stderr });
+  const answer = (result: SpawnSyncReturns<string>) => ({ status: result.status, stdout: result.stdout, stderr: result.stderr });
   return {
     app,
     cleanup: temp.cleanup,
-    run: (...args) => answer(spawnSync(process.execPath, [join(toolkit, 'bin', 'dezaign.mjs'), ...args], { cwd: app, env, encoding: 'utf8', timeout: 60000 })),
-    script: (text) => answer(spawnSync(text, { shell: true, cwd: app, env, encoding: 'utf8', timeout: 60000 })),
-    scripts: () => JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts,
+    run: (...args: string[]) => answer(spawnSync(process.execPath, [join(toolkit, 'bin', 'dezaign.mjs'), ...args], { cwd: app, env, encoding: 'utf8', timeout: 60000 })),
+    script: (text: string) => answer(spawnSync(text, { shell: true, cwd: app, env, encoding: 'utf8', timeout: 60000 })),
+    scripts: () => (JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts,
   };
 }
 
-const withProject = (work) => {
+const withProject = <T,>(work: (project: ReturnType<typeof installedProject>) => T) => {
   const project = installedProject();
   try {
     return work(project);
@@ -77,7 +77,7 @@ describe('a root script of a design outside design/', () => {
 });
 
 describe('an installed toolkit with no design', () => {
-  let project;
+  let project: ReturnType<typeof installedProject>;
   before(() => {
     project = installedProject();
   });

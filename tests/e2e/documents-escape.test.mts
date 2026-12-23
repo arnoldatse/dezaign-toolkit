@@ -1,13 +1,14 @@
 // The links and the image of a canvas shown in a document: a value carrying quotes stays inside its attribute (DT-57).
 // The core's Markdown takes no such value in an embed (DT-39), so the browser is given a /lib/markdown.js that returns one:
 // a test at the boundary of the panel's own rendering, on the real screen.
-// The tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mjs.
+// The tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mts.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mjs';
-import { makeDesignCopy, startToolkit } from './helpers/design-fixture.mts';
+import type { Browser, BrowserContext } from 'playwright-core';
+import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mts';
+import { makeDesignCopy, startToolkit, type Toolkit } from './helpers/design-fixture.mts';
 
 const QUERY = `?a="'data-x="1`;
 const DIAGRAM = `b"'data-y="1`;
@@ -28,7 +29,8 @@ export const renderMarkdown = () => ({
 `;
 
 describe('a canvas of a document whose value carries quotes', () => {
-  const state = {};
+  // filled by before(); browser is null when the machine has none, and the test is then skipped
+  const state = {} as { browser: Browser | null; context: BrowserContext; design: ReturnType<typeof makeDesignCopy>; toolkit: Toolkit };
 
   before(async () => {
     state.browser = await launchBrowser();
@@ -50,7 +52,7 @@ describe('a canvas of a document whose value carries quotes', () => {
   test('its links and its image keep the whole value and get no other attribute', async (t) => {
     if (!state.browser) return skipWithoutBrowser(t);
     const page = await state.context.newPage();
-    const errors = [];
+    const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('**/lib/markdown.js', (route) => route.fulfill({ contentType: 'text/javascript', body: MARKDOWN }));
     // an image that loads: one that fails is replaced by a message
@@ -58,7 +60,7 @@ describe('a canvas of a document whose value carries quotes', () => {
     await page.goto(`http://127.0.0.1:${state.toolkit.port}/documents/?lang=en&doc=documents/quotes.md`);
     // the style is set once the image has loaded
     await page.waitForSelector('.tk-embed__view img[style]', { state: 'attached', timeout: 20000 });
-    const attributes = (selector) => page.locator(selector).evaluateAll((elements) => elements.map((element) => Object.fromEntries([...element.attributes].map(({ name, value }) => [name, value]))));
+    const attributes = (selector: string) => page.locator(selector).evaluateAll((elements) => elements.map((element) => Object.fromEntries([...element.attributes].map(({ name, value }) => [name, value]))));
     const pageHref = `/pages/home/${QUERY}`;
     const diagramHref = '/architecture/?diagram=b%22\'data-y%3D%221';
     assert.deepEqual(await attributes('.tk-docs__embed-link'), [
@@ -70,8 +72,9 @@ describe('a canvas of a document whose value carries quotes', () => {
       { class: 'tk-embed__open', href: diagramHref },
     ]);
     const [image] = await attributes('.tk-embed__view img');
-    assert.deepEqual(Object.keys(image), ['src', 'alt', 'draggable', 'style']);
-    assert.equal(image.src.replace(/\?v=\d+$/, ''), `/architecture/diagrams/${DIAGRAM}.svg`);
+    // the image was waited for above: there is one, with its address
+    assert.deepEqual(Object.keys(image!), ['src', 'alt', 'draggable', 'style']);
+    assert.equal(image!.src!.replace(/\?v=\d+$/, ''), `/architecture/diagrams/${DIAGRAM}.svg`);
     assert.deepEqual(errors, []);
     await page.close();
   });

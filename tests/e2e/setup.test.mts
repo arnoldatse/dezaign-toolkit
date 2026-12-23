@@ -7,14 +7,14 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { basename, join } from 'node:path';
 import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/design-fixture.mts';
 
-const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const { version }: { version: string } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const ARGS = ['--yes', '--no-install'];
 // the example as 0.1.x shipped it keeps its texts in JSON
 const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
 
 // the report without the lines that name the agent files, and the lists of skills cut off
-const stable = (stdout) => stdout.split('\n').filter((line) => !line.startsWith('  agent ')).map((line) => line.replace(/^(  skills    \S+)  \(.*\)$/, '$1'));
-const withTemp = (work) => {
+const stable = (stdout: string) => stdout.split('\n').filter((line) => !line.startsWith('  agent ')).map((line) => line.replace(/^(  skills    \S+)  \(.*\)$/, '$1'));
+const withTemp = <T,>(work: (dir: string) => T) => {
   const temp = makeTempFolder();
   try {
     return work(temp.dir);
@@ -155,7 +155,7 @@ describe('init', () => {
       [['init', '--root', '--inside'], 'dezaign: --root or --inside, not both\n'],
       [['init', 'zap'], 'dezaign: unknown argument "zap" (dezaign help)\n'],
       [['init', '--agents', 'x', '--dir', 'other', ...ARGS], 'dezaign: unknown agent tool: x (claude, codex)\n'],
-    ];
+    ] satisfies [string[], string][];
     for (const [args, stderr] of cases) assert.deepEqual([args, runCli(args, { cwd: dir })], [args, { status: 1, stdout: '', stderr }]);
     // a refused --agents leaves nothing behind: the tools are checked before anything is written
     assert.equal(existsSync(join(dir, 'other')), false);
@@ -244,7 +244,7 @@ describe('skills', () => {
 
 describe('an argument a setup command does not take', () => {
   test('is refused, and nothing is written', () => withTemp((dir) => {
-    for (const [args, option] of [[['init', '--dry-run'], '--dry-run'], [['skills', '--yes'], '--yes']]) {
+    for (const [args, option] of [[['init', '--dry-run'], '--dry-run'], [['skills', '--yes'], '--yes']] satisfies [string[], string][]) {
       assert.deepEqual(runCli(args, { cwd: dir }), { status: 1, stdout: '', stderr: `dezaign: unknown argument "${option}" (dezaign help)\n` });
     }
     assert.deepEqual(listFiles(dir), []);
@@ -264,7 +264,7 @@ describe('an argument a setup command does not take', () => {
 
 describe('adopt', () => {
   // a design/ folder cloned from the toolkit: design/toolkit/ and design/content/
-  const clone = (dir) => {
+  const clone = (dir: string) => {
     mkdirSync(join(dir, 'design', 'toolkit'), { recursive: true });
     writeFileSync(join(dir, 'design', 'toolkit', 'x.js'), '');
     writeFileSync(join(dir, 'design', 'README.md'), 'x');
@@ -332,13 +332,13 @@ describe('init in a repository whose package.json is not JSON (DT-113)', () => {
 });
 
 describe('init in a repository whose package.json has a "scripts" that is not an object (the 0.1.x behavior, kept)', () => {
-  const scriptsOf = (dir, raw) => {
+  const scriptsOf = (dir: string, raw: string) => {
     writeFileSync(join(dir, 'package.json'), `{"name":"x","scripts":${raw}}\n`);
     return runCli(['init', '--empty', '--root', ...ARGS], { cwd: dir });
   };
 
   test('a text, a number or true: the command stops on the TypeError of the assignment (said as `dezaign: <message>`), package.json is left as it was (the design folder is already made)', () => withTemp((dir) => {
-    for (const [raw, kind, shown] of [['"text"', 'string', "'text'"], ['5', 'number', "'5'"], ['true', 'boolean', "'true'"]]) {
+    for (const [raw, kind, shown] of [['"text"', 'string', "'text'"], ['5', 'number', "'5'"], ['true', 'boolean', "'true'"]] satisfies [string, string, string][]) {
       const result = scriptsOf(dir, raw);
       assert.equal(result.status, 1, raw);
       assert.equal(result.stdout, '', raw);

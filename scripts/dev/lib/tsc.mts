@@ -1,4 +1,4 @@
-// Runs the TypeScript compiler (development tool, not shipped), for the build and the emit comparison.
+// Runs the TypeScript compiler (development tool, not shipped), for the build and the type check.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';

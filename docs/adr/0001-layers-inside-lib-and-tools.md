@@ -51,7 +51,7 @@ _Amended on DT-66 (2026-12-22): `DesignFiles` also has `readToEdit`, a `read` fo
 
 _Amended on DT-72 (2026-12-23): `ProjectFiles` also has `readToEdit`, the same method with the same refusal, for the files `init` and `adopt` write back or copy._
 
-**D7. Errors keep today's text and status codes.** The core and the app throw `DesignError` (a code, its parameters and a message equal to today's exact text). The HTTP routes answer `text/plain` with that message: 400 for a write that fails, 404 for a read of an id that fails, 500 `Server error` for anything unexpected. Answers built on error keys, translated by the screens, are a 0.2.0 Debt ticket (the contract is frozen by `tests/e2e/http-api.test.mjs` until then).
+**D7. Errors keep today's text and status codes.** The core and the app throw `DesignError` (a code, its parameters and a message equal to today's exact text). The HTTP routes answer `text/plain` with that message: 400 for a write that fails, 404 for a read of an id that fails, 500 `Server error` for anything unexpected. Answers built on error keys, translated by the screens, are a 0.2.0 Debt ticket (the contract is frozen by `tests/e2e/http-api.test.mts` until then).
 
 _Amended on DT-19a unit 3a (2026-12-22): one exception to "with that message": for `file-missing` the HTTP routes give back the system text of 0.1.x, with the absolute path, and the rename text for a move (the error's `params.to`), in `toolkit/tools/details/http/error-text.mjs`; and the two route shapes answer every failure of their action with its text, a defect included, while the API is frozen (CR-06)._
 
