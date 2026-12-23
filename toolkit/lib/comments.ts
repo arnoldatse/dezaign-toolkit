@@ -5,16 +5,23 @@
 // Delete (after a confirmation). ?comment=C-003 opens that comment. Stored in comments.json (tools/app/comments/).
 // Each comment keeps enough to be found by an agent: a CSS path, the nearest section marker, the component and the text key.
 // Design: design/pages/comment-mode (DC-001).
+// The `!`: an element or a data-* attribute read is one of the markup written here or of the selector just matched; an
+// element tested as visible is there.
 import { tt } from '/lib/toolkit-i18n.js';
 import { badge, button, closeModeButton, confirmDialog, esc, formatDate, icon, segmented, toast, TONE } from '/lib/ui.js';
 import { closePanel, isTool, openPanel, panelOf, ui } from '/lib/ui-host.js';
 import { anchorOf, elementOf } from '/lib/anchor.js';
+import type { Comment, CommentInput } from '../tools/core/comments.mjs';
+import type { EditCommentInput, SetStatusInput } from '../tools/app/comments/use-cases.mjs';
+
+/** The body of a request to /__comments/<id>: an edit, a change of status, or nothing (DELETE). */
+type CommentChange = Omit<EditCommentInput, 'id'> | Omit<SetStatusInput, 'id' | 'by'> | Record<string, never>;
 
 const params = new URLSearchParams(location.search);
 const page = location.pathname;
 const state = document.body.dataset.state ?? 'default';
 const lang = document.documentElement.lang;
-let comments = await fetch('/__comments').then((response) => (response.ok ? response.json() : []), () => []);
+let comments: Comment[] = await fetch('/__comments').then((response) => (response.ok ? response.json() : []), () => []);
 let active = false;
 let filter = 'open';
 const outline = document.createElement('div');
@@ -23,7 +30,7 @@ outline.hidden = true;
 const pins = document.createElement('div');
 pins.className = 'tk-pins';
 
-export function setCommenting(on) {
+export function setCommenting(on: boolean) {
   active = on;
   outline.hidden = true;
   if (on) {
@@ -43,11 +50,11 @@ export function setCommenting(on) {
 addEventListener('resize', () => active && drawPins());
 new ResizeObserver(() => active && drawPins()).observe(document.body);
 
-const visible = (element) => element && element.getClientRects().length > 0 && !element.closest('[hidden]');
+const visible = (element: Element | null) => element && element.getClientRects().length > 0 && !element.closest('[hidden]');
 const here = () => comments.filter((comment) => comment.page === page && (comment.state || 'default') === state);
 const onThisPage = () => comments.filter((comment) => comment.page === page);
-const number = (comment) => comment.id.slice(2).replace(/^0+/, '');
-const label = (status) => tt(`comment.status.${status}`);
+const number = (comment: Comment) => comment.id.slice(2).replace(/^0+/, '');
+const label = (status: string) => tt(`comment.status.${status}`);
 
 // -- pins: next to the element's start, vertically centred; a comment whose element is hidden in this state is listed at the right
 function drawPins() {
@@ -62,7 +69,7 @@ function drawPins() {
     pin.title = `${comment.id}: ${comment.body}`;
     pin.dataset.id = comment.id;
     if (visible(element)) {
-      const box = element.getBoundingClientRect();
+      const box = element!.getBoundingClientRect();
       pin.style.left = `${Math.max(scrollX + 4, box.left + scrollX - 28)}px`;
       pin.style.top = `${box.top + scrollY + Math.min(box.height / 2, 20) - 12}px`;
     } else {
@@ -90,10 +97,10 @@ document.addEventListener('click', (event) => {
   if (!active || isTool(event.target)) return;
   event.preventDefault();
   event.stopPropagation();
-  compose(event.target);
+  compose(event.target as Element);
 }, true);
 
-function compose(element) {
+function compose(element: Element) {
   ui.layer.querySelector('.tk-comment-mode__composer')?.remove();
   const anchor = anchorOf(element);
   const box = element.getBoundingClientRect();
@@ -111,21 +118,21 @@ function compose(element) {
   card.style.left = `${Math.max(scrollX + 8, Math.min(box.left + scrollX, right - card.offsetWidth))}px`;
   const below = box.bottom + 8 + card.offsetHeight < innerHeight - (innerWidth < 1024 ? innerHeight * 0.45 : 0);
   card.style.top = `${below ? box.bottom + scrollY + 8 : Math.max(scrollY + 8, box.top + scrollY - card.offsetHeight - 8)}px`;
-  const text = card.querySelector('textarea');
+  const text = card.querySelector('textarea')!;
   text.focus();
   const send = async () => {
     if (!text.value.trim()) return text.focus();
-    const response = await fetch('/__comments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page, state, lang, anchor, body: text.value }) });
+    const response = await fetch('/__comments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page, state, lang, anchor, body: text.value } satisfies CommentInput) });
     if (!response.ok) return toast(tt('comment.not-saved', { error: await response.text() }), { tone: 'danger' });
-    const created = await response.json();
+    const created: Comment = await response.json();
     comments.push(created);
     card.remove();
     refresh();
     toast(tt('comment.added', { id: created.id }));
   };
   card.addEventListener('click', (event) => {
-    if (event.target.closest('[data-cancel]')) card.remove();
-    if (event.target.closest('[data-send]')) send();
+    if ((event.target as Element).closest('[data-cancel]')) card.remove();
+    if ((event.target as Element).closest('[data-send]')) send();
   });
   card.addEventListener('submit', (event) => event.preventDefault());
   card.addEventListener('keydown', (event) => {
@@ -167,21 +174,21 @@ export function showPageComments() {
     </div>
   </section>`;
   panel.addEventListener('click', (event) => {
-    const option = event.target.closest('.tk-segmented__option');
+    const option = (event.target as Element).closest<HTMLElement>('.tk-segmented__option');
     if (option) {
-      filter = option.dataset.value;
+      filter = option.dataset.value!;
       return showPageComments();
     }
-    const row = event.target.closest('[data-open]');
+    const row = (event.target as Element).closest<HTMLElement>('[data-open]');
     if (!row) return;
     event.preventDefault();
-    openThread(row.dataset.open, true);
+    openThread(row.dataset.open!, true);
   });
   openPanel('right', panel);
 }
 
 // -- one comment: in this state, else the page reloads in its state with the comment open
-function openThread(id, scroll = false) {
+function openThread(id: string, scroll = false) {
   const comment = comments.find((item) => item.id === id);
   if (!comment) return;
   if ((comment.state || 'default') !== state) {
@@ -194,12 +201,12 @@ function openThread(id, scroll = false) {
   }
   const element = elementOf(comment);
   if (visible(element)) {
-    if (scroll) element.scrollIntoView({ block: 'center' });
-    const box = element.getBoundingClientRect();
+    if (scroll) element!.scrollIntoView({ block: 'center' });
+    const box = element!.getBoundingClientRect();
     Object.assign(outline.style, { left: `${box.left + scrollX}px`, top: `${box.top + scrollY}px`, width: `${box.width}px`, height: `${box.height}px` });
     outline.hidden = false;
   }
-  pins.querySelectorAll('.tk-comment-pin').forEach((pin) => pin.setAttribute('aria-pressed', String(pin.dataset.id === id)));
+  pins.querySelectorAll<HTMLElement>('.tk-comment-pin').forEach((pin) => pin.setAttribute('aria-pressed', String(pin.dataset.id === id)));
   const history = comment.history.map((entry) => `<li><span class="tk-comment-mode__event tk-comment-mode__event--${esc(entry.status)}"></span><span><strong>${esc(entry.by)}</strong> ${esc(tt(`comment.history.${entry.status}`))}${entry.note ? `<q class="tk-comment-mode__note">${esc(entry.note)}</q>` : ''}</span><span class="tk-text-muted">${esc(formatDate(entry.on))}</span></li>`).join('');
   const panel = document.createElement('div');
   panel.dataset.view = 'thread';
@@ -228,7 +235,7 @@ function openThread(id, scroll = false) {
       ${comment.status !== 'done' ? button({ label: tt('comment.mark-done'), icon: 'check', variant: comment.status === 'resolved' ? 'primary' : 'secondary', attrs: 'data-status="done"' }) : ''}
     </div></footer>
   </section>`;
-  const send = async (url, method, body) => {
+  const send = async (url: string, method: string, body: CommentChange): Promise<Comment | null> => {
     const response = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!response.ok) {
       toast(tt('comment.not-saved', { error: await response.text() }), { tone: 'danger' });
@@ -237,15 +244,15 @@ function openThread(id, scroll = false) {
     return response.json();
   };
   panel.addEventListener('click', async (event) => {
-    if (event.target.closest('[data-back]')) return showPageComments();
-    if (event.target.closest('[data-save-text]')) {
-      const saved = await send(`/__comments/${comment.id}`, 'PATCH', { body: panel.querySelector('[data-body]').value });
+    if ((event.target as Element).closest('[data-back]')) return showPageComments();
+    if ((event.target as Element).closest('[data-save-text]')) {
+      const saved = await send(`/__comments/${comment.id}`, 'PATCH', { body: panel.querySelector<HTMLTextAreaElement>('[data-body]')!.value });
       if (!saved) return;
       Object.assign(comment, saved);
       toast(tt('comment.text-saved', { id: comment.id }));
       return refresh();
     }
-    if (event.target.closest('[data-delete]')) {
+    if ((event.target as Element).closest('[data-delete]')) {
       const sure = await confirmDialog({ heading: tt('comment.delete-heading'), body: `<p>${esc(tt('comment.delete-confirm', { id: comment.id }))}</p>`, action: tt('common.delete'), tone: 'danger' });
       if (!sure || !(await send(`/__comments/${comment.id}`, 'DELETE', {}))) return;
       comments = comments.filter((item) => item !== comment);
@@ -253,9 +260,9 @@ function openThread(id, scroll = false) {
       drawPins();
       return active && showPageComments();
     }
-    const status = event.target.closest('[data-status]');
+    const status = (event.target as Element).closest<HTMLElement>('[data-status]');
     if (status) {
-      const saved = await send(`/__comments/${comment.id}`, 'PATCH', { status: status.dataset.status, note: panel.querySelector('[data-note]')?.value ?? '' });
+      const saved = await send(`/__comments/${comment.id}`, 'PATCH', { status: status.dataset.status!, note: panel.querySelector<HTMLTextAreaElement>('[data-note]')?.value ?? '' });
       if (!saved) return;
       Object.assign(comment, saved);
       toast(tt(status.dataset.status === 'done' ? 'comment.marked-done' : 'comment.reopened', { id: comment.id }));

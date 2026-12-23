@@ -237,7 +237,7 @@ export function toast(text: string, { tone = 'success', action }: ToastOptions =
   if (tone !== 'danger') setTimeout(() => element.remove(), 4000);
 }
 
-// The ✕ of a mode's panel: back to Preview (lib/toolbar.js listens)
+// The ✕ of a mode's panel: back to Preview (lib/toolbar.ts listens)
 export const closeModeButton = () => button({ label: tt('mode.close'), icon: 'close', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-close-mode' });
 document.addEventListener('click', (event) => (event.composedPath() as Partial<HTMLElement>[]).some((node) => node.dataset && 'closeMode' in node.dataset) && dispatchEvent(new Event('tk-close-mode')));
 

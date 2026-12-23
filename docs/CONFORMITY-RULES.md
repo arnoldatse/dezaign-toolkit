@@ -382,10 +382,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/`.
 - **Check**: three searches and the review.
   - `grep -rnE " in [A-Z]" toolkit` finds no table lookup (comments, texts and types only).
-  - `grep -rnE "[(!&|?] *[A-Za-z_]+ in [a-z][A-Za-z]*\b" toolkit --include=*.js --include=*.ts --include=*.mts --exclude-dir=i18n` (the `name in args` form) finds, besides comments and message texts, only `toolkit/lib/editor.js` `previewText` (`name in args`, a Debt ticket) and `toolkit/tools/core/delivery.mts` `target in remote` / `target in local` (their keys are file paths: no inherited name can match).
+  - `grep -rnE "[(!&|?] *[A-Za-z_]+ in [a-z][A-Za-z]*\b" toolkit --include=*.js --include=*.ts --include=*.mts --exclude-dir=i18n` (the `name in args` form) finds, besides comments and message texts, only `toolkit/lib/editor.ts` `previewText` (`name in args`, a Debt ticket) and `toolkit/tools/core/delivery.mts` `target in remote` / `target in local` (their keys are file paths: no inherited name can match).
   - `grep -nE "\bin (dictionaries|reference)" toolkit/tools/core/check-texts.mts` finds nothing.
   - A lookup without `in` is found by the review only.
-- **Remaining** (one Debt ticket): `previewText` of `toolkit/lib/editor.js` (`name in args`) and the `shoot` viewports (`config.viewports[viewport]`, `toolkit/tools/app/shoot/use-cases.mts`, a name read from `screens.json`).
+- **Remaining** (one Debt ticket): `previewText` of `toolkit/lib/editor.ts` (`name in args`) and the `shoot` viewports (`config.viewports[viewport]`, `toolkit/tools/app/shoot/use-cases.mts`, a name read from `screens.json`).
 - **Source**: the reliability guardian, 2026-12-22, DT-42a U1.
 
 ### CR-48 — A documented update command reaches the next version from the range `init` writes
@@ -398,7 +398,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-49 — An `as` or a `!` is kept only when it is needed
 
-- **Rule**: an `as` or a `!` is kept only if compilation fails without it, or if it replaces an `any` or makes a returned type precise.
+- **Rule**: an `as` or a `!` is kept only if compilation fails without it, or if it replaces an `any` or makes a returned type precise. An object literal read by a `string` key needs no `as` on the key (TypeScript 7.1 gives `T | undefined`), and one would hide the case tested next.
 - **Risk**: a useless assertion hides a future type error and makes a reader think there is a risk.
 - **Scope**: the TypeScript of `bin/`, `toolkit/`, `scripts/` and `tests/`.
 - **Check**: review; remove the assertion on a copy and run `tsc` again.
@@ -986,5 +986,5 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the generated declaration of `component`, `dom`, `runtime` or `interact` (the modules a design imports by their public address) imports no type from `toolkit/tools/`.
 - **Risk**: the `check` command of a design is given `toolkit/lib` only, so such a type becomes `any` there without any message.
 - **Scope**: these modules.
-- **Check**: `grep -l "\.\./tools/" dist/toolkit/lib/{component,dom,runtime,interact}.d.ts` finds nothing (after `npm run build`; `runtime` has a declaration once it is converted).
+- **Check**: `grep -l "\.\./tools/" dist/toolkit/lib/{component,dom,runtime,interact}.d.ts` finds nothing (after `npm run build`).
 - **Source**: the reliability guardian's round 1 on DT-42f unit U1 (2026-12-23).

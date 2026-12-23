@@ -283,6 +283,19 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
     assert.deepEqual(await problemsOf(design, shippedLibrary()), [['ui/a.ts', 4, 18048], ['ui/a.ts', 5, 18048], ['ui/a.ts', 6, 2344], ['ui/a.ts', 7, 2322], ['ui/a.ts', 8, 2322]]);
   });
 
+  test('runtime.d.ts: t takes arguments typed by an interface, as the JavaScript module did', async () => {
+    const design = {
+      'ui/a.ts': [
+        "import { t } from '/lib/runtime.js';",
+        'interface Args { count: number }',
+        'const args: Args = { count: 1 };',
+        "export const text: string = t('cart.items', args);",
+        '',
+      ].join('\n'),
+    };
+    assert.deepEqual(await problemsOf(design, shippedLibrary()), []);
+  });
+
   test('dom.ts: element gives an HTMLElement, or the kind asked, and copy keeps the type of what it copies', async () => {
     const design = (lines: string[]) => ({ 'ui/a.ts': ["import { copy, element } from '/lib/dom.js';", ...lines, ''].join('\n') });
     assert.deepEqual(await problemsOf(design([

@@ -5,7 +5,7 @@
 // toolkit. An ambient module cannot be named by a path that starts with "/", so this is a pattern; its star is at the end.
 declare module '/components/index.js*' {}
 
-// the measure overlay of toolkit/lib/measure.js, when the page has it
+// the measure overlay of toolkit/lib/measure.ts, when the page has it
 interface Window {
   designMeasure?: (selector: string) => unknown;
   /** what a page still loads: the screenshots wait for it */

@@ -1,4 +1,4 @@
-// The use case of the style edits (the Edit mode of lib/editor.js, through serve.mts): one CSS declaration written where the
+// The use case of the style edits (the Edit mode of lib/editor.ts, through serve.mts): one CSS declaration written where the
 // element is styled (its rule in the component's stylesheet, the page's page.css or base.css), so every use of the class gets it.
 // Only top-level rules are edited. The rules are in core/styles.mts; the file is reached through the DesignFiles port.
 import { checkDeclaration, editRule } from '../../core/styles.mjs';
