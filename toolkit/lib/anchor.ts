@@ -1,4 +1,4 @@
-// Where a review comment is pinned (lib/comments.js, and tools/anchors.mts for the agents): a CSS path from the nearest id,
+// Where a review comment is pinned (lib/comments.ts, and tools/anchors.mts for the agents): a CSS path from the nearest id,
 // plus what helps a person or an agent find it again (the section marker, the component, the text key, the text, the tag).
 // Loaded in the design's pages; never part of an application.
 // The `!`: a node walked up to below body has a parent, a comment node has a text, and a match of the pattern has its group.

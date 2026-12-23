@@ -1,6 +1,6 @@
 // The use cases of the texts of the design (ui/i18n/<lang>.json, or keys.ts and <lang>.ts; a space has its own under
 // ui/<space>/i18n/), read and
-// written by the Edit mode (lib/editor.js, through serve.mts). A text is a key: changing it changes every page and component that
+// written by the Edit mode (lib/editor.ts, through serve.mts). A text is a key: changing it changes every page and component that
 // sees the key, in that language only. A page sees the texts of its chain (lib/core/spaces.ts): a key of a lower space wins.
 // The rules are in core/texts.mts; the files are reached through the DesignFiles port.
 import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, usePattern } from '../../core/texts.mjs';

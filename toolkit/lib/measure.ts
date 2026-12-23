@@ -3,6 +3,8 @@
 // font size to --font-size-*, radius to --radius-*, colors to color tokens); with an element pinned, hovering another one
 // shows the distance between them. Escape unpins. Design: design/pages/measure-mode (DC-001).
 // The shoot can capture it: a scenario with "measure": true and a { "measure": selector } step (pins that element).
+// The element measured is typed as an HTML element: what is read of it, an SVG element has too.
+// The `!`: an element or a data-* attribute read is one of the markup written here; a box has its four sides.
 import { tt } from '/lib/toolkit-i18n.js';
 import { button, closeModeButton, esc, icon, toast } from '/lib/ui.js';
 import { closePanel, isTool, openPanel, ui } from '/lib/ui-host.js';
@@ -18,11 +20,12 @@ layer.innerHTML = `
   <div class="tk-measure-mode__distance" hidden><span class="tk-measure-mode__distance-label"></span></div>
   <div class="tk-measure__label" role="status"></div>
   <p class="tk-measure__hint"></p>`;
-const [marginBox, paddingBox, contentBox, line, label, hint] = layer.children;
+// the six elements of the markup above
+const [marginBox, paddingBox, contentBox, line, label, hint] = layer.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
 let active = false;
-let pinned = null;
+let pinned: HTMLElement | null = null;
 
-export function setMeasuring(on) {
+export function setMeasuring(on: boolean) {
   active = on;
   if (on) {
     ui.layer.append(layer);
@@ -45,7 +48,7 @@ document.addEventListener('click', (event) => {
   if (!active || isTool(event.target)) return;
   event.preventDefault();
   event.stopPropagation();
-  pin(event.target);
+  pin(event.target as HTMLElement);
 }, true);
 document.addEventListener('keydown', (event) => {
   if (!active || event.key !== 'Escape' || !pinned) return;
@@ -54,20 +57,21 @@ document.addEventListener('keydown', (event) => {
 });
 addEventListener('scroll', () => active && pinned && show(pinned), true);
 window.designMeasure = (selector) => {
-  const element = document.querySelector(selector);
+  const element = document.querySelector<HTMLElement>(selector);
   if (element) pin(element);
   return Boolean(element);
 };
 
 const SPACING = ['--space', '--layout', '--size'];
-const edges = (style, prefix) => ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(style[`${prefix}${side}`]) || 0);
+type Box = [top: number, right: number, bottom: number, left: number];
+const edges = (style: CSSStyleDeclaration, prefix: 'margin' | 'padding') => (['Top', 'Right', 'Bottom', 'Left'] as const).map((side) => parseFloat(style[`${prefix}${side}`]) || 0) as Box;
 
-function show(element) {
+function show(element: HTMLElement) {
   const style = getComputedStyle(element);
   const rect = element.getBoundingClientRect();
   const [mt, mr, mb, ml] = edges(style, 'margin');
   const [pt, pr, pb, pl] = edges(style, 'padding');
-  const [bt, br, bb, bl] = ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(style[`border${side}Width`]) || 0);
+  const [bt, br, bb, bl] = (['Top', 'Right', 'Bottom', 'Left'] as const).map((side) => parseFloat(style[`border${side}Width`]) || 0) as Box;
   const x = rect.left + scrollX;
   const y = rect.top + scrollY;
   place(marginBox, x - ml, y - mt, rect.width + ml + mr, rect.height + mt + mb);
@@ -83,7 +87,7 @@ function show(element) {
   line.hidden = true;
 }
 
-function pin(element) {
+function pin(element: HTMLElement) {
   if (!active) return;
   pinned = element;
   hint.hidden = true;
@@ -112,7 +116,7 @@ function emptyPanel() {
 }
 
 // The distance between two boxes: the vertical gap when one is above the other, else the horizontal gap
-function distance(from, to) {
+function distance(from: Element, to: Element) {
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
   let gap;
@@ -127,14 +131,14 @@ function distance(from, to) {
     place(line, first.right + scrollX, Math.max(a.top, b.top) + Math.min(a.height, b.height) / 2 + scrollY, gap, 0);
     line.dataset.axis = 'x';
   }
-  line.querySelector('span').textContent = `${gap}${tokenOf(`${gap}px`, SPACING) ? ` · ${tokenOf(`${gap}px`, SPACING)}` : ''}`;
+  line.querySelector('span')!.textContent = `${gap}${tokenOf(`${gap}px`, SPACING) ? ` · ${tokenOf(`${gap}px`, SPACING)}` : ''}`;
   line.hidden = false;
   const value = ui.root.querySelector('[data-measure-distance]');
   if (value) value.innerHTML = `<span class="tk-mono">${gap}</span>${tokenChip(tokenOf(`${gap}px`, SPACING))}<span class="tk-text-muted">${esc(tt('measure.distance.to', { element: selector(to) }))}</span>`;
 }
 
 // -- the panel of the pinned element: box model, size, type, colors, radius, distance; Copy as CSS, Edit this element
-function panelFor(element) {
+function panelFor(element: HTMLElement) {
   const style = getComputedStyle(element);
   const rect = element.getBoundingClientRect();
   const [pt, pr, pb, pl] = edges(style, 'padding');
@@ -148,8 +152,8 @@ function panelFor(element) {
     parseFloat(style.borderTopLeftRadius) && ['measure.radius', `<span class="tk-mono">${round(parseFloat(style.borderTopLeftRadius))}</span>${tokenChip(tokenOf(style.borderTopLeftRadius, ['--radius']))}`],
     /flex|grid/.test(style.display) && style.gap !== 'normal' && ['measure.gap', `<span class="tk-mono">${esc(style.gap)}</span>${tokenChip(tokenOf(style.rowGap, SPACING))}`],
     ['measure.distance', `<span class="tk-text-muted">${esc(tt('measure.distance.hint'))}</span>`, 'data-measure-distance'],
-  ].filter(Boolean);
-  const pad = (value) => `${round(value)}${tokenOf(`${value}px`, SPACING) ? ` · ${tokenOf(`${value}px`, SPACING)}` : ''}`;
+  ].filter(Boolean) as [key: string, value: string, attribute?: string][];
+  const pad = (value: number) => `${round(value)}${tokenOf(`${value}px`, SPACING) ? ` · ${tokenOf(`${value}px`, SPACING)}` : ''}`;
   const panel = document.createElement('div');
   panel.innerHTML = `<section class="tk-panel" aria-label="${esc(tt('measure.heading'))}">
     <header class="tk-panel__header"><div class="tk-panel__titles"><p class="tk-eyebrow">${esc(tt('measure.pinned'))}</p><h2 class="tk-panel__heading tk-mono">${esc(selector(element))}</h2></div>
@@ -173,12 +177,12 @@ function panelFor(element) {
     <footer class="tk-panel__footer"><div>${button({ label: tt('measure.copy-css'), icon: 'copy', variant: 'quiet', size: 'sm', attrs: 'data-copy-css' })}${button({ label: tt('measure.edit'), icon: 'edit', size: 'sm', attrs: 'data-edit-element' })}</div></footer>
   </section>`;
   panel.addEventListener('click', async (event) => {
-    if (event.target.closest('[data-unpin]')) return unpin();
-    if (event.target.closest('[data-copy-css]')) {
+    if ((event.target as Element).closest('[data-unpin]')) return unpin();
+    if ((event.target as Element).closest('[data-copy-css]')) {
       await navigator.clipboard?.writeText(cssOf(element, style));
       return toast(tt('measure.copied'));
     }
-    if (event.target.closest('[data-edit-element]')) {
+    if ((event.target as Element).closest('[data-edit-element]')) {
       const target = element;
       await (await import('/lib/toolbar.js')).setMode('edit');
       (await import('/lib/editor.js')).selectElement(target);
@@ -188,14 +192,14 @@ function panelFor(element) {
 }
 
 // The full description of the label in a screenshot: size, margin, padding, gap, font, colors, border, radius, with tokens
-function describe(element, style, rect) {
-  const box = (prefix) => {
-    const values = ['Top', 'Right', 'Bottom', 'Left'].map((side) => style[`${prefix}${side}`]);
+function describe(element: Element, style: CSSStyleDeclaration, rect: DOMRect) {
+  const box = (prefix: 'margin' | 'padding') => {
+    const values = (['Top', 'Right', 'Bottom', 'Left'] as const).map((side) => style[`${prefix}${side}`]);
     if (values.every((value) => value === '0px')) return null;
-    const one = (value) => `${value}${tokenOf(value, SPACING) ? ` ${tokenOf(value, SPACING)}` : ''}`;
-    return values.every((value) => value === values[0]) ? one(values[0]) : values.map(one).join(' ');
+    const one = (value: string) => `${value}${tokenOf(value, SPACING) ? ` ${tokenOf(value, SPACING)}` : ''}`;
+    return values.every((value) => value === values[0]) ? one(values[0]!) : values.map(one).join(' ');
   };
-  const color = (value) => `${hex(value)}${(index.colors.get(value) ?? [])[0] ? ` ${(index.colors.get(value) ?? [])[0]}` : ''}`;
+  const color = (value: string) => `${hex(value)}${(index.colors.get(value) ?? [])[0] ? ` ${(index.colors.get(value) ?? [])[0]}` : ''}`;
   const rows = [
     ['size', `${round(rect.width)} × ${round(rect.height)}`],
     ['margin', box('margin')],
@@ -210,25 +214,25 @@ function describe(element, style, rect) {
   return `<strong>${esc(selector(element))}</strong>${rows.map(([name, value]) => `<span>${name}</span><span>${esc(value)}</span>`).join('')}`;
 }
 
-function colorRow(value) {
+function colorRow(value: string) {
   return `<span class="tk-measure-mode__swatch" data-color="${esc(value)}"></span><span class="tk-mono">${esc(hex(value))}</span>${tokenChip((index.colors.get(value) ?? [])[0])}`;
 }
 
-const tokenChip = (name) => (name ? `<span class="tk-measure-mode__token tk-mono">${esc(name)}</span>` : '');
+const tokenChip = (name: string | undefined) => (name ? `<span class="tk-measure-mode__token tk-mono">${esc(name)}</span>` : '');
 
-function tokenOf(value, prefixes) {
+function tokenOf(value: string, prefixes: string[]) {
   if (!value || value === '0px') return '';
   return (index.lengths.get(value) ?? []).find((name) => prefixes.some((prefix) => name.startsWith(prefix))) ?? '';
 }
 
 // The declarations of the element, with their tokens where they match (Copy as CSS)
-function cssOf(element, style) {
-  const length = (property, prefixes) => {
+function cssOf(element: Element, style: CSSStyleDeclaration) {
+  const length = (property: string, prefixes: string[]) => {
     const value = style.getPropertyValue(property);
     const token = tokenOf(value, prefixes);
     return value && value !== '0px' ? `  ${property}: ${token ? `var(${token})` : value};` : null;
   };
-  const color = (property) => {
+  const color = (property: string) => {
     const value = style.getPropertyValue(property);
     const token = (index.colors.get(value) ?? [])[0];
     return value && value !== 'rgba(0, 0, 0, 0)' ? `  ${property}: ${token ? `var(${token})` : hex(value)};` : null;
@@ -243,21 +247,21 @@ function cssOf(element, style) {
   return `${selector(element)} {\n${lines.join('\n')}\n}`;
 }
 
-function hex(color) {
+function hex(color: string) {
   const parts = color.match(/[\d.]+/g)?.slice(0, 3);
   return parts ? `#${parts.map((part) => Math.round(Number(part)).toString(16).padStart(2, '0')).join('')}` : color;
 }
 
-function selector(element) {
+function selector(element: Element) {
   const classes = [...element.classList].slice(0, 2).map((name) => `.${name}`).join('');
   return `${element.tagName.toLowerCase()}${classes}`;
 }
 
-function place(element, left, top, width, height) {
+function place(element: HTMLElement, left: number, top: number, width: number, height: number) {
   Object.assign(element.style, { left: `${left}px`, top: `${top}px`, width: `${Math.max(0, width)}px`, height: `${Math.max(0, height)}px` });
 }
 
-const round = (value) => Math.round(value * 10) / 10;
+const round = (value: number) => Math.round(value * 10) / 10;
 
 // The swatches take their color once in the panel (a style set by script, never written in markup)
-new MutationObserver(() => ui.root.querySelectorAll('[data-color]').forEach((swatch) => swatch.style.setProperty('--tk-measure-swatch', swatch.dataset.color))).observe(ui.root, { childList: true, subtree: true });
+new MutationObserver(() => ui.root.querySelectorAll<HTMLElement>('[data-color]').forEach((swatch) => swatch.style.setProperty('--tk-measure-swatch', swatch.dataset.color!))).observe(ui.root, { childList: true, subtree: true });

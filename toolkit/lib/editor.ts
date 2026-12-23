@@ -9,17 +9,57 @@
 // asks first, like a shared stylesheet.
 // Needs `npm run serve` (PATCH /__styles, tools/app/styles/; GET and PATCH /__texts, tools/app/texts/).
 // Design: design/pages/edit-mode (DC-001).
+// The element selected, pointed at or listed is typed as an HTML element: what is read of it, an SVG element has too.
+// The `!`: an element or a data-* attribute read is one of the markup written here, or of the selector just matched; the
+// tokens are read before anything is drawn (setEditing), and a row, a group or a change is drawn only with a selected element
+// and its target; a split gives at least one part; a list read at an index was just tested.
 import { readTokens } from '/lib/tokens.js';
 import { toolkitLanguage, tt } from '/lib/toolkit-i18n.js';
 import { badge, button, closeModeButton, confirmDialog, esc, icon, toast } from '/lib/ui.js';
 import { closePanel, isTool, openPanel, ui } from '/lib/ui-host.js';
 import { dirOf, spaceOf, spaceOfPath } from '/lib/spaces.js';
+import type { DesignConfig } from '/lib/core/design-config.js';
+import type { Declaration } from '../tools/core/styles.mjs';
+import type { DeclarationRequest } from '../tools/app/styles/use-cases.mjs';
+import type { SetTextInput, TextReading } from '../tools/app/texts/use-cases.mjs';
+
+/** Where a change of a class goes; no rule when the stylesheet is not on the page. */
+interface Target {
+  cls: string;
+  file: string;
+  rule: CSSStyleRule | null;
+  created?: boolean;
+  overrides: string[];
+}
+
+/** A change of a style not saved yet: what PATCH /__styles takes, plus what undoes it. */
+type StyleChange = Declaration & { before: string; rule: CSSStyleRule };
+
+interface TextChange {
+  lang: string;
+  key: string;
+  value: string;
+  before: string | null;
+  shared: boolean;
+  uses: string[];
+}
+
+/** What GET /__texts answered about a key, or why it did not. */
+type TextEntry = (TextReading & { error?: undefined }) | { error: string };
+
+interface TextKey {
+  key: string;
+  /** 'text', or the attribute it fills */
+  where: string;
+}
+
+type Property = [property: string, kind?: string];
 
 // a stylesheet of the shared space or of a space (client/web/pages/home/page.css): local() is its path in its space
 const EDITABLE = /^((?:[a-z0-9]+(?:-[a-z0-9]+)*\/)*)(pages\/[\w-]+\/page\.css|components\/[\w-]+\/[\w-]+\.css|styles\/[\w-]+\.css)$/;
-const local = (file) => file.match(EDITABLE)?.[2] ?? file;
+const local = (file: string) => file.match(EDITABLE)?.[2] ?? file;
 const pageSpace = spaceOfPath(location.pathname) ?? '';
-const KEYWORDS = {
+const KEYWORDS: Record<string, string[]> = {
   'border-style': ['none', 'solid', 'dashed', 'dotted'],
   'border-width': ['0', '1px', '2px'],
   display: ['block', 'flex', 'grid', 'inline-flex', 'inline-block', 'none'],
@@ -38,7 +78,7 @@ const KEYWORDS = {
   margin: ['0', 'auto'],
   'margin-inline': ['0', 'auto'],
 };
-const GROUPS = [
+const GROUPS: [group: string, properties: Property[]][] = [
   ['layout', [['display'], ['flex-direction'], ['flex-wrap'], ['align-items'], ['justify-content'], ['gap', 'spacing']]],
   ['spacing', [['padding', 'spacing'], ['padding-block', 'spacing'], ['padding-inline', 'spacing'], ['margin', 'spacing'], ['margin-block', 'spacing'], ['margin-inline', 'spacing']]],
   ['fill', [['background-color', 'color'], ['background-image', 'gradient'], ['border-width'], ['border-style'], ['border-color', 'color'], ['border-radius', 'radius']]],
@@ -47,7 +87,8 @@ const GROUPS = [
   ['effects', [['opacity'], ['box-shadow', 'shadow'], ['backdrop-filter', 'blur']]],
   ['position', [['position'], ['top', 'spacing'], ['right', 'spacing'], ['bottom', 'spacing'], ['left', 'spacing'], ['z-index', 'z']]],
 ];
-const OPEN_GROUPS = new Set(JSON.parse(sessionStorage.getItem('design.edit-groups') ?? '["texts","layout","spacing","fill"]'));
+// parsed, not checked: what this tab kept
+const OPEN_GROUPS: Set<string> = new Set(JSON.parse(sessionStorage.getItem('design.edit-groups') ?? '["texts","layout","spacing","fill"]'));
 const KIND = {
   spacing: /^--(spacing|space|layout)-/,
   size: /^--(spacing|space|layout|size)-/,
@@ -63,16 +104,16 @@ const RAW_SIZE = /(?<![\w-])\d+(\.\d+)?(px|rem|em)\b/;
 const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(rgb|rgba|hsl|hsla|oklch)\(/i;
 
 const page = location.pathname;
-let tokens = null;
-let componentIds = new Set();
-let componentSpaces = new Map(); // component id -> its space
+let tokens: string[] | null = null;
+let componentIds = new Set<string>();
+let componentSpaces = new Map<string, string>(); // component id -> its space
 let editing = false;
-let selected = null;
-let target = null; // { cls, file, rule, created, overrides }
+let selected: HTMLElement | null = null;
+let target: Target | null = null; // { cls, file, rule, created, overrides }
 let query = '';
-const pending = new Map(); // "file|selector|property" -> { file, selector, property, value, before, rule }
-const textChanges = new Map(); // "lang|key" -> { lang, key, value, before, shared, uses }
-const textInfo = new Map(); // base key -> what GET /__texts returned (or { error })
+const pending = new Map<string, StyleChange>(); // "file|selector|property" -> { file, selector, property, value, before, rule }
+const textChanges = new Map<string, TextChange>(); // "lang|key" -> { lang, key, value, before, shared, uses }
+const textInfo = new Map<string, TextEntry>(); // base key -> what GET /__texts returned (or { error })
 const shownLanguage = document.documentElement.lang;
 const unsaved = () => pending.size + textChanges.size;
 
@@ -85,11 +126,11 @@ selection.hidden = true;
 selection.innerHTML = '<span class="tk-overlay-box__label"></span>';
 
 let editingWanted = false;
-export async function setEditing(on) {
+export async function setEditing(on: boolean) {
   editingWanted = on;
   if (on && !tokens) {
     tokens = (await readTokens()).flatMap((group) => group.tokens.map((token) => token.name));
-    const config = await fetch('/design.json').then((response) => response.json());
+    const config: DesignConfig = await fetch('/design.json').then((response) => response.json());
     componentIds = new Set(config.components.map((component) => component.id));
     componentSpaces = new Map(config.components.map((component) => [component.id, spaceOf(component)]));
   }
@@ -107,13 +148,13 @@ export async function setEditing(on) {
   }
 }
 
-export function selectElement(element) {
+export function selectElement(element: HTMLElement | null | undefined) {
   if (!editing || !element) return;
   selected = element;
   const classes = [...element.classList];
   // the element's own class first (block__element, then a block), a shared utility last
   const own = [...classes].sort((a, b) => Number(b.includes('__')) - Number(a.includes('__')));
-  target = own.length ? targetFor(own[0]) : null;
+  target = own.length ? targetFor(own[0]!) : null;
   render();
   loadTexts(textKeysOf(element));
 }
@@ -127,9 +168,9 @@ document.addEventListener('click', (event) => {
   event.preventDefault();
   event.stopPropagation();
   // a text inside an element without a class (a label's span) selects the nearest element that has one
-  let element = event.target;
+  let element = event.target as HTMLElement;
   while (!element.classList.length && element.parentElement && element.parentElement !== document.body) element = element.parentElement;
-  selectElement(element.classList.length ? element : event.target);
+  selectElement(element.classList.length ? element : event.target as HTMLElement);
 }, true);
 addEventListener('resize', () => editing && selected && place(selection, selected, true));
 addEventListener('scroll', () => editing && selected && place(selection, selected, true), true);
@@ -145,7 +186,7 @@ addEventListener('keydown', (event) => {
   // Ctrl Z: the last unsaved change is taken back (not while typing in a field: the field's own undo)
   if (key === 'z' && pending.size && !event.composedPath().some((node) => node instanceof HTMLElement && node.matches('input, textarea'))) {
     event.preventDefault();
-    const [last, change] = [...pending].at(-1);
+    const [last, change] = [...pending].at(-1)!;
     if (change.before) change.rule.style.setProperty(change.property, change.before);
     else change.rule.style.removeProperty(change.property);
     pending.delete(last);
@@ -154,17 +195,17 @@ addEventListener('keydown', (event) => {
 });
 addEventListener('beforeunload', (event) => unsaved() && event.preventDefault());
 
-function place(box, element, withLabel = false) {
+function place(box: HTMLElement, element: Element, withLabel = false) {
   const rect = element.getBoundingClientRect();
   Object.assign(box.style, { left: `${rect.left + scrollX}px`, top: `${rect.top + scrollY}px`, width: `${rect.width}px`, height: `${rect.height}px` });
   box.hidden = false;
   if (!withLabel) return;
   box.classList.toggle('tk-overlay-box--label-below', rect.top < 32);
   box.classList.toggle('tk-overlay-box--label-end', rect.left + 280 > innerWidth - (document.documentElement.classList.contains('tk-dock-right') ? 320 : 0));
-  box.querySelector('.tk-overlay-box__label').textContent = `${name(element)} · ${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+  box.querySelector('.tk-overlay-box__label')!.textContent = `${name(element)} · ${Math.round(rect.width)} × ${Math.round(rect.height)}`;
 }
 
-const name = (element) => `${element.tagName.toLowerCase()}${element.classList[0] ? `.${element.classList[0]}` : ''}`;
+const name = (element: Element) => `${element.tagName.toLowerCase()}${element.classList[0] ? `.${element.classList[0]}` : ''}`;
 
 // -- where a change goes: an element that belongs to a component is changed in the component, never in the page
 // 1. a class of a component (its block is a component id: .toggle__face) -> components/<id>/<id>.css
@@ -172,18 +213,18 @@ const name = (element) => `${element.tagName.toLowerCase()}${element.classList[0
 // 3. a class of the page (its block is the page id: .dashboard__card) -> pages/<id>/page.css
 // 4. a class styled elsewhere (a shared utility of styles/base.css) -> that file, with a warning
 // 5. an unknown class inside a component (not the page's shell) -> that component; else the page
-function targetFor(cls, element = selected) {
+function targetFor(cls: string, element = selected): Target {
   const selector = `.${cls}`;
-  const block = cls.split('__')[0].split('--')[0];
+  const block = cls.split('__')[0]!.split('--')[0]!;
   const rules = editableRules(selector);
   const pageId = page.match(/\/pages\/([\w-]+)\//)?.[1];
   const demoId = page.match(/\/components\/([\w-]+)\//)?.[1];
   const owner = ownerComponent(element);
-  let file;
+  let file: string;
   if (componentIds.has(block)) file = componentFile(block);
-  else if (rules.some((rule) => local(rule.file).startsWith('components/'))) file = rules.find((rule) => local(rule.file).startsWith('components/')).file;
+  else if (rules.some((rule) => local(rule.file).startsWith('components/'))) file = rules.find((rule) => local(rule.file).startsWith('components/'))!.file;
   else if (block === pageId) file = `${dirOf(pageSpace)}pages/${pageId}/page.css`;
-  else if (rules.length) file = rules[0].file;
+  else if (rules.length) file = rules[0]!.file;
   else if (owner) file = componentFile(owner);
   else if (pageId) file = `${dirOf(pageSpace)}pages/${pageId}/page.css`;
   else if (demoId) file = componentFile(demoId);
@@ -192,13 +233,13 @@ function targetFor(cls, element = selected) {
   const found = rules.find((rule) => rule.file === file);
   if (found) return { cls, file, rule: found.rule, overrides };
   const sheet = allSheets().find((item) => fileOf(item) === file);
-  let rule = null;
-  if (sheet) rule = sheet.cssRules[sheet.insertRule(`${selector} {}`, sheet.cssRules.length)];
+  let rule: CSSStyleRule | null = null;
+  if (sheet) rule = sheet.cssRules[sheet.insertRule(`${selector} {}`, sheet.cssRules.length)] as CSSStyleRule;
   return { cls, file, rule, created: true, overrides };
 }
 
 // The component that rendered the element: the nearest rendered ds- element, except a layout that holds the page (the shell)
-function ownerComponent(element) {
+function ownerComponent(element: Element | null) {
   for (let node = element?.closest('[data-rendered]'); node; node = node.parentElement?.closest('[data-rendered]')) {
     if (node.querySelector('main')) return null;
     const id = node.tagName.toLowerCase().replace(/^ds-/, '');
@@ -207,44 +248,44 @@ function ownerComponent(element) {
   return null;
 }
 
-const componentFile = (id) => `${dirOf(componentSpaces.get(id) ?? '')}components/${id}/${id}.css`;
-const spreads = (file) => local(file).startsWith('components/') || local(file).startsWith('styles/');
+const componentFile = (id: string) => `${dirOf(componentSpaces.get(id) ?? '')}components/${id}/${id}.css`;
+const spreads = (file: string) => local(file).startsWith('components/') || local(file).startsWith('styles/');
 
 // Every stylesheet of the page, the ones imported by @import included (components/components.css imports each component)
 function allSheets() {
-  const out = [];
-  const visit = (sheet) => {
+  const out: CSSStyleSheet[] = [];
+  const visit = (sheet: CSSStyleSheet) => {
     out.push(sheet);
-    let rules = [];
+    let rules: CSSRule[] = [];
     try {
       rules = [...sheet.cssRules];
     } catch {
       return;
     }
-    rules.filter((rule) => rule instanceof CSSImportRule && rule.styleSheet).forEach((rule) => visit(rule.styleSheet));
+    rules.filter((rule) => rule instanceof CSSImportRule && rule.styleSheet).forEach((rule) => visit((rule as CSSImportRule).styleSheet!));
   };
   [...document.styleSheets].forEach(visit);
   return out;
 }
 
-function editableRules(selector) {
-  const found = [];
+function editableRules(selector: string) {
+  const found: { file: string; rule: CSSStyleRule }[] = [];
   for (const sheet of allSheets()) {
     const file = fileOf(sheet);
     if (!file || !EDITABLE.test(file)) continue;
-    let rules = [];
+    let rules: CSSRule[] = [];
     try {
       rules = [...sheet.cssRules];
     } catch {
       continue;
     }
-    const rule = rules.find((item) => item instanceof CSSStyleRule && item.selectorText === selector);
+    const rule = rules.find((item) => item instanceof CSSStyleRule && item.selectorText === selector) as CSSStyleRule | undefined;
     if (rule) found.push({ file, rule });
   }
   return found;
 }
 
-function fileOf(sheet) {
+function fileOf(sheet: CSSStyleSheet) {
   if (!sheet.href) return null;
   const url = new URL(sheet.href);
   return url.origin === location.origin ? url.pathname.replace(/^\//, '') : null;
@@ -256,15 +297,16 @@ function render() {
   // the inspector keeps its scroll and the field that had the focus
   const body = ui.root.querySelector('.tk-dock--right .tk-panel__body');
   const scroll = body?.scrollTop ?? 0;
-  const focused = ui.shadow.activeElement;
+  // a field or a button of the inspector: only a text field has data-text
+  const focused = ui.shadow.activeElement as HTMLTextAreaElement | null;
   const refocus = focused?.dataset.free ? `[data-free="${focused.dataset.free}"]` : focused?.dataset.picker ? `[data-picker="${focused.dataset.picker}"]` : focused?.dataset.text ? `[data-text="${focused.dataset.text}"]` : focused?.matches?.('[data-filter]') ? '[data-filter]' : null;
-  const caret = focused?.dataset.text ? [focused.selectionStart, focused.selectionEnd] : null;
+  const caret: [number, number] | null = focused?.dataset.text ? [focused.selectionStart, focused.selectionEnd] : null;
   renderLayers();
   renderInspector();
   const fresh = ui.root.querySelector('.tk-dock--right .tk-panel__body');
   if (fresh) fresh.scrollTop = scroll;
   if (refocus) {
-    const field = ui.root.querySelector(`.tk-dock--right ${refocus}`);
+    const field = ui.root.querySelector<HTMLTextAreaElement>(`.tk-dock--right ${refocus}`);
     field?.focus();
     if (field && caret) field.setSelectionRange(...caret);
   }
@@ -273,7 +315,7 @@ function render() {
   dispatchEvent(new CustomEvent('tk-unsaved', { detail: { count: unsaved() } }));
 }
 
-const nodes = new Map();
+const nodes = new Map<string, HTMLElement>();
 function renderLayers() {
   nodes.clear();
   const panel = document.createElement('div');
@@ -282,16 +324,16 @@ function renderLayers() {
     <div class="tk-panel__body"><ul class="tk-edit-mode__tree">${treeHtml(document.querySelector('main') ?? document.body, 0)}</ul></div>
   </section>`;
   panel.addEventListener('click', (event) => {
-    const layer = event.target.closest('[data-node]');
-    if (layer) selectElement(nodes.get(layer.dataset.node));
+    const layer = (event.target as Element).closest<HTMLElement>('[data-node]');
+    if (layer) selectElement(nodes.get(layer.dataset.node!));
   });
   openPanel('left', panel);
   panel.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'center' });
 }
 
-function treeHtml(root, depth) {
+function treeHtml(root: Element, depth: number): string {
   if (depth > 14) return '';
-  return [...root.children]
+  return [...root.children as HTMLCollectionOf<HTMLElement>]
     .filter((element) => !isTool(element) && !['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(element.tagName) && element.getClientRects().length)
     .map((element) => {
       const id = String(nodes.size + 1);
@@ -325,7 +367,7 @@ function renderInspector() {
       ${textsHtml()}
       ${target ? `<div class="tk-edit-mode__target">
         <p class="tk-eyebrow">${esc(tt('edit.target.class'))}</p>
-        <div class="tk-chips" role="group" aria-label="${esc(tt('edit.target.class'))}">${classes.map((cls) => `<button type="button" class="tk-chip tk-mono" data-class="${esc(cls)}" aria-pressed="${cls === target.cls}">.${esc(cls)}</button>`).join('')}</div>
+        <div class="tk-chips" role="group" aria-label="${esc(tt('edit.target.class'))}">${classes.map((cls) => `<button type="button" class="tk-chip tk-mono" data-class="${esc(cls)}" aria-pressed="${cls === target!.cls}">.${esc(cls)}</button>`).join('')}</div>
         <p class="tk-edit-mode__file">${icon(local(target.file).startsWith('components/') ? 'component' : 'page', 'sm')}<span class="tk-mono">${esc(target.file)}</span></p>
         <p class="tk-edit-mode__uses">${notes}<span class="tk-text-secondary">${esc(tt(uses === 1 ? 'edit.uses.one' : 'edit.uses.other', { n: uses }))}</span></p>
       </div>
@@ -337,33 +379,33 @@ function renderInspector() {
   panel.addEventListener('click', onInspectorClick);
   panel.addEventListener('keydown', onInspectorKey);
   panel.addEventListener('input', (event) => {
-    if (event.target.matches('[data-text]')) return changeText(event.target);
-    if (!event.target.matches('[data-filter]')) return;
-    query = event.target.value.trim().toLowerCase();
+    if ((event.target as Element).matches('[data-text]')) return changeText(event.target as HTMLTextAreaElement);
+    if (!(event.target as Element).matches('[data-filter]')) return;
+    query = (event.target as HTMLInputElement).value.trim().toLowerCase();
     filterRows(panel);
   });
   panel.addEventListener('toggle', (event) => {
-    const group = event.target.closest?.('details[data-group]');
+    const group = (event.target as Element).closest?.<HTMLDetailsElement>('details[data-group]');
     if (!group) return;
-    if (group.open) OPEN_GROUPS.add(group.dataset.group);
-    else OPEN_GROUPS.delete(group.dataset.group);
+    if (group.open) OPEN_GROUPS.add(group.dataset.group!);
+    else OPEN_GROUPS.delete(group.dataset.group!);
     sessionStorage.setItem('design.edit-groups', JSON.stringify([...OPEN_GROUPS]));
   }, true);
   openPanel('right', panel);
   filterRows(panel);
-  panel.querySelectorAll('[data-swatch]').forEach((swatch) => swatch.style.setProperty('--tk-token-field-swatch', swatch.dataset.swatch));
+  panel.querySelectorAll<HTMLElement>('[data-swatch]').forEach((swatch) => swatch.style.setProperty('--tk-token-field-swatch', swatch.dataset.swatch!));
 }
 
-function filterRows(panel) {
-  panel.querySelectorAll('[data-prop-row]').forEach((row) => (row.hidden = query && !row.dataset.propRow.includes(query)));
-  panel.querySelectorAll('details[data-group]:not([data-group="texts"])').forEach((group) => {
+function filterRows(panel: HTMLElement) {
+  panel.querySelectorAll<HTMLElement>('[data-prop-row]').forEach((row) => (row.hidden = (query && !row.dataset.propRow!.includes(query)) as boolean));
+  panel.querySelectorAll<HTMLDetailsElement>('details[data-group]:not([data-group="texts"])').forEach((group) => {
     group.hidden = !group.querySelector('[data-prop-row]:not([hidden])');
     if (query && !group.hidden) group.open = true;
   });
 }
 
-function groupHtml(group, properties) {
-  const changed = properties.some(([property]) => pending.has(`${target.file}|.${target.cls}|${property}`));
+function groupHtml(group: string, properties: Property[]) {
+  const changed = properties.some(([property]) => pending.has(`${target!.file}|.${target!.cls}|${property}`));
   return `<details class="tk-group" data-group="${group}"${OPEN_GROUPS.has(group) ? ' open' : ''}>
     <summary class="tk-group__title">${icon('chevron-right', 'sm').replace('tk-icon ', 'tk-icon tk-group__chevron ')}<span>${esc(tt(`edit.group.${group}`))}</span>${changed ? '<span class="tk-edit-mode__dot"></span>' : ''}</summary>
     <div class="tk-group__body">${properties.map(([property, kind]) => rowHtml(property, kind)).join('')}</div>
@@ -371,13 +413,13 @@ function groupHtml(group, properties) {
 }
 
 // One property: its declared value (a token or a raw value) or the computed one (muted), the resolved value, a picker
-function rowHtml(property, kind) {
-  const declared = target.rule?.style.getPropertyValue(property).trim() ?? '';
-  const computed = getComputedStyle(selected).getPropertyValue(property).trim();
-  const key = `${target.file}|.${target.cls}|${property}`;
+function rowHtml(property: string, kind: string | undefined) {
+  const declared = target!.rule?.style.getPropertyValue(property).trim() ?? '';
+  const computed = getComputedStyle(selected!).getPropertyValue(property).trim();
+  const key = `${target!.file}|.${target!.cls}|${property}`;
   const raw = declared && (RAW_SIZE.test(declared) && !/^(1px|2px|0)$/.test(declared) || RAW_COLOR.test(declared));
   const state = raw ? ' tk-token-field--raw' : pending.has(key) ? ' tk-token-field--changed' : '';
-  const options = [...(KEYWORDS[property] ?? []), ...(KIND[kind] ? tokens.filter((tokenName) => KIND[kind].test(tokenName)).map((tokenName) => `var(${tokenName})`) : [])];
+  const options = [...(KEYWORDS[property] ?? []), ...(KIND[kind as keyof typeof KIND] ? tokens!.filter((tokenName) => KIND[kind as keyof typeof KIND].test(tokenName)).map((tokenName) => `var(${tokenName})`) : [])];
   const isColor = kind === 'color';
   const lead = isColor ? `<span class="tk-token-field__swatch" data-swatch="${esc(computed)}"></span>` : `<span class="tk-token-field__glyph">${icon(kind === 'spacing' || kind === 'size' || kind === 'radius' ? 'measure' : 'layers', 'sm')}</span>`;
   const shown = (declared || computed).replace(/^var\((--[\w-]+)\)$/, '$1'); // a token by its name
@@ -397,50 +439,50 @@ function rowHtml(property, kind) {
 }
 
 // The gradient helper (background-image): two color tokens and an angle
-function gradientHtml(property) {
-  const colors = tokens.filter((tokenName) => KIND.color.test(tokenName));
-  const select = (field) => `<select class="tk-input tk-input--sm" data-gradient-${field}>${colors.map((tokenName) => `<option>var(${tokenName})</option>`).join('')}</select>`;
+function gradientHtml(property: string) {
+  const colors = tokens!.filter((tokenName) => KIND.color.test(tokenName));
+  const select = (field: string) => `<select class="tk-input tk-input--sm" data-gradient-${field}>${colors.map((tokenName) => `<option>var(${tokenName})</option>`).join('')}</select>`;
   return `<li class="tk-token-field__free tk-edit-mode__gradient"><span class="tk-eyebrow">${esc(tt('edit.gradient'))}</span>${select('from')}${select('to')}<select class="tk-input tk-input--sm" data-gradient-angle><option>180deg</option><option>135deg</option><option>90deg</option><option>45deg</option></select>${button({ label: tt('edit.apply'), size: 'sm', attrs: `data-gradient="${property}"` })}</li>`;
 }
 
-function onInspectorClick(event) {
-  const chip = event.target.closest('[data-class]');
+function onInspectorClick(event: Event) {
+  const chip = (event.target as Element).closest<HTMLElement>('[data-class]');
   if (chip) {
-    target = targetFor(chip.dataset.class, selected);
+    target = targetFor(chip.dataset.class!, selected);
     return render();
   }
-  const picker = event.target.closest('[data-picker]');
-  const lists = [...event.currentTarget.querySelectorAll('[data-list]')];
+  const picker = (event.target as Element).closest<HTMLElement>('[data-picker]');
+  const lists = [...(event.currentTarget as Element).querySelectorAll<HTMLElement>('[data-list]')];
   if (picker) {
     lists.forEach((list) => {
       const open = list.dataset.list === picker.dataset.picker && list.hidden;
       list.hidden = !open;
-      list.previousElementSibling.setAttribute('aria-expanded', String(open));
-      if (open) list.querySelector('[data-free]')?.focus();
+      list.previousElementSibling!.setAttribute('aria-expanded', String(open));
+      if (open) list.querySelector<HTMLElement>('[data-free]')?.focus();
     });
     return;
   }
-  const option = event.target.closest('.tk-token-field__option');
-  if (option) return apply(option.closest('[data-list]').dataset.list, option.dataset.value);
-  const gradient = event.target.closest('[data-gradient]');
+  const option = (event.target as Element).closest<HTMLElement>('.tk-token-field__option');
+  if (option) return apply(option.closest<HTMLElement>('[data-list]')!.dataset.list!, option.dataset.value!);
+  const gradient = (event.target as Element).closest<HTMLElement>('[data-gradient]');
   if (gradient) {
-    const item = gradient.closest('.tk-edit-mode__gradient');
-    const value = (field) => item.querySelector(`[data-gradient-${field}]`).value;
-    return apply(gradient.dataset.gradient, `linear-gradient(${value('angle')}, ${value('from')}, ${value('to')})`);
+    const item = gradient.closest('.tk-edit-mode__gradient')!;
+    const value = (field: string) => item.querySelector<HTMLSelectElement>(`[data-gradient-${field}]`)!.value;
+    return apply(gradient.dataset.gradient!, `linear-gradient(${value('angle')}, ${value('from')}, ${value('to')})`);
   }
-  if (!event.target.closest('[data-list]')) lists.forEach((list) => (list.hidden = true));
+  if (!(event.target as Element).closest('[data-list]')) lists.forEach((list) => (list.hidden = true));
 }
 
-function onInspectorKey(event) {
-  if (event.key === 'Enter' && event.target.matches('[data-free]')) apply(event.target.dataset.free, event.target.value.trim());
-  if (event.key === 'Escape' && event.target.closest('[data-list]')) {
+function onInspectorKey(event: KeyboardEvent) {
+  if (event.key === 'Enter' && (event.target as Element).matches('[data-free]')) apply((event.target as HTMLInputElement).dataset.free!, (event.target as HTMLInputElement).value.trim());
+  if (event.key === 'Escape' && (event.target as Element).closest('[data-list]')) {
     event.stopPropagation();
-    event.target.closest('[data-list]').hidden = true;
+    (event.target as Element).closest<HTMLElement>('[data-list]')!.hidden = true;
   }
 }
 
 // A change applies at once to the class (every element with it, everywhere on the page), and waits for Save
-function apply(property, value) {
+function apply(property: string, value: string) {
   if (!target?.rule) return toast(tt('edit.no-sheet', { file: target?.file ?? '?' }), { tone: 'danger' });
   const key = `${target.file}|.${target.cls}|${property}`;
   const before = pending.get(key)?.before ?? target.rule.style.getPropertyValue(property).trim();
@@ -462,16 +504,16 @@ function discard() {
   render();
 }
 
-async function write(changes, field) {
+async function write(changes: StyleChange[], field: 'value' | 'before') {
   for (const change of changes) {
-    const response = await fetch('/__styles', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: change.file, selector: change.selector, property: change.property, value: change[field] }) });
+    const response = await fetch('/__styles', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: change.file, selector: change.selector, property: change.property, value: change[field] } satisfies DeclarationRequest) });
     if (!response.ok) throw new Error(await response.text());
   }
 }
 
-async function writeTexts(changes, field) {
+async function writeTexts(changes: TextChange[], field: 'value' | 'before') {
   for (const change of changes) {
-    const response = await fetch('/__texts', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: change.lang, key: change.key, value: change[field], space: pageSpace }) });
+    const response = await fetch('/__texts', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: change.lang, key: change.key, value: change[field], space: pageSpace } satisfies SetTextInput) });
     if (!response.ok) throw new Error(`${change.key} (${change.lang}): ${await response.text()}`);
   }
 }
@@ -493,7 +535,7 @@ async function save() {
     await write(changes, 'value');
     await writeTexts(texts, 'value');
   } catch (error) {
-    return toast(tt('edit.not-saved', { error: error.message }), { tone: 'danger', action: { label: tt('common.retry'), run: save } });
+    return toast(tt('edit.not-saved', { error: (error as Error).message }), { tone: 'danger', action: { label: tt('common.retry'), run: save } });
   }
   pending.clear();
   textChanges.clear();
@@ -510,7 +552,7 @@ async function save() {
           await write(changes, 'before');
           await writeTexts(texts.filter((change) => change.before !== null), 'before');
         } catch (error) {
-          return toast(tt('edit.not-saved', { error: error.message }), { tone: 'danger' });
+          return toast(tt('edit.not-saved', { error: (error as Error).message }), { tone: 'danger' });
         }
         changes.forEach((change) => (change.before ? change.rule.style.setProperty(change.property, change.before) : change.rule.style.removeProperty(change.property)));
         texts.forEach((change) => previewText(change.lang, change.key, change.before));
@@ -524,34 +566,34 @@ async function save() {
 }
 
 // -- texts: the keys of the selected element and of what it holds (data-i18n, data-i18n-attr), the one clicked first
-function textKeysOf(element) {
-  const keys = [];
-  const add = (key, where) => key && !keys.some((item) => item.key === key) && keys.push({ key, where });
-  for (const node of [element, ...element.querySelectorAll('[data-i18n], [data-i18n-attr]')]) {
+function textKeysOf(element: HTMLElement) {
+  const keys: TextKey[] = [];
+  const add = (key: string | undefined, where: string) => key && !keys.some((item) => item.key === key) && keys.push({ key, where });
+  for (const node of [element, ...element.querySelectorAll<HTMLElement>('[data-i18n], [data-i18n-attr]')]) {
     if (node.dataset.i18n) add(node.dataset.i18n, 'text');
     (node.dataset.i18nAttr ?? '').split(';').forEach((pair) => {
       const [attribute, key] = pair.split(':').map((part) => part.trim());
-      add(key, attribute);
+      add(key, attribute!);
     });
     if (keys.length >= 8) break;
   }
   return keys;
 }
 
-async function loadTexts(keys) {
+async function loadTexts(keys: TextKey[]) {
   const missing = keys.filter((item) => !textInfo.has(item.key));
   if (!missing.length) return;
   await Promise.all(missing.map(async (item) => {
     const response = await fetch(`/__texts?key=${encodeURIComponent(item.key)}&space=${encodeURIComponent(pageSpace)}`).catch(() => null);
-    textInfo.set(item.key, response?.ok ? await response.json() : { error: response ? await response.text() : tt('edit.texts.no-server') });
+    textInfo.set(item.key, response?.ok ? await response.json() as TextReading : { error: response ? await response.text() : tt('edit.texts.no-server') });
   }));
   render();
 }
 
 // The files of this page (or of this component's demo): a key used elsewhere is shared
 const ownFolder = page.match(/^\/(pages|components)\/[\w-]+\//)?.[0].slice(1) ?? '';
-const isShared = (uses) => uses.some((file) => !file.startsWith(ownFolder));
-const languageName = (code) => {
+const isShared = (uses: string[]) => uses.some((file) => !file.startsWith(ownFolder));
+const languageName = (code: string) => {
   try {
     return new Intl.DisplayNames([toolkitLanguage], { type: 'language' }).of(code) ?? code;
   } catch {
@@ -563,7 +605,7 @@ function textsHtml() {
   if (!selected) return '';
   const keys = textKeysOf(selected);
   if (!keys.length) {
-    const own = [...selected.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    const own = [...selected.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim());
     return own ? `<div class="tk-edit-mode__texts-note"><p class="tk-text-secondary">${icon('info', 'sm')} ${esc(tt('edit.texts.data'))}</p></div>` : '';
   }
   const changed = keys.some((item) => [...textChanges.values()].some((change) => change.key === item.key || change.key.startsWith(`${item.key}.`)));
@@ -573,8 +615,9 @@ function textsHtml() {
   </details>`;
 }
 
-function textKeyHtml({ key, where }) {
-  const info = textInfo.get(key);
+function textKeyHtml({ key, where }: TextKey) {
+  // an entry with an error holds nothing else, and is left before anything else is read
+  const info = textInfo.get(key) as (TextReading & { error?: string }) | undefined;
   const head = `<p class="tk-edit-mode__text-key"><span class="tk-mono">${esc(key)}</span>${where !== 'text' ? `<span class="tk-text-muted">${esc(tt('edit.texts.attribute', { name: where }))}</span>` : ''}</p>`;
   if (!info) return `<div class="tk-edit-mode__text">${head}<p class="tk-text-muted">${esc(tt('edit.texts.loading'))}</p></div>`;
   if (info.error) return `<div class="tk-edit-mode__text">${head}<p class="tk-text-muted">${esc(info.error)}</p></div>`;
@@ -583,9 +626,9 @@ function textKeyHtml({ key, where }) {
   const languages = [shownLanguage, ...info.languages.filter((lang) => lang !== shownLanguage)].filter((lang) => info.languages.includes(lang));
   const fields = info.forms.map((form) => languages.map((lang) => {
     const id = `${lang}|${form}`;
-    const value = textChanges.get(id)?.value ?? info.values[form][lang] ?? '';
+    const value = textChanges.get(id)?.value ?? info.values[form]![lang] ?? '';
     const suffix = form === key ? '' : ` · ${form.slice(key.length + 1)}`;
-    const missing = info.values[form][lang] === null && !textChanges.has(id);
+    const missing = info.values[form]![lang] === null && !textChanges.has(id);
     return `<label class="tk-edit-mode__text-field${textChanges.has(id) ? ' tk-edit-mode__text-field--changed' : ''}">
       <span class="tk-edit-mode__text-lang">${esc(languageName(lang))}<span class="tk-mono tk-text-muted">${esc(lang + suffix)}</span>${lang === shownLanguage ? badge(tt('edit.texts.shown'), 'neutral') : ''}</span>
       <textarea class="tk-input tk-input--sm tk-edit-mode__text-input" rows="${Math.min(4, Math.max(1, Math.ceil(value.length / 34)))}" data-text="${esc(id)}"${missing ? ` placeholder="${esc(tt('edit.texts.missing'))}"` : ''}>${esc(value)}</textarea>
@@ -595,34 +638,34 @@ function textKeyHtml({ key, where }) {
 }
 
 // Typing in a field: the change waits for Save, and shows at once in the page when it is the language shown
-function changeText(field) {
-  const [lang, key] = field.dataset.text.split('|');
-  const base = field.closest('[data-text-key]').dataset.textKey;
-  const info = textInfo.get(base);
-  const before = info.values[key][lang];
+function changeText(field: HTMLTextAreaElement) {
+  const [lang, key] = field.dataset.text!.split('|') as [string, string]; // "lang|key"
+  const base = field.closest<HTMLElement>('[data-text-key]')!.dataset.textKey!;
+  const info = textInfo.get(base) as TextReading; // a field is drawn only for a key that was read
+  const before = info.values[key]![lang] as string | null;
   const value = field.value;
-  if (value === (before ?? '')) textChanges.delete(field.dataset.text);
-  else textChanges.set(field.dataset.text, { lang, key, value, before, shared: isShared(info.uses), uses: info.uses });
-  field.closest('.tk-edit-mode__text-field').classList.toggle('tk-edit-mode__text-field--changed', textChanges.has(field.dataset.text));
+  if (value === (before ?? '')) textChanges.delete(field.dataset.text!);
+  else textChanges.set(field.dataset.text!, { lang, key, value, before, shared: isShared(info.uses), uses: info.uses });
+  field.closest('.tk-edit-mode__text-field')!.classList.toggle('tk-edit-mode__text-field--changed', textChanges.has(field.dataset.text!));
   previewText(lang, key, value || before || '');
   dispatchEvent(new CustomEvent('tk-unsaved', { detail: { count: unsaved() } }));
   if (selected) place(selection, selected, true);
 }
 
 // Puts a text in every element of the page that shows that key (and that plural form), in the language shown only
-function previewText(lang, key, value) {
+function previewText(lang: string, key: string, value: string | null) {
   if (lang !== shownLanguage || value === null) return;
   const rules = new Intl.PluralRules(lang);
-  const fill = (args) => String(value).replace(/\{(\w+)\}/g, (match, name) => (name in args ? String(args[name]) : match));
-  document.querySelectorAll('[data-i18n]').forEach((element) => {
-    const args = JSON.parse(element.dataset.i18nArgs ?? '{}');
+  const fill = (args: Record<string, unknown>) => String(value).replace(/\{(\w+)\}/g, (match, name: string) => (name in args ? String(args[name]) : match));
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
+    const args: Record<string, unknown> = JSON.parse(element.dataset.i18nArgs ?? '{}'); // parsed, not checked
     const shown = 'count' in args ? `${element.dataset.i18n}.${rules.select(Number(args.count))}` : element.dataset.i18n;
     if (shown === key) element.textContent = fill(args);
   });
-  document.querySelectorAll('[data-i18n-attr]').forEach((element) => {
-    element.dataset.i18nAttr.split(';').forEach((pair) => {
+  document.querySelectorAll<HTMLElement>('[data-i18n-attr]').forEach((element) => {
+    element.dataset.i18nAttr!.split(';').forEach((pair) => {
       const [attribute, name] = pair.split(':').map((part) => part.trim());
-      if (name === key) element.setAttribute(attribute, fill({}));
+      if (name === key) element.setAttribute(attribute!, fill({}));
     });
   });
 }
