@@ -164,3 +164,8 @@ test('a link that cannot be reached or leads to a folder is no use of a key, and
   assert.deepEqual(uses, (await setup().read.execute({ key: 'home.title' })).uses);
   assert.deepEqual(uses, ['client/pages/shop/index.html', 'pages/home/index.html']);
 });
+
+test('a private file is no use of a key', async () => {
+  const { read } = setup({ ...FIXTURE, 'ui/pages/home/.dezaign-note.html': 'home.title', 'ui/pages/.Dezaign-d/index.html': 'home.title' });
+  assert.deepEqual((await read.execute({ key: 'home.title' })).uses.filter((path) => /dezaign/i.test(path)), []);
+});

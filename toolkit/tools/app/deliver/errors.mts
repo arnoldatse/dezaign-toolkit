@@ -5,6 +5,8 @@ import { DesignError } from '../../core/errors.mjs';
 import { printable } from '../../core/check-design.mjs';
 import { SIGN_IN_ADVICE, noLocalPart, withoutCredentials, withoutSecretsOf } from '../../core/delivery.mjs';
 import { LAYOUT } from '../../core/layout.mjs';
+import { SIGN_IN_STOPPED_MESSAGE, TRACKED_MESSAGE, signInNeededMessage, signInRefusedMessage } from '../../core/credentials.mjs';
+import type { Credential } from '../../core/credentials.mjs';
 
 export const noLocalPartError = (part: string, pulling: boolean) => new DesignError('delivery-no-local-part', noLocalPart(part, pulling), { part, pulling });
 export const nothingToDoError = (action: 'pull' | 'deliver') => new DesignError('delivery-nothing-to-do', `nothing to ${action}.`, { action });
@@ -31,6 +33,13 @@ export const gitFailedError = (command: string[], output: string, address: strin
   const said = withoutSecretsOf(output, address);
   return new DesignError('delivery-git-failed', `git ${args.join(' ')} failed:\n${said}`, { command: args, output: said });
 };
+/** git cannot sign in to `origin` and nobody can be asked. */
+export const signInNeededError = (origin: string, gitSaid: string) => new DesignError('delivery-sign-in-needed', signInNeededMessage(origin, gitSaid), { origin });
+/** `fromFile`: the credential is the one the file keeps. Neither the message nor the params hold a secret. */
+export const signInRefusedError = (origin: string, credential: Credential, fromFile: boolean, gitSaid: string) =>
+  new DesignError('delivery-sign-in-refused', signInRefusedMessage(origin, credential, fromFile, gitSaid.trimEnd()), { origin, fromFile });
+export const signInStoppedError = () => new DesignError('delivery-sign-in-stopped', SIGN_IN_STOPPED_MESSAGE);
+export const credentialsTrackedError = () => new DesignError('delivery-credentials-tracked', TRACKED_MESSAGE);
 /** `keys`: where design.json holds a credential, as key paths. Only the keys are said, never what they hold. */
 export const credentialInDesignError = (keys: string[]) => {
   const shown = keys.map(printable);

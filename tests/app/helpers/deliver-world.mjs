@@ -11,6 +11,13 @@ import { sha1 } from './sha1.mjs';
 export const REMOTE = 'https://git.example.test/devs/app.git';
 export const BINARY = Uint8Array.from([0, 159, 146, 150, 13, 10]);
 
+/** The arguments of a git call from its verb on: the `-c <setting>` pairs that give it a credential come before. */
+export function gitVerbOf(args) {
+  let at = 0;
+  while (args[at] === '-c') at += 2;
+  return args.slice(at);
+}
+
 /** design.json of the designers' repository with a "delivery" section. */
 export const designJson = (delivery = { repository: REMOTE, base: 'main', folder: 'design' }, extra = {}) => `${JSON.stringify({ name: 'Shop', pages: [], components: [], delivery, ...extra }, null, 2)}\n`;
 
@@ -63,7 +70,7 @@ export function deliverWorld(options = {}) {
     const early = options.git?.(call);
     if (early) return early;
     if (call.command === 'git') {
-      const [verb] = call.args;
+      const [verb] = gitVerbOf(call.args);
       const temp = tempFolders.made.at(-1).files;
       if (verb === 'clone') {
         const url = call.args.at(-2);
@@ -97,8 +104,18 @@ export function deliverWorld(options = {}) {
   const checker = new FakeDesignChecker(options.check, events);
   // the use cases of the journal and of the comments, as hand fakes that keep their real answer (CR-14): the changes and the comments
   const source = (name, value) => ({ execute: async () => { events.push(name); if (value instanceof Error) throw value; return value ?? []; } });
+  // the private files are written into the design folder, each call kept
+  const privateWrites = [];
+  const privateFiles = {
+    writePrivate: (path, text) => {
+      privateWrites.push([path, text]);
+      return design.write(path, text);
+    },
+  };
   return {
     design,
+    privateFiles,
+    privateWrites,
     toolkitPackage,
     tempFolders,
     runner,

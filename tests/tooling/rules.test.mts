@@ -46,6 +46,15 @@ test('the package ships only what it should', () => {
   assert.deepEqual(forbiddenPackagePaths(forbidden), forbidden);
 });
 
+test('a private file (.dezaign-*) is never published, wherever it is; a name that only looks like it is', () => {
+  const forbidden = ['content/.dezaign-credentials', 'content/ui/.dezaign-x.json', 'toolkit/.dezaign-x/a.js', '.agents/skills/design-toolkit/.dezaign-credentials', 'content/ui/pages/home/.Dezaign-Notes', 'bin/.DEZAIGN-X/a.mjs'];
+  assert.deepEqual(forbiddenPackagePaths(forbidden), forbidden);
+  assert.deepEqual(forbiddenPackagePaths(['content/dezaign-credentials.md', 'content/x.dezaign-y']), []);
+  assert.equal(manifest.files.includes('!**/.dezaign-*'), true);
+  // git ignores them too, at any depth
+  assert.equal(readFileSync(new URL('../../.gitignore', import.meta.url), 'utf8').split(/\r?\n/).includes('.dezaign-*'), true);
+});
+
 test('under bin/ and toolkit/ only the listed extensions are published: declarations yes, TypeScript sources no', () => {
   const allowed = ['bin/a.mjs', 'bin/a.d.mts', 'toolkit/a.js', 'toolkit/a.d.ts', 'toolkit/x/a.d.mts', 'toolkit/a.css', 'toolkit/a.html', 'toolkit/a.svg', 'toolkit/a.json'];
   assert.deepEqual(forbiddenPackagePaths(allowed), []);

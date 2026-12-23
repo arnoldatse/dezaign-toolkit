@@ -4,6 +4,9 @@ declare class URL {
   constructor(url: string, base?: string);
   readonly href: string;
   readonly origin: string;
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly password: string;
   readonly searchParams: { set(name: string, value: string): void };
 }
 
@@ -11,3 +14,9 @@ declare class TextDecoder {
   constructor(label?: string, options?: { ignoreBOM?: boolean });
   decode(input?: Uint8Array): string;
 }
+
+declare class TextEncoder {
+  encode(input?: string): Uint8Array;
+}
+
+declare function btoa(data: string): string;

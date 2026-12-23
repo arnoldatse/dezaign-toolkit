@@ -55,6 +55,8 @@ const SHIPPED_ROOT_FILES = ['package.json', 'README.md', 'LICENSE'];
 /** The entries of the repository the build reads (package.json is made by the build). */
 export const PACKAGE_ROOTS = Object.freeze([...SHIPPED_FOLDERS, '.agents', 'README.md', 'LICENSE']);
 const NEVER_SHIPPED = /(^|\/)screenshots\/|^content\/\.delivery\//;
+/** A private file or folder of the toolkit, in any case: it may hold a secret. */
+const PRIVATE_FILE = /(^|\/)\.dezaign-/i;
 const SHIPPED_AGENT_FILES = /^(\.agents\/skills\/design-toolkit\/|\.agents\/skills\/design-prototyping\/|\.agents\/agents\/design-guardian\.md$)/;
 /** A TypeScript declaration file. */
 export const DECLARATION = /\.d\.m?ts$/;
@@ -65,11 +67,11 @@ const isIn = (folders: readonly string[], path: string) => folders.some((folder)
 
 /**
  * Whether a path belongs to the package, whatever its extension: package.json, README.md, LICENSE, bin/, toolkit/, content/
- * without screenshots and .delivery/, and the three shipped agent files.
+ * without screenshots and .delivery/, and the three shipped agent files; never a private file (.dezaign-*), which may hold a secret.
  * @param path relative to the root (with `/`)
  */
-export const inPackage = (path: string): boolean => SHIPPED_AGENT_FILES.test(path)
-  || ((SHIPPED_ROOT_FILES.includes(path) || isIn(SHIPPED_FOLDERS, path)) && !NEVER_SHIPPED.test(path));
+export const inPackage = (path: string): boolean => !NEVER_SHIPPED.test(path) && !PRIVATE_FILE.test(path)
+  && (SHIPPED_AGENT_FILES.test(path) || SHIPPED_ROOT_FILES.includes(path) || isIn(SHIPPED_FOLDERS, path));
 
 const hasShippedKind = (path: string) => !isIn(CODE_FOLDERS, path) || PACKAGE_EXTENSIONS.test(path) || DECLARATION.test(path);
 

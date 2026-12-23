@@ -5,7 +5,7 @@ import type { AcceptedArguments } from './command-line.mjs';
 import { isDamaged } from './damaged.mjs';
 import { PACKAGED_DESIGN_DIR } from './design-location.mjs';
 import { DesignError } from './errors.mjs';
-import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, uiPath } from './layout.mjs';
+import { ARCHITECTURE_LAYOUT, LAYOUT, PRIVATE_FILES, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isPrivateName, joinPath, uiPath } from './layout.mjs';
 import { keysFile, languageOf, textsFile } from './text-files.mjs';
 import type { RawDesign } from '../../lib/core/design-config.js';
 
@@ -102,8 +102,8 @@ export function codexAgent({ fields, body }: Agent) {
 /** The commands of the toolkit that get a script in the package.json of the project. */
 export const TOOL_SCRIPTS = Object.freeze(['check', 'shoot', 'status', 'comments', 'wireframes', 'diagrams', 'documents', 'deliver', 'migrate', 'skills']);
 
-/** Whether a file of the example design is copied (its screenshots and delivery records are not); the path is from the design, with `/`. */
-export const isTemplateFile = (path: string) => !path.split('/').some((name) => name === UI_LAYOUT.screenshots || name === LAYOUT.delivery);
+/** Whether a file of the example design is copied (its screenshots, delivery records and private files are not); the path is from the design, with `/`. */
+export const isTemplateFile = (path: string) => !path.split('/').some((name) => name === UI_LAYOUT.screenshots || name === LAYOUT.delivery || isPrivateName(name));
 
 /** The folders made empty in the new design for the screenshots. */
 export const SCREENSHOT_FOLDERS = Object.freeze([...new Set(Object.values(SHOT_FOLDERS))]);
@@ -173,11 +173,14 @@ export const keptScriptsLine = (kept: string[], command: string) => `Kept the pr
 /** A line of the report of what was done: the verb, the path (from the repository, with `/`), and a note. */
 export const reportLine = (verb: string, shown: string, note = '') => `  ${verb.padEnd(9)} ${shown}${note ? `  (${note})` : ''}`;
 
-/** The .gitignore lines the design needs and the text has not got. */
-export const missingIgnoreLines = (text: string, dir: string, inside: boolean) => [`${dir}/*/${ARCHITECTURE_LAYOUT.screenshots}/*`, ...(inside ? [`${dir}/node_modules/`] : [])].filter((line) => !text.split(/\r?\n/).includes(line));
+/**
+ * The .gitignore lines the design needs and the text has not got. The rule of the private files is made from `path`
+ * (designDirPath): git applies no rule that starts with `./` or holds `\\`, as `dir` may (the two other lines are those of 0.1.x).
+ */
+export const missingIgnoreLines = (text: string, dir: string, inside: boolean, path: string) => [`${dir}/*/${ARCHITECTURE_LAYOUT.screenshots}/*`, joinPath(path, `**/${PRIVATE_FILES}`), ...(inside ? [`${dir}/node_modules/`] : [])].filter((line) => !text.split(/\r?\n/).includes(line));
 /** The .gitignore with the block of the missing lines added (after a blank line). */
 export function withIgnoreBlock(text: string, lines: string[], inside: boolean) {
-  const block = `# Dezaign Toolkit: the screenshots made by dezaign shoot are never committed${inside ? '; the package of design/' : ''}\n${lines.join('\n')}\n`;
+  const block = `# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (${PRIVATE_FILES}) are never committed${inside ? '; the package of design/' : ''}\n${lines.join('\n')}\n`;
   return `${text}${text && !text.endsWith('\n') ? '\n' : ''}${text ? '\n' : ''}${block}`;
 }
 /** The .gitignore of a cloned design without the rule of the cloned layout (it matches nothing once adopted); `changed` tells whether a line went. */

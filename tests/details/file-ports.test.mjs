@@ -3,7 +3,7 @@
 // is pinned on the adapters alone.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AddCommentUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
@@ -12,6 +12,7 @@ import { FsDesignFiles, nothingThere, readOnlyFiles } from '../../dist/toolkit/t
 import { FsProjectFiles } from '../../dist/toolkit/tools/details/fs/project-files.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from '../app/helpers/memory-design-files.mjs';
 import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mjs';
+import { deliverWorld } from '../app/helpers/deliver-world.mjs';
 import { LinkedDesignFiles } from '../app/helpers/linked-design-files.mjs';
 import { refusedLater } from '../app/helpers/refused.mjs';
 
@@ -397,6 +398,7 @@ for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
         await assert.rejects(files.write('.git/config', 'x'), refusal('.git/config'));
         await assert.rejects(files.makeFolder('.git/hooks'), refusal('.git/hooks'));
         if (files.writeBytes) await assert.rejects(files.writeBytes('.git/config', Uint8Array.of(1)), refusal('.git/config'));
+        if (files.writePrivate) await assert.rejects(files.writePrivate('.git/config', 'x'), refusal('.git/config'));
         await assert.rejects(files.removeFile('.git/config'), refusal('.git/config'));
         await assert.rejects(files.removeFolder('.git/hooks'), refusal('.git/hooks'));
         await assert.rejects(files.move('.git/config', 'b.txt'), refusal('.git/config'));
@@ -425,6 +427,7 @@ for (const [name, make] of LINK_KINDS) {
       for (const path of ['broken', 'broken/x', 'leads-out/x']) {
         await assert.rejects(files.write(path, 'x'), refusal(path), path);
         await assert.rejects(files.makeFolder(path), refusal(path), path);
+        if (files.writePrivate) await assert.rejects(files.writePrivate(path, 'x'), refusal(path), path);
       }
     }));
 
@@ -459,4 +462,68 @@ test('a name the system cannot hold: nothing to read, and a write fails', async 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// -- the PrivateFiles port (app/deliver/ports.mts): the fake of the delivery's world, which writes into its design, and the adapter
+const PRIVATE_KINDS = [
+  ['the fake PrivateFiles', () => {
+    const world = deliverWorld({ design: { 'a.txt': 'alpha', 'sub/b.txt': 'beta' } });
+    return { privateFiles: world.privateFiles, files: world.design, cleanup: () => {} };
+  }],
+  ['the adapter FsProjectFiles', () => {
+    const made = onDisk(FsProjectFiles)({ 'a.txt': 'alpha', 'sub/b.txt': 'beta' });
+    return { privateFiles: made.files, files: made.files, cleanup: made.cleanup };
+  }],
+];
+for (const [name, make] of PRIVATE_KINDS) {
+  describe(name, () => {
+    const run = (title, body) => test(title, async () => {
+      const made = make();
+      try {
+        await body(made);
+      } finally {
+        made.cleanup();
+      }
+    });
+
+    run('writePrivate: creates, and replaces all of a longer text', async ({ privateFiles, files }) => {
+      await privateFiles.writePrivate('.dezaign-credentials', '{"a":"é, a long first text"}\n');
+      await privateFiles.writePrivate('.dezaign-credentials', '{}\n');
+      await privateFiles.writePrivate('a.txt', 'two');
+      assert.deepEqual([await files.read('.dezaign-credentials'), await files.read('a.txt')], ['{}\n', 'two']);
+    });
+
+    run('writePrivate: rejects a missing folder and a folder', async ({ privateFiles }) => {
+      await assert.rejects(privateFiles.writePrivate('nope/x', 'x'), /ENOENT/);
+      await assert.rejects(privateFiles.writePrivate('sub', 'x'), /EISDIR/);
+    });
+
+    run('writePrivate: refuses a path outside the grammar with "Path not allowed: <path>"', async ({ privateFiles }) => {
+      for (const path of REFUSED) await assert.rejects(privateFiles.writePrivate(path, 'x'), refusal(path), String(path));
+    });
+  });
+}
+
+describe('a private file on the file system', () => {
+  const using = (body) => async () => {
+    const made = onDisk(FsProjectFiles)({ 'sub/b.txt': 'beta' });
+    try {
+      await body(made);
+    } finally {
+      made.cleanup();
+    }
+  };
+
+  test('a refusal of the system has its code', using(async ({ files }) => {
+    await assert.rejects(files.writePrivate('nope/x', 'x'), { code: 'ENOENT' });
+    await assert.rejects(files.writePrivate('sub', 'x'), { code: 'EISDIR' });
+  }));
+
+  test('only its owner reads it: a new file, and one others could read', { skip: process.platform === 'win32' && 'Windows keeps no mode 0600' }, using(async ({ files, root }) => {
+    writeFileSync(join(root, 'open'), 'x');
+    chmodSync(join(root, 'open'), 0o644);
+    await files.writePrivate('open', 'secret');
+    await files.writePrivate('new', 'secret');
+    assert.deepEqual(['open', 'new'].map((name) => statSync(join(root, name)).mode & 0o777), [0o600, 0o600]);
+  }));
 });

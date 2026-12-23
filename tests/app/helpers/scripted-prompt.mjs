@@ -9,6 +9,14 @@ export class ScriptedPrompt {
     this.interactive = interactive;
     /** @type {string[]} the questions, exactly as written to the prompt */
     this.questions = [];
+    /** @type {string[]} the questions whose answer must not be shown */
+    this.secrets = [];
+  }
+
+  /** a secret: recorded and answered as a question; `secrets` keeps which questions were asked this way */
+  async askSecret(question) {
+    this.secrets.push(question);
+    return this.ask(question);
   }
 
   async ask(question) {

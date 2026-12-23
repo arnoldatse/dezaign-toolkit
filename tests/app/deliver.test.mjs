@@ -1351,7 +1351,7 @@ test('the password of an ssh address that git repeats without its scheme is left
 
 // -- a credential written in design.json: the ui part sends that file, so it is refused (DT-112)
 const delivering = (repository, more = {}) => ({ repository, base: 'main', folder: 'design', ...more });
-const refusal = (keys) => `ui: this part sends design.json, where ${keys} holds a password, a token or a user name that may be one: nothing was sent. Write the address without it and let git sign in (its credential manager, or an ssh key), then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
+const refusal = (keys) => `ui: this part sends design.json, where ${keys} holds a password, a token or a user name that may be one: nothing was sent. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials, then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
 const untouched = (w) => [w.events, w.output.lines, w.design.writes, w.tempFolders.made, w.runner.calls];
 const NOTHING_DONE = [[], [], [], [], []];
 const assertRefused = async (w, action, keys, shown) => {
@@ -1430,7 +1430,7 @@ test('a password or a token anywhere in design.json refuses the ui part; a user 
   assert.equal((await deliver(name, 'ui', '--yes', '--no-pr')).branches.length, 1);
 });
 
-const hiddenRefusal = "ui: this part sends design.json, where a key is written twice and a value that is not read holds a password, a token or a user name that may be one: nothing was sent. Write each key once. Write the address without it and let git sign in (its credential manager, or an ssh key), then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.";
+const hiddenRefusal = "ui: this part sends design.json, where a key is written twice and a value that is not read holds a password, a token or a user name that may be one: nothing was sent. Write each key once. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials, then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.";
 const written = (delivery) => `{ "name": "Shop", "pages": [], "components": [], ${delivery} }\n`;
 
 test('a credential hidden by a key written twice refuses the ui part, without its value, and the text is read with its escapes (DT-112)', async () => {
@@ -1450,7 +1450,7 @@ test('a credential hidden by a key written twice refuses the ui part, without it
 test('a folder, a path or a branch that holds a credential stops deliver and pull of any part, naming its key only (DT-112)', async () => {
   const cases = [[{ folder: SECRET }, 'delivery.folder'], [{ paths: { documents: SECRET } }, 'delivery.paths.documents'], [{ base: SECRET }, 'delivery.base'], [{ parts: { documents: { base: SECRET } } }, 'delivery.parts.documents.base']];
   for (const [settings, key] of cases) {
-    const message = `documents: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. Write the address without it and let git sign in (its credential manager, or an ssh key). If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
+    const message = `documents: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
     for (const args of [['documents'], ['documents', '--dry-run'], ['pull', 'documents'], ['pull', 'documents', '--dry-run']]) {
       const w = deliverWorld({ design: designFiles({ repository: REMOTE, ...settings }) });
       await refusedLater(() => deliver(w, ...args), 'delivery-credential-in-setting', message, { part: 'documents', key });

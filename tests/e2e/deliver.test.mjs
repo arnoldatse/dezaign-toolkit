@@ -307,11 +307,11 @@ describe('deliver to an address that holds a user name and a token', { skip: has
       // the ui part sends design.json, which holds them: refused, and the check warns (DT-112)
       for (const flags of [['--yes', '--no-pr'], ['--dry-run']]) {
         const refused = runCli(['deliver', 'ui', ...flags], { content: copy.dir, env });
-        assert.deepEqual(refused, { status: 1, stdout: '', stderr: 'deliver: ui: this part sends design.json, where "delivery.repository" holds a password, a token or a user name that may be one: nothing was sent. Write the address without it and let git sign in (its credential manager, or an ssh key), then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git\'s history still holds it.\n' }, flags.join(' '));
+        assert.deepEqual(refused, { status: 1, stdout: '', stderr: 'deliver: ui: this part sends design.json, where "delivery.repository" holds a password, a token or a user name that may be one: nothing was sent. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials, then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git\'s history still holds it.\n' }, flags.join(' '));
       }
       assert.equal(git(bare, 'branch', '--list', 'design/*'), '');
       const checked = runCli(['check'], { content: copy.dir, env });
-      assert.deepEqual([checked.status, checked.stdout.split('\n').filter((line) => line.startsWith('warning: design.json: "delivery')), `${checked.stdout}${checked.stderr}`.match(/s3cr3t|\bana\b/g)], [0, ['warning: design.json: "delivery.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.'], null]);
+      assert.deepEqual([checked.status, checked.stdout.split('\n').filter((line) => line.startsWith('warning: design.json: "delivery')), `${checked.stdout}${checked.stderr}`.match(/s3cr3t|\bana\b/g)], [0, ['warning: design.json: "delivery.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it: git signs in by itself (its credential manager, or an ssh key), or over https the deliver command asks, or reads .dezaign-credentials. If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.'], null]);
       const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env });
       const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
       assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-3)], [0, '', [`Sending the branch ${branch}…`, `Branch ${branch} sent to ${clean} (no pull request, as asked).`, '']]);
@@ -501,6 +501,37 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
       assert.match(result.stderr, /^Error: No such file: documents\/linked\.md\r?$/m);
       assert.equal(state.git(bare, 'branch', '--list', 'design/*'), '');
       assert.equal(`${result.stdout}${result.stderr}`.includes('secret.md'), false);
+    });
+  });
+
+  test('a link of another name to a private folder stops the delivery: nothing is sent', () => {
+    const bare = developers('private-folder-link', () => {});
+    delivering(bare, (dir) => {
+      // a junction to a private folder on Windows, a link to it elsewhere
+      mkdirSync(join(dir, '.dezaign-dir'));
+      writeFileSync(join(dir, '.dezaign-dir', 'note.md'), 'secret\n');
+      symlinkSync(join(dir, '.dezaign-dir'), join(dir, 'documents', 'pub'), 'junction');
+      const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: dir, env: state.env });
+      assert.equal(result.status, 1, result.stdout);
+      assert.match(result.stderr, /^Error: No such file: documents\/pub\r?$/m);
+      nothingSent(bare, result);
+    });
+  });
+
+  test('a link of another name to a private file stops the delivery: nothing is sent', (context) => {
+    const bare = developers('private-link', () => {});
+    delivering(bare, (dir) => {
+      writeFileSync(join(dir, '.dezaign-credentials'), 'secret\n');
+      try {
+        symlinkSync(join(dir, '.dezaign-credentials'), join(dir, 'documents', 'pub.md'), 'file');
+      } catch (error) {
+        if (error.code === 'EPERM') return context.skip('the system refuses to make a link to a file: that case is not run');
+        throw error;
+      }
+      const linked = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: dir, env: state.env });
+      assert.equal(linked.status, 1, linked.stdout);
+      assert.match(linked.stderr, /^Error: No such file: documents\/pub\.md\r?$/m);
+      nothingSent(bare, linked);
     });
   });
 

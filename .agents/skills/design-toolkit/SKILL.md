@@ -56,6 +56,7 @@ design/
       docs/                  the architecture documents (Markdown, in folders)
     documents/             THE DOCUMENTS: features, plans, notes… (Markdown, in folders), read and edited at /documents/
     .delivery/             what npm run deliver last sent or pulled, per part (committed)
+    .dezaign-credentials   only if the person saved them: what signs in to a delivery repository (secret; never committed, delivered or served)
   toolkit/                 THE TOOLKIT (replaced on an update, never edited by a design session)
     index.html             the board (home page): every page, component and the spec, live, on one canvas
     wireframes/, architecture/, documents/   the wireframe editor, the architecture screen (diagrams and documents), the documents screen
@@ -201,7 +202,16 @@ When the design lives in its own repository (the designers') and the application
 - **Getting the design from a repository**: `npm run deliver -- pull ui`, `-- pull ui architecture`, `-- pull all` brings the version of those parts kept in their repositories here (said first, asked before it replaces files; `--dry-run` lists them). A file in a part's folders that their version does not have is deleted here, and the list marks it "(to be deleted)", with `--yes` too: commit the design before a pull (a deleted file that was never committed is lost), and before using `--yes` run `--dry-run` and tell the owner what is deleted. A part's folder that is there as a link leading outside their repository, a broken link or a file is refused, by `deliver` and `pull` alike. The same settings serve both ways: in the developers' repository, `"repository"` names the designers' one, and `pull` fetches the design from it.
 - **Their type check**: a delivered `ui/` holds TypeScript that imports `/lib/…`, and `tsconfig.json` is not delivered: a developers' repository with its own `tsconfig.json` excludes the folder `ui` is delivered to (`design` by default; the one of `folder` or `paths` when set), as in "Scripts: TypeScript" (`references/structure.md`).
 - **Nothing of theirs is overwritten unseen**: `content/.delivery/<part>.json` keeps the copy this repository last delivered or pulled. If their copy changed since (a fix made on their side), nothing is sent: the files are listed, and `npm run deliver -- pull <part>` brings their version here (look at it, check, commit), then deliver again. Delivering again before the last pull request is merged says so instead of opening a second one.
-- Git does the sending, with the person's own credentials; the toolkit stores none.
+- **Signing in**: git does the sending with the person's own credentials. The entry saved for the address is used first, also with `--yes` or without a terminal; if it is refused, the run asks, or stops when nobody can be asked. Without an entry, git signs in by itself. When it cannot sign in to an `https://` address (or `http://` on this machine; never another `http://`, and ssh is git's alone), `deliver` and `pull` ask for a token, or a user name and a password, and use them for that run only; without a terminal, or with `--yes`, they stop and say what to do. After a successful run the person is offered to save them in `content/.dezaign-credentials`, in plain text: it is ignored by git and never delivered, packaged or served (every `.dezaign-*` file is). The person may also write it by hand:
+
+```json
+{
+  "https://github.com": { "token": "the token of the person" },
+  "https://git.example.com": { "username": "the user name", "password": "the password" }
+}
+```
+
+  An agent never asks for a token or a password in the chat, never opens, prints or writes this file, and never passes a secret on a command line: it tells the person to run `deliver` in a terminal themselves. Removing the file forgets what it holds.
 
 ## The frame: a page in a device
 

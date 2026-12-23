@@ -36,6 +36,12 @@ test('a document that has no time (it went away during the list) is file-missing
   await refusedLater(() => new ListDocumentsUseCase({ files, times: new MemoryFileTimes({}) }).execute({ root: 'documents' }), 'file-missing', 'No such file: documents/b.md', { path: 'documents/b.md' });
 });
 
+test('a private file or a document in a private folder is not listed', async () => {
+  const files = design({ 'documents/a.md': '# A', 'documents/.dezaign-m.md': '# secret', 'documents/.dezaign-n/b.md': '# secret', 'documents/x/.Dezaign-c.md': '# secret' });
+  const times = new MemoryFileTimes({ 'documents/a.md': 0 });
+  assert.deepEqual((await new ListDocumentsUseCase({ files, times }).execute({ root: 'documents' })).map((row) => row.path), ['documents/a.md']);
+});
+
 test('a document is read by its path (a \\ becomes a /); a bad path is refused, a missing file is file-missing', async () => {
   const read = new ReadDocumentUseCase({ files: design({ 'documents/b.md': '# Bee\n' }) });
   assert.deepEqual(await read.execute({ path: 'documents\\b.md' }), { path: 'documents/b.md', text: '# Bee\n' });

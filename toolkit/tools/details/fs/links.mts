@@ -4,7 +4,7 @@
 // use of the path (accepted: it needs write access to this machine).
 import { lstat, realpath } from 'node:fs/promises';
 import nodePath from 'node:path';
-import { isGitFolder } from '../../core/layout.mjs';
+import { isGitFolder, isPrivateName } from '../../core/layout.mjs';
 
 // there is nothing at the path, or it cannot be looked at: the folder above tells where it would be
 const NOT_RESOLVED = new Set<string | undefined>(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'EACCES', 'EPERM']);
@@ -43,7 +43,7 @@ export function segmentsBetween(realRoot: string, real: string, paths: Pick<type
 }
 
 /** The segments from the root to the path, both with their links followed; null when a link leads outside the root, or nowhere. */
-async function segmentsBelow(root: string, path: string): Promise<string[] | null> {
+export async function segmentsBelow(root: string, path: string): Promise<string[] | null> {
   const [realRoot, real] = await Promise.all([realPathOf(root), realPathOf(path)]);
   return realRoot === null || real === null ? null : segmentsBetween(realRoot, real);
 }
@@ -53,9 +53,11 @@ export const leadsOutside = async (root: string, path: string) => (await segment
 
 /**
  * Whether `path` may be read and written under `root`: it stays in it, and out of git's folder, which holds the address of the
- * repository (a link committed by others could point there).
+ * repository (a link committed by others could point there). A private file, or one in a private folder (core isPrivateName), is
+ * reached only by a path that names it so: a link of another name, or a short name of Windows, would have it delivered or served.
  */
 export async function mayReach(root: string, path: string) {
   const segments = await segmentsBelow(root, path);
-  return segments !== null && !segments.some(isGitFolder);
+  if (segments === null || segments.some(isGitFolder)) return false;
+  return !segments.some(isPrivateName) || nodePath.relative(root, path).split(nodePath.sep).some(isPrivateName);
 }

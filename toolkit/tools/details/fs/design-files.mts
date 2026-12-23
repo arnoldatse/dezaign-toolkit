@@ -1,6 +1,7 @@
 // The DesignFiles port (app/ports.mts) on the file system, rooted at one folder: the design folder, or the toolkit's own for its
 // read-only files. A path is checked against the port's grammar before anything is done with it, then where its symbolic links
-// lead (links.mts): outside the root, or in git's folder, it is nothing there to read and is refused to write.
+// lead (links.mts): outside the root, in git's folder, or to a private file the path does not name, it is nothing there to read
+// and is refused to write.
 import { mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileNotUtf8Error } from '../../core/errors.mjs';
@@ -22,7 +23,7 @@ export const nothingThere = <T,>(fallback: T) => (error: NodeJS.ErrnoException):
 /** The `.catch` of a read: a folder is not a file, so reading it gives null like a missing file (app/ports.mts). */
 export const noSuchFile = (error: NodeJS.ErrnoException) => (error.code === 'EISDIR' ? null : nothingThere(null)(error));
 
-const pathNotAllowed = (path: unknown) => new Error(`Path not allowed: ${String(path)}`);
+export const pathNotAllowed = (path: unknown) => new Error(`Path not allowed: ${String(path)}`);
 
 // the text of bytes that are UTF-8, the byte order mark kept; only the decoding error is worded, another one is thrown again
 function decodeUtf8(path: string, bytes: Uint8Array) {

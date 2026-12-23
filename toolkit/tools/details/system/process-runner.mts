@@ -90,7 +90,7 @@ export class NodeProcessRunner implements ProcessRunner {
     this.fileSystem = fileSystem;
   }
 
-  async run(command: string, args: string[], { cwd, show = false }: RunOptions = {}): Promise<ProcessResult> {
+  async run(command: string, args: string[], { cwd, show = false, env }: RunOptions = {}): Promise<ProcessResult> {
     let program: string | null = command;
     // a command that already holds a path says where it is
     if (this.platform === 'win32' && !/[\\/]/.test(command)) {
@@ -100,7 +100,8 @@ export class NodeProcessRunner implements ProcessRunner {
     const script = this.platform === 'win32' && SCRIPT_PROGRAMS.includes(command) && isScript(program);
     // cmd.exe cannot carry a newline: refused, never split
     if (script && args.some((argument) => /[\r\n]/.test(argument))) return notStarted(`${command}: an argument with a newline cannot reach a .cmd script`);
-    const options: SpawnOptions = { cwd, env: this.env, stdio: show ? 'inherit' : ['ignore', 'pipe', 'pipe'] };
+    // the program was found, and cmd.exe is, in the environment of the adapter: `env` is for the child only
+    const options: SpawnOptions = { cwd, env: env ? { ...this.env, ...env } : this.env, stdio: show ? 'inherit' : ['ignore', 'pipe', 'pipe'] };
     let child: ChildProcess;
     try {
       child = script ? this.#startScript(program, args, options) : spawn(program, args, options);

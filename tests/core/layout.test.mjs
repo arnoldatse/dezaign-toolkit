@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_BASES, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isReadablePath, isTemporaryName, joinPath, temporaryName, textFile, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_BASES, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, PRIVATE_FILES, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isPrivateName, isReadablePath, isTemporaryName, joinPath, temporaryName, textFile, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../dist/toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
@@ -23,6 +23,7 @@ test('the names at the root of the design folder, frozen', () => {
     baseShapes: 'shapes',
     toolkitLibrary: 'lib',
     delivery: '.delivery',
+    credentials: '.dezaign-credentials',
   });
   assert.equal(Object.isFrozen(LAYOUT), true);
 });
@@ -70,6 +71,12 @@ test('the parts the delivery, the features and the folders talk about, frozen', 
 test('the folders of the design a script is looked up in, in order, frozen', () => {
   assert.deepEqual([...DESIGN_BASES], ['ui', '']);
   assert.equal(Object.isFrozen(DESIGN_BASES), true);
+});
+
+test('a private file is told by how its name starts, in any case', () => {
+  assert.equal(PRIVATE_FILES, '.dezaign-*');
+  for (const name of ['.dezaign-credentials', '.DEZAIGN-Credentials', '.dezaign-', '.dezaign-credentials::$DATA', '.de\u200czaign-credentials', '\ufeff.dezaign-x']) assert.equal(isPrivateName(name), true, name);
+  for (const name of ['dezaign-credentials', '.dezaign', '.dezaignrc', '.gitkeep', '.agents', '.delivery', 'a.dezaign-x', '']) assert.equal(isPrivateName(name), false, name);
 });
 
 test('a path joins its parts with / and leaves out the empty ones (the root, the shared space)', () => {

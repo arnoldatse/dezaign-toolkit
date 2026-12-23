@@ -3,7 +3,7 @@
 // Every test works on a copy of the example design.
 import test, { describe, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,9 +24,15 @@ async function close(server) {
   await new Promise((done) => server.close(done));
 }
 
-async function served(prepare = () => {}) {
+// `under`: a folder the design is moved into, beside where its copy was
+async function served(prepare = () => {}, under = '') {
   const copy = makeDesignCopy();
-  const content = copy.dir;
+  let content = copy.dir;
+  if (under) {
+    content = join(copy.dir, '..', under, 'content');
+    mkdirSync(join(content, '..'), { recursive: true });
+    renameSync(copy.dir, content);
+  }
   prepare(content);
   const { answer, close: stopCompiler } = (await composeServer({ content, toolkit: TOOLKIT })).openAnswer();
   const server = await listen(answer, 0);
@@ -281,6 +287,102 @@ describe('a path cannot leave the folders that are served', () => {
     mkdirSync(join(toolkit.content, 'bad', 'index.html'), { recursive: true });
     assert.deepEqual(await answered(toolkit.send('GET', '/bad/')), { status: 500, text: 'Server error' });
     assert.equal((await toolkit.send('GET', '/inside.txt')).status, 200);
+  });
+});
+
+describe('a private file is never served', () => {
+  const SECRET = '{"https://git.example.test":{"token":"tok-invented-http"}}';
+  const NOT_FOUND = { status: 404, text: 'Not found' };
+  let toolkit;
+  before(async () => {
+    toolkit = await served((dir) => {
+      writeFileSync(join(dir, '.dezaign-credentials'), SECRET);
+      writeFileSync(join(dir, 'ui', '.Dezaign-Other'), SECRET);
+      mkdirSync(join(dir, '.dezaign-folder'));
+      writeFileSync(join(dir, '.dezaign-folder', 'index.html'), SECRET);
+      // a public name that leads to a private one: a junction to a folder on Windows, a link to the file elsewhere
+      if (process.platform === 'win32') symlinkSync(join(dir, '.dezaign-folder'), join(dir, 'public'), 'junction');
+      else symlinkSync(join(dir, '.dezaign-credentials'), join(dir, 'public'));
+      writeFileSync(join(dir, 'dezaign-credentials'), 'not private');
+      const script = 'export const invented = 1;\n';
+      writeFileSync(join(dir, 'ui', '.dezaign-x.ts'), script);
+      mkdirSync(join(dir, 'ui', '.dezaign-d'));
+      writeFileSync(join(dir, 'ui', '.dezaign-d', 'a.ts'), script);
+      writeFileSync(join(dir, 'ui', 'neighbor.ts'), script);
+      symlinkSync(join(dir, 'ui', '.dezaign-d'), join(dir, 'ui', 'linked'), 'junction');
+      mkdirSync(join(dir, 'documents', '.dezaign-n'), { recursive: true });
+      writeFileSync(join(dir, 'documents', '.dezaign-m.md'), '# secret\n');
+      writeFileSync(join(dir, 'documents', '.dezaign-n', 'a.md'), '# secret\n');
+      writeFileSync(join(dir, 'documents', 'shown.md'), '# Shown\n');
+      for (const level of ['.dezaign-t', '.Dezaign-U', 'shown-space']) {
+        mkdirSync(join(dir, 'ui', level, 'i18n'), { recursive: true });
+        writeFileSync(join(dir, 'ui', level, 'i18n', 'keys.ts'), "export const StringKeys = {\n  'x.a': 'x.a',\n} as const;\n\nexport type StringsType = Record<keyof typeof StringKeys, string>;\n");
+        writeFileSync(join(dir, 'ui', level, 'i18n', 'en.ts'), "import type { StringsType } from './keys.js';\n\nconst en: StringsType = {\n  'x.a': 'invented',\n};\n\nexport default en;\n");
+      }
+      mkdirSync(join(dir, 'ui', 'styles'), { recursive: true });
+      mkdirSync(join(dir, 'ui', 'tokens', 'themes'), { recursive: true });
+      writeFileSync(join(dir, 'ui', 'styles', 'shown.css'), '');
+      writeFileSync(join(dir, 'ui', 'styles', '.Dezaign-s.css'), '');
+      writeFileSync(join(dir, 'ui', 'tokens', 'themes', '.dezaign-t.css'), '');
+    });
+  });
+  after(() => toolkit.stop());
+
+  test('by its name, in any case, in ui/, in a private folder; a name that only looks like it is served', async () => {
+    assert.deepEqual(await answered(toolkit.send('GET', '/dezaign-credentials')), { status: 200, text: 'not private' });
+    for (const path of ['/.dezaign-credentials', '/%2edezaign-credentials', '/.DEZAIGN-CREDENTIALS', '/.Dezaign-Other', '/.dezaign-folder/', '/.dezaign-folder/index.html']) {
+      assert.deepEqual([path, await answered(toolkit.send('GET', path))], [path, NOT_FOUND]);
+    }
+  });
+
+  test('through a link of another name', async () => {
+    const path = process.platform === 'win32' ? '/public/index.html' : '/public';
+    assert.equal(readFileSync(join(toolkit.content, ...path.split('/')), 'utf8'), SECRET);
+    assert.deepEqual(await answered(toolkit.send('GET', path)), NOT_FOUND);
+  });
+
+  test('a private script is not served compiled either, nor through a link; a public neighbor is', async () => {
+    for (const path of ['/.dezaign-x.ts', '/.dezaign-x.js', '/.DEZAIGN-X.js', '/.dezaign-d/a.js', '/ui/.dezaign-d/a.js', '/linked/a.js']) {
+      assert.deepEqual([path, await answered(toolkit.send('GET', path))], [path, NOT_FOUND]);
+    }
+    assert.equal((await toolkit.send('GET', '/neighbor.js')).status, 200);
+  });
+
+  test('a private level serves no dictionary, in any case; a public one does', async () => {
+    for (const path of ['/.dezaign-t/i18n/en.json', '/.Dezaign-U/i18n/en.json']) assert.deepEqual([path, await answered(toolkit.send('GET', path))], [path, NOT_FOUND]);
+    assert.deepEqual((await toolkit.send('GET', '/shown-space/i18n/en.json')).data, { 'x.a': 'invented' });
+  });
+
+  test('the spaces list no private stylesheet nor theme', async () => {
+    const listed = await answered(toolkit.send('GET', '/__spaces'));
+    assert.deepEqual([listed.status, /dezaign/i.test(listed.text), listed.text.includes('shown.css')], [200, false, true]);
+  });
+
+  test('a private document is not listed, nor its folder', async () => {
+    const listed = await answered(toolkit.send('GET', '/__documents?root=documents'));
+    assert.deepEqual([listed.status, listed.text.includes('.dezaign'), listed.text.includes('documents/shown.md')], [200, false, true]);
+    assert.doesNotMatch((await toolkit.send('GET', '/__folders?area=documents')).text, /dezaign/);
+  });
+
+  test('by a short name of Windows', { skip: process.platform !== 'win32' && 'short names are a Windows thing' }, async (context) => {
+    // the number after ~ depends on the folder: the first one that names a file
+    const short = [1, 2, 3, 4].map((n) => `DEZAIG~${n}`).find((name) => existsSync(join(toolkit.content, name)));
+    if (!short) return context.skip('this volume makes no short name');
+    assert.deepEqual(await answered(toolkit.send('GET', `/${short}`)), NOT_FOUND);
+  });
+});
+
+describe('a design that sits below a folder named like a private one', () => {
+  let toolkit;
+  before(async () => {
+    toolkit = await served((dir) => writeFileSync(join(dir, '.dezaign-credentials'), 'invented'), '.dezaign-parent');
+  });
+  after(() => toolkit.stop());
+
+  test('is served, its own private files are not', async () => {
+    assert.equal((await toolkit.send('GET', '/design.json')).status, 200);
+    assert.equal((await toolkit.send('GET', '/__documents?root=documents')).status, 200);
+    assert.deepEqual(await answered(toolkit.send('GET', '/.dezaign-credentials')), { status: 404, text: 'Not found' });
   });
 });
 
