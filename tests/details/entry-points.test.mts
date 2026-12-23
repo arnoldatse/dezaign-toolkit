@@ -13,7 +13,7 @@ test('journal.mjs and anchors.mjs export their functions, and the journal of the
   const copy = makeDesignCopy();
   appendFileSync(join(copy.dir, 'ui', 'DECISIONS.md'), '\n## D-001 · One\n- Decision: a\n- Why: b\n- Memory: not used\n');
   try {
-    const module = (name) => JSON.stringify(pathToFileURL(join(DIST, 'toolkit', 'tools', name)).href);
+    const module = (name: string) => JSON.stringify(pathToFileURL(join(DIST, 'toolkit', 'tools', name)).href);
     const script = `const journal = await import(${module('journal.mjs')});
 const anchors = await import(${module('anchors.mjs')});
 const changes = await journal.readChanges();

@@ -9,40 +9,49 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECK_TIMEOUT, TypeScriptTypeChecker, startTypeScriptChecker } from '../../dist/toolkit/tools/details/typescript/type-checker.mjs';
+import type { StartDiagnoser } from '../../dist/toolkit/tools/details/typescript/type-checker.mjs';
+import type { DesignError } from '../../dist/toolkit/tools/core/errors.mjs';
+import type { ChildProcess } from 'node:child_process';
+import type { ChannelListener } from 'node:diagnostics_channel';
+import type { AddressInfo } from 'node:net';
 import { runCheck } from '../../dist/toolkit/tools/details/cli/check.mjs';
 import { composeServer } from '../../dist/toolkit/tools/details/composition.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
 import { typeCheckerContract } from '../app/helpers/type-checker-contract.mts';
 import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
-import { alive, running, watched } from './helpers/typescript-package.mjs';
+import { alive, running, watched } from './helpers/typescript-package.mts';
+import type { Made } from './helpers/typescript-package.mts';
+
+type Load = NonNullable<Parameters<typeof startTypeScriptChecker>[1]>;
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const TOOLKIT = join(ROOT, 'dist', 'toolkit');
 const real = () => new TypeScriptTypeChecker({ cwd: TOOLKIT });
-const silent = async () => ({ diagnose: () => new Promise(() => {}), close: async () => {} });
+const silent: StartDiagnoser = async () => ({ diagnose: () => new Promise(() => {}), close: async () => {} });
 const missing = () => new TypeScriptTypeChecker({ cwd: TOOLKIT, start: () => startTypeScriptChecker(TOOLKIT, () => Promise.reject(new Error('gone'))) });
 
 typeCheckerContract('typescript checker', real, () => new TypeScriptTypeChecker({ cwd: TOOLKIT, start: silent, timeout: 20 }), missing);
 
-const inputOf = (design, toolkit = {}) => ({ design: new Map(Object.entries(design)), toolkit: new Map(Object.entries(toolkit)) });
+const inputOf = (design: Record<string, string>, toolkit: Record<string, string> = {}) => ({ design: new Map(Object.entries(design)), toolkit: new Map(Object.entries(toolkit)) });
 const SOURCE = inputOf({ 'ui/a.ts': 'export const a: number = 1;\n' });
 const WRONG = inputOf({ 'ui/a.ts': "export const a: number = 'x';\n" });
 
 /** The .js and .d.ts of the built toolkit/lib, as the check gives them. */
 function shippedLibrary() {
-  const files = {};
+  const files: Record<string, string> = {};
   for (const name of readdirSync(join(TOOLKIT, 'lib'), { recursive: true })) {
-    const path = `lib/${name.replaceAll('\\', '/')}`;
+    // the names are texts: no encoding is asked
+    const path = `lib/${(name as string).replaceAll('\\', '/')}`;
     if (path.endsWith('.js') || path.endsWith('.d.ts')) files[path] = readFileSync(join(TOOLKIT, path), 'utf8');
   }
   return files;
 }
 
 /** A keys.ts with these keys. */
-const keysOf = (...keys) => `export const StringKeys = { ${keys.map((key) => `'${key}': '${key}'`).join(', ')} } as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\n`;
+const keysOf = (...keys: string[]) => `export const StringKeys = { ${keys.map((key) => `'${key}': '${key}'`).join(', ')} } as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\n`;
 
 /** The places and codes of the problems the real checker finds in `design`. */
-async function problemsOf(design, toolkit) {
+async function problemsOf(design: Record<string, string>, toolkit?: Record<string, string>) {
   const checker = real();
   try {
     return (await checker.check(inputOf(design, toolkit))).map(({ path, line, code }) => [path, line, code]).sort();
@@ -143,7 +152,7 @@ describe('the typescript checker', () => {
   });
 
   test('a full design with what the toolkit ships: a component typed by defineComponent, the texts and their counted keys', async () => {
-    const button = (attribute) => `import { defineComponent } from '/lib/component.js';
+    const button = (attribute: string) => `import { defineComponent } from '/lib/component.js';
 import type { CountedKey } from '/lib/component.js';
 import type { StringKeys } from '/i18n/keys.js';
 interface Attributes { variant?: 'primary' | 'ghost' }
@@ -173,7 +182,7 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
   });
 
   test('dom.ts: element gives an HTMLElement, or the kind asked, and copy keeps the type of what it copies', async () => {
-    const design = (lines) => ({ 'ui/a.ts': ["import { copy, element } from '/lib/dom.js';", ...lines, ''].join('\n') });
+    const design = (lines: string[]) => ({ 'ui/a.ts': ["import { copy, element } from '/lib/dom.js';", ...lines, ''].join('\n') });
     assert.deepEqual(await problemsOf(design([
       "const row = element('.row');",
       "export const found: HTMLElement = element('.row__name', row);",
@@ -190,7 +199,7 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
   });
 
   test('a space has the keys of its own dictionary: its parent has another one', async () => {
-    const component = (from) => `import type { StringKeys } from '${from}';\nexport const key: StringKeys = 'shared.title';\n`;
+    const component = (from: string) => `import type { StringKeys } from '${from}';\nexport const key: StringKeys = 'shared.title';\n`;
     const design = {
       'ui/i18n/keys.ts': keysOf('shared.title'),
       'ui/client/i18n/keys.ts': keysOf('client.title'),
@@ -201,18 +210,27 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
   });
 
   test('a problem of no file is one of design.json at line 1; only errors count, and what is asked is closed and in memory', async () => {
-    const asked = [];
+    // what the checker asks of a snapshot, as far as it is read here
+    type Asked = {
+      createPrograms: { rootFiles: string[]; compilerOptions: Record<string, unknown> }[];
+      fileSystem: { kind: string; files: Record<string, string> };
+    };
+    const asked: Asked[] = [];
     let disposed = 0;
-    const answering = async () => ({
+    // only what the checker calls of the package is there
+    const answering = (async () => ({
       ...(await import('typescript/async')),
       ...(await import('typescript/fs')),
       API: class {
+        declare client: { connect: () => Promise<void>; process?: unknown };
+        declare close: () => Promise<void>;
+
         constructor() {
-          const program = Object.assign(new EventEmitter(), { exitCode: null, signalCode: null, stdin: null, kill: () => {} });
+          const program = Object.assign(new EventEmitter(), { exitCode: null as number | null, signalCode: null, stdin: null, kill: () => {} });
           this.client = { connect: async () => { this.client.process = program; } };
           this.close = async () => { program.exitCode = 0; program.emit('exit'); };
         }
-        async createSnapshot(params) {
+        async createSnapshot(params: Asked) {
           asked.push(params);
           const created = {
             getProgramDiagnostics: async () => [{ category: 1, code: 1, text: 'no file' }, { category: 0, code: 2, text: 'a warning' }],
@@ -223,12 +241,13 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
           return { operation: { createdPrograms: [created] }, dispose: async () => { disposed += 1; } };
         }
       },
-    });
+    })) as unknown as Load;
     const checker = new TypeScriptTypeChecker({ cwd: TOOLKIT, start: () => startTypeScriptChecker(TOOLKIT, answering) });
     assert.deepEqual(await checker.check(SOURCE), [{ path: 'design.json', line: 1, code: 1, message: 'no file' }, { path: 'ui/a.ts', line: 1, code: 4, message: 'no position' }]);
     await checker.close();
     assert.equal(disposed, 1);
-    const [{ createPrograms: [{ rootFiles, compilerOptions }], fileSystem }] = asked;
+    // one check was asked, of one program
+    const [{ createPrograms: [{ rootFiles, compilerOptions }], fileSystem }] = asked as [Asked & { createPrograms: [Asked['createPrograms'][number]] }];
     assert.deepEqual([rootFiles, fileSystem.kind, fileSystem.files['/a.ts'], fileSystem.files['/package.json']], [['/a.ts'], 'full', 'export const a: number = 1;\n', '{"type":"module"}']);
     assert.deepEqual([compilerOptions.strict, compilerOptions.noEmit, compilerOptions.checkJs, compilerOptions.types], [true, true, false, []]);
   });
@@ -251,18 +270,18 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
   test('what the checker fails with is kept as the cause only, and a checker never used loads no package', async () => {
     const gone = new Error('gone');
     const checker = new TypeScriptTypeChecker({ cwd: TOOLKIT, start: () => startTypeScriptChecker(TOOLKIT, () => Promise.reject(gone)) });
-    await assert.rejects(checker.check(SOURCE), (error) => {
-      assert.deepEqual([error.code, error.message], ['type-checker-missing', 'TypeScript is not installed: the types are not checked, run npm install']);
-      assert.equal(error.cause, gone);
+    await assert.rejects(checker.check(SOURCE), (error: unknown) => {
+      assert.deepEqual([(error as DesignError).code, (error as DesignError).message], ['type-checker-missing', 'TypeScript is not installed: the types are not checked, run npm install']);
+      assert.equal((error as DesignError).cause, gone);
       return true;
     });
     await checker.close();
 
     const panic = new Error('panic: goroutine 1 [running]');
     const failing = new TypeScriptTypeChecker({ cwd: TOOLKIT, start: async () => ({ diagnose: () => Promise.reject(panic), close: async () => {} }) });
-    await assert.rejects(failing.check(SOURCE), (error) => {
-      assert.deepEqual([error.code, error.message], ['type-checker-silent', 'TypeScript did not answer: the types are not checked, run the check again']);
-      assert.equal(error.cause, panic);
+    await assert.rejects(failing.check(SOURCE), (error: unknown) => {
+      assert.deepEqual([(error as DesignError).code, (error as DesignError).message], ['type-checker-silent', 'TypeScript did not answer: the types are not checked, run the check again']);
+      assert.equal((error as DesignError).cause, panic);
       return true;
     });
     await failing.close();
@@ -273,24 +292,26 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
     assert.equal(started, 0);
   });
 
-  const watching = (made, override) => new TypeScriptTypeChecker({
+  const watching = (made: Made[], override?: Record<string, unknown>) => new TypeScriptTypeChecker({
     cwd: TOOLKIT,
     start: () => startTypeScriptChecker(TOOLKIT, async () => ({ ...(await watched(made, override)), ...(await import('typescript/fs')) })),
     timeout: 600000,
   });
 
   test('a program that is killed gives type-checker-silent at once, and the next check starts another one', async () => {
-    const made = [];
+    const made: Made[] = [];
     const checker = watching(made);
     try {
       assert.deepEqual(await checker.check(SOURCE), []);
       const inFlight = assert.rejects(checker.check(WRONG), { code: 'type-checker-silent' });
       // SIGKILL: tsc catches SIGTERM, the default of kill() outside Windows
-      made[0].program.kill('SIGKILL');
+      // `!`: the first check started a program
+      made[0]!.program.kill('SIGKILL');
       await inFlight;
       assert.deepEqual((await checker.check(WRONG)).map(({ code }) => code), [2322]);
       assert.equal(made.length, 2);
-      assert.deepEqual(made[1].options, { cwd: TOOLKIT, useCaseSensitiveFileNames: true });
+      // `!`: two programs, just counted
+      assert.deepEqual(made[1]!.options, { cwd: TOOLKIT, useCaseSensitiveFileNames: true });
     } finally {
       await checker.close();
     }
@@ -298,11 +319,12 @@ defineComponent<Attributes>('ds-button', ({ attrs, slots }) => \`<button class="
   });
 
   test('a program that does not end when asked is killed, and close waits for it', async () => {
-    const made = [];
+    const made: Made[] = [];
     const checker = watching(made, { close: async () => {} });
     await checker.check(SOURCE);
     await checker.close();
-    assert.deepEqual([alive(made[0].program), made[0].program.signalCode], [false, 'SIGKILL']);
+    // `!`: the check started a program
+    assert.deepEqual([alive(made[0]!.program), made[0]!.program.signalCode], [false, 'SIGKILL']);
   });
 });
 
@@ -312,9 +334,9 @@ async function noProgramLeft() {
 }
 
 describe('the check command on a design with TypeScript', () => {
-  async function checked(files) {
+  async function checked(files: Record<string, string>) {
     const copy = makeDesignCopy();
-    const lines = [];
+    const lines: string[] = [];
     try {
       for (const [path, text] of Object.entries(files)) writeFileSync(join(copy.dir, path), text);
       await noProgramLeft();
@@ -354,12 +376,13 @@ describe('the check command on a design with TypeScript', () => {
   });
 
   // the --cwd of each tsc program started while `work` runs
-  async function workingFolders(work) {
-    const folders = [];
-    const started = ({ process: child }) => {
+  async function workingFolders(work: () => Promise<unknown>) {
+    const folders: (string | undefined)[] = [];
+    // the channel `child_process` gives the process
+    const started = (({ process: child }: { process: ChildProcess }) => {
       // `spawnargs` is set once the process is spawned
       setImmediate(() => folders.push(child.spawnargs?.[child.spawnargs.indexOf('--cwd') + 1]));
-    };
+    }) as ChannelListener;
     subscribe('child_process', started);
     try {
       await work();
@@ -380,14 +403,15 @@ describe('the check command on a design with TypeScript', () => {
         const { answer, close } = (await composeServer({ content: copy.dir, toolkit: TOOLKIT })).openAnswer();
         const server = await listen(answer, 0);
         try {
-          assert.equal((await send(server.address().port, 'GET', '/pages/home/helper.js')).status, 200);
+          assert.equal((await send((server.address() as AddressInfo).port, 'GET', '/pages/home/helper.js')).status, 200);
         } finally {
           server.closeAllConnections();
           await new Promise((done) => server.close(done));
           await close();
         }
       });
-      assert.deepEqual([checking.map((folder) => resolve(folder)), serving.map((folder) => resolve(folder))], [[resolve(TOOLKIT)], [resolve(TOOLKIT)]]);
+      // `!` (both): a tsc program is started with its --cwd
+      assert.deepEqual([checking.map((folder) => resolve(folder!)), serving.map((folder) => resolve(folder!))], [[resolve(TOOLKIT)], [resolve(TOOLKIT)]]);
     } finally {
       copy.cleanup();
     }
@@ -412,16 +436,18 @@ test('no tsc program of a check is left running', async () => {
 
 // the files the shipped skill shows (CR-79)
 const skillPage = () => readFileSync(join(ROOT, '.agents/skills/design-toolkit/references/structure.md'), 'utf8').replaceAll('\r\n', '\n');
-const skillBlocks = (from, to, kind) => {
+const skillBlocks = (from: string, to: string, kind: string) => {
   const page = skillPage();
   const section = page.slice(page.indexOf(from), page.indexOf(to));
   return [...section.matchAll(new RegExp(`^\`\`\`${kind}\\n([\\s\\S]*?)^\`\`\`$`, 'gm'))].map((found) => found[1]);
 };
 
 test('the scripts the shipped skill shows have no type error, and its tsconfig.json is that of the example design', async () => {
-  const [component, pageScript, ...others] = skillBlocks('## Scripts: TypeScript', '## Texts: i18n/', 'ts');
+  // the section shows the script of a component and that of a page
+  const [component, pageScript, ...others] = skillBlocks('## Scripts: TypeScript', '## Texts: i18n/', 'ts') as [string, string, ...string[]];
   assert.deepEqual(others, []);
-  const [keys] = skillBlocks('## Texts: i18n/', '## Tokens:', 'ts');
+  // the section on texts shows a keys.ts first
+  const [keys] = skillBlocks('## Texts: i18n/', '## Tokens:', 'ts') as [string];
   assert.deepEqual(await problemsOf({ 'ui/components/tag/tag.ts': component, 'ui/pages/notes/page.ts': pageScript, 'ui/i18n/keys.ts': keys }, shippedLibrary()), []);
   const [tsconfig, ...more] = skillBlocks('## Scripts: TypeScript', '## Texts: i18n/', 'json');
   assert.deepEqual(more, []);

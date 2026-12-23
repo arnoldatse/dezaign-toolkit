@@ -15,8 +15,16 @@ import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mts';
 import { deliverWorld } from '../app/helpers/deliver-world.mts';
 import { LinkedDesignFiles } from '../app/helpers/linked-design-files.mts';
 import { refusedLater } from '../app/helpers/refused.mts';
+import type { PrivateFiles } from '../../dist/toolkit/tools/app/deliver/ports.mjs';
+import type { DesignFiles, ListedEntry, ProjectFiles, ToolkitFiles } from '../../dist/toolkit/tools/app/ports.mjs';
 
-const onDisk = (Adapter) => (content) => {
+type Content = Record<string, string | Uint8Array>;
+type Made<Files> = { files: Files; cleanup: () => void };
+type Make<Files> = (content: Content) => Made<Files>;
+/** A DesignFiles, with the methods of the other ports that some of the adapters also have. */
+type Files = DesignFiles & Partial<Pick<ProjectFiles, 'readBytes' | 'writeBytes'> & PrivateFiles>;
+
+const onDisk = <Adapted,>(Adapter: new (root: string) => Adapted) => (content: Content) => {
   const root = mkdtempSync(join(tmpdir(), 'dezaign-files-'));
   for (const [path, text] of Object.entries(content)) {
     mkdirSync(join(root, path, '..'), { recursive: true });
@@ -24,18 +32,19 @@ const onDisk = (Adapter) => (content) => {
   }
   return { files: new Adapter(root), root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 };
-const inMemory = (Fake) => (content) => ({ files: new Fake(content), cleanup: () => {} });
+const inMemory = <Faked,>(Fake: new (content: Content) => Faked) => (content: Content) => ({ files: new Fake(content), cleanup: () => {} });
 
-const DESIGN_KINDS = [['the fake DesignFiles', inMemory(MemoryDesignFiles)], ['the adapter FsDesignFiles', onDisk(FsDesignFiles)]];
-const PROJECT_KINDS = [['the fake ProjectFiles', inMemory(MemoryProjectFiles)], ['the adapter FsProjectFiles', onDisk(FsProjectFiles)]];
+const DESIGN_KINDS: [string, Make<Files>][] = [['the fake DesignFiles', inMemory(MemoryDesignFiles)], ['the adapter FsDesignFiles', onDisk(FsDesignFiles)]];
+const PROJECT_KINDS: [string, Make<ProjectFiles & Partial<PrivateFiles>>][] = [['the fake ProjectFiles', inMemory(MemoryProjectFiles)], ['the adapter FsProjectFiles', onDisk(FsProjectFiles)]];
 
 const CONTENT = { 'a.txt': 'alpha', 'sub/b.txt': 'béta', 'sub/deep/c.txt': '﻿gamma' };
-const sorted = (entries) => [...entries].sort((x, y) => x.name.localeCompare(y.name));
-const REFUSED = ['/a.txt', 'sub//b.txt', 'sub/', '.', '..', 'sub/../a.txt', 'sub\\b.txt', './a.txt', `${'a/'.repeat(2047)}bbb`, undefined, null, 3];
+const sorted = (entries: ListedEntry[]) => [...entries].sort((x, y) => x.name.localeCompare(y.name));
+// the last three are no text at all: a path of a request is not always one
+const REFUSED = ['/a.txt', 'sub//b.txt', 'sub/', '.', '..', 'sub/../a.txt', 'sub\\b.txt', './a.txt', `${'a/'.repeat(2047)}bbb`, undefined, null, 3] as unknown as string[];
 
-function designContract(name, make) {
+function designContract(name: string, make: Make<DesignFiles>) {
   describe(name, () => {
-    const run = (title, body) => test(title, async () => {
+    const run = (title: string, body: (files: DesignFiles) => Promise<void>) => test(title, async () => {
       const made = make(CONTENT);
       try {
         await body(made.files);
@@ -106,9 +115,9 @@ function designContract(name, make) {
       const made = make(CONTENT);
       try {
         const calls = [
-          (path) => made.files.read(path), (path) => made.files.write(path, 'x'), (path) => made.files.makeFolder(path), (path) => made.files.list(path),
-          (path) => made.files.kind(path), (path) => made.files.removeFile(path), (path) => made.files.removeFolder(path),
-          (path) => made.files.move(path, 'z'), (path) => made.files.move('a.txt', path),
+          (path: string) => made.files.read(path), (path: string) => made.files.write(path, 'x'), (path: string) => made.files.makeFolder(path), (path: string) => made.files.list(path),
+          (path: string) => made.files.kind(path), (path: string) => made.files.removeFile(path), (path: string) => made.files.removeFolder(path),
+          (path: string) => made.files.move(path, 'z'), (path: string) => made.files.move('a.txt', path),
         ];
         for (const path of REFUSED) {
           for (const call of calls) await assert.rejects(call(path), { message: `Path not allowed: ${path}` });
@@ -121,9 +130,9 @@ function designContract(name, make) {
   });
 }
 
-function projectContract(name, make) {
+function projectContract(name: string, make: Make<ProjectFiles>) {
   describe(`${name}: bytes and the stricter answers`, () => {
-    const run = (title, body) => test(title, async () => {
+    const run = (title: string, body: (files: ProjectFiles) => Promise<void>) => test(title, async () => {
       const made = make(CONTENT);
       try {
         await body(made.files);
@@ -192,7 +201,7 @@ for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
 
   test(`${name}: readToEdit refuses bytes that are not UTF-8 text and keeps a UTF-8 byte order mark; read takes them all`, async () => {
     // [path, bytes, what read gives]
-    const refusedFiles = [
+    const refusedFiles: [string, Uint8Array, string][] = [
       ['broken.css', Uint8Array.of(0x61, 0xc3, 0x28), 'a\uFFFD('],
       ['windows-1252.css', Uint8Array.of(0x2f, 0x2a, 0x93, 0xe9, 0x94, 0x2a, 0x2f), '/*\uFFFD\uFFFD*/'],
       ['utf-16.css', Uint8Array.of(0xff, 0xfe, 0x61, 0x00), '\uFFFD\uFFFDa\u0000'],
@@ -214,15 +223,15 @@ for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
 test('the adapter keeps what the decoding failed with as the cause', async () => {
   const made = onDisk(FsDesignFiles)({ 'broken.css': Uint8Array.of(0xc3, 0x28) });
   try {
-    await assert.rejects(made.files.readToEdit('broken.css'), (error) => error.cause.code === 'ERR_ENCODING_INVALID_ENCODED_DATA');
+    await assert.rejects(made.files.readToEdit('broken.css'), (error) => ((error as Error).cause as NodeJS.ErrnoException).code === 'ERR_ENCODING_INVALID_ENCODED_DATA');
   } finally {
     made.cleanup();
   }
 });
 
-const TOOLKIT_KINDS = [
+const TOOLKIT_KINDS: [string, Make<ToolkitFiles>][] = [
   ['the fake ToolkitFiles', inMemory(MemoryToolkitFiles)],
-  ['the adapter readOnlyFiles', (content) => {
+  ['the adapter readOnlyFiles', (content: Content) => {
     const made = onDisk(FsDesignFiles)(content);
     return { ...made, files: readOnlyFiles(made.root) };
   }],
@@ -237,7 +246,7 @@ for (const [name, make] of TOOLKIT_KINDS) {
         assert.deepEqual([await files.read('a.txt'), await files.read('nope'), await files.read('sub'), await files.kind('sub'), await files.kind('a.txt/x')], ['alpha', null, null, 'folder', null]);
         assert.deepEqual([sorted(await files.list('sub')).map((entry) => entry.name), await files.list('nope'), await files.list('a.txt')], [['b.txt', 'deep'], [], []]);
         for (const path of REFUSED) {
-          for (const method of ['read', 'list', 'kind']) await assert.rejects(files[method](path), { message: `Path not allowed: ${path}` });
+          for (const method of ['read', 'list', 'kind'] as const) await assert.rejects(files[method](path), { message: `Path not allowed: ${path}` });
         }
         assert.deepEqual(['write', 'makeFolder', 'removeFile', 'removeFolder', 'move'].filter((method) => method in files), []);
       } finally {
@@ -250,7 +259,7 @@ for (const [name, make] of TOOLKIT_KINDS) {
 describe('what only the file system answers', () => {
   test('only "nothing there" is the fallback: a refused access is thrown', () => {
     const fallback = nothingThere('fallback');
-    assert.deepEqual([fallback({ code: 'ENOENT' }), fallback({ code: 'ENOTDIR' })], ['fallback', 'fallback']);
+    assert.deepEqual([fallback({ code: 'ENOENT' } as NodeJS.ErrnoException), fallback({ code: 'ENOTDIR' } as NodeJS.ErrnoException)], ['fallback', 'fallback']);
     for (const code of ['EACCES', 'EPERM']) {
       const error = Object.assign(new Error(code), { code });
       assert.throws(() => fallback(error), (thrown) => thrown === error);
@@ -261,7 +270,7 @@ describe('what only the file system answers', () => {
   test('another error rejects read, readToEdit, list, kind and readBytes: never a null nor an empty list', async () => {
     const made = onDisk(FsProjectFiles)(CONTENT);
     try {
-      for (const method of ['read', 'readToEdit', 'list', 'kind', 'readBytes']) await assert.rejects(made.files[method]('a\u0000b'), { code: 'ERR_INVALID_ARG_VALUE' }, method);
+      for (const method of ['read', 'readToEdit', 'list', 'kind', 'readBytes'] as const) await assert.rejects(made.files[method]('a\u0000b'), { code: 'ERR_INVALID_ARG_VALUE' }, method);
     } finally {
       made.cleanup();
     }
@@ -280,7 +289,7 @@ describe('what only the file system answers', () => {
 
   test('a comment added when the read of comments.json is refused fails and writes nothing', async () => {
     class Refused extends FsDesignFiles {
-      async readToEdit(path) {
+      async readToEdit(path: string) {
         if (path === 'comments.json') throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
         return super.readToEdit(path);
       }
@@ -298,14 +307,14 @@ describe('what only the file system answers', () => {
 
 describe('symbolic links', () => {
   // a junction on Windows (no special right needed), a symbolic link elsewhere
-  for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]]) {
+  for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]] as const) {
     test(`${name}: a link to the parent folder is listed as a file, walked once, and followed by read and kind`, async (context) => {
       const made = onDisk(Adapter)(CONTENT);
       try {
         try {
           symlinkSync(made.root, join(made.root, 'sub', 'loop'), 'junction');
         } catch (error) {
-          context.skip(`the system refuses to make a link: ${error.code}`);
+          context.skip(`the system refuses to make a link: ${(error as NodeJS.ErrnoException).code}`);
           return;
         }
         assert.deepEqual(sorted(await made.files.list('sub')), [{ name: 'b.txt', folder: false }, { name: 'deep', folder: true }, { name: 'loop', folder: false }]);
@@ -322,7 +331,7 @@ describe('symbolic links', () => {
 // The links of the fake (tests/app/helpers/linked-design-files.mts) against the adapters, so that the fake says what they do: a
 // broken link and a link that leads outside the design are nothing there, a link to a folder of the design is a folder.
 const LINKED = { 'kept/a.txt': 'alpha', 'other.txt': 'o' };
-const onDiskWithLinks = (Adapter) => () => {
+const onDiskWithLinks = <Adapted,>(Adapter: new (root: string) => Adapted) => () => {
   const made = onDisk(Adapter)(LINKED);
   const outside = mkdtempSync(join(tmpdir(), 'dezaign-outside-'));
   symlinkSync(join(made.root, 'kept'), join(made.root, 'to-folder'), 'junction');
@@ -335,7 +344,7 @@ const onDiskWithLinks = (Adapter) => () => {
     rmSync(outside, { recursive: true, force: true });
   } };
 };
-const LINK_KINDS = [
+const LINK_KINDS: [string, () => Made<Files>][] = [
   ['the fake DesignFiles', () => ({ files: new LinkedDesignFiles(LINKED, ['broken', 'leads-out'], ['to-folder']), cleanup: () => {} })],
   ['the adapter FsDesignFiles', onDiskWithLinks(FsDesignFiles)],
   ['the adapter FsProjectFiles', onDiskWithLinks(FsProjectFiles)],
@@ -348,7 +357,7 @@ for (const [name, make] of LINK_KINDS) {
       try {
         const { files } = made;
         assert.deepEqual(sorted(await files.list('')), [{ name: 'broken', folder: false }, { name: 'kept', folder: true }, { name: 'leads-out', folder: false }, { name: 'other.txt', folder: false }, { name: 'to-folder', folder: false }]);
-        const seen = [];
+        const seen: unknown[][] = [];
         for (const path of ['broken', 'leads-out', 'to-folder']) seen.push([path, await files.kind(path), await files.read(path), await files.readToEdit(path)]);
         assert.deepEqual(seen, [['broken', null, null, null], ['leads-out', null, null, null], ['to-folder', 'folder', null, null]]);
       } finally {
@@ -359,7 +368,7 @@ for (const [name, make] of LINK_KINDS) {
 }
 
 describe('broken links', () => {
-  for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]]) {
+  for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]] as const) {
     test(`${name}: removeFile removes a broken link, which kind does not see`, async (context) => {
       const made = onDisk(Adapter)(CONTENT);
       try {
@@ -367,7 +376,7 @@ describe('broken links', () => {
         try {
           symlinkSync(join(made.root, 'gone'), join(made.root, 'link'), 'junction');
         } catch (error) {
-          context.skip(`the system refuses to make a link: ${error.code}`);
+          context.skip(`the system refuses to make a link: ${(error as NodeJS.ErrnoException).code}`);
           return;
         }
         rmSync(join(made.root, 'gone'), { recursive: true });
@@ -385,7 +394,7 @@ describe('broken links', () => {
 
 // Git's own folder and the writes through a link: what the fakes refuse is what the adapters refuse (CR-16).
 const GIT_CONTENT = { 'a.txt': 'alpha', '.git/config': 'secret', 'sub/.GIT/x': 'x' };
-const refusal = (path) => ({ message: `Path not allowed: ${path}` });
+const refusal = (path: string) => ({ message: `Path not allowed: ${path}` });
 for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
   describe(`${name}: git's own folder`, () => {
     test('nothing is there to read, and nothing is written, removed or moved in it', async () => {
@@ -413,7 +422,7 @@ for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
 
 for (const [name, make] of LINK_KINDS) {
   describe(`${name}: writing and removing through the links`, () => {
-    const using = (body) => async () => {
+    const using = (body: (files: Files) => Promise<void>) => async () => {
       const made = make();
       try {
         await body(made.files);
@@ -421,7 +430,7 @@ for (const [name, make] of LINK_KINDS) {
         made.cleanup();
       }
     };
-    const names = async (files) => sorted(await files.list('')).map((entry) => entry.name);
+    const names = async (files: DesignFiles) => sorted(await files.list('')).map((entry) => entry.name);
 
     test('write and makeFolder are refused at and below a link that is broken or leads outside', using(async (files) => {
       for (const path of ['broken', 'broken/x', 'leads-out/x']) {
@@ -465,7 +474,8 @@ test('a name the system cannot hold: nothing to read, and a write fails', async 
 });
 
 // -- the PrivateFiles port (app/deliver/ports.mts): the fake of the delivery's world, which writes into its design, and the adapter
-const PRIVATE_KINDS = [
+type PrivateWorld = { privateFiles: PrivateFiles; files: Pick<DesignFiles, 'read'>; cleanup: () => void };
+const PRIVATE_KINDS: [string, () => PrivateWorld][] = [
   ['the fake PrivateFiles', () => {
     const world = deliverWorld({ design: { 'a.txt': 'alpha', 'sub/b.txt': 'beta' } });
     return { privateFiles: world.privateFiles, files: world.design, cleanup: () => {} };
@@ -477,7 +487,7 @@ const PRIVATE_KINDS = [
 ];
 for (const [name, make] of PRIVATE_KINDS) {
   describe(name, () => {
-    const run = (title, body) => test(title, async () => {
+    const run = (title: string, body: (made: PrivateWorld) => Promise<void>) => test(title, async () => {
       const made = make();
       try {
         await body(made);
@@ -505,7 +515,7 @@ for (const [name, make] of PRIVATE_KINDS) {
 }
 
 describe('a private file on the file system', () => {
-  const using = (body) => async () => {
+  const using = (body: (made: { files: FsProjectFiles; root: string }) => Promise<void>) => async () => {
     const made = onDisk(FsProjectFiles)({ 'sub/b.txt': 'beta' });
     try {
       await body(made);

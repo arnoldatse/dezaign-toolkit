@@ -1,7 +1,7 @@
 // Symbolic links of a design or of a clone, which may come from other people: nothing outside the folder is read, written or
 // served through one. The links are junctions on Windows (no special right needed), symbolic links elsewhere. Every refused
 // case has a target that exists and would be read or written without the guard (CR-26).
-import test, { describe } from 'node:test';
+import test, { describe, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -17,9 +17,9 @@ import { FsProjectFiles } from '../../dist/toolkit/tools/details/fs/project-file
 import { FsScreenshots } from '../../dist/toolkit/tools/details/fs/screenshots.mjs';
 import { FsTempFolders } from '../../dist/toolkit/tools/details/fs/temp-folders.mjs';
 
-const link = (target, path) => symlinkSync(target, path, 'junction');
+const link = (target: string, path: string) => symlinkSync(target, path, 'junction');
 
-function put(folder, files) {
+function put(folder: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
@@ -43,7 +43,11 @@ function world() {
   return { base, root, outside, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }
 
-const using = (body) => async (context) => {
+type World = ReturnType<typeof world>;
+/** An adapter of the file ports, with the methods only `FsProjectFiles` has. */
+type Adapter = new (root: string, options?: { followLinks?: boolean }) => FsDesignFiles & Partial<Pick<FsProjectFiles, 'readBytes' | 'writeBytes' | 'writePrivate'>>;
+
+const using = (body: (made: World, context: TestContext) => Promise<void>) => async (context: TestContext) => {
   const made = world();
   try {
     await body(made, context);
@@ -52,7 +56,7 @@ const using = (body) => async (context) => {
   }
 };
 
-const refused = (path) => ({ message: `Path not allowed: ${path}` });
+const refused = (path: string) => ({ message: `Path not allowed: ${path}` });
 // what leads outside or nowhere: through the folder, a broken link, a loop
 const NOWHERE = ['out/secret.txt', 'broken', 'broken/x', 'loop', 'loop/x'];
 
@@ -66,10 +70,10 @@ describe('where a link leads', () => {
   }));
 
   test('segmentsBetween: only below the root, on the paths of Windows (another drive, a share) and of the others', () => {
-    const win = (root, real) => segmentsBetween(root, real, path.win32);
+    const win = (root: string, real: string) => segmentsBetween(root, real, path.win32);
     assert.deepEqual([win('C:\\root', 'C:\\root\\a\\b'), win('C:\\root', 'c:\\ROOT'), win('C:\\root', 'C:\\root\\..notes')], [['a', 'b'], [''], ['..notes']]);
     for (const real of ['D:\\x\\y', '\\\\host\\share\\x', 'C:\\root-2\\a', 'C:\\', 'C:\\other']) assert.equal(win('C:\\root', real), null, real);
-    const posix = (real) => segmentsBetween('/srv/root', real, path.posix);
+    const posix = (real: string) => segmentsBetween('/srv/root', real, path.posix);
     assert.deepEqual([posix('/srv/root/a'), posix('/srv/root'), posix('/srv/root/..a')], [['a'], [''], ['..a']]);
     for (const real of ['/srv', '/srv/root-2', '/etc/passwd']) assert.equal(posix(real), null, real);
   });
@@ -85,14 +89,15 @@ describe('where a link leads', () => {
     mkdirSync(join(base, 'root-2'));
     link(join(base, 'root-2'), join(root, 'sibling'));
     link(base, join(root, 'up'));
-    const answers = async (asked) => [await leadsOutside(root, join(root, asked)), await mayReach(root, join(root, asked))];
+    const answers = async (asked: string) => [await leadsOutside(root, join(root, asked)), await mayReach(root, join(root, asked))];
     for (const asked of ['', 'a.txt', '..notes', 'in/b.txt', 'new/x']) assert.deepEqual(await answers(asked), [false, true], asked);
     for (const asked of [...NOWHERE, 'out', 'sibling', 'up']) assert.deepEqual(await answers(asked), [true, false], asked);
     for (const asked of ['.git', '.git/config', 'gitlink/config', '.GIT/x', 'git~1']) assert.deepEqual(await answers(asked), [false, false], asked);
   }));
 });
 
-for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]]) {
+// `as`: each adapter is typed with the methods only one of them has
+for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]] as [string, Adapter][]) {
   describe(`${name} and links`, () => {
     test('read, kind and list: nothing there for what leads outside or nowhere', using(async ({ root }) => {
       const files = new Adapter(root);
@@ -227,7 +232,7 @@ describe('the bytes, the times and the pictures', () => {
     try {
       symlinkSync(join(root, 'a.txt'), join(root, 'to-file'), 'file');
     } catch (error) {
-      return context.skip(`the system refuses to make a link to a file: ${error.code}`);
+      return context.skip(`the system refuses to make a link to a file: ${(error as NodeJS.ErrnoException).code}`);
     }
     await assert.rejects(new FsProjectFiles(root).writePrivate('to-file', 'secret'), refused('to-file'));
     assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'alpha');
@@ -242,7 +247,7 @@ describe('the bytes, the times and the pictures', () => {
 // a file whose folder cannot be searched: realpath is refused, and the refusal names the target outside
 describe('a link to what cannot be read', () => {
   const DENIED = ['deep', 'deep/x'];
-  const asRefused = async (root, outside) => {
+  const asRefused = async (root: string, outside: string) => {
     const files = new FsProjectFiles(root);
     for (const asked of DENIED) {
       assert.deepEqual([asked, await files.read(asked), await files.readToEdit(asked), await files.kind(asked), await files.list(asked)], [asked, null, null, null, []]);
@@ -255,7 +260,8 @@ describe('a link to what cannot be read', () => {
   };
 
   test('is nothing there and refused to write, without naming the target (no right to search its folder)', { skip: process.platform === 'win32' && 'needs POSIX rights' }, async (context) => {
-    if (process.getuid() === 0) return context.skip('root searches every folder');
+    // `!`: the test is skipped on Windows, and POSIX has user ids
+    if (process.getuid!() === 0) return context.skip('root searches every folder');
     const made = world();
     const denied = join(made.outside, 'denied');
     try {
@@ -313,14 +319,15 @@ describe('the temporary folder of a clone', () => {
 describe('saving the credentials when a link leads outside', () => {
   const ORIGIN = 'https://git.example.test';
   // a file where the system links files; Windows makes a junction, to a folder
-  const target = (outside) => join(outside, process.platform === 'win32' ? 'folder' : 'secret.txt');
+  const target = (outside: string) => join(outside, process.platform === 'win32' ? 'folder' : 'secret.txt');
 
-  async function saving(root, ignored) {
+  async function saving(root: string, ignored: number) {
     const design = new FsProjectFiles(root);
     const output = new RecordingOutput();
     const runner = new FakeProcessRunner((call) => {
       if (call.args.includes('check-ignore')) return { status: ignored };
-      if (call.args.includes('push') && !call.env.DEZAIGN_GIT_PASSWORD) return { status: 128, stderr: `fatal: could not read Username for '${ORIGIN}': terminal prompts disabled\n` };
+      // `!`: the sign-in gives every push its environment
+      if (call.args.includes('push') && !call.env!.DEZAIGN_GIT_PASSWORD) return { status: 128, stderr: `fatal: could not read Username for '${ORIGIN}': terminal prompts disabled\n` };
       return { status: 0 };
     });
     const signIn = new GitSignIn({ design, privateFiles: design, runner, prompt: new ScriptedPrompt(['t', 'tok-invented-9', 'y']), output });
@@ -355,14 +362,14 @@ describe('saving the credentials when a link leads outside', () => {
 // the file where the system makes one.
 describe('a link with a public name to a private file', () => {
   const SECRET = 'invented-secret';
-  const ADAPTERS = [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]];
+  const ADAPTERS: [string, Adapter][] = [['FsDesignFiles', FsDesignFiles], ['FsProjectFiles', FsProjectFiles]];
   const privateWorld = () => {
     const root = mkdtempSync(join(tmpdir(), 'dezaign-private-'));
     put(root, { 'a.txt': 'alpha', '.dezaign-credentials': SECRET, '.dezaign-dir/inner.txt': SECRET });
     link(join(root, '.dezaign-dir'), join(root, 'open'));
     return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
   };
-  const inWorld = (body) => async (context) => {
+  const inWorld = (body: (made: { root: string }, context: TestContext) => Promise<void>) => async (context: TestContext) => {
     const made = privateWorld();
     try {
       await body(made, context);
@@ -370,7 +377,7 @@ describe('a link with a public name to a private file', () => {
       made.cleanup();
     }
   };
-  const untouched = (root) => assert.deepEqual([readFileSync(join(root, '.dezaign-dir', 'inner.txt'), 'utf8'), readFileSync(join(root, '.dezaign-credentials'), 'utf8'), readFileSync(join(root, 'a.txt'), 'utf8')], [SECRET, SECRET, 'alpha']);
+  const untouched = (root: string) => assert.deepEqual([readFileSync(join(root, '.dezaign-dir', 'inner.txt'), 'utf8'), readFileSync(join(root, '.dezaign-credentials'), 'utf8'), readFileSync(join(root, 'a.txt'), 'utf8')], [SECRET, SECRET, 'alpha']);
 
   for (const [name, Adapter] of ADAPTERS) {
     test(`${name}: through a linked folder nothing is there to read, by any method`, inWorld(async ({ root }) => {
@@ -382,8 +389,9 @@ describe('a link with a public name to a private file', () => {
 
     test(`${name}: through a linked folder nothing is written, removed or moved`, inWorld(async ({ root }) => {
       const files = new Adapter(root);
-      const writes = [() => files.write('open/inner.txt', 'x'), () => files.makeFolder('open/made')];
-      if (files.writeBytes) writes.push(() => files.writeBytes('open/inner.txt', Uint8Array.of(1)), () => files.writePrivate('open/inner.txt', 'x'));
+      const writes: (() => Promise<unknown>)[] = [() => files.write('open/inner.txt', 'x'), () => files.makeFolder('open/made')];
+      // `!` (both): the adapter that has `writeBytes` has `writePrivate` too, and each call is made once it was found
+      if (files.writeBytes) writes.push(() => files.writeBytes!('open/inner.txt', Uint8Array.of(1)), () => files.writePrivate!('open/inner.txt', 'x'));
       for (const call of writes) await assert.rejects(call(), /^Error: Path not allowed: open\//);
       await assert.rejects(files.removeFile('open/inner.txt'), refused('open/inner.txt'));
       await assert.rejects(files.removeFolder('open/inner.txt'), refused('open/inner.txt'));
@@ -398,7 +406,7 @@ describe('a link with a public name to a private file', () => {
       try {
         symlinkSync(join(root, '.dezaign-credentials'), join(root, 'pub.json'), 'file');
       } catch (error) {
-        return context.skip(`the system refuses to make a link to a file: ${error.code}`);
+        return context.skip(`the system refuses to make a link to a file: ${(error as NodeJS.ErrnoException).code}`);
       }
       const files = new Adapter(root);
       assert.deepEqual([await files.read('pub.json'), await files.readToEdit('pub.json'), await files.kind('pub.json'), await files.list('pub.json')], [null, null, null, []]);

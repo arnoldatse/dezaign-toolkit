@@ -21,6 +21,16 @@ import { runWireframes } from '../../dist/toolkit/tools/details/cli/wireframes.m
 import { composeAnchors } from '../../dist/toolkit/tools/details/composition-browser.mjs';
 import { repositoryRoot } from '../../dist/toolkit/tools/details/composition-commands.mjs';
 import { MemoryOutput } from '../app/helpers/fake-browser.mts';
+import type { BrowserType } from 'playwright-core';
+import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
+import type { Comment } from '../../dist/toolkit/tools/core/comments.mjs';
+import type { CheckAnchorsUseCase, ComputeAnchorUseCase } from '../../dist/toolkit/tools/app/anchors/use-cases.mjs';
+import type { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
+import type { Output, ProcessRunner } from '../../dist/toolkit/tools/app/ports.mjs';
+import type { CommentsCommandInput } from '../../dist/toolkit/tools/details/cli/comments.mjs';
+import type { DeliverCommandInput } from '../../dist/toolkit/tools/details/cli/deliver.mjs';
+import type { WireframesCommandInput } from '../../dist/toolkit/tools/details/cli/wireframes.mjs';
+import type { AnchorUseCases } from '../../dist/toolkit/tools/details/composition-browser.mjs';
 import { CheckCommentAnchorsUseCase, ReanchorCommentUseCase } from '../../dist/toolkit/tools/app/comments/use-cases.mjs';
 import { withCleanup } from '../../dist/toolkit/tools/app/shared/cleanup.mjs';
 import { composeDesign } from '../../dist/toolkit/tools/details/composition.mjs';
@@ -31,7 +41,11 @@ const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DIST = join(ROOT, 'dist');
 const toolkit = join(DIST, 'toolkit');
 
-async function withDesign(work, source) {
+type CommentsFile = { comments: Comment[] };
+type Compose = NonNullable<DeliverCommandInput['compose']>;
+type Manifest = { name: string; devDependencies: Record<string, string> };
+
+async function withDesign<Result>(work: (dir: string, output: MemoryOutput) => Result | Promise<Result>, source?: string) {
   const copy = makeDesignCopy(source);
   try {
     return await work(copy.dir, new MemoryOutput());
@@ -39,13 +53,14 @@ async function withDesign(work, source) {
     copy.cleanup();
   }
 }
-const comment = (id, status, on = '2000-01-02') => ({ id, status, page: '/pages/home/', state: 'default', lang: 'en', anchor: { selector: 'h1', text: 'Home' }, body: `body ${id}`, createdOn: '2000-01-01', history: [{ on, by: 'x', status, note: '' }] });
-const writeComments = (dir, list) => writeFileSync(join(dir, 'comments.json'), JSON.stringify({ comments: list }));
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+// only what these tests read of a comment
+const comment = (id: string, status: string, on = '2000-01-02') => ({ id, status, page: '/pages/home/', state: 'default', lang: 'en', anchor: { selector: 'h1', text: 'Home' }, body: `body ${id}`, createdOn: '2000-01-01', history: [{ on, by: 'x', status, note: '' }] }) as Comment;
+const writeComments = (dir: string, list: Comment[]) => writeFileSync(join(dir, 'comments.json'), JSON.stringify({ comments: list }));
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
 describe('the failure of a command', () => {
   test('a design error is a plain Error with its message, any other error as it is', async () => {
-    const plain = await failureOf('/c', new DesignError('x', 'said'));
+    const plain = await failureOf('/c', new DesignError('x', 'said')) as Error;
     assert.deepEqual([plain.constructor, plain.message], [Error, 'said']);
     const defect = new TypeError('broken');
     assert.equal(await failureOf('/c', defect), defect);
@@ -53,13 +68,13 @@ describe('the failure of a command', () => {
 
   test('a missing file is the system\'s error on its absolute path', async () => {
     const failure = await failureOf(join(ROOT, 'content'), fileMissingError('ui/nope.json'));
-    assert.match(failure.message, /^ENOENT: no such file or directory, open '.*nope\.json'$/);
+    assert.match((failure as Error).message, /^ENOENT: no such file or directory, open '.*nope\.json'$/);
   });
 
   test('an AggregateError (work and clean-up failed) is the error of the work', async () => {
     const both = new AggregateError([new DesignError('x', 'work'), new Error('clean-up')], 'work');
-    assert.equal(workError(both).message, 'work');
-    assert.equal((await failureOf('/c', both)).message, 'work');
+    assert.equal((workError(both) as Error).message, 'work');
+    assert.equal((await failureOf('/c', both) as Error).message, 'work');
   });
 
   test('the error of the work is found under nested AggregateErrors, and each further one is said once', async () => {
@@ -67,12 +82,12 @@ describe('the failure of a command', () => {
     const inner = new AggregateError([work, new Error('page')], 'work');
     const outer = new AggregateError([inner, new Error('server')], 'work');
     assert.equal(workError(outer), work);
-    const lines = [];
+    const lines: string[] = [];
     await assert.rejects(runCommand('/c', async () => {
       throw outer;
     }, (line) => lines.push(line)), { name: 'Error', message: 'work' });
     assert.deepEqual(lines, ['clean-up also failed: page', 'clean-up also failed: server']);
-    const none = [];
+    const none: string[] = [];
     await assert.rejects(runCommand('/c', async () => {
       throw work;
     }, (line) => none.push(line)), { message: 'work' });
@@ -81,8 +96,8 @@ describe('the failure of a command', () => {
 
   test('with no writer given, each further error is a line of the standard error', async (context) => {
     const both = new AggregateError([new AggregateError([new DesignError('x', 'work'), new Error('page')], 'work'), new Error('server')], 'work');
-    const written = [];
-    const stderr = context.mock.method(process.stderr, 'write', (text) => written.push(text));
+    const written: string[] = [];
+    const stderr = context.mock.method(process.stderr, 'write', (text: string) => written.push(text));
     const failure = await runCommand('/c', async () => {
       throw both;
     }).catch((error) => error);
@@ -116,13 +131,14 @@ describe('check, status, migrate', () => {
 
   test('migrate says what moved', () => withDesign(async (dir, output) => {
     assert.equal(await runMigrate({ content: dir, toolkit, output, args: [] }), 0);
-    assert.match(output.lines[0], /^Moved: pages, tokens/);
+    // `!`: a migration that moves says it
+    assert.match(output.lines[0]!, /^Moved: pages, tokens/);
     assert.equal(existsSync(join(dir, 'ui', 'pages', 'home', 'page.md')), true);
   }, join(FIXTURES, 'old-layout')));
 
   const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
 
-  const stayed = (dir) => [existsSync(join(dir, 'pages', 'home', 'page.md')), existsSync(join(dir, 'ui'))];
+  const stayed = (dir: string) => [existsSync(join(dir, 'pages', 'home', 'page.md')), existsSync(join(dir, 'ui'))];
 
   test('migrate --dry-run, or npm\'s own option, says what would move and moves nothing', () => withDesign(async (dir, output) => {
     assert.equal(await runMigrate({ content: dir, toolkit, output, args: ['--dry-run'] }), 0);
@@ -167,13 +183,14 @@ describe('check, status, migrate', () => {
 });
 
 describe('comments', () => {
-  const run = (dir, output, args, anchors) => runComments({ content: dir, toolkit, args, output, ...(anchors ? { anchors } : {}) });
+  const run = (dir: string, output: MemoryOutput, args: string[], anchors?: CommentsCommandInput['anchors']) => runComments({ content: dir, toolkit, args, output, ...(anchors ? { anchors } : {}) });
 
   test('the open ones by default, all, and the cleaning advice', () => withDesign(async (dir, output) => {
     writeComments(dir, [comment('C-001', 'open'), comment('C-002', 'done')]);
     await run(dir, output, []);
     assert.equal(output.lines[0], '1 open comment(s)');
-    assert.match(output.lines.at(-1), /^\n1 comment\(s\) done/);
+    // `!`: the review says at least the number of comments
+    assert.match(output.lines.at(-1)!, /^\n1 comment\(s\) done/);
     const all = new MemoryOutput();
     await run(dir, all, ['all']);
     assert.equal(all.lines[0], '2 comment(s)');
@@ -184,7 +201,8 @@ describe('comments', () => {
     await run(dir, output, ['resolve', 'C-001', 'did', 'it']);
     await run(dir, output, ['reopen', 'C-001']);
     assert.deepEqual(output.lines, ['C-001 is now resolved', 'C-001 is now open']);
-    const { history } = readJson(join(dir, 'comments.json')).comments[0];
+    // `!`: the one comment written above
+    const { history } = (readJson(join(dir, 'comments.json')) as CommentsFile).comments[0]!;
     assert.deepEqual(history.slice(1).map(({ by, note }) => [by, note]), [['agent', 'did it'], ['Your name', '']]);
   }));
 
@@ -198,29 +216,32 @@ describe('comments', () => {
 
   test('check and anchor use the pages: lost, changed and moved', () => withDesign(async (dir, output) => {
     writeComments(dir, [comment('C-001', 'open'), comment('C-002', 'open')]);
-    const seen = { check: [], compute: [] };
-    const checkAnchors = { execute: async ({ comments }) => (seen.check.push(comments.map(({ id }) => id)), [{ comment: comments[0], problem: 'lost' }, { comment: comments[1], problem: 'changed', now: 'New' }]) };
-    const computeAnchor = { execute: async (input) => (seen.compute.push([input.comment.id, input.selector]), { selector: input.selector, text: 'T'.repeat(70) }) };
+    const seen: { check: string[][]; compute: string[][] } = { check: [], compute: [] };
+    const checkAnchors = { execute: async ({ comments }) => (seen.check.push(comments.map(({ id }) => id)), [{ comment: comments[0], problem: 'lost' }, { comment: comments[1], problem: 'changed', now: 'New' }]) } as CheckAnchorsUseCase;
+    const computeAnchor = { execute: async (input) => (seen.compute.push([(input.comment as Comment).id, input.selector]), { selector: input.selector, text: 'T'.repeat(70) }) } as ComputeAnchorUseCase;
     const anchors = async () => {
       const { listComments, moveCommentAnchor } = await composeDesign({ content: dir, toolkit });
       return {
         checkCommentAnchors: new CheckCommentAnchorsUseCase({ listComments, checkAnchors }),
         reanchorComment: new ReanchorCommentUseCase({ listComments, computeAnchor, moveCommentAnchor }),
-      };
+      } as AnchorUseCases;
     };
     await run(dir, output, ['check'], anchors);
     assert.equal(output.lines[0], '2 comment(s) to re-anchor (npm run comments -- anchor C-00x "<css selector>"):');
-    assert.match(output.lines[1], /\n {2}LOST: no element at this place any more$/);
-    assert.match(output.lines[2], /\n {2}CHANGED: the element there now reads "New"$/);
+    // `!` (both): the two problems above are listed after the header
+    assert.match(output.lines[1]!, /\n {2}LOST: no element at this place any more$/);
+    assert.match(output.lines[2]!, /\n {2}CHANGED: the element there now reads "New"$/);
     const moved = new MemoryOutput();
     await run(dir, moved, ['anchor', 'C-001', '.a', 'why', 'now'], anchors);
     assert.deepEqual(moved.lines, [`C-001 now points at .a ("${'T'.repeat(60)}")`]);
     assert.deepEqual(seen, { check: [['C-001', 'C-002']], compute: [['C-001', '.a']] });
-    const [first] = readJson(join(dir, 'comments.json')).comments;
-    assert.deepEqual([first.anchor.selector, first.origin.selector], ['.a', 'h1']);
-    assert.match(first.history.at(-1).note, /; why now$/);
+    const [first] = (readJson(join(dir, 'comments.json')) as CommentsFile).comments;
+    // `!` (all): the first comment was just moved, which keeps where it was and adds to its history
+    assert.deepEqual([first!.anchor.selector, first!.origin!.selector], ['.a', 'h1']);
+    assert.match(first!.history.at(-1)!.note, /; why now$/);
     const fine = new MemoryOutput();
-    await run(dir, fine, ['check'], async () => ({ checkCommentAnchors: { execute: async () => [] } }));
+    // only the use case `check` calls is there, and its `execute` alone
+    await run(dir, fine, ['check'], async () => ({ checkCommentAnchors: { execute: async () => [] } }) as unknown as AnchorUseCases);
     assert.deepEqual(fine.lines, ['Every comment still points at its element.']);
   }));
 
@@ -228,7 +249,7 @@ describe('comments', () => {
     // ten days old, away from both ages asked (7 and 30): each age gives another result
     const tenDaysAgo = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
     const all = [comment('C-001', 'done'), comment('C-002', 'open'), comment('C-003', 'done', tenDaysAgo)];
-    const ids = () => readJson(join(dir, 'comments.json')).comments.map(({ id }) => id);
+    const ids = () => (readJson(join(dir, 'comments.json')) as CommentsFile).comments.map(({ id }) => id);
     writeComments(dir, all);
     await run(dir, output, ['clean']);
     assert.deepEqual(output.lines, ['1 comment(s) done more than 30 days ago (add --yes to delete them, only after the design owner said yes)', '  C-001 · done 2000-01-02 · /pages/home/ · body C-001']);
@@ -248,13 +269,14 @@ describe('comments', () => {
   }));
 
   test('the anchors of a design are wired with a browser and a server', () => withDesign(async (dir) => {
-    const events = [];
+    const events: string[] = [];
+    // only what the anchors check calls of playwright's chromium
     const chromium = {
       launch: async () => {
         events.push('launch');
-        return { close: async () => events.push('close'), newPage: async () => ({ goto: async (url) => events.push(url.replace(/:\d+/, ':0')), waitForSelector: async () => {}, evaluate: async () => null, close: async () => {} }) };
+        return { close: async () => events.push('close'), newPage: async () => ({ goto: async (url: string) => events.push(url.replace(/:\d+/, ':0')), waitForSelector: async () => {}, evaluate: async () => null, close: async () => {} }) };
       },
-    };
+    } as unknown as BrowserType;
     const { checkAnchors } = await composeAnchors({ content: dir, toolkit, environment: {}, chromium });
     const problems = await checkAnchors.execute({ comments: [comment('C-001', 'open')] });
     assert.deepEqual(problems.map(({ problem }) => problem), ['lost']);
@@ -265,29 +287,30 @@ describe('comments', () => {
 describe('the compiler of the commands that drive a browser', () => {
   const programs = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
   // the program's handle may be closed a little after its end
-  async function none(before) {
+  async function none(before: number) {
     for (let time = 0; time < 100 && programs() > before; time += 1) await new Promise((done) => setTimeout(done, 20));
     return programs() === before;
   }
   /** A browser whose pages ask the server for a script compiled from TypeScript, as a page of the design would. */
-  function askingChromium(asked) {
+  function askingChromium(asked: string[]) {
     const page = () => ({
       on() {},
-      goto: async (url) => asked.push(await (await fetch(new URL('/pages/home/helper.js', url))).text()),
+      goto: async (url: string) => asked.push(await (await fetch(new URL('/pages/home/helper.js', url))).text()),
       waitForSelector: async () => {},
       // the anchor of a selector (computeAnchor gives a text); nothing for the rest
-      evaluate: async (fn, argument) => (typeof argument === 'string' ? { selector: argument } : null),
+      evaluate: async (fn: unknown, argument: unknown) => (typeof argument === 'string' ? { selector: argument } : null),
       screenshot: async () => Buffer.from([1]),
       close: async () => {},
     });
     const context = { newPage: async () => page(), close: async () => {} };
-    return { launch: async () => ({ newPage: async () => page(), newContext: async () => context, close: async () => {} }) };
+    // only what the commands call of playwright's chromium
+    return { launch: async () => ({ newPage: async () => page(), newContext: async () => context, close: async () => {} }) } as unknown as BrowserType;
   }
-  const typed = (dir) => writeFileSync(join(dir, 'ui', 'pages', 'home', 'helper.ts'), 'export const a: number = 1;\n');
+  const typed = (dir: string) => writeFileSync(join(dir, 'ui', 'pages', 'home', 'helper.ts'), 'export const a: number = 1;\n');
 
   test('the anchors check leaves no program running', () => withDesign(async (dir) => {
     typed(dir);
-    const asked = [];
+    const asked: string[] = [];
     const before = programs();
     const { checkAnchors } = await composeAnchors({ content: dir, toolkit, environment: {}, chromium: askingChromium(asked) });
     await checkAnchors.execute({ comments: [comment('C-001', 'open')] });
@@ -297,7 +320,7 @@ describe('the compiler of the commands that drive a browser', () => {
 
   test('two sessions of one composition both get the compiled script, and leave no program running', () => withDesign(async (dir) => {
     typed(dir);
-    const asked = [];
+    const asked: string[] = [];
     const before = programs();
     const { checkAnchors, computeAnchor } = await composeAnchors({ content: dir, toolkit, environment: {}, chromium: askingChromium(asked) });
     await checkAnchors.execute({ comments: [comment('C-001', 'open')] });
@@ -309,7 +332,7 @@ describe('the compiler of the commands that drive a browser', () => {
   test('shoot leaves no program running', () => withDesign(async (dir, output) => {
     typed(dir);
     writeFileSync(join(dir, 'ui', 'pages', 'home', 'screens.json'), '[{ "name": "default", "viewports": ["mobile"] }]');
-    const asked = [];
+    const asked: string[] = [];
     const before = programs();
     await runShoot({ content: dir, toolkit, designDir: 'design', args: ['pages/home', '--lang', 'en'], output, chromium: askingChromium(asked), environment: {} });
     assert.deepEqual(asked, ['export const a = 1;\n']);
@@ -319,12 +342,13 @@ describe('the compiler of the commands that drive a browser', () => {
 
 describe('wireframes, diagrams, documents', () => {
   test('wireframes: the list, one, the images again', () => withDesign(async (dir, output) => {
-    const run = (args, out) => runWireframes({ content: dir, toolkit, designDir: 'design', args, output: out });
+    const run = (args: string[], out: MemoryOutput) => runWireframes({ content: dir, toolkit, designDir: 'design', args, output: out });
     await run([], output);
     assert.equal(output.lines.at(-1), '\nDetails: npm run wireframes -- <id>');
     const one = new MemoryOutput();
     await run(['home'], one);
-    assert.match(one.lines[0], /^Wireframe home:/);
+    // `!`: a wireframe that is there is described
+    assert.match(one.lines[0]!, /^Wireframe home:/);
     writeFileSync(join(dir, 'ui', 'wireframes', 'home.svg'), 'stale');
     const svg = new MemoryOutput();
     await run(['svg'], svg);
@@ -337,12 +361,13 @@ describe('wireframes, diagrams, documents', () => {
   }));
 
   test('diagrams: the list, one, the shapes, the images again', () => withDesign(async (dir, output) => {
-    const run = (args, out) => runDiagrams({ content: dir, toolkit, designDir: 'design', args, output: out });
+    const run = (args: string[], out: MemoryOutput) => runDiagrams({ content: dir, toolkit, designDir: 'design', args, output: out });
     await run([], output);
     assert.equal(output.lines.at(-1), '\nDetails: npm run diagrams -- <id>');
     const one = new MemoryOutput();
     await run(['overview'], one);
-    assert.match(one.lines.at(-1), /^\nFiles: design\/architecture\/diagrams\/overview\.json/);
+    // `!`: a diagram that is there is described
+    assert.match(one.lines.at(-1)!, /^\nFiles: design\/architecture\/diagrams\/overview\.json/);
     const shapes = new MemoryOutput();
     mkdirSync(join(dir, 'architecture', 'shapes'), { recursive: true });
     writeFileSync(join(dir, 'architecture', 'shapes', 'mine.svg'), readFileSync(join(toolkit, 'shapes', 'rect.svg')));
@@ -374,7 +399,8 @@ describe('wireframes, diagrams, documents', () => {
 
 test('shoot takes the pictures of the targets through the browser', () => withDesign(async (dir, output) => {
   const context = { newPage: async () => ({ setContent: async () => {}, locator: () => ({ screenshot: async () => Buffer.from('png') }) }), close: async () => {} };
-  const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };
+  // only what the shoot of a wireframe calls of playwright's chromium
+  const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) } as unknown as BrowserType;
   assert.equal(await runShoot({ content: dir, toolkit, designDir: 'design', args: ['wireframes/home'], output, chromium, environment: {} }), 0);
   assert.deepEqual(output.lines, ['1 screenshot(s) in design/ui/screenshots/ and design/architecture/screenshots/']);
   assert.equal(readFileSync(join(dir, 'ui', 'screenshots', 'wireframes', 'home.png'), 'utf8'), 'png');
@@ -382,9 +408,10 @@ test('shoot takes the pictures of the targets through the browser', () => withDe
 
 test('shoot: a refused argument is one line and the exit code 1, with no browser started', () => withDesign(async (dir, output) => {
   const errors = new MemoryOutput();
-  const launched = [];
-  const chromium = { launch: async (options) => { launched.push(options); throw new Error('no browser here'); } };
-  const cases = [
+  const launched: unknown[] = [];
+  // only the launch is there: it must not be called
+  const chromium = { launch: async (options: unknown) => { launched.push(options); throw new Error('no browser here'); } } as unknown as BrowserType;
+  const cases: [string[], string][] = [
     [['--foo'], 'shoot: unknown argument "--foo" (options: --lang <code>, --viewport <name>)'],
     [['pages/home', '--lang'], 'shoot: --lang needs a value, for example --lang fr'],
   ];
@@ -405,7 +432,8 @@ test('shoot and deliver refuse an argument before they read a damaged design.jso
 
 test('shoot: a failure that is not a refusal of the arguments is thrown on', () => withDesign(async (dir, output) => {
   const errors = new MemoryOutput();
-  const chromium = { launch: async () => ({ newContext: async () => ({ close: async () => {} }), close: async () => {} }) };
+  // only what is called before the targets are refused
+  const chromium = { launch: async () => ({ newContext: async () => ({ close: async () => {} }), close: async () => {} }) } as BrowserType;
   await assert.rejects(runShoot({ content: dir, toolkit, designDir: 'design', args: ['nope/zz'], output, errors, chromium, environment: {} }), { code: 'shoot-unknown-target' });
   assert.deepEqual(errors.lines, []);
 }));
@@ -450,9 +478,9 @@ test('the wireframes, diagrams and documents do not need design.json: one being 
     '  overview.md                              "Architecture overview (example)"  shows: diagram overview  (2026-03-04)',
   ];
   const damaged = { code: 'file-not-json', message: 'design.json is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.', params: { path: 'design.json' } };
-  for (const [text, reason] of [['{ bad', damaged], ['null', TypeError]]) {
+  for (const [text, reason] of [['{ bad', damaged], ['null', TypeError]] as const) {
     writeFileSync(join(dir, 'design.json'), text);
-    const said = async (run, args) => {
+    const said = async (run: (input: WireframesCommandInput) => Promise<void>, args: string[]) => {
       const output = new MemoryOutput();
       await run({ content: dir, toolkit, designDir: 'design', args, output });
       return output.lines;
@@ -466,7 +494,7 @@ test('the wireframes, diagrams and documents do not need design.json: one being 
 }));
 
 describe('deliver', () => {
-  const run = async (dir, args, extra = {}) => {
+  const run = async (dir: string, args: string[], extra: Partial<DeliverCommandInput> = {}) => {
     const output = new MemoryOutput();
     const errors = new MemoryOutput();
     const code = await runDeliver({ args, packaged: false, content: dir, toolkit, packageFolder: DIST, root: dirname(dir), output, errors, prompt: new ScriptedPrompt([], false), environment: childEnvironment(), ...extra });
@@ -477,7 +505,8 @@ describe('deliver', () => {
     for (const args of [['ui'], ['pull', 'ui']]) {
       const result = await run(dir, args);
       assert.equal(result.code, 1);
-      assert.match(result.errors[0], /^deliver: no "delivery" in design\.json/);
+      // `!`: a refusal says one line
+      assert.match(result.errors[0]!, /^deliver: no "delivery" in design\.json/);
     }
   }));
 
@@ -485,31 +514,34 @@ describe('deliver', () => {
     for (const [args, line] of [
       [['ui', '--dryrun'], 'deliver: unknown argument "--dryrun" (options: --dry-run, --yes, --no-pr, --message <text>)'],
       [['pull', 'ui', '-y'], 'deliver: unknown argument "-y" (options: --dry-run, --yes, --no-pr, --message <text>)'],
-    ]) assert.deepEqual(await run(dir, args), { code: 1, output: [], errors: [line] });
+    ] satisfies [string[], string][]) assert.deepEqual(await run(dir, args), { code: 1, output: [], errors: [line] });
   }));
 
   test('npm\'s own options are given to the use case', async () => {
-    const received = [];
-    const compose = async () => ({ deliver: { execute: async (input) => received.push(input) }, pull: {}, errors: new MemoryOutput() });
-    assert.equal(await runDeliver({ args: ['ui'], packaged: false, npm: { dryRun: 'true', pr: '' }, compose }), 0);
+    const received: unknown[] = [];
+    // the use cases hold only what the command calls
+    const compose = (async () => ({ deliver: { execute: async (input: unknown) => received.push(input) } as unknown as DeliverDesignUseCase, pull: {} as PullDesignUseCase, errors: new MemoryOutput() })) as Compose;
+    // no folder is given: `compose` above reads none
+    assert.equal(await runDeliver({ args: ['ui'], packaged: false, npm: { dryRun: 'true', pr: '' }, compose } as DeliverCommandInput), 0);
     assert.deepEqual(received, [{ args: ['ui'], packaged: false, npm: { dryRun: 'true', pr: '' } }]);
   });
 
-  const composing = (deliverError, errors) => async () => ({ deliver: { execute: () => Promise.reject(deliverError) }, pull: {}, errors });
-  const failingCleanUp = async (error) => withCleanup(() => Promise.reject(error), [() => Promise.reject(new Error('cannot remove'))]).catch((thrown) => thrown);
+  // use cases that hold only what the command calls
+  const composing = (deliverError: unknown, errors: Output) => (async () => ({ deliver: { execute: () => Promise.reject(deliverError) } as unknown as DeliverDesignUseCase, pull: {} as PullDesignUseCase, errors })) as Compose;
+  const failingCleanUp = async (error: Error) => withCleanup(() => Promise.reject(error), [() => Promise.reject(new Error('cannot remove'))]).catch((thrown) => thrown);
 
   test('a refusal whose clean-up failed too is `deliver: <message>`, the failed clean-up on its own line, and the exit code 1', async () => {
     const errors = new MemoryOutput();
     const thrown = await failingCleanUp(new DesignError('delivery-nothing-to-do', 'nothing to deliver.'));
-    assert.equal(await runDeliver({ args: ['ui'], packaged: false, compose: composing(thrown, errors) }), 1);
+    assert.equal(await runDeliver({ args: ['ui'], packaged: false, compose: composing(thrown, errors) } as DeliverCommandInput), 1);
     assert.deepEqual(errors.lines, ['deliver: nothing to deliver.', 'clean-up also failed: cannot remove']);
   });
 
   test('an ordinary failure with a failed clean-up is thrown on: runCommand says the clean-up once', async () => {
     const errors = new MemoryOutput();
     const thrown = await failingCleanUp(new TypeError('a defect'));
-    const lines = [];
-    await assert.rejects(runCommand('/c', () => runDeliver({ args: ['ui'], packaged: false, compose: composing(thrown, errors) }), (line) => lines.push(line)), { name: 'TypeError', message: 'a defect' });
+    const lines: string[] = [];
+    await assert.rejects(runCommand('/c', () => runDeliver({ args: ['ui'], packaged: false, compose: composing(thrown, errors) } as DeliverCommandInput), (line) => lines.push(line)), { name: 'TypeError', message: 'a defect' });
     assert.deepEqual([errors.lines, lines], [[], ['clean-up also failed: cannot remove']]);
   });
 
@@ -527,7 +559,7 @@ describe('deliver', () => {
       writeFileSync(join(remote, 'README.md'), 'x\n');
       git(remote, 'add', '-A');
       git(remote, 'commit', '--quiet', '-m', 'first');
-      const config = readJson(join(dir, 'design.json'));
+      const config = readJson(join(dir, 'design.json')) as DesignConfig;
       // written relative: it is looked for from the root of the repository (dirname(dir)), not from where the command runs
       config.delivery = { repository: `./${basename(remote)}`, base: 'main', folder: 'design' };
       writeFileSync(join(dir, 'design.json'), JSON.stringify(config));
@@ -539,7 +571,8 @@ describe('deliver', () => {
       rmSync(join(dir, 'ui', 'pages', 'home', 'page.md'));
       const broken = await run(dir, ['ui', '--dry-run']);
       assert.equal(broken.code, 1);
-      assert.equal(broken.errors[0].split('\n')[0], 'deliver: npm run check fails: fix the design first.');
+      // `!` (both): a refusal says one line, and a split text has a first part
+      assert.equal(broken.errors[0]!.split('\n')[0], 'deliver: npm run check fails: fix the design first.');
       assert.equal(broken.output.some((line) => line.startsWith('Reading ')), false);
     } finally {
       rmSync(remote, { recursive: true, force: true });
@@ -549,7 +582,8 @@ describe('deliver', () => {
 
 describe('the setup', () => {
   test('the repository root: git\'s, else the folder above the design folder, else the current one', async () => {
-    const runner = (answer) => ({ run: async () => answer });
+    // the answers hold only what the setup reads: no stderr
+    const runner = (answer: object) => ({ run: async () => answer }) as ProcessRunner;
     assert.equal(await repositoryRoot(runner({ status: 0, stdout: '/repo\n' }), '/x'), '/repo');
     assert.equal(await repositoryRoot(runner({ status: 128, stdout: '' }), ROOT), ROOT);
     assert.equal(await repositoryRoot(runner({ status: null, stdout: '' }), join(ROOT, 'content')), ROOT);
@@ -557,8 +591,9 @@ describe('the setup', () => {
   });
 
   test('git is asked for the top of the repository, from the current folder', async () => {
-    const calls = [];
-    await repositoryRoot({ run: async (...call) => (calls.push(call), { status: 0, stdout: '/repo\n' }) }, '/x');
+    const calls: unknown[][] = [];
+    // the answer holds only what the setup reads: no stderr
+    await repositoryRoot({ run: async (...call) => (calls.push(call), { status: 0, stdout: '/repo\n' }) } as ProcessRunner, '/x');
     assert.deepEqual(calls, [['git', ['rev-parse', '--show-toplevel'], { cwd: '/x' }]]);
   });
 
@@ -589,8 +624,8 @@ describe('the setup', () => {
       await assert.rejects(upper.init(['--empty', '--yes', '--no-install']), { code: 'setup-no-dry-run' });
       assert.deepEqual(readdirSync(temp), []);
       await commands.init(['--empty', '--yes', '--no-install']);
-      assert.equal(readJson(join(temp, 'design', 'package.json')).devDependencies['dezaign-toolkit'], 'file:x');
-      assert.equal(readJson(join(temp, 'design', 'package.json')).name, `${basename(temp)}-design`);
+      assert.equal((readJson(join(temp, 'design', 'package.json')) as Manifest).devDependencies['dezaign-toolkit'], 'file:x');
+      assert.equal((readJson(join(temp, 'design', 'package.json')) as Manifest).name, `${basename(temp)}-design`);
       const skill = join(temp, '.agents', 'skills', 'design-toolkit');
       rmSync(skill, { recursive: true });
       await commands.skills([]);

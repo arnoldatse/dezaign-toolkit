@@ -8,20 +8,30 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPILE_TIMEOUT, TypeScriptCompiler, startTypeScript } from '../../dist/toolkit/tools/details/typescript/compiler.mjs';
 import { END_GRACE } from '../../dist/toolkit/tools/details/typescript/session.mjs';
+import type { StartTranspiler } from '../../dist/toolkit/tools/details/typescript/compiler.mjs';
+import type { Answer } from '../../dist/toolkit/tools/details/http/server.mjs';
+import type { DesignError } from '../../dist/toolkit/tools/core/errors.mjs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { composeServer } from '../../dist/toolkit/tools/details/composition.mjs';
 import { HttpPreviewServer } from '../../dist/toolkit/tools/details/http/preview-server.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
 import { compilerContract } from '../app/helpers/compiler-contract.mts';
-import { alive, running, watched } from './helpers/typescript-package.mjs';
+import { alive, running, watched } from './helpers/typescript-package.mts';
+import type { Made } from './helpers/typescript-package.mts';
 import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
+import type { HttpAnswer } from '../e2e/helpers/design-fixture.mts';
+
+type Load = NonNullable<Parameters<typeof startTypeScript>[1]>;
+type Transpile = (text: string, options: unknown) => Promise<unknown>;
 
 const TOOLKIT = fileURLToPath(new URL('../../dist/toolkit', import.meta.url));
 const SOURCE = { path: 'ui/a.ts', text: 'export const a: number = 1;\n' };
-const silent = async () => ({ transpile: () => new Promise(() => {}), close: async () => {} });
+const silent: StartTranspiler = async () => ({ transpile: () => new Promise(() => {}), close: async () => {} });
 const real = () => new TypeScriptCompiler({ cwd: TOOLKIT });
 
 /** A program that ends when it is asked (`api.close`) or killed; an `error` with no listener is thrown, as by a child process. */
-function fakeProgram({ exitCode = null, signalCode = null } = {}) {
+function fakeProgram({ exitCode = null, signalCode = null }: { exitCode?: number | null; signalCode?: string | null } = {}) {
   const program = Object.assign(new EventEmitter(), {
     exitCode,
     signalCode,
@@ -37,21 +47,26 @@ function fakeProgram({ exitCode = null, signalCode = null } = {}) {
 }
 
 /** A stand-in of the package whose compilations do `transpile`, and whose program fails to start with `refusal`. */
-const standIn = (transpile, made = [], refusal = null, program = null) => async () => ({
+// only what the adapter calls of the package is there
+const standIn = (transpile: Transpile | null, made: unknown[] = [], refusal: Error | null = null, program: ReturnType<typeof fakeProgram> | null = null) => (async () => ({
   ScriptTarget: { ES2026: 'target' }, ModuleKind: { ESNext: 'module' }, ModuleDetectionKind: { Force: 'detection' }, NewLineKind: { LF: 'lf' }, DiagnosticCategory: { Error: 1 },
   API: class {
-    constructor(options) {
+    declare client: { connect: () => Promise<void>; process?: unknown };
+    declare close: () => Promise<void>;
+
+    constructor(options: unknown) {
       made.push(options);
       const started = program ?? fakeProgram();
       this.client = { connect: async () => { if (refusal) throw refusal; this.client.process = started; } };
       this.close = async () => started.end();
     }
-    transpileModule(text, options) { return transpile(text, options); }
+    // `!`: a stand-in with no `transpile` is one whose program does not start
+    transpileModule(text: string, options: unknown) { return transpile!(text, options); }
   },
-});
+})) as unknown as Load;
 
 /** A compiler that answers, and counts its closes. */
-const answering = (closes = []) => async () => ({ transpile: async () => ({ code: 'out', errors: [] }), close: async () => { closes.push('close'); } });
+const answering = (closes: string[] = []) => async () => ({ transpile: async () => ({ code: 'out', errors: [] }), close: async () => { closes.push('close'); } });
 
 const timers = () => process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
 const later = () => new Promise((done) => setImmediate(done));
@@ -71,50 +86,57 @@ describe('the typescript compiler', () => {
   });
 
   test('twenty calls at once share one program, and each gets its own code; close waits for its end, with no kill', async () => {
-    const made = [];
+    const made: Made[] = [];
     const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: () => startTypeScript(TOOLKIT, () => watched(made)) });
     try {
       const results = await Promise.all(Array.from({ length: 20 }, (_, at) => compiler.compile({ path: `ui/${at}.ts`, text: `export const n${at}: number = ${at};\n` })));
-      assert.deepEqual(results.map(({ code }) => code), Array.from({ length: 20 }, (_, at) => `export const n${at} = ${at};\n`));
+      // every source is sound: each result has its code
+      assert.deepEqual((results as { code: string }[]).map(({ code }) => code), Array.from({ length: 20 }, (_, at) => `export const n${at} = ${at};\n`));
       assert.equal(made.length, 1);
-      assert.deepEqual(made[0].options, { cwd: TOOLKIT, useCaseSensitiveFileNames: true });
-      assert.equal(alive(made[0].program), true);
+      // `!`: one program, just counted
+      assert.deepEqual(made[0]!.options, { cwd: TOOLKIT, useCaseSensitiveFileNames: true });
+      assert.equal(alive(made[0]!.program), true);
     } finally {
       await compiler.close();
     }
-    assert.deepEqual([alive(made[0].program), made[0].program.signalCode], [false, null]);
+    // `!`: the calls above started a program
+    assert.deepEqual([alive(made[0]!.program), made[0]!.program.signalCode], [false, null]);
   });
 
   test('a program that does not end when asked is killed, and close waits for it', async () => {
-    const made = [];
+    const made: Made[] = [];
     const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: () => startTypeScript(TOOLKIT, () => watched(made, { close: async () => {} })) });
     await compiler.compile(SOURCE);
     await compiler.close();
-    assert.deepEqual([alive(made[0].program), made[0].program.signalCode], [false, 'SIGKILL']);
+    // `!`: the call above started a program
+    assert.deepEqual([alive(made[0]!.program), made[0]!.program.signalCode], [false, 'SIGKILL']);
   });
 
   test('a program given up on no longer exists once close is done', async () => {
-    const made = [];
+    const made: Made[] = [];
     const never = () => new Promise(() => {});
     const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: () => startTypeScript(TOOLKIT, () => watched(made, { transpileModule: never, close: async () => {} })), timeout: 3000 });
     await assert.rejects(compiler.compile(SOURCE), { code: 'compiler-silent' });
     await compiler.close();
-    assert.deepEqual([made.length, alive(made[0].program)], [1, false]);
+    // `!`: the call above started a program
+    assert.deepEqual([made.length, alive(made[0]!.program)], [1, false]);
   });
 
   // the limit is far over the runner's: only the end of the program can settle these calls
   test('a program that is killed gives compiler-silent at once, in flight or after, and the next call starts another one', async () => {
-    const made = [];
+    const made: Made[] = [];
     const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: () => startTypeScript(TOOLKIT, () => watched(made)), timeout: 600000 });
     try {
       await compiler.compile(SOURCE);
       const inFlight = assert.rejects(compiler.compile(SOURCE), { code: 'compiler-silent' });
       // SIGKILL: tsc catches SIGTERM, the default of kill() outside Windows
-      made[0].program.kill('SIGKILL');
+      // `!`: the first call started a program
+      made[0]!.program.kill('SIGKILL');
       await inFlight;
       assert.deepEqual(await compiler.compile(SOURCE), { code: 'export const a = 1;\n' });
-      const gone = new Promise((done) => made[1].program.once('exit', done));
-      made[1].program.kill('SIGKILL');
+      // `!` (both): the call after the kill started a second program
+      const gone = new Promise((done) => made[1]!.program.once('exit', done));
+      made[1]!.program.kill('SIGKILL');
       await gone;
       await assert.rejects(compiler.compile(SOURCE), { code: 'compiler-silent' });
       assert.deepEqual(await compiler.compile(SOURCE), { code: 'export const a = 1;\n' });
@@ -125,9 +147,9 @@ describe('the typescript compiler', () => {
   });
 
   test('a call that is not answered gives compiler-silent, stops that compiler once and starts another', async () => {
-    const closes = [];
+    const closes: string[] = [];
     let started = 0;
-    const start = async () => {
+    const start: StartTranspiler = async () => {
       started += 1;
       if (started > 1) return answering()();
       return { transpile: () => new Promise(() => {}), close: async () => { closes.push('close'); } };
@@ -143,9 +165,9 @@ describe('the typescript compiler', () => {
 
   test('a late failure of a compiler already replaced does not stop the new one', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const closes = [];
+    const closes: string[] = [];
     let started = 0;
-    const start = async () => {
+    const start: StartTranspiler = async () => {
       started += 1;
       if (started > 1) return answering(closes)();
       return { transpile: () => new Promise(() => {}), close: async () => {} };
@@ -220,7 +242,7 @@ describe('the typescript compiler', () => {
     for (const transpile of [async () => ({ code: 'out', errors: [] }), async () => { throw new Error('boom'); }]) {
       const before = timers();
       const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: async () => ({ transpile, close: async () => {} }) });
-      await compiler.compile(SOURCE).catch((error) => assert.equal(error.code, 'compiler-silent'));
+      await compiler.compile(SOURCE).catch((error) => assert.equal((error as DesignError).code, 'compiler-silent'));
       assert.equal(timers(), before);
       await compiler.close();
       assert.equal(timers(), before);
@@ -229,7 +251,7 @@ describe('the typescript compiler', () => {
 
   test('close does not wait for ever for a compiler that does not stop', async () => {
     let asked = 0;
-    const start = async () => ({ transpile: async () => ({ code: '', errors: [] }), close: () => { asked += 1; return new Promise(() => {}); } });
+    const start: StartTranspiler = async () => ({ transpile: async () => ({ code: '', errors: [] }), close: () => { asked += 1; return new Promise(() => {}); } });
     const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start, timeout: 20 });
     await compiler.compile(SOURCE);
     assert.equal(await compiler.close(), undefined);
@@ -272,11 +294,11 @@ describe('the typescript compiler', () => {
       [absent, () => Promise.reject(absent)],
       [platform, standIn(null, [], platform)],
       [executable, standIn(null, [], executable)],
-    ]) {
+    ] satisfies [Error, Load][]) {
       const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: () => startTypeScript(TOOLKIT, load) });
-      await assert.rejects(compiler.compile(SOURCE), (error) => {
-        assert.deepEqual([error.code, error.message], [missing.code, missing.message]);
-        assert.equal(error.cause, cause);
+      await assert.rejects(compiler.compile(SOURCE), (error: unknown) => {
+        assert.deepEqual([(error as DesignError).code, (error as DesignError).message], [missing.code, missing.message]);
+        assert.equal((error as DesignError).cause, cause);
         return true;
       });
       await compiler.close();
@@ -287,14 +309,14 @@ describe('the typescript compiler', () => {
   });
 
   test('what the program fails with is never shown, only kept as the cause: compiler-silent, and the next call starts again', async () => {
-    const made = [];
+    const made: unknown[] = [];
     const panic = new Error('panic: goroutine 1 [running]');
     const load = standIn(() => Promise.reject(panic), made);
     const compiler = new TypeScriptCompiler({ cwd: TOOLKIT, start: () => startTypeScript(TOOLKIT, load) });
     for (let time = 0; time < 2; time += 1) {
-      await assert.rejects(compiler.compile(SOURCE), (error) => {
-        assert.deepEqual([error.code, error.message], ['compiler-silent', 'TypeScript did not answer: load the page again']);
-        assert.equal(error.cause, panic);
+      await assert.rejects(compiler.compile(SOURCE), (error: unknown) => {
+        assert.deepEqual([(error as DesignError).code, (error as DesignError).message], ['compiler-silent', 'TypeScript did not answer: load the page again']);
+        assert.equal((error as DesignError).cause, panic);
         return true;
       });
     }
@@ -304,14 +326,15 @@ describe('the typescript compiler', () => {
 
   test('a package whose program is not where it was fails, it is not taken for a program', async () => {
     let closes = 0;
-    const load = async () => ({ API: class { client = {}; async close() { closes += 1; } } });
+    // a package whose program is not where it was: only its API is there
+    const load = (async () => ({ API: class { client = {}; async close() { closes += 1; } } })) as unknown as Load;
     await assert.rejects(startTypeScript(TOOLKIT, load), { message: 'typescript: the program of the API is not where it was (client.process)' });
     // what was started is asked to end
     assert.equal(closes, 1);
   });
 
   test('errors are the diagnostics of the error category, on line 1 when they have no position; the options are those of a module', async () => {
-    const asked = [];
+    const asked: unknown[] = [];
     const load = standIn(async (text, options) => {
       asked.push(options);
       return { outputText: 'out', diagnostics: [{ category: 0, text: 'a warning' }, { category: 1, text: 'no place' }] };
@@ -324,12 +347,18 @@ describe('the typescript compiler', () => {
 });
 
 describe("a design's TypeScript served", () => {
-  async function served(run) {
+  type Served = {
+    get: (path: string) => Promise<HttpAnswer>;
+    file: (path: string, text: string | Buffer) => void;
+    dir: string;
+  };
+  async function served(run: (design: Served) => Promise<void>) {
     const copy = makeDesignCopy();
     const { answer, close } = (await composeServer({ content: copy.dir, toolkit: TOOLKIT })).openAnswer();
     const server = await listen(answer, 0);
-    const get = (path) => send(server.address().port, 'GET', path);
-    const file = (path, text) => {
+    // a server that listens on a TCP port has an address object
+    const get = (path: string) => send((server.address() as AddressInfo).port, 'GET', path);
+    const file = (path: string, text: string | Buffer) => {
       mkdirSync(join(copy.dir, path, '..'), { recursive: true });
       writeFileSync(join(copy.dir, path), text);
     };
@@ -343,8 +372,8 @@ describe("a design's TypeScript served", () => {
     }
   }
   const JAVASCRIPT = 'text/javascript; charset=utf-8';
-  const answered = ({ status, type, cache, text }) => ({ status, type, cache, text });
-  const script = (text) => ({ status: 200, type: JAVASCRIPT, cache: 'no-store', text });
+  const answered = ({ status, type, cache, text }: HttpAnswer) => ({ status, type, cache, text });
+  const script = (text: string) => ({ status: 200, type: JAVASCRIPT, cache: 'no-store', text });
 
   test('x.js is compiled from x.ts, under ui/ or at the root of the design, and an edit shows at the next load', () => served(async ({ get, file, dir }) => {
     file('ui/pages/home/helper.ts', 'export const a: number = 1;\n');
@@ -383,10 +412,11 @@ describe("a design's TypeScript served", () => {
   }));
 
   test('a preview server releases only once it is closed', async () => {
-    const events = [];
-    let url;
-    const release = async () => events.push(await fetch(url).then(() => 'served', () => 'refused'));
-    const preview = await new HttpPreviewServer(() => ({ answer: async (request, response) => response.end(), close: release })).start();
+    const events: string[] = [];
+    let url: string;
+    // `end` and `push` give a value back, an answer and a close give nothing: what is returned is not read
+    const release = (async () => events.push(await fetch(url).then(() => 'served', () => 'refused'))) as unknown as () => Promise<void>;
+    const preview = await new HttpPreviewServer(() => ({ answer: (async (request: unknown, response: ServerResponse) => response.end()) as unknown as Answer, close: release })).start();
     url = preview.url;
     assert.deepEqual(events, []);
     await preview.stop();
@@ -398,12 +428,12 @@ describe("a design's TypeScript served", () => {
     try {
       writeFileSync(join(copy.dir, 'ui', 'pages', 'home', 'helper.ts'), 'export const a: number = 1;\n');
       const { answer, close } = (await composeServer({ content: copy.dir, toolkit: TOOLKIT })).openAnswer();
-      let open;
-      const gate = new Promise((done) => { open = done; });
-      let arrived;
-      const received = new Promise((done) => { arrived = done; });
-      let answered;
-      const held = (request, response) => {
+      let open: () => void;
+      const gate = new Promise<void>((done) => { open = done; });
+      let arrived: () => void;
+      const received = new Promise<void>((done) => { arrived = done; });
+      let answered: Promise<void> | undefined;
+      const held = (request: IncomingMessage, response: ServerResponse) => {
         answered = gate.then(() => answer(request, response));
         arrived();
         return answered;
@@ -413,7 +443,8 @@ describe("a design's TypeScript served", () => {
       await received;
       await preview.stop();
       const before = running();
-      open();
+      // `!`: the promise's executor, run at once, set it
+      open!();
       await answered;
       await asked;
       assert.equal(running(), before);
