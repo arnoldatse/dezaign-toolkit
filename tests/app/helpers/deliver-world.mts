@@ -24,10 +24,10 @@ export function gitVerbOf(args: string[]): string[] {
 }
 
 /** design.json of the designers' repository with a "delivery" section. */
-export const designJson = (delivery: object = { repository: REMOTE, base: 'main', folder: 'design' }, extra: object = {}) => `${JSON.stringify({ name: 'Shop', pages: [], components: [], delivery, ...extra }, null, 2)}\n`;
+export const designJson = (delivery: object | null = { repository: REMOTE, base: 'main', folder: 'design' }, extra: object = {}) => `${JSON.stringify({ name: 'Shop', pages: [], components: [], delivery, ...extra }, null, 2)}\n`;
 
 /** The files of the design folder. */
-export const designFiles = (delivery?: object): Record<string, string | Uint8Array> => ({
+export const designFiles = (delivery?: object | null): Record<string, string | Uint8Array> => ({
   'design.json': designJson(delivery),
   'comments.json': '{\n  "comments": []\n}\n',
   'ui/pages/home/page.md': '# Home\n',
