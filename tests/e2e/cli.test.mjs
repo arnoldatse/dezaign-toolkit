@@ -28,6 +28,7 @@ Work
   dezaign wireframes  dezaign diagrams  dezaign documents             read them as text
   dezaign deliver     sends or brings back parts of the design (ui, architecture, documents, all)
   dezaign migrate     brings a design made with an older version up to date
+                        --dry-run           only says what would change
 
   --content <folder>  works on that design folder (default: design/ found from the current folder)
 `;
@@ -265,6 +266,51 @@ describe('migrate', () => {
       assert.deepEqual(runCli(['migrate'], { content: copy.dir }), { status: 0, stdout: 'Nothing to move: the design is already in the current layout.\n', stderr: '' });
     } finally {
       copy.cleanup();
+    }
+  });
+
+  test('--dry-run and npm\'s option say what would change, an unknown argument is refused; the files stay', () => {
+    const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
+    try {
+      mkdirSync(join(copy.dir, 'screenshots', 'pages'), { recursive: true });
+      writeFileSync(join(copy.dir, 'screenshots', 'pages', 'a.png'), 'x');
+      writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
+      const files = () => readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).sort();
+      const before = files();
+      const would = 'Would move: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages\nWould remove: screenshots (nothing left in it)\n';
+      const dry = { status: 0, stdout: `${would}Dry run: nothing changed.\n`, stderr: '' };
+      assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), dry);
+      assert.deepEqual(runCli(['migrate', '--dry-run', '--content', copy.dir]), dry);
+      assert.deepEqual(runCli(['migrate'], { content: copy.dir, env: { npm_config_dry_run: 'true' } }), {
+        status: 0,
+        stdout: `${would}Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)\n`,
+        stderr: '',
+      });
+      assert.deepEqual(runCli(['migrate', '--dryrun'], { content: copy.dir }), { status: 1, stdout: '', stderr: 'migrate: unknown argument "--dryrun" (the only option is --dry-run)\n' });
+      assert.deepEqual(files(), before);
+    } finally {
+      copy.cleanup();
+    }
+  });
+
+  test('a design.json that is not JSON, or is null, does not stop migrate and stays as it is', () => {
+    const damaged = ['{ bad', 'null'];
+    assert.equal(damaged.length, 2);
+    for (const text of damaged) {
+      const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
+      try {
+        writeFileSync(join(copy.dir, 'design.json'), text);
+        assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), { status: 0, stdout: 'Would move: pages, tokens, i18n, DECISIONS.md\nDry run: nothing changed.\n', stderr: '' });
+        assert.deepEqual(runCli(['migrate'], { content: copy.dir }), {
+          status: 0,
+          stdout: 'Moved: pages, tokens, i18n, DECISIONS.md\nThen: npm run check, and commit the move (git sees it as renames).\n',
+          stderr: '',
+        });
+        assert.deepEqual(readdirSync(join(copy.dir, 'ui')).sort(), ['DECISIONS.md', 'i18n', 'pages', 'tokens']);
+        assert.equal(readFileSync(join(copy.dir, 'design.json'), 'utf8'), text);
+      } finally {
+        copy.cleanup();
+      }
     }
   });
 

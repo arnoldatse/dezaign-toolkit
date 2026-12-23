@@ -37,6 +37,11 @@ export interface DesignWiring extends DesignFolders {
   output?: Output;
 }
 
+/** The wiring of `migrate`: also where its refusal goes. */
+export interface MigrationWiring extends DesignWiring {
+  errors?: Output;
+}
+
 /** The use cases of `composeCanvases`. */
 export type CanvasUseCases = ReturnType<typeof composeCanvases>;
 
@@ -145,8 +150,15 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
     readDecisions,
     checkDesign: new CheckDesignUseCase({ ...ports, listShapes, listDocuments, readDocument, readChanges, readDecisions }),
     reportStatus: new ReportStatusUseCase({ readChanges, readDecisions, listComments, clock: ports.clock, output }),
-    migrateDesign: new MigrateDesignUseCase(ports),
   };
+}
+
+/**
+ * What `npm run migrate` is given: its use case and where it writes its lines and its refusal. It only needs the files:
+ * design.json is not read (CR-30), so a damaged one does not stop it.
+ */
+export function composeMigration({ content, toolkit, output = new ConsoleOutput(), errors = new ConsoleOutput(process.stderr) }: MigrationWiring) {
+  return { migrateDesign: new MigrateDesignUseCase(designPorts({ content, toolkit })), output, errors };
 }
 
 /**

@@ -38,6 +38,7 @@ Work
   dezaign wireframes  dezaign diagrams  dezaign documents             read them as text
   dezaign deliver     sends or brings back parts of the design (ui, architecture, documents, all)
   dezaign migrate     brings a design made with an older version up to date
+                        --dry-run           only says what would change
 
   --content <folder>  works on that design folder (default: design/ found from the current folder)`;
 

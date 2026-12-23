@@ -115,9 +115,39 @@ describe('check, status, migrate', () => {
   }));
 
   test('migrate says what moved', () => withDesign(async (dir, output) => {
-    await runMigrate({ content: dir, toolkit, output });
+    assert.equal(await runMigrate({ content: dir, toolkit, output, args: [] }), 0);
     assert.match(output.lines[0], /^Moved: pages, tokens/);
     assert.equal(existsSync(join(dir, 'ui', 'pages', 'home', 'page.md')), true);
+  }, join(FIXTURES, 'old-layout')));
+
+  const stayed = (dir) => [existsSync(join(dir, 'pages', 'home', 'page.md')), existsSync(join(dir, 'ui'))];
+
+  test('migrate --dry-run, or npm\'s own option, says what would move and moves nothing', () => withDesign(async (dir, output) => {
+    assert.equal(await runMigrate({ content: dir, toolkit, output, args: ['--dry-run'] }), 0);
+    assert.deepEqual(output.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', 'Dry run: nothing changed.']);
+    const fromNpm = new MemoryOutput();
+    assert.equal(await runMigrate({ content: dir, toolkit, output: fromNpm, args: [], npmDryRun: 'true' }), 0);
+    assert.deepEqual(fromNpm.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)"]);
+    assert.deepEqual(stayed(dir), [true, false]);
+  }, join(FIXTURES, 'old-layout')));
+
+  test('a failure of the migration itself is not turned into a refusal: it ends as it did', () => withDesign(async (dir, output) => {
+    // a file where the folder ui/ must be made
+    writeFileSync(join(dir, 'ui'), 'a file');
+    const errors = new MemoryOutput();
+    await assert.rejects(runMigrate({ content: dir, toolkit, output, errors, args: [] }), { code: 'EEXIST' });
+    assert.deepEqual(errors.lines, []);
+    assert.deepEqual(output.lines, []);
+    assert.deepEqual(stayed(dir), [true, true]);
+    assert.equal(readFileSync(join(dir, 'ui'), 'utf8'), 'a file');
+  }, join(FIXTURES, 'old-layout')));
+
+  test('migrate refuses an unknown argument, nothing said, nothing moved', () => withDesign(async (dir, output) => {
+    const errors = new MemoryOutput();
+    assert.equal(await runMigrate({ content: dir, toolkit, output, errors, args: ['--dryrun'] }), 1);
+    assert.deepEqual(errors.lines, ['migrate: unknown argument "--dryrun" (the only option is --dry-run)']);
+    assert.deepEqual(output.lines, []);
+    assert.deepEqual(stayed(dir), [true, false]);
   }, join(FIXTURES, 'old-layout')));
 });
 
