@@ -149,7 +149,7 @@ export const TOOLKIT_FOLDERS = Object.freeze(['toolkit', '.agents']);
 export const isToolkitRootFile = (name: string) => /^(README.*\.md|LICENSE|package(-lock)?\.json|\.gitignore|\.gitattributes)$/.test(name);
 
 /** Whether a target path is inside one of the folders a part owns. */
-export const isOwned = (owned: string[], target: string) => owned.some((dir) => target.startsWith(`${dir}/`));
+export const isOwned = (owned: readonly string[], target: string) => owned.some((dir) => target.startsWith(`${dir}/`));
 
 const UTF8 = new TextDecoder('utf-8', { ignoreBOM: true });
 
@@ -161,6 +161,15 @@ export const hashInput = (bytes: Uint8Array): string | Uint8Array => (bytes.suba
 
 /** The targets whose hash differs between two maps (path -> hash), the ones of `remote` first. */
 export const differing = (remote: Hashes, local: Hashes) => [...new Set([...Object.keys(remote), ...Object.keys(local)])].filter((target) => remote[target] !== local[target]);
+
+/**
+ * Of `targets`, the ones a part removes from a side: absent from `other`, in a folder the part owns. A pull: of what differs, what the
+ * developers do not have; a delivery: of what they have, what is not here.
+ */
+export const ownedAndAbsent = (targets: string[], other: Hashes, owned: string[]) => targets.filter((target) => other[target] === undefined && isOwned(owned, target));
+
+/** Whether a pull leaves nothing of the part's folders here: it deletes files and the developers have none in those folders. */
+export const isEmptiedByPull = (remote: Hashes, owned: string[], deleted: string[]) => deleted.length > 0 && !Object.keys(remote).some((target) => isOwned(owned, target));
 
 /** The files that changed in the developers' copy since this repository saw it (neither the delivered nor the earlier version). */
 export function changedSinceBaseline(remote: Hashes, baseline: Baseline) {
@@ -248,13 +257,21 @@ export const readingLine = (repository: string, base: string, parts: string[]) =
 
 /** The line of a pull with nothing to change. */
 export const alreadySameLine = (part: string) => `${part}: already the same as the developers' version.`;
-/** The lines naming the files of a part that differ from the developers' version. */
-export const differLines = (part: string, changed: string[]) => `${part}: ${changed.length} file(s) differ from the developers' version:\n${changed.map((target) => `  ${target}`).join('\n')}`;
+/** The lines naming the files of a part that differ from the developers' version; the ones in `deleted` are marked. */
+export const differLines = (part: string, changed: string[], deleted: string[]) => {
+  const marked = new Set(deleted);
+  const count = marked.size ? `, ${marked.size} of them to be deleted here` : '';
+  return `${part}: ${changed.length} file(s) differ from the developers' version${count}:\n${changed.map((target) => `  ${target}${marked.has(target) ? ' (to be deleted)' : ''}`).join('\n')}`;
+};
+/** The line of a pull that empties a part here (`owned`: the folders of the part). */
+export const emptiedLine = (part: string, owned: string[]) => `${part}: the developers' repository has no file in ${owned.join(', ')}: the pull empties this part here. If that is not expected, check "delivery" in design.json.`;
 const PULL_DRY_RUN_LINE = 'Dry run: nothing changed here.';
 /** The last line of a dry run of a pull. */
 export const pullDryRunLine = (fromNpm: boolean) => (fromNpm ? npmDryRunLine('nothing changed here', 'pull') : PULL_DRY_RUN_LINE);
-/** The question before a pull replaces files here. */
-export const PULL_QUESTION = "Replace them here with the developers' version?";
+/** The question before a pull replaces files here, naming how many it deletes here when it deletes some. */
+export const pullQuestion = (deleted: number) => `Replace them here with the developers' version${deleted ? `, and delete ${deleted} file(s) here` : ''}?`;
+/** The line of a pull that failed while it changed the files of a part here (the error follows it). */
+export const pullStoppedLine = (part: string) => `${part}: the pull stopped before its end: some files may already be deleted or replaced here. Run it again once the cause is fixed.`;
 /** The line after a pull. */
 export const pulledLine = (part: string) => `${part}: pulled. Look at the change (git diff), run npm run check, and commit it here.`;
 
@@ -287,6 +304,9 @@ export function isDeliverable(path: string) {
   // `!`: a split gives at least one segment
   return !segments.some(isGitFolder) && !isTemporaryName(segments.at(-1)!);
 }
+
+/** Of the files of a folder that a pull must replace with a file, the ones it does not delete (the names compared as Windows and macOS open them). */
+export const keptUnder = (files: string[], deleted: string[]) => files.filter((file) => !deleted.some((gone) => mayBeSameName(gone, file)));
 
 /** Whether two names may be one for a file system that takes no account of letter case nor of how an accent is written (Windows, macOS). */
 export const mayBeSameName = (first: string, second: string) => first.normalize('NFC').toLowerCase() === second.normalize('NFC').toLowerCase();

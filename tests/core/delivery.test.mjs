@@ -119,6 +119,40 @@ test('the targets that differ between two maps, the remote ones first', () => {
   assert.deepEqual(d.differing({}, {}), []);
 });
 
+test('a pull deletes the differing files the developers do not have, in the folders of the part only', () => {
+  const owned = ['design/content/ui'];
+  const remote = { 'design/content/ui/added.md': '1', 'design/content/ui/replaced.md': '2' };
+  const local = { 'design/content/ui/replaced.md': 'x', 'design/content/ui/deleted.md': '3', 'design/design.json': '4', 'design/content/ui2/a': '5' };
+  assert.deepEqual(d.ownedAndAbsent(d.differing(remote, local), remote, owned), ['design/content/ui/deleted.md']);
+});
+
+test('a pull empties a part when it deletes files and the developers have none in its folders', () => {
+  const owned = ['design/content/ui'];
+  const deleted = ['design/content/ui/a.md'];
+  assert.equal(d.isEmptiedByPull({}, owned, deleted), true);
+  assert.equal(d.isEmptiedByPull({ 'design/design.json': '1' }, owned, deleted), true);
+  assert.equal(d.isEmptiedByPull({ 'design/content/ui/b.md': '1' }, owned, deleted), false);
+  assert.equal(d.isEmptiedByPull({}, owned, []), false);
+  assert.equal(d.isEmptiedByPull({ 'design/.agents/x': '1' }, ['design/toolkit', 'design/.agents'], ['design/toolkit/a']), false);
+});
+
+test('the lines and the question of a pull that deletes files, word for word', () => {
+  assert.equal(d.differLines('ui', ['x/a.md', 'x/b.md'], []), "ui: 2 file(s) differ from the developers' version:\n  x/a.md\n  x/b.md");
+  assert.equal(d.differLines('ui', ['x/a.md', 'x/b.md'], ['x/a.md']), "ui: 2 file(s) differ from the developers' version, 1 of them to be deleted here:\n  x/a.md (to be deleted)\n  x/b.md");
+  assert.equal(d.differLines('ui', ['x/a.md', 'x/b.md'], ['x/a.md', 'x/b.md']), "ui: 2 file(s) differ from the developers' version, 2 of them to be deleted here:\n  x/a.md (to be deleted)\n  x/b.md (to be deleted)");
+  assert.equal(d.emptiedLine('ui', ['design/content/ui']), 'ui: the developers\' repository has no file in design/content/ui: the pull empties this part here. If that is not expected, check "delivery" in design.json.');
+  assert.equal(d.emptiedLine('toolkit', ['design/toolkit', 'design/.agents']), 'toolkit: the developers\' repository has no file in design/toolkit, design/.agents: the pull empties this part here. If that is not expected, check "delivery" in design.json.');
+  assert.equal(d.pullQuestion(0), "Replace them here with the developers' version?");
+  assert.equal(d.pullQuestion(1), "Replace them here with the developers' version, and delete 1 file(s) here?");
+  assert.equal(d.pullQuestion(3), "Replace them here with the developers' version, and delete 3 file(s) here?");
+});
+
+test('a folder in the way of their file keeps what a pull does not delete, its names compared whatever their letter case', () => {
+  assert.deepEqual(d.keptUnder(['documents/Notes/a.md', 'documents/Notes/.git', 'documents/Notes/b.md'], ['documents/notes/a.md']), ['documents/Notes/.git', 'documents/Notes/b.md']);
+  assert.deepEqual(d.keptUnder([], ['x']), []);
+  assert.equal(d.pullStoppedLine('ui'), 'ui: the pull stopped before its end: some files may already be deleted or replaced here. Run it again once the cause is fixed.');
+});
+
 test('what changed in the developers copy since the baseline: neither the delivered nor the earlier version', () => {
   const baseline = { before: { a: '1', b: '2', e: '5' }, delivered: { a: '9', b: '2', c: '3' } };
   assert.deepEqual(d.changedSinceBaseline({ a: '1', b: '2', c: '3', d: '7', e: '5' }, baseline), ['d']);
@@ -216,9 +250,7 @@ test('what the delivery says and asks, word for word', () => {
   assert.equal(d.stillOpenQuestion(['changes still in progress: DC-1', 'open review comments: 2']), 'Still open: changes still in progress: DC-1; open review comments: 2. Deliver anyway?');
   assert.equal(d.readingLine('https://u:p@h.test/a.git', 'main', ['ui', 'documents']), 'Reading https://h.test/a.git (main) for ui, documents…');
   assert.equal(d.alreadySameLine('ui'), "ui: already the same as the developers' version.");
-  assert.equal(d.differLines('ui', ['x/a.md', 'x/b.md']), "ui: 2 file(s) differ from the developers' version:\n  x/a.md\n  x/b.md");
   assert.equal(d.pullDryRunLine(false), 'Dry run: nothing changed here.');
-  assert.equal(d.PULL_QUESTION, "Replace them here with the developers' version?");
   assert.equal(d.pulledLine('ui'), 'ui: pulled. Look at the change (git diff), run npm run check, and commit it here.');
   assert.equal(d.replaceQuestion('ui', 3), "ui: the developers' repository already has 3 file(s) there and this repository never delivered nor pulled it. Replace them?");
   assert.equal(d.alreadyDeliveredLine('ui', 'design/ui-1'), 'ui: already delivered (branch design/ui-1), waiting for its merge.');

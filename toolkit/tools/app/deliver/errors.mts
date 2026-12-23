@@ -12,6 +12,8 @@ export const checkFailedError = (errors: string[]) => new DesignError('delivery-
 export const stoppedOpenError = () => new DesignError('delivery-stopped-open', 'stopped: nothing was sent.');
 /** The owner said no to a pull that replaces files here. */
 export const stoppedPullError = () => new DesignError('delivery-stopped-pull', 'stopped: nothing changed here.');
+/** `kept`: what the folder here holds that the pull does not delete, so that it cannot take their file's place. */
+export const folderInTheWayError = (part: string, target: string, kept: string[]) => new DesignError('delivery-folder-in-the-way', `${part}: ${target} is a file in the developers' repository and a folder here that holds what the pull does not delete (${kept.join(', ')}): move it away, then pull again.`, { part, target, kept });
 /** The owner said no to replacing a copy this repository never delivered nor pulled. */
 export const stoppedReplaceError = () => new DesignError('delivery-stopped-replace', 'stopped: nothing was sent (npm run deliver -- pull <part> brings their version here).');
 /** `question`: one that nobody can answer (no terminal, no --yes). */
