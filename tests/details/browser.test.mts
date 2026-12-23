@@ -15,6 +15,15 @@ import { sha1Fingerprint } from '../../dist/toolkit/tools/details/system/fingerp
 import { FakeAnchorBrowser, FakePreviewServer, FakeShotBrowser, MemoryScreenshots } from '../app/helpers/fake-browser.mts';
 import { FakeDesignChecker } from '../app/helpers/fake-design-checker.mts';
 import { MemoryDesignFiles } from '../app/helpers/memory-design-files.mts';
+import type { ServerResponse } from 'node:http';
+import type { BrowserType, ConsoleMessage } from 'playwright-core';
+import type { AnchorBrowser } from '../../dist/toolkit/tools/app/anchors/ports.mjs';
+import type { CheckOutcome, DesignChecker } from '../../dist/toolkit/tools/app/deliver/ports.mjs';
+import type { Screenshots, ShotBrowser, ShotPage } from '../../dist/toolkit/tools/app/shoot/ports.mjs';
+import type { PreviewServer, ProcessResult, ProcessRunner } from '../../dist/toolkit/tools/app/ports.mjs';
+import type { Answer } from '../../dist/toolkit/tools/details/http/server.mjs';
+import type { Anchor } from '../../dist/toolkit/tools/core/comments.mjs';
+import type { ShownPage } from '../app/helpers/fake-browser.mts';
 
 // the module the pages import for the anchors is served by the design's server; here it is a fake
 const ANCHOR_MODULE = 'export const elementOf = ({ anchor }) => globalThis.fakeElementOf(anchor); export const anchorOf = (element) => ({ selector: element.selector });';
@@ -25,62 +34,72 @@ const HOOKS = `export async function resolve(specifier, context, next) {
 register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 
 /** Runs a function of the page with these globals, as the page would. */
-async function inPage(globals, fn) {
-  const before = new Map(Object.keys(globals).map((name) => [name, globalThis[name]]));
+async function inPage<Result>(globals: Record<string, unknown>, fn: () => Result) {
+  const before = new Map(Object.keys(globals).map((name) => [name, (globalThis as Record<string, unknown>)[name]]));
   Object.assign(globalThis, globals);
   try {
     return await fn();
   } finally {
-    for (const [name, value] of before) globalThis[name] = value;
+    for (const [name, value] of before) (globalThis as Record<string, unknown>)[name] = value;
   }
 }
 
+type Listener = (message: Pick<ConsoleMessage, 'type' | 'text'>) => void;
+type ChromiumScript = {
+  channels?: string[];
+  failOn?: Record<string, Error>;
+  globals?: Record<string, unknown>;
+  warnings?: string[];
+  bytes?: boolean;
+};
+
 /** A fake of playwright's chromium: `events` gets every call, `globals` is the page's document and window. */
-function fakeChromium({ channels = ['chrome'], failOn = {}, globals = {}, warnings = [], bytes = false } = {}) {
-  const events = [];
-  const note = (name, value) => {
+function fakeChromium({ channels = ['chrome'], failOn = {}, globals = {}, warnings = [], bytes = false }: ChromiumScript = {}) {
+  const events: string[] = [];
+  const note = (name: string, value?: unknown) => {
     events.push(value === undefined ? name : `${name} ${JSON.stringify(value)}`);
     if (failOn[name]) throw failOn[name];
   };
-  const elements = { '.there': { id: 'there' } };
+  const elements: Record<string, object> = { '.there': { id: 'there' } };
   const page = () => {
-    const listeners = [];
+    const listeners: [string, Listener][] = [];
     return {
       listeners,
-      on: (name, listener) => listeners.push([name, listener]),
-      goto: async (url) => {
+      on: (name: string, listener: Listener) => listeners.push([name, listener]),
+      goto: async (url: string) => {
         note('goto', url);
         for (const text of warnings) listeners.forEach(([, listener]) => listener({ type: () => 'warning', text: () => text }));
       },
-      waitForSelector: async (selector, options) => note('waitForSelector', [selector, options]),
-      evaluate: (fn, argument) => inPage(globals, async () => (note('evaluate'), fn(argument))),
-      setContent: async (html) => note('setContent', html),
-      click: async (selector) => note('click', selector),
-      hover: async (selector) => note('hover', selector),
-      fill: async (selector, text) => note('fill', [selector, text]),
-      keyboard: { press: async (key) => note('press', key) },
-      waitForTimeout: async (time) => note('wait', time),
-      locator: (selector) => ({
+      waitForSelector: async (selector: string, options: unknown) => note('waitForSelector', [selector, options]),
+      evaluate: (fn: (argument: unknown) => unknown, argument: unknown) => inPage(globals, async () => (note('evaluate'), fn(argument))),
+      setContent: async (html: string) => note('setContent', html),
+      click: async (selector: string) => note('click', selector),
+      hover: async (selector: string) => note('hover', selector),
+      fill: async (selector: string, text: string) => note('fill', [selector, text]),
+      keyboard: { press: async (key: string) => note('press', key) },
+      waitForTimeout: async (time: number) => note('wait', time),
+      locator: (selector: string) => ({
         scrollIntoViewIfNeeded: async () => note('scroll', selector),
-        evaluate: (fn) => inPage(globals, async () => fn(elements[selector])),
+        evaluate: (fn: (element: unknown) => unknown) => inPage(globals, async () => fn(elements[selector])),
         screenshot: async () => (note('screenshot locator', selector), bytes ? new Uint8Array([1]) : 'element picture'),
       }),
-      screenshot: async (options) => (note('screenshot', options), bytes ? new Uint8Array([2]) : 'page picture'),
+      screenshot: async (options: unknown) => (note('screenshot', options), bytes ? new Uint8Array([2]) : 'page picture'),
       close: async () => note('page close'),
     };
   };
-  const pages = [];
+  const pages: ReturnType<typeof page>[] = [];
   const newPage = async () => {
     const one = page();
     pages.push(one);
     return one;
   };
+  // only what the adapter calls of playwright's chromium is there
   const chromium = {
-    launch: async (options) => {
+    launch: async (options: { channel?: string; executablePath?: string }) => {
       note('launch', options);
       if (options.channel && !channels.includes(options.channel)) throw new Error(`no ${options.channel}`);
       return {
-        newContext: async (context) => {
+        newContext: async (context: unknown) => {
           note('newContext', context);
           return { newPage, close: async () => note('context close') };
         },
@@ -88,7 +107,7 @@ function fakeChromium({ channels = ['chrome'], failOn = {}, globals = {}, warnin
         close: async () => note('browser close'),
       };
     },
-  };
+  } as unknown as BrowserType;
   return { chromium, events, pages, elements };
 }
 
@@ -117,7 +136,7 @@ describe('the shot browser', () => {
     const fonts = { ready: Promise.resolve() };
     const fake = fakeChromium({ globals: { document: { fonts } } });
     const session = await new PlaywrightShotBrowser({ chromium: fake.chromium, environment: {} }).launch();
-    const warnings = [];
+    const warnings: string[] = [];
     const page = await session.openPage({ ...request, onWarning: (text) => warnings.push(text) });
     assert.deepEqual(fake.events.slice(1), [
       'newContext {"viewport":{"width":375,"height":812},"reducedMotion":"reduce","locale":"fr"}',
@@ -125,7 +144,8 @@ describe('the shot browser', () => {
       'waitForSelector ["html[data-ready=\\"true\\"]",{"timeout":10000}]',
       'evaluate',
     ]);
-    const [[, console]] = fake.pages[0].listeners;
+    // `!`: one page was opened; it listens to one event
+    const [[, console]] = fake.pages[0]!.listeners as [[string, Listener]];
     console({ type: () => 'log', text: () => 'no' });
     console({ type: () => 'warning', text: () => 'careful' });
     assert.deepEqual(warnings, ['careful']);
@@ -142,8 +162,8 @@ describe('the shot browser', () => {
   });
 
   test('a page is given only once its fonts are loaded', async () => {
-    let loaded;
-    const fonts = { ready: new Promise((done) => {
+    let loaded: () => void;
+    const fonts = { ready: new Promise<void>((done) => {
       loaded = done;
     }) };
     const fake = fakeChromium({ globals: { document: { fonts } } });
@@ -156,7 +176,8 @@ describe('the shot browser', () => {
     while (!fake.events.includes('evaluate')) await new Promise((done) => setImmediate(done));
     await new Promise((done) => setImmediate(done));
     assert.equal(given, false);
-    loaded();
+    // `!`: the promise's executor, run at once, set it
+    loaded!();
     await opening;
     assert.equal(given, true);
   });
@@ -168,13 +189,13 @@ describe('the shot browser', () => {
   });
 
   test('each step of a scenario', async () => {
-    const measured = [];
-    const window = { designMeasure: (selector) => measured.push(selector) };
+    const measured: string[] = [];
+    const window = { designMeasure: (selector: string) => measured.push(selector) };
     const fake = fakeChromium({ globals: { window, document: { fonts: { ready: null } } } });
     const session = await new PlaywrightShotBrowser({ chromium: fake.chromium, environment: {} }).launch();
     const page = await session.openPage(request);
     fake.events.length = 0;
-    for (const [kind, value] of [['click', '.a'], ['hover', '.b'], ['measure', '.c'], ['fill', ['.d', 'text']], ['press', 'Tab'], ['scroll', '.e'], ['wait', 20]]) await page.perform(kind, value);
+    for (const [kind, value] of [['click', '.a'], ['hover', '.b'], ['measure', '.c'], ['fill', ['.d', 'text']], ['press', 'Tab'], ['scroll', '.e'], ['wait', 20]] as const) await page.perform(kind, value);
     assert.deepEqual(fake.events, ['click ".a"', 'hover ".b"', 'evaluate', 'fill [".d","text"]', 'press "Tab"', 'scroll ".e"', 'wait 20']);
     assert.deepEqual(measured, ['.c']);
     // a page with no overlay to pin does nothing
@@ -183,7 +204,7 @@ describe('the shot browser', () => {
 
   test('focus, overflow and the picture', async () => {
     const element = {};
-    const document = { activeElement: null, documentElement: { scrollWidth: 500 }, fonts: { ready: null } };
+    const document: { activeElement: object | null; documentElement: object; fonts: object } = { activeElement: null, documentElement: { scrollWidth: 500 }, fonts: { ready: null } };
     const fake = fakeChromium({ globals: { document, innerWidth: 375 } });
     fake.elements['.f'] = element;
     const session = await new PlaywrightShotBrowser({ chromium: fake.chromium, environment: {} }).launch();
@@ -213,19 +234,22 @@ describe('the shot browser', () => {
   });
 });
 
+// a fake anchor: the fakes read only its `id`
+type NamedAnchor = Anchor & { id: string };
+
 describe('the anchor browser', () => {
   test('a page answers about the element of an anchor and the anchor of a selector', async () => {
     const element = { textContent: `  Add \n  an ${'x'.repeat(130)}`, getClientRects: () => [1] };
     const hidden = { textContent: 'gone', getClientRects: () => [] };
     const found = { selector: '.css' };
-    const document = { querySelector: (css) => (css === '.css' ? found : null) };
-    const fake = fakeChromium({ globals: { document, fakeElementOf: (anchor) => ({ one: element, two: hidden }[anchor.id] ?? null) } });
+    const document = { querySelector: (css: string) => (css === '.css' ? found : null) };
+    const fake = fakeChromium({ globals: { document, fakeElementOf: (anchor: { id: 'one' | 'two' }) => ({ one: element, two: hidden }[anchor.id] ?? null) } });
     const session = await new PlaywrightAnchorBrowser({ chromium: fake.chromium, environment: {} }).launch();
     const page = await session.openPage('http://localhost:1/x');
     assert.deepEqual(fake.events.slice(1), ['goto "http://localhost:1/x"', 'waitForSelector ["html[data-ready=\\"true\\"]",{"state":"attached","timeout":15000}]']);
-    assert.deepEqual(await page.elementAt({ id: 'one' }), { text: `Add an ${'x'.repeat(113)}`, visible: true });
-    assert.deepEqual(await page.elementAt({ id: 'two' }), { text: 'gone', visible: false });
-    assert.equal(await page.elementAt({ id: 'none' }), null);
+    assert.deepEqual(await page.elementAt({ id: 'one' } as NamedAnchor), { text: `Add an ${'x'.repeat(113)}`, visible: true });
+    assert.deepEqual(await page.elementAt({ id: 'two' } as NamedAnchor), { text: 'gone', visible: false });
+    assert.equal(await page.elementAt({ id: 'none' } as NamedAnchor), null);
     assert.deepEqual(await page.anchorOf('.css'), { selector: '.css' });
     assert.equal(await page.anchorOf('.nothing'), null);
     await page.close();
@@ -245,7 +269,9 @@ describe('the anchor browser', () => {
 describe('the ShotBrowser port', () => {
   const request = { url: 'http://localhost:1/x', viewport: { width: 1, height: 1 }, language: 'en' };
   const globals = () => ({ document: { fonts: { ready: null }, activeElement: null, documentElement: { scrollWidth: 0 } }, innerWidth: 1 });
-  const kinds = [
+  type Opening = ShownPage & { openError?: Error; warnings?: string[] };
+  type Made = { browser: ShotBrowser; fake?: ReturnType<typeof fakeChromium>; openFails?: () => Error | undefined };
+  const kinds: [string, (open: Opening) => Made][] = [
     ['the fake', (open) => ({ browser: new FakeShotBrowser([], { pages: { [request.url]: open } }), openFails: () => open.openError })],
     ['the adapter', ({ openError, warnings }) => {
       const fake = fakeChromium({ globals: globals(), warnings, bytes: true, failOn: openError ? { goto: openError } : {} });
@@ -256,7 +282,7 @@ describe('the ShotBrowser port', () => {
     test(`${name}: a page opens with its warnings told, does its steps, gives its picture, closes; an SVG is drawn`, async () => {
       const { browser } = make({ warnings: ['careful'] });
       const session = await browser.launch();
-      const told = [];
+      const told: string[] = [];
       const page = await session.openPage({ ...request, onWarning: (text) => told.push(text) });
       assert.deepEqual(told, ['careful']);
       await page.perform('click', '.a');
@@ -282,12 +308,12 @@ describe('the ShotBrowser port', () => {
 describe('the AnchorBrowser port', () => {
   const url = 'http://localhost:1/x';
   const found = { text: 'Hi', visible: true };
-  const anchor = { selector: '.a' };
-  const kinds = [
+  const anchor = { selector: '.a' } as Anchor;
+  const kinds: [string, () => AnchorBrowser][] = [
     ['the fake', () => new FakeAnchorBrowser([], { pages: { [url]: { elements: { a: found }, anchors: { '.a': anchor } } } })],
     ['the adapter', () => {
       const element = { textContent: 'Hi', getClientRects: () => [1], selector: '.a' };
-      const fake = fakeChromium({ globals: { document: { querySelector: (css) => (css === '.a' ? element : null) }, fakeElementOf: ({ id }) => (id === 'a' ? element : null) } });
+      const fake = fakeChromium({ globals: { document: { querySelector: (css: string) => (css === '.a' ? element : null) }, fakeElementOf: ({ id }: { id: string }) => (id === 'a' ? element : null) } });
       return new PlaywrightAnchorBrowser({ chromium: fake.chromium, environment: {} });
     }],
   ];
@@ -295,7 +321,7 @@ describe('the AnchorBrowser port', () => {
     test(`${name}: a page answers about an element and an anchor, or null`, async () => {
       const session = await make().launch();
       const page = await session.openPage(url);
-      assert.deepEqual([await page.elementAt({ id: 'a' }), await page.elementAt({ id: 'no' })], [found, null]);
+      assert.deepEqual([await page.elementAt({ id: 'a' } as NamedAnchor), await page.elementAt({ id: 'no' } as NamedAnchor)], [found, null]);
       assert.deepEqual([await page.anchorOf('.a'), await page.anchorOf('.no')], [anchor, null]);
       await page.close();
       await session.close();
@@ -304,9 +330,10 @@ describe('the AnchorBrowser port', () => {
 });
 
 describe('the DesignChecker port', () => {
-  const kinds = [
+  const kinds: [string, (result: CheckOutcome) => DesignChecker][] = [
     ['the fake', (result) => new FakeDesignChecker(result)],
-    ['the adapter', ({ passed, output }) => new ProcessDesignChecker({ runner: { run: async () => ({ status: passed ? 0 : 1, stdout: output }) }, script: '/check.mjs' })],
+    // a runner that answers only what the checker reads: no stderr
+    ['the adapter', ({ passed, output }) => new ProcessDesignChecker({ runner: { run: async () => ({ status: passed ? 0 : 1, stdout: output }) as ProcessResult }, script: '/check.mjs' })],
   ];
   for (const [name, make] of kinds) {
     test(`${name}: run gives the verdict and what was printed, of a success and of a failure`, async () => {
@@ -318,11 +345,12 @@ describe('the DesignChecker port', () => {
 describe('the Screenshots port', () => {
   const picture = new Uint8Array([1, 2, 3]);
   const REFUSED = ['/a.png', 'ui//a.png', './a.png', '../a.png', 'ui/../a.png', 'ui\\a.png'];
-  const kinds = [
+  const kinds: [string, () => { pictures: Screenshots; read: () => number[]; cleanup: () => void }][] = [
     ['the fake', () => {
       const files = new MemoryDesignFiles({ 'ui/keep': '' });
       const pictures = new MemoryScreenshots(files);
-      return { pictures, read: () => [...pictures.pictures.get('ui/a.png')], cleanup: () => {} };
+      // `!`: the case just wrote it
+      return { pictures, read: () => [...pictures.pictures.get('ui/a.png')!], cleanup: () => {} };
     }],
     ['the adapter', () => {
       const root = mkdtempSync(join(tmpdir(), 'dezaign-shots-'));
@@ -357,8 +385,9 @@ describe('the Screenshots port', () => {
 });
 
 describe('the PreviewServer port', () => {
-  const answer = async (request, response) => response.end('hello');
-  for (const [name, server] of [['the fake', new FakePreviewServer([])], ['the adapter', new HttpPreviewServer(() => ({ answer, close: async () => {} }))]]) {
+  // `end` gives the response back, an `Answer` gives nothing: what is returned is not read
+  const answer = (async (request: unknown, response: ServerResponse) => response.end('hello')) as unknown as Answer;
+  for (const [name, server] of [['the fake', new FakePreviewServer([])], ['the adapter', new HttpPreviewServer(() => ({ answer, close: async () => {} }))]] satisfies [string, PreviewServer][]) {
     test(`${name}: start gives an origin with no final slash, stop resolves`, async () => {
       const preview = await server.start();
       assert.match(preview.url, /^http:\/\/localhost:\d+$/);
@@ -370,8 +399,8 @@ describe('the PreviewServer port', () => {
     // should stop() wait after all, the request is dropped when the test times out, so that the process ends
     const client = new AbortController();
     context.after(() => client.abort());
-    let asked;
-    const arrived = new Promise((done) => {
+    let asked: () => void;
+    const arrived = new Promise<void>((done) => {
       asked = done;
     });
     const preview = await new HttpPreviewServer(() => ({ answer: async () => asked(), close: async () => {} })).start();
@@ -396,9 +425,10 @@ describe('the PreviewServer port', () => {
 });
 
 test('the design checker runs the script with node and gives its verdict and what it printed', async () => {
-  const calls = [];
+  const calls: [string, string[]][] = [];
   const answers = [{ status: 0, stdout: 'Design check: OK\n' }, { status: 1, stdout: 'error: x\n' }, { status: null, stdout: '' }];
-  const runner = { run: async (command, args) => (calls.push([command, args]), answers.shift()) };
+  // the answers hold only what the checker reads: no stderr
+  const runner: ProcessRunner = { run: async (command, args) => (calls.push([command, args]), answers.shift() as ProcessResult) };
   const checker = new ProcessDesignChecker({ runner, script: '/check.mjs' });
   assert.deepEqual(await checker.run(), { passed: true, output: 'Design check: OK\n' });
   assert.deepEqual(await checker.run(), { passed: false, output: 'error: x\n' });

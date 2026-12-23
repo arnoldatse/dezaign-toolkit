@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { discoverDesign } from '../../dist/toolkit/tools/details/config/design.mjs';
 
-let base;
+let base: string;
 before(() => {
   base = mkdtempSync(join(tmpdir(), 'dezaign-config-'));
   for (const path of ['pkg/toolkit', 'pkg/content', 'app/design', 'app/src/deep', 'clone/toolkit', 'clone/content', 'clone/x', 'bare/x']) mkdirSync(join(base, path), { recursive: true });
@@ -14,8 +14,8 @@ before(() => {
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
-const discover = (current, environment = {}) => discoverDesign({ toolkit: join(base, 'pkg', 'toolkit'), environment, current: join(base, current) });
-const shape = (design) => ({ content: design.content, root: design.root, packaged: design.packaged, designDir: design.designDir });
+const discover = (current: string, environment: NodeJS.ProcessEnv = {}) => discoverDesign({ toolkit: join(base, 'pkg', 'toolkit'), environment, current: join(base, current) });
+const shape = (design: ReturnType<typeof discoverDesign>) => ({ content: design.content, root: design.root, packaged: design.packaged, designDir: design.designDir });
 
 describe('discoverDesign', () => {
   test('a design/ folder, searched from the current folder up', () => {
@@ -41,7 +41,7 @@ describe('discoverDesign', () => {
   });
 
   // a toolkit under node_modules/, with the example design of its package beside it
-  const installed = (project, environment = {}) => discoverDesign({ toolkit: join(base, project, 'node_modules', 'dezaign-toolkit', 'toolkit'), environment, current: join(base, project, 'src') });
+  const installed = (project: string, environment: NodeJS.ProcessEnv = {}) => discoverDesign({ toolkit: join(base, project, 'node_modules', 'dezaign-toolkit', 'toolkit'), environment, current: join(base, project, 'src') });
 
   test('an installed toolkit with no design is refused: the example of its package is not used', () => {
     mkdirSync(join(base, 'empty', 'node_modules', 'dezaign-toolkit', 'content'), { recursive: true });

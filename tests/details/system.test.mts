@@ -1,6 +1,6 @@
 // The small adapters: the clock, the console output, the terminal prompt, the file times and the temporary folders; and the
 // contracts of their ports, run against the fake and the adapter (CR-16). The scripted fake of the process runner is in
-// process-runner.test.mjs.
+// process-runner.test.mts.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -16,9 +16,13 @@ import { FsTempFolders } from '../../dist/toolkit/tools/details/fs/temp-folders.
 import { SystemClock } from '../../dist/toolkit/tools/details/system/clock.mjs';
 import { ConsoleOutput } from '../../dist/toolkit/tools/details/system/output.mjs';
 import { TerminalPrompt } from '../../dist/toolkit/tools/details/system/prompt.mjs';
+import type { FileTimes, Prompt, TempFolders } from '../../dist/toolkit/tools/app/ports.mjs';
+
+/** A stream with the members of a terminal that the prompt reads, which a test sets. */
+type Terminal = PassThrough & { isTTY?: boolean; setRawMode?: (on: boolean) => unknown };
 
 const collected = () => {
-  const stream = new PassThrough();
+  const stream = new PassThrough() as Terminal;
   let text = '';
   stream.on('data', (chunk) => { text += chunk; });
   return { stream, text: () => text };
@@ -59,7 +63,7 @@ describe('the output', () => {
 
 describe('the prompt', () => {
   const terminal = (tty = true) => {
-    const input = new PassThrough();
+    const input = new PassThrough() as Terminal;
     input.isTTY = tty;
     const out = collected();
     let interrupts = 0;
@@ -111,7 +115,7 @@ describe('the prompt', () => {
 
   test('a secret on a real terminal: raw while it is typed, then given back', async () => {
     const { input, prompt } = terminal();
-    const modes = [];
+    const modes: boolean[] = [];
     input.setRawMode = (on) => { modes.push(on); return input; };
     const answer = prompt.askSecret('? ');
     assert.deepEqual(modes, [true]);
@@ -139,7 +143,7 @@ describe('the prompt', () => {
   });
 
   test('Ctrl-C calls the interrupt once', async () => {
-    const input = new PassThrough();
+    const input = new PassThrough() as Terminal;
     input.isTTY = true;
     input.setRawMode = () => input;
     const out = collected();
@@ -190,7 +194,7 @@ describe('the file times', () => {
 
 // -- the contracts
 const NOON = 1904281689000;
-const TIMES = [
+const TIMES: [string, () => { times: FileTimes; cleanup: () => void }][] = [
   ['the fake FileTimes', () => ({ times: new MemoryFileTimes({ a: NOON }), cleanup: () => {} })],
   ['the adapter FsFileTimes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'dezaign-times-'));
@@ -216,7 +220,7 @@ test('the adapter FsFileTimes: another error than "nothing there" rejects', asyn
   await assert.rejects(new FsFileTimes(tmpdir()).modifiedAt('a\u0000b'), { code: 'ERR_INVALID_ARG_VALUE' });
 });
 
-for (const [name, make] of [['the fake TempFolders', () => new MemoryTempFolders()], ['the adapter FsTempFolders', () => new FsTempFolders()]]) {
+for (const [name, make] of [['the fake TempFolders', () => new MemoryTempFolders()], ['the adapter FsTempFolders', () => new FsTempFolders()]] satisfies [string, () => TempFolders][]) {
   test(`${name}: a new empty folder per call, written and read, removed twice without error`, async () => {
     const temp = make();
     const [one, two] = [await temp.make('dezaign-unit-'), await temp.make('dezaign-unit-')];
@@ -234,12 +238,12 @@ for (const [name, make] of [['the fake TempFolders', () => new MemoryTempFolders
   });
 }
 
-const promptOf = (lines) => {
+const promptOf = (lines: string) => {
   const input = new PassThrough();
   input.end(lines);
   return new TerminalPrompt({ input, output: collected().stream });
 };
-for (const [name, make] of [['the fake Prompt', (answer) => new ScriptedPrompt(answer)], ['the adapter TerminalPrompt', (answer) => promptOf(answer.map((line) => `${line}\n`).join(''))]]) {
+for (const [name, make] of [['the fake Prompt', (answer) => new ScriptedPrompt(answer)], ['the adapter TerminalPrompt', (answer) => promptOf(answer.map((line) => `${line}\n`).join(''))]] satisfies [string, (answers: string[]) => Prompt][]) {
   test(`${name}: a line without its newline, "" when nothing is left, interactive is a boolean`, async () => {
     assert.equal(await make(['yes']).ask('? '), 'yes');
     assert.equal(await make([]).ask('? '), '');

@@ -1,6 +1,6 @@
 // The write of a file that exists (details/fs/replace-file.mts): a temporary file takes its name, or the file is written
 // directly where replacing would change more than the content.
-import test, { describe } from 'node:test';
+import test, { describe, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { FsDesignFiles } from '../../dist/toolkit/tools/details/fs/design-files.
 import { isTemporaryName } from '../../dist/toolkit/tools/core/layout.mjs';
 import { FsTempFolders } from '../../dist/toolkit/tools/details/fs/temp-folders.mjs';
 
-const using = (body) => async (context) => {
+const using = (body: (folder: string, file: string, context: TestContext) => unknown) => async (context: TestContext) => {
   const folder = mkdtempSync(join(tmpdir(), 'dezaign-replace-'));
   writeFileSync(join(folder, 'a.txt'), 'old');
   try {
@@ -24,9 +24,9 @@ const using = (body) => async (context) => {
   }
 };
 // a rename that fails with `code` the first `times` times; `calls` keeps what each was asked to rename
-const failing = (code, times = Infinity) => {
-  const calls = [];
-  const renaming = async (from, to) => {
+const failing = (code: string, times = Infinity) => {
+  const calls: string[] = [];
+  const renaming = async (from: string, to: string) => {
     calls.push(from);
     if (calls.length <= times) throw Object.assign(new Error(code), { code });
     await rename(from, to);
@@ -34,15 +34,15 @@ const failing = (code, times = Infinity) => {
   return { calls, renaming };
 };
 // the direct write, which keeps the names in the folder when it starts
-const spied = (folder) => {
-  const found = [];
-  return { found, writeDirect: (path, text) => {
+const spied = (folder: string) => {
+  const found: string[][] = [];
+  return { found, writeDirect: (path: string, text: string) => {
     found.push(readdirSync(folder).sort());
     return writeFile(path, text, 'utf8');
   } };
 };
-const identity = (path) => statSync(path, { bigint: true }).ino;
-const basenameOf = (path) => path.slice(path.lastIndexOf(sep) + 1);
+const identity = (path: string) => statSync(path, { bigint: true }).ino;
+const basenameOf = (path: string) => path.slice(path.lastIndexOf(sep) + 1);
 
 describe('replacing a file', () => {
   test('a file that exists is replaced by another one, with its mode and no temporary file left', using(async (folder, file) => {
@@ -58,7 +58,8 @@ describe('replacing a file', () => {
   test('the temporary file has a name the delivery leaves out', using(async (folder, file) => {
     const { calls, renaming } = failing('EPERM');
     await replaceFile(file, 'new', { rename: renaming });
-    assert.deepEqual([isTemporaryName(basenameOf(calls[0])), isTemporaryName('a.txt')], [true, false]);
+    // `!`: a replaced file was renamed once at least
+    assert.deepEqual([isTemporaryName(basenameOf(calls[0]!)), isTemporaryName('a.txt')], [true, false]);
   }));
 
   test('a rename that stays refused falls back to the direct write, after some tries and without the temporary file', using(async (folder, file) => {
@@ -95,7 +96,8 @@ describe('replacing a file', () => {
   }));
 
   test('a folder that cannot be written to, with a file that can: written directly', { skip: process.platform === 'win32' && 'needs POSIX rights' }, using(async (folder, file, context) => {
-    if (process.getuid() === 0) return context.skip('root writes in every folder');
+    // `!`: the test is skipped on Windows, and POSIX has user ids
+    if (process.getuid!() === 0) return context.skip('root writes in every folder');
     chmodSync(folder, 0o555);
     await replaceFile(file, 'new');
     assert.deepEqual([readFileSync(file, 'utf8'), readdirSync(folder)], ['new', ['a.txt']]);
@@ -113,7 +115,7 @@ describe('replacing a file', () => {
     try {
       symlinkSync(file, join(folder, 'sub', 'link.txt'), 'file');
     } catch (error) {
-      if (error.code === 'EPERM') return context.skip('the system refuses to make a link to a file');
+      if ((error as NodeJS.ErrnoException).code === 'EPERM') return context.skip('the system refuses to make a link to a file');
       throw error;
     }
     await new FsDesignFiles(folder).write('sub/link.txt', 'new');
@@ -123,13 +125,14 @@ describe('replacing a file', () => {
   test('a read-only file is refused with the error of a write, and stays', using(async (folder, file, context) => {
     if (process.getuid?.() === 0) return context.skip('root writes whatever the mode says');
     chmodSync(file, 0o444);
-    await assert.rejects(replaceFile(file, 'new'), (error) => ['EPERM', 'EACCES'].includes(error.code));
+    await assert.rejects(replaceFile(file, 'new'), // `!`: a refusal of the system has a code
+    (error) => ['EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code!));
     assert.deepEqual([readFileSync(file, 'utf8'), readdirSync(folder)], ['old', ['a.txt']]);
   }));
 
   test('a new file is made; a folder and a missing folder give the errors of a write; none goes through a temporary file', using(async (folder) => {
     const { calls, renaming } = failing('EPERM', 0);
-    const write = (path) => replaceFile(path, 'x', { rename: renaming });
+    const write = (path: string) => replaceFile(path, 'x', { rename: renaming });
     await write(join(folder, 'new.txt'));
     assert.equal(readFileSync(join(folder, 'new.txt'), 'utf8'), 'x');
     mkdirSync(join(folder, 'sub'));
@@ -156,10 +159,10 @@ describe('a temporary folder', () => {
     return { work, folder: work.files.locate(''), deep: join(work.files.locate(''), 'a', 'b', 'c', 'd') };
   };
   // a program that runs in the folder for `milliseconds`: Windows refuses to remove it meanwhile, the other systems do not
-  const holding = async (cwd, milliseconds) => {
+  const holding = async (cwd: string, milliseconds: number) => {
     const child = spawn(process.execPath, ['-e', `console.log(1); setTimeout(() => {}, ${milliseconds})`], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
     await new Promise((done) => child.stdout.once('data', done));
-    return () => new Promise((done) => {
+    return () => new Promise<void>((done) => {
       if (child.exitCode !== null || child.signalCode !== null) return done();
       child.once('exit', done);
       child.kill();
@@ -186,7 +189,8 @@ describe('a temporary folder', () => {
       if (process.platform === 'win32') release = await holding(deep, 30000);
       else chmodSync(join(folder, 'a', 'b'), 0o555);
       const start = performance.now();
-      await assert.rejects(work.remove(), (error) => ['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(error.code));
+      await assert.rejects(work.remove(), // `!`: a refusal of the system has a code
+      (error) => ['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code!));
       const elapsed = performance.now() - start;
       assert.equal(elapsed >= 4500 && elapsed < 10000, true, `${elapsed} ms`);
     } finally {

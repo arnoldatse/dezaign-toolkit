@@ -130,7 +130,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a fake of a port (`tests/app/helpers/`) does exactly what the port's contract says and refuses the rest: no order where the port gives none, no folder made by a write, no move of a missing source, no path outside the grammar of the port (leading slash, empty segment, `.`, `..`, backslash: `Error('Path not allowed: <path>')`).
 - **Risk**: a use case that relies on a kindness of the fake (a sorted list, a folder made for it) passes its tests and fails on the real adapter.
-- **Scope**: `tests/app/helpers/` and the contract suites of the adapters (`tests/details/file-ports.test.mjs`, `tests/details/browser.test.mjs`).
+- **Scope**: `tests/app/helpers/` and the contract suites of the adapters (`tests/details/file-ports.test.mts`, `tests/details/browser.test.mts`).
 - **Check**: review by the test guardian; the contract suite runs the same cases against the fake and the real adapter (unit 3a).
 - **Source**: the guardians' round 1 on DT-19a unit 2.
 
@@ -218,7 +218,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: the contract suite of a file port gives the refused paths to every method that takes a path.
 - **Risk**: a new method can skip the confinement unseen.
-- **Scope**: `tests/details/file-ports.test.mjs` and the adapters of `details/fs/`.
+- **Scope**: `tests/details/file-ports.test.mts` and the adapters of `details/fs/`.
 - **Check**: review; the table names every path method of the port.
 - **Source**: the test guardian's round 1 on DT-19a unit 3a (2026-12-22).
 
@@ -299,7 +299,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: what a command prints goes through the `Output` port; its adapter writes through a `Console`, which ignores the errors of the stream as `console.log` does.
 - **Risk**: a raw `stream.write` turns `| head` into a crash.
 - **Scope**: `toolkit/tools/details`.
-- **Check**: `grep -rn "stdout.write\|stream.write" toolkit/tools/details` finds nothing; `tests/details/system.test.mjs` pins a closed stream.
+- **Check**: `grep -rn "stdout.write\|stream.write" toolkit/tools/details` finds nothing; `tests/details/system.test.mts` pins a closed stream.
 - **Source**: the conformity guardian's end-of-side review of DT-19a (2026-12-22).
 
 ### CR-38 — Typing never adds a runtime check
@@ -600,7 +600,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: each method of a file adapter that reads is tried on the links (outside, broken, loop, to git's folder) and on git's own folder, besides the refused paths of CR-27; and with `followLinks: true` (a link that leads outside, git's folder), where it must follow them.
 - **Risk**: a new method can follow a link out of the design with every test green, or a linked file of the user's repository, read as missing, is written over without its content.
-- **Scope**: `tests/details/links.test.mjs`, `tests/details/file-ports.test.mjs`, `toolkit/tools/details/fs/`.
+- **Scope**: `tests/details/links.test.mts`, `tests/details/file-ports.test.mts`, `toolkit/tools/details/fs/`.
 - **Check**: review; each read method of the port appears in both suites.
 - **Source**: the test guardian's round 1 on DT-66 unit U3 (completes CR-27); `followLinks` from its round 1 on DT-72 unit 3.
 
@@ -746,7 +746,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the order in which the server looks a path of a design up is written once, in the core (`DESIGN_BASES`, `sourceAddresses`), and read by the server, the compiler and the type checker; the checker is tested with each form of address (absolute, relative, an internal folder, a wrong case) against what the server answers, and any difference kept is written in "Known limits".
 - **Risk**: a sound design is refused, or a page that does not load passes `check`.
 - **Scope**: `toolkit/tools/details/typescript`, `toolkit/tools/details/http`, `toolkit/tools/core`.
-- **Check**: review (`grep` of the lists of bases); `tests/details/type-checker.test.mjs`.
+- **Check**: review (`grep` of the lists of bases); `tests/details/type-checker.test.mts`.
 - **Source**: the test and clean architecture guardians' round 1 on DT-42c 3.details (2026-12-22).
 
 ### CR-93 — A `finally` that closes a resource is tested with work that fails after it opened

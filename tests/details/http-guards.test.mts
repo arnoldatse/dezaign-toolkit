@@ -19,9 +19,14 @@ import { PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-case
 import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { isLocalHost } from '../../dist/toolkit/tools/details/http/wire.mjs';
 import { DIST, childEnvironment, makeDesignCopy, send } from '../e2e/helpers/design-fixture.mts';
+import type { IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
+import type { DeliveryPorts } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
+import type { DesignError } from '../../dist/toolkit/tools/core/errors.mjs';
 
 const TOOLKIT = join(DIST, 'toolkit');
-const link = (target, path) => symlinkSync(target, path, 'junction');
+const link = (target: string, path: string) => symlinkSync(target, path, 'junction');
 
 /** A folder beside the design, with files that exist (CR-26). */
 function outsideFolder() {
@@ -33,7 +38,8 @@ function outsideFolder() {
 }
 
 describe('the Host of a request', () => {
-  const asked = (host, localPort = 4300) => isLocalHost({ headers: { host }, socket: { localPort } });
+  // a request that holds only what the rule reads
+  const asked = (host: string | undefined, localPort = 4300) => isLocalHost({ headers: { host }, socket: { localPort } } as IncomingMessage);
 
   test('the three local names with the port of the server, in any case; no port stands for 80 only', () => {
     for (const host of ['localhost:4300', '127.0.0.1:4300', '[::1]:4300', 'LOCALHOST:4300']) assert.equal(asked(host), true, host);
@@ -49,8 +55,9 @@ describe('the Host of a request', () => {
       response.end('ok');
     }, 0);
     try {
-      const { port } = server.address();
-      const answer = await new Promise((done) => {
+      // a server that listens on a TCP port has an address object
+      const { port } = server.address() as AddressInfo;
+      const answer = await new Promise<string>((done) => {
         let text = '';
         const socket = connect(port, '127.0.0.1', () => socket.write('GET / HTTP/1.0\r\n\r\n'));
         socket.on('data', (chunk) => { text += chunk; });
@@ -77,8 +84,9 @@ describe('the files served through a link', () => {
     const { answer } = (await composeServer({ content, toolkit: TOOLKIT })).openAnswer();
     const server = await listen(answer, 0);
     try {
-      const get = async (path) => {
-        const response = await send(server.address().port, 'GET', path);
+      const get = async (path: string) => {
+        // a server that listens on a TCP port has an address object
+        const response = await send((server.address() as AddressInfo).port, 'GET', path);
         return [path, response.status, response.status === 200 ? response.text.length > 0 : response.text];
       };
       for (const path of ['/leads-out/secret.txt', '/ui/leads-out/secret.txt', '/leads-out/', '/leads-out/index.html', '/pages/linked/']) assert.deepEqual(await get(path), [path, 404, 'Not found']);
@@ -89,7 +97,7 @@ describe('the files served through a link', () => {
       try {
         symlinkSync(join(outside.dir, 'index.html'), join(content, 'ui', 'pages', 'file-linked', 'index.html'), 'file');
       } catch (error) {
-        if (error.code === 'EPERM') return context.diagnostic('the system refuses to make a link to a file: that case is not run');
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') return context.diagnostic('the system refuses to make a link to a file: that case is not run');
         throw error;
       }
       assert.deepEqual(await get('/pages/file-linked/'), ['/pages/file-linked/', 404, 'Not found']);
@@ -104,15 +112,16 @@ describe('the files served through a link', () => {
 
 describe('the UI folder of the design is a link', () => {
   // the status of each path on the server of a design; `prepare` changes its copy first
-  async function served(prepare, paths) {
+  async function served(prepare: (content: string, outside: string) => string | undefined, paths: string[]) {
     const [copy, outside] = [makeDesignCopy(), outsideFolder()];
     try {
       const content = prepare(copy.dir, outside.dir) ?? copy.dir;
       const { answer } = (await composeServer({ content, toolkit: TOOLKIT })).openAnswer();
       const server = await listen(answer, 0);
       try {
-        const statuses = [];
-        for (const path of paths) statuses.push([path, (await send(server.address().port, 'GET', path)).status]);
+        const statuses: [string, number][] = [];
+        // a server that listens on a TCP port has an address object
+        for (const path of paths) statuses.push([path, (await send((server.address() as AddressInfo).port, 'GET', path)).status]);
         return statuses;
       } finally {
         server.closeAllConnections();
@@ -162,7 +171,7 @@ describe('a style write through a link', () => {
     const server = await listen(answer, 0);
     try {
       const body = { file: 'components/out/out.css', selector: '.out', property: 'color', value: 'red' };
-      const response = await send(server.address().port, 'PATCH', '/__styles', { body });
+      const response = await send((server.address() as AddressInfo).port, 'PATCH', '/__styles', { body });
       assert.deepEqual([response.status, response.text], [400, 'Path not allowed: ui/components/out/out.css']);
       assert.equal(readFileSync(join(outside.dir, 'out.css'), 'utf8'), css);
     } finally {
@@ -175,8 +184,8 @@ describe('a style write through a link', () => {
 });
 
 describe('check with real links', () => {
-  const UNREACHABLE = (path) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
-  const checked = async (content) => (await composeDesign({ content, toolkit: TOOLKIT })).checkDesign.execute({ designDir: 'design' });
+  const UNREACHABLE = (path: string) => `${path}: cannot be read (a broken link, or a link that leads outside the design): copy it into the design`;
+  const checked = async (content: string) => (await composeDesign({ content, toolkit: TOOLKIT })).checkDesign.execute({ designDir: 'design' });
 
   test('a link that leads outside is one warning; a link inside and a linked design folder say nothing', async () => {
     const [copy, outside] = [makeDesignCopy(), outsideFolder()];
@@ -235,7 +244,7 @@ describe('the repository `skills` sets up', () => {
 });
 
 describe('the text of a missing file, behind a link', () => {
-  const textOf = (content, path, extra) => errorText(content, fileMissingError(path, extra));
+  const textOf = (content: string, path: string, extra?: Parameters<typeof fileMissingError>[1]) => errorText(content, fileMissingError(path, extra));
 
   test('says only the file of the design that is missing: nothing outside is looked at', async () => {
     const [copy, outside] = [makeDesignCopy(), outsideFolder()];
@@ -293,7 +302,7 @@ describe('the text of a missing file, behind a link', () => {
     link(outside.dir, join(copy.dir, 'documents', 'out'));
     const server = await listen(answer, 0);
     try {
-      const response = await send(server.address().port, 'GET', '/__documents?path=documents/out/home.md');
+      const response = await send((server.address() as AddressInfo).port, 'GET', '/__documents?path=documents/out/home.md');
       assert.deepEqual([response.status, response.text], [404, 'No such file: documents/out/home.md']);
     } finally {
       server.closeAllConnections();
@@ -307,25 +316,26 @@ describe('the text of a missing file, behind a link', () => {
 describe('a clone whose documents folder is a link', () => {
   const OTHER_TEXT = 'private of A';
   const OWN_GIT_TEXT = 'https://x:s3cr3t@git.example.test';
-  const everyText = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8')).join('');
+  const everyText = (folder: string) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8')).join('');
 
   // pulls the documents of the design from a repository whose documents folder links to `target(clone, other)`; `other` is a
   // folder of a clone of another repository, still there when the link is followed
-  async function pulled(target, name = 'documents') {
+  async function pulled(target: (clone: string, other: string) => string, name = 'documents') {
     const [copy, other] = [makeDesignCopy(), outsideFolder()];
     const content = copy.dir;
     try {
       const architecture = join(other.dir, 'design', 'content', 'architecture');
       mkdirSync(architecture, { recursive: true });
       writeFileSync(join(architecture, 'private.md'), OTHER_TEXT);
-      const design = JSON.parse(readFileSync(join(content, 'design.json'), 'utf8'));
+      const design: DesignConfig = JSON.parse(readFileSync(join(content, 'design.json'), 'utf8'));
       design.delivery = { repository: 'https://git.example.test/a.git', base: 'main', folder: 'design' };
       writeFileSync(join(content, 'design.json'), JSON.stringify(design));
-      const clones = [];
+      const clones: string[] = [];
       // stands for git: the clone holds a private file in its .git, and its documents folder is the link
-      const runner = { run: async (command, args) => {
+      const runner = { run: async (command: string, args: string[]) => {
         if (args[0] !== 'clone') return { status: 0, stdout: '', stderr: '' };
-        const folder = args.at(-1);
+        // `!`: a clone command ends with the folder to make
+        const folder = args.at(-1)!;
         clones.push(folder);
         mkdirSync(join(folder, '.git'), { recursive: true });
         writeFileSync(join(folder, '.git', 'private.md'), OWN_GIT_TEXT);
@@ -333,12 +343,13 @@ describe('a clone whose documents folder is a link', () => {
         link(target(folder, architecture), join(folder, 'design', 'content', name));
         return { status: 0, stdout: '', stderr: '' };
       } };
+      // a pull asks for no secret and keeps none: `privateFiles` and `askSecret` are not there
       const pull = new PullDesignUseCase({
         design: new FsProjectFiles(content), toolkitPackage: new FsProjectFiles(DIST), tempFolders: new FsTempFolders(), runner,
         prompt: { interactive: false, ask: async () => '' }, output: { write: () => {} }, clock: new SystemClock(), fingerprint: sha1Fingerprint,
-        repositories: { resolve: (repository) => repository },
-      });
-      const result = await pull.execute({ args: ['pull', 'documents', '--yes'], packaged: false }).catch((error) => ({ code: error.code, params: error.params }));
+        repositories: { resolve: (repository: string) => repository },
+      } as unknown as DeliveryPorts);
+      const result = await pull.execute({ args: ['pull', 'documents', '--yes'], packaged: false }).catch((error) => ({ code: (error as DesignError).code, params: (error as DesignError).params }));
       return { result, clones, private: existsSync(join(content, 'documents', 'private.md')), text: everyText(content), left: existsSync(join(content, 'documents', 'features', 'home.md')) };
     } finally {
       copy.cleanup();
@@ -358,7 +369,7 @@ describe('a clone whose documents folder is a link', () => {
   };
   // the linked folder cannot be reached: the pull is refused, ours stay
   const NOTHING_OF_IT = { result: { code: 'delivery-part-unreachable', params: { part: 'documents', path: 'design/content/documents' } }, private: false, left: true };
-  const summary = ({ result, private: found, left }) => ({ result, private: found, left });
+  const summary = ({ result, private: found, left }: Awaited<ReturnType<typeof pulled>>) => ({ result, private: found, left });
 
   test('to the clone of another repository: nothing of it comes', async () => {
     const pull = await pulled((folder, other) => other);

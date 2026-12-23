@@ -7,19 +7,21 @@ import { tmpdir, userInfo } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MAX_OUTPUT, NodeProcessRunner } from '../../dist/toolkit/tools/details/system/process-runner.mjs';
+import type { RunOptions } from '../../dist/toolkit/tools/app/ports.mjs';
+import type { FileSystem } from '../../dist/toolkit/tools/details/system/process-runner.mjs';
 import { FakeProcessRunner, notInstalled } from '../app/helpers/fake-process-runner.mts';
 
 const ADAPTER = pathToFileURL(fileURLToPath(new URL('../../dist/toolkit/tools/details/system/process-runner.mjs', import.meta.url))).href;
 const node = process.execPath;
 
-let dir;
+let dir: string;
 before(() => {
   dir = mkdtempSync(join(tmpdir(), 'dezaign-run-'));
   writeFileSync(join(dir, 'echo.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));\n');
 });
 after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
-const script = (code) => ['-e', code];
+const script = (code: string) => ['-e', code];
 
 describe('running a program', () => {
   const runner = new NodeProcessRunner();
@@ -52,7 +54,7 @@ describe('running a program', () => {
   test('env is added to the environment of that run only, and replaces a variable of the same name', async () => {
     const own = new NodeProcessRunner({ env: { ...process.env, DEZAIGN_KEPT: 'kept', DEZAIGN_ONE: 'adapter' } });
     const shows = script("process.stdout.write(JSON.stringify([process.env.DEZAIGN_KEPT, process.env.DEZAIGN_ONE ?? null, process.env.DEZAIGN_TWO ?? null]))");
-    const seen = async (options) => JSON.parse((await own.run(node, shows, options)).stdout);
+    const seen = async (options?: RunOptions): Promise<unknown> => JSON.parse((await own.run(node, shows, options)).stdout);
     assert.deepEqual(await seen({ env: { DEZAIGN_ONE: 'run', DEZAIGN_TWO: 'two %/@é' } }), ['kept', 'run', 'two %/@é']);
     assert.deepEqual(await seen(), ['kept', 'adapter', null]);
     assert.deepEqual([own.env.DEZAIGN_ONE, own.env.DEZAIGN_TWO, process.env.DEZAIGN_TWO], ['adapter', undefined, undefined]);
@@ -103,7 +105,8 @@ describe('running a program', () => {
   test('a program the system refuses to start is status null and the reason, not a rejection', async () => {
     const long = await runner.run(node, ['a'.repeat(200000)]);
     assert.deepEqual([long.status, long.stdout, long.stderr], [null, '', '']);
-    assert.match(long.error, /ENAMETOOLONG|E2BIG/);
+    // `!`: a program that did not start says why
+    assert.match(long.error!, /ENAMETOOLONG|E2BIG/);
     writeFileSync(join(dir, 'bad.exe'), 'not a program');
     const bad = await runner.run(join(dir, 'bad.exe'), []);
     assert.deepEqual([bad.status, bad.stdout, bad.stderr, typeof bad.error], [null, '', '', 'string']);
@@ -134,8 +137,8 @@ console.log('|' + JSON.stringify(result));`;
 // the choice between an executable and a script is the adapter's own: the platform option runs it on every system
 describe('how a program is chosen on the platform win32', () => {
   const REFUSAL = 'npm: an argument with a newline cannot reach a .cmd script';
-  let script1;
-  let executable;
+  let script1: string;
+  let executable: string;
   before(() => {
     script1 = mkdtempSync(join(tmpdir(), 'dezaign-cmd-'));
     executable = mkdtempSync(join(tmpdir(), 'dezaign-exe-'));
@@ -146,7 +149,7 @@ describe('how a program is chosen on the platform win32', () => {
     rmSync(script1, { recursive: true, force: true });
     rmSync(executable, { recursive: true, force: true });
   });
-  const error = async (folders, platform = 'win32') => (await new NodeProcessRunner({ env: { PATH: folders.join(delimiter) }, platform }).run('npm', ['a\nb'])).error;
+  const error = async (folders: string[], platform: NodeJS.Platform = 'win32') => (await new NodeProcessRunner({ env: { PATH: folders.join(delimiter) }, platform }).run('npm', ['a\nb'])).error;
 
   test('the first folder of PATH that holds the program decides', async () => {
     assert.equal(await error([script1]), REFUSAL);
@@ -181,18 +184,20 @@ describe('how a program is chosen on the platform win32', () => {
 describe('a file of PATH that the system refuses to examine', () => {
   const first = join(tmpdir(), 'dezaign-first');
   const second = join(tmpdir(), 'dezaign-second');
-  const failure = (code) => Object.assign(new Error(code), { code, syscall: 'stat' });
+  const failure = (code: string) => Object.assign(new Error(code), { code, syscall: 'stat' });
   const file = { isFile: () => true };
   const link = { isSymbolicLink: () => true };
   const plain = { isSymbolicLink: () => false };
-  const found = async ({ stat, lstat = () => plain }) => {
-    const fileSystem = { stat: (path) => stat(path), lstat: (path) => lstat(path) };
+  type Examine = (path: string) => object | undefined;
+  const found = async ({ stat, lstat = () => plain }: { stat: Examine; lstat?: Examine }) => {
+    // the lookup reads only what these answer
+    const fileSystem = { stat: (path: string) => stat(path), lstat: (path: string) => lstat(path) } as FileSystem;
     const runner = new NodeProcessRunner({ env: { PATH: [first, second].join(delimiter) }, platform: 'win32', fileSystem });
     const result = await runner.run('dezaigntool', []);
     assert.equal(result.status, null);
     return result.error;
   };
-  const inFirst = (code) => (path) => {
+  const inFirst = (code: string) => (path: string) => {
     if (path.startsWith(first)) throw failure(code);
     return path === join(second, 'dezaigntool.exe') ? file : undefined;
   };
@@ -220,8 +225,8 @@ describe('a file of PATH that the system refuses to examine', () => {
 });
 
 describe('a program file that denies access on Windows', { skip: process.platform !== 'win32' && 'needs icacls' }, () => {
-  let denied;
-  let installed;
+  let denied: string;
+  let installed: string;
   before(() => {
     denied = mkdtempSync(join(tmpdir(), 'dezaign-denied-'));
     installed = mkdtempSync(join(tmpdir(), 'dezaign-allowed-'));
@@ -266,11 +271,11 @@ describe('a Windows app alias', { skip: process.platform !== 'win32' && 'aliases
 
 describe('a program of the working folder is never run', { skip: process.platform !== 'win32' && 'the system of another platform does not look in the working folder' }, () => {
   const SWITCH = 'NoDefaultCurrentDirectoryInExePath';
-  let saved;
-  let working;
-  let installed;
-  let scripts;
-  let env;
+  let saved: string | undefined;
+  let working: string;
+  let installed: string;
+  let scripts: string;
+  let env: NodeJS.ProcessEnv;
   before(() => {
     saved = process.env[SWITCH];
     delete process.env[SWITCH];
@@ -287,7 +292,7 @@ describe('a program of the working folder is never run', { skip: process.platfor
     if (saved !== undefined) process.env[SWITCH] = saved;
     for (const folder of [working, installed, scripts]) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
-  const run = (command, args, ...folders) => new NodeProcessRunner({ env: { ...env, PATH: folders.join(delimiter) } }).run(command, args, { cwd: working });
+  const run = (command: string, args: string[], ...folders: string[]) => new NodeProcessRunner({ env: { ...env, PATH: folders.join(delimiter) } }).run(command, args, { cwd: working });
 
   test('the installed one runs, found after the scripts of its name; without one on PATH it is not installed', async () => {
     const found = await run('decoytool', ['-p', 'process.execPath'], scripts, installed);
@@ -318,7 +323,7 @@ describe('a program of the working folder is never run', { skip: process.platfor
 });
 
 describe('where npm is found on Windows', { skip: process.platform !== 'win32' && 'needs npm.exe and cmd.exe' }, () => {
-  let found;
+  let found: string;
   before(() => {
     found = mkdtempSync(join(tmpdir(), 'dezaign-npm-'));
     copyFileSync(node, join(found, 'npm.exe'));
@@ -340,10 +345,11 @@ describe('where npm is found on Windows', { skip: process.platform !== 'win32' &
 });
 
 describe('a program that is only a .cmd script on Windows (npm)', { skip: process.platform !== 'win32' && 'needs cmd.exe' }, () => {
-  let runner;
+  let runner: NodeProcessRunner;
   before(() => {
     writeFileSync(join(dir, 'npm.cmd'), `@echo off\r\n"${node}" "%~dp0echo.mjs" %*\r\n`);
-    const path = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH');
+    // `!`: Windows always gives a process a PATH
+    const path = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH')!;
     runner = new NodeProcessRunner({ env: { ...process.env, [path]: `${dir}${delimiter}${process.env[path]}` } });
   });
 
