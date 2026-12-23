@@ -13,9 +13,8 @@ const placeholders = (text: unknown) => [...String(text ?? '').matchAll(/\{(\w+)
 
 /** The key, or an error when it is not a text key. */
 export function checkKey(key: unknown): string {
-  // `as`: the pattern reads the value as a text, it does not prove it is one (an array of one text passes too, as in 0.1.x)
-  if (!KEY.test((key as string | undefined) ?? '')) throw new DesignError('text-key', `Not a text key: ${key}`, { key });
-  return key as string;
+  if (typeof key !== 'string' || !KEY.test(key)) throw new DesignError('text-key', `Not a text key: ${key}`, { key });
+  return key;
 }
 
 /**

@@ -82,7 +82,7 @@ export function button({ label, icon: iconName, variant = 'secondary', size = 'm
 }
 
 // A status badge; tone by status: draft neutral, review warning, validated success; open warning, resolved info, done success
-export const TONE = { draft: 'neutral', review: 'warning', validated: 'success', open: 'warning', resolved: 'info', done: 'success' };
+export const TONE = { __proto__: null, draft: 'neutral', review: 'warning', validated: 'success', open: 'warning', resolved: 'info', done: 'success' };
 export function badge(text, tone = 'neutral', dot = false) {
   return `<span class="tk-badge tk-badge--${tone}">${dot ? '<span class="tk-badge__dot"></span>' : ''}<span>${esc(text)}</span></span>`;
 }

@@ -26,12 +26,12 @@ export const AREAS = Object.freeze({
 /** A folder path: kebab-case names separated by /. */
 export const FOLDER = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/;
 
+const isArea = (name: unknown): name is keyof typeof AREAS => typeof name === 'string' && Object.hasOwn(AREAS, name);
+
 /** The area of a part, or an error. */
-export function areaOf(name: string): Area {
-  // an unknown name gives undefined, refused next
-  const area = (AREAS as Record<string, Area | undefined>)[name];
-  if (!area) throw new DesignError('folder-area', `Not a part with folders: ${name} (${Object.keys(AREAS).join(', ')})`, { name });
-  return area;
+export function areaOf(name: unknown): Area {
+  if (!isArea(name)) throw new DesignError('folder-area', `Not a part with folders: ${name} (${Object.keys(AREAS).join(', ')})`, { name });
+  return AREAS[name];
 }
 
 /** The folder path cleaned (the root, an empty path, is allowed when `root`), or an error. */

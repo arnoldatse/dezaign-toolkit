@@ -10,9 +10,9 @@ export const TOOLKIT_LANGUAGES = { en: 'English', fr: 'Français', es: 'Español
 
 function pickLanguage() {
   const saved = localStorage.getItem('design.toolkit-lang');
-  if (saved in TOOLKIT_LANGUAGES) return saved;
+  if (saved !== null && Object.hasOwn(TOOLKIT_LANGUAGES, saved)) return saved;
   const browser = (navigator.language || 'en').slice(0, 2).toLowerCase();
-  return browser in TOOLKIT_LANGUAGES ? browser : 'en';
+  return Object.hasOwn(TOOLKIT_LANGUAGES, browser) ? browser : 'en';
 }
 
 export const toolkitLanguage = pickLanguage();
@@ -21,8 +21,8 @@ const english = await load('en');
 const dictionary = toolkitLanguage === 'en' ? english : { ...english, ...(await load(toolkitLanguage)) };
 
 export function tt(key, args = {}) {
-  const text = dictionary[key] ?? key;
-  return text.replace(/\{(\w+)\}/g, (match, name) => (name in args ? String(args[name]) : match));
+  const text = Object.hasOwn(dictionary, key) ? dictionary[key] : key;
+  return text.replace(/\{(\w+)\}/g, (match, name) => (Object.hasOwn(args, name) ? String(args[name]) : match));
 }
 
 export function translateTooling(root = document) {

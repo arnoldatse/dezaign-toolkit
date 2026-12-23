@@ -111,8 +111,7 @@ export function checkValue(value: unknown, allowEmpty = false) {
 }
 
 export function checkThemeId(id: unknown) {
-  // `as`: the pattern reads the value as a text, it does not prove it is one (an array of one text passes, as in 0.1.x)
-  if (!ID.test((id as string | undefined) ?? '')) throw new DesignError('theme-id', 'A theme id is lowercase letters, digits and dashes');
+  if (typeof id !== 'string' || !ID.test(id)) throw new DesignError('theme-id', 'A theme id is lowercase letters, digits and dashes');
 }
 
 /** An error unless the theme is the base or one listed in the config. */

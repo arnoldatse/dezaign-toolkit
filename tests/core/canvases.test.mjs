@@ -36,3 +36,8 @@ test('the row of a diagram counts its nodes, links and notes (numbered ones plus
   assert.equal(c.diagramRow({ ...diagram, note: 'free' }, shapes).notes, 3);
   assert.equal(c.diagramRow({ ...diagram, nodes: [], links: [] }, shapes).notes, 0);
 });
+
+test('an array of one id is not an id (DT-51)', () => {
+  refused(() => c.checkWireframeId(['home']), 'wireframe-id', 'Not a wireframe id: home', { id: ['home'] });
+  refused(() => c.checkDiagramId(['home']), 'diagram-id', 'Not a diagram id: home', { id: ['home'] });
+});

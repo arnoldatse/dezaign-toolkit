@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
 import { RelinkEmbedsUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
+import { COLORS } from '../../dist/toolkit/lib/core/diagram.js';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 
@@ -112,6 +113,32 @@ test('a diagram with a shape that does not exist is refused with the plain error
   const files = new MemoryDesignFiles();
   await assert.rejects(() => new SaveDiagramUseCase({ files, toolkit: toolkit(), clock }).execute({ id: 'b/p', nodes: [{ shape: 'star' }] }), { name: 'Error', message: 'Unknown shape: star (one of note, rect)' });
   assert.deepEqual(contents(files), {});
+});
+
+test('a drawing that fails leaves everything as it was, for a save and for a move: the diagram is drawn before the first write, folder or move', async (t) => {
+  // no input makes the drawing fail: a broken entry of the colour table stands for a failure of renderSvg
+  const { red } = COLORS;
+  COLORS.red = 0;
+  t.after(() => {
+    COLORS.red = red;
+  });
+  const nodes = [{ ...NODE, color: 'red' }];
+  const design = {
+    'architecture/diagrams/old/p.json': json({ ...SAVED, id: 'old/p', nodes }),
+    'architecture/diagrams/old/p.svg': 'old',
+    'architecture/docs/d.md': '![Diagram: P](../diagrams/old/p.svg "dezaign:diagram/old/p")\n',
+  };
+  const files = new MemoryDesignFiles(design);
+  const folders = [...files.folders].sort();
+  const failure = { name: 'TypeError', message: 'number 0 is not iterable (cannot read property Symbol(Symbol.iterator))' };
+  const save = new SaveDiagramUseCase({ files, toolkit: toolkit(), clock });
+  const move = new MoveDiagramUseCase({ files, toolkit: toolkit(), clock, relinkEmbeds: new RelinkEmbedsUseCase({ files }) });
+  await assert.rejects(() => save.execute({ id: 'new/p', title: 'P', nodes }), failure);
+  await assert.rejects(() => save.execute({ id: 'old/p', title: 'Changed', nodes }), failure);
+  await assert.rejects(() => move.check({ from: 'old/p', to: 'b/p' }), failure);
+  await assert.rejects(() => move.execute({ from: 'old/p', to: 'b/p' }), failure);
+  assert.deepEqual(contents(files), design);
+  assert.deepEqual([...files.folders].sort(), folders);
 });
 
 test('deleting removes the JSON and the image; the folder left empty keeps a .gitkeep, the diagrams folder none', async () => {

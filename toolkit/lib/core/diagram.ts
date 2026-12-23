@@ -123,6 +123,7 @@ export const COLORS = {
   purple: ['#6d28d9', '#f5f0ff', '#e6dbff'],
   gray: ['#6b7280', '#f6f7f9', '#e5e7eb'],
 } satisfies Record<string, [ink: string, fill: string, soft: string]>;
+const isColor = (value: unknown): value is Color => typeof value === 'string' && Object.hasOwn(COLORS, value);
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/; // a shape's id
 const DIAGRAM_ID = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // folders allowed: backend/payments
 const clamp = (value: unknown, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
@@ -183,27 +184,22 @@ export function normalize(input: RawDiagram | null | undefined, shapeIds: Readon
   const nodes: DiagramNode[] = (Array.isArray(input.nodes) ? input.nodes : []).slice(0, 600).map((node, index) => {
     const shape = String(node?.shape ?? '');
     if (!ID.test(shape) || (shapeIds && !shapeIds.has(shape))) throw new Error(`Unknown shape: ${shape}${shapeIds ? ` (one of ${[...shapeIds].join(', ')})` : ''}`);
-    // a value that matches is kept as it is (an array of one id matches too: defect of 0.1.x)
-    let nodeId = /^n\d+$/.test((node.id as string | undefined) ?? '') && !ids.has(node.id as string) ? node.id as string : `n${index + 1}`;
+    let nodeId = typeof node.id === 'string' && /^n\d+$/.test(node.id) && !ids.has(node.id) ? node.id : `n${index + 1}`;
     while (ids.has(nodeId)) nodeId = `n${Number(nodeId.slice(1)) + 1}`;
     ids.add(nodeId);
     const w = clamp(node.w, 8, width);
     const h = clamp(node.h, 8, height);
-    // a missing color is not in COLORS. A name every object has (constructor, toString) passes `in` too and renderSvg then
-    // fails: defect of 0.1.x kept here (DT-42 plan, Discoveries, H1)
-    return { id: nodeId, shape, x: clamp(node.x, 0, width - w), y: clamp(node.y, 0, height - h), w, h, label: clean(node.label, 300), note: clean(node.note, 2000), color: node.color as string in COLORS ? node.color as Color : 'default' };
+    return { id: nodeId, shape, x: clamp(node.x, 0, width - w), y: clamp(node.y, 0, height - h), w, h, label: clean(node.label, 300), note: clean(node.note, 2000), color: isColor(node.color) ? node.color : 'default' };
   });
   const linkIds = new Set<string>();
   const links: DiagramLink[] = (Array.isArray(input.links) ? input.links : []).slice(0, 1200).filter((link) => ids.has(link?.from as string) && ids.has(link?.to as string) && link.from !== link.to).map((link, index) => {
-    // as for the id of a node
-    let linkId = /^l\d+$/.test((link.id as string | undefined) ?? '') && !linkIds.has(link.id as string) ? link.id as string : `l${index + 1}`;
+    let linkId = typeof link.id === 'string' && /^l\d+$/.test(link.id) && !linkIds.has(link.id) ? link.id : `l${index + 1}`;
     while (linkIds.has(linkId)) linkId = `l${Number(linkId.slice(1)) + 1}`;
     linkIds.add(linkId);
     // the filter above kept the links whose ends are node ids; a missing arrow is neither 'both' nor 'none'
     return { id: linkId, from: link.from as string, to: link.to as string, label: clean(link.label, 300), note: clean(link.note, 2000), style: link.style === 'dashed' ? 'dashed' : 'solid', arrow: ['both', 'none'].includes(link.arrow as string) ? link.arrow as DiagramLink['arrow'] : 'end' };
   });
-  // as for the ids: a value that matches is kept as it is
-  return { id, title: clean(input.title, 120) || id, note: clean(input.note, 4000), width, height, nodes, links, updated: /^\d{4}-\d{2}-\d{2}$/.test((input.updated as string | undefined) ?? '') ? input.updated as string : today };
+  return { id, title: clean(input.title, 120) || id, note: clean(input.note, 4000), width, height, nodes, links, updated: typeof input.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.updated) ? input.updated : today };
 }
 
 // -- geometry: a link goes from the edge of one box to the edge of the other, on the line between their centres

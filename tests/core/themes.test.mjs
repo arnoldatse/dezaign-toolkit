@@ -320,3 +320,7 @@ test('a theme with a local variable of a component leaves it as it is: the token
   const added = ":root[data-theme='d'] {\n  --a: 1;\n  --pad: 8px;\n}\n.card {\n  --pad: 2px;\n}\n";
   assert.equal(shared(sheet, 'd', '--pad', '8px'), added);
 });
+
+test('an array of one theme id is not an id (DT-51)', () => {
+  refused(() => t.checkThemeId(['dark']), 'theme-id', 'A theme id is lowercase letters, digits and dashes');
+});

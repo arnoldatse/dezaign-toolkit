@@ -20,7 +20,7 @@ const params = new URLSearchParams(location.search);
 const lang = designLanguage();
 const targets = [...items.map((item) => item.path), ...specs.map((spec) => spec.path)];
 const state = { path: params.get('page') ?? targets[0] ?? '/spec/', device: params.get('device') ?? DEFAULT[config.platform ?? 'web'], zoom: 1 };
-if (!DEVICES[state.device]) state.device = 'browser';
+if (!Object.hasOwn(DEVICES, state.device)) state.device = 'browser';
 state.w = Number(params.get('w')) || DEVICES[state.device].w;
 state.h = Number(params.get('h')) || DEVICES[state.device].h;
 

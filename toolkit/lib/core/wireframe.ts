@@ -125,8 +125,7 @@ export function normalize(input: RawWireframe | null | undefined, today: string)
       }
       return normalized;
     }),
-    // a value that matches is kept as it is (an array of one date matches too: defect of 0.1.x)
-    updated: /^\d{4}-\d{2}-\d{2}$/.test((input.updated as string | undefined) ?? '') ? input.updated as string : today,
+    updated: typeof input.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.updated) ? input.updated : today,
   };
 }
 

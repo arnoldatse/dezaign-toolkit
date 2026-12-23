@@ -26,9 +26,12 @@ const MODULES = {
   comment: async () => (await import('/lib/comments.js')).setCommenting,
 };
 
+// a mode of the toolbar: the URL, the tab's storage and a message can name anything
+const isMode = (value) => MODES.some((mode) => mode.id === value);
+
 function askedMode() {
   const named = params.get('mode');
-  if (MODES.some((mode) => mode.id === named)) return named;
+  if (isMode(named)) return named;
   if (params.get('edit') === '1') return 'edit';
   if (params.get('measure') === '1') return 'measure';
   if (params.get('comment-mode') === '1' || params.get('comment')) return 'comment';
@@ -42,7 +45,7 @@ let toolbar = null;
 
 // The mode: the previous one stops, the new one starts; the URL, the tab and the overlays follow
 export async function setMode(next, { share = true } = {}) {
-  if (next === mode) return;
+  if (next === mode || !isMode(next)) return;
   if (MODULES[mode]) (await MODULES[mode]())(false);
   mode = next;
   document.documentElement.dataset.tkMode = mode; // read by the dialogs opened over this page (overlays)

@@ -87,19 +87,19 @@ async function checkShapes(files: DesignFiles, diagram: Diagram, shapes: Readonl
   }
 }
 
-// a diagram as it is written (checked, dated today) and the shapes it is drawn with; nothing is written
+// a diagram as it is written (checked, dated today) and its image: one that cannot be drawn is refused here; nothing is written
 async function prepareDiagram({ files, toolkit, clock }: DiagramPorts, input: RawDiagram) {
   const shapes = await listShapes(files, toolkit);
   const diagram = normalize({ ...input, updated: clock.today() }, new Set(shapes.keys()), clock.today());
   await checkShapes(files, diagram, shapes);
-  return { diagram, shapes };
+  return { diagram, image: renderSvg(diagram, shapes) };
 }
 
-async function writeDiagram(files: DesignFiles, { diagram, shapes }: Awaited<ReturnType<typeof prepareDiagram>>) {
+async function writeDiagram(files: DesignFiles, { diagram, image }: Awaited<ReturnType<typeof prepareDiagram>>) {
   await files.makeFolder(parentOf(pathOf(diagram.id, 'json')));
   await fillFolder(files, parentOf(pathOf(diagram.id, 'json')));
   await files.write(pathOf(diagram.id, 'json'), jsonText(diagram));
-  await files.write(pathOf(diagram.id, 'svg'), renderSvg(diagram, shapes));
+  await files.write(pathOf(diagram.id, 'svg'), image);
   return diagram;
 }
 

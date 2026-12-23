@@ -174,3 +174,48 @@ test('an image in the label of an embed stays its Markdown in the text of the em
   assert.equal(rendered, '<span class="tk-md-embed" data-embed="page/home" data-alt="![i](p.png)" data-src="q"></span>');
   assert.deepEqual(embeds, [{ kind: 'page', id: 'home', query: '', alt: '![i](p.png)' }]);
 });
+
+const quotes = (levels, text) => `${'>'.repeat(levels)} ${text}`;
+const quoted = (levels, html) => `${'<blockquote>'.repeat(levels)}${html}${'</blockquote>'.repeat(levels)}`;
+// four spaces a level: the renderer takes up to four off the lines under an item
+const list = (levels, text) => Array.from({ length: levels }, (_, level) => `${'    '.repeat(level)}- ${level === levels - 1 ? text : 'i'}`).join('\n');
+const listed = (levels, html) => `${'<ul><li>i'.repeat(levels - 1)}<ul><li>${html}</li></ul>${'</li></ul>'.repeat(levels - 1)}`;
+
+test('quotes are read 100 levels deep, what is deeper is shown as its text (DT-51)', () => {
+  assert.equal(renderMarkdown(quotes(100, 'a')).html, quoted(100, '<p>a</p>'));
+  assert.equal(renderMarkdown(quotes(101, 'a')).html, quoted(100, '<p>&gt; a</p>'));
+});
+
+test('lists have the same limit, counted together with quotes (DT-51)', () => {
+  assert.equal(renderMarkdown(list(100, 'a')).html, listed(100, 'a'));
+  assert.equal(renderMarkdown(list(101, 'a')).html, listed(100, 'i<p>- a</p>'));
+  const mixed = list(51, 'a').split('\n').map((line) => `${'>'.repeat(50)} ${line}`).join('\n');
+  assert.equal(renderMarkdown(mixed).html, quoted(50, listed(50, 'i<p>- a</p>')));
+});
+
+test('very deep quotes are rendered instead of stopping the program (DT-51)', () => {
+  assert.equal(renderMarkdown('>'.repeat(20000)).html, quoted(100, `<p>${'&gt;'.repeat(19900)}</p>`));
+});
+
+test('beyond the limit the lines are one paragraph, HTML stays escaped and a canvas is still found (DT-51)', () => {
+  const deep = ['<b>', '', '![D](x.svg "dezaign:diagram/a")'].map((line) => quotes(100, line)).join('\n');
+  const rendered = renderMarkdown(deep);
+  assert.equal(rendered.html, quoted(100, '<p>&lt;b&gt; <span class="tk-md-embed" data-embed="diagram/a" data-alt="D" data-src="x.svg"></span></p>'));
+  assert.deepEqual(rendered.embeds, [{ kind: 'diagram', id: 'a', query: '', alt: 'D' }]);
+  assert.equal(renderMarkdown(quotes(101, '')).html, quoted(100, '<p>&gt; </p>'));
+  assert.equal(renderMarkdown('>'.repeat(100)).html, quoted(100, ''));
+});
+
+test('very many canvases in a quote or under a list item are all found, in order (DT-51)', () => {
+  const lines = (prefix) => Array.from({ length: 150000 }, (_, index) => `${prefix}![D](x.svg "dezaign:diagram/n${index}")`).join('\n');
+  for (const text of [lines('> '), `- item\n${lines('  ')}`]) {
+    const { embeds } = renderMarkdown(text);
+    assert.equal(embeds.length, 150000);
+    assert.deepEqual([embeds[0].id, embeds[1].id, embeds[149999].id], ['n0', 'n1', 'n149999']);
+  }
+});
+
+test('the canvases under a list item come before those of its own line (DT-51)', () => {
+  const rendered = renderMarkdown('- ![D](x.svg "dezaign:diagram/own")\n  ![D](x.svg "dezaign:diagram/under")');
+  assert.deepEqual(rendered.embeds.map((embed) => embed.id), ['under', 'own']);
+});

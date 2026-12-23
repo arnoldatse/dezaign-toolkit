@@ -377,10 +377,15 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-47 — An outside value is looked up in a table with `Object.hasOwn`, never with `in`
 
-- **Rule**: whether a value from a file or a request is a key of a table, or of a dictionary of texts, is asked with `Object.hasOwn`.
+- **Rule**: whether a value from a file or a request is a key of a table, or of a dictionary of texts, is asked with `Object.hasOwn`, after `typeof value === 'string'` when its type is not proven (`hasOwn` turns `['blue']` into `'blue'`). For a lookup without `in` (`table[value]`), a table with no prototype (`__proto__: null`) is accepted too.
 - **Risk**: a name every object has (`constructor`, `toString`) passes the validation.
 - **Scope**: `toolkit/`.
-- **Check**: `grep -rnE " in [A-Z]" toolkit` (the existing occurrences are Debt tickets), and `grep -nE "\bin (dictionaries|reference)" toolkit/tools/core/check-texts.mts` finds nothing.
+- **Check**: three searches and the review.
+  - `grep -rnE " in [A-Z]" toolkit` finds no table lookup (comments, texts and types only).
+  - `grep -rnE "[(!&|?] *[A-Za-z_]+ in [a-z][A-Za-z]*\b" toolkit --include=*.js --include=*.ts --include=*.mts --exclude-dir=i18n` (the `name in args` form) finds, besides comments and message texts, only `toolkit/lib/editor.js` `previewText` (`name in args`, a Debt ticket) and `toolkit/tools/core/delivery.mts` `target in remote` / `target in local` (their keys are file paths: no inherited name can match).
+  - `grep -nE "\bin (dictionaries|reference)" toolkit/tools/core/check-texts.mts` finds nothing.
+  - A lookup without `in` is found by the review only.
+- **Remaining** (one Debt ticket): `previewText` of `toolkit/lib/editor.js` (`name in args`) and the `shoot` viewports (`config.viewports[viewport]`, `toolkit/tools/app/shoot/use-cases.mts`, a name read from `screens.json`).
 - **Source**: the reliability guardian, 2026-12-22, DT-42a U1.
 
 ### CR-48 — A documented update command reaches the next version from the range `init` writes
@@ -846,3 +851,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/app/deliver`.
 - **Check**: tests with an output `user:password@host`.
 - **Source**: the reliability guardian's round 1 on DT-60 unit app (2026-12-23).
+
+### CR-106 — A table filled with names from a file has no inherited name
+
+- **Rule**: a table or a dictionary whose keys come from a file or a request is a `Map` or an object with no prototype (`Object.create(null)`).
+- **Risk**: an inherited name passes for an entry, and `__proto__` changes the prototype instead of adding one.
+- **Scope**: `toolkit/`.
+- **Check**: review of the `Record<string, …> = {}` filled by a variable.
+- **Source**: the conformity and reliability guardians' round 1 on DT-51 unit core (2026-12-23).

@@ -24,7 +24,7 @@ function readAttributes(element) {
 }
 
 function readSlots(element) {
-  const slots = { default: '' };
+  const slots = { __proto__: null, default: '' };
   [...element.childNodes].forEach((node) => {
     const slot = node.nodeType === 1 ? node.getAttribute('slot') : null;
     if (slot) {

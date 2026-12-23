@@ -726,6 +726,14 @@ describe('/__wireframes, /__diagrams and /__shapes', () => {
     assert.deepEqual(embeds(read(toolkit.dir, 'architecture/docs/overview.md')), ['![Diagram: System overview (example)](../diagrams/x/overview.svg "dezaign:diagram/x/overview")']);
   });
 
+  test('a diagram colour named as a property every object has is saved as default, with its JSON and its image', async () => {
+    const node = { id: 'n1', shape: 'rect', x: 0, y: 0, w: 80, h: 40, color: 'constructor' };
+    const saved = { id: 'colour', title: 'C', note: '', width: 320, height: 240, nodes: [{ ...node, label: '', note: '', color: 'default' }], links: [], updated: today() };
+    assert.deepEqual(answer(await toolkit.send('PUT', '/__diagrams', { body: { diagram: { id: 'colour', title: 'C', nodes: [node], links: [] } } })), found(200, saved));
+    assert.deepEqual(readJson(toolkit.dir, 'architecture/diagrams/colour.json'), saved);
+    assert.equal(read(toolkit.dir, 'architecture/diagrams/colour.svg').slice(0, 5), '<svg ');
+  });
+
   test('the errors of the diagrams are 404 on a read and 400 on a write', async () => {
     const cases = [
       ['GET', '/__diagrams?id=Bad', undefined, 404, 'Not a diagram id: Bad'],
@@ -925,6 +933,13 @@ describe('/__folders', () => {
     assert.deepEqual(answer(await post({ area: 'wireframes', action: 'move', id: 'home', to: 'c/b' })), found(200, { id: 'c/b/home' }));
     assert.deepEqual((await toolkit.send('GET', '/__folders?area=wireframes')).data, ['c', 'c/b']);
     assert.deepEqual(listFiles(join(toolkit.dir, 'ui/wireframes')), ['c/.gitkeep', 'c/b/home.json', 'c/b/home.svg']);
+  });
+
+  test('a part given as an array of one name is 400, and nothing moves', async () => {
+    const before = entriesOf(join(toolkit.dir, 'ui/wireframes'));
+    const list = '(wireframes, diagrams, documents, architecture-docs, pages, components)';
+    assert.deepEqual(plain(await post({ area: ['wireframes'], action: 'rename', path: 'c', to: 'd' })), reply(400, `Not a part with folders: wireframes ${list}`));
+    assert.deepEqual(entriesOf(join(toolkit.dir, 'ui/wireframes')), before);
   });
 
   test('the folders of pages are kept in design.json', async () => {

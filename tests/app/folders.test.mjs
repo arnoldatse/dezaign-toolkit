@@ -90,6 +90,13 @@ test('a rename to the same name does nothing; into itself, from a missing folder
   assert.equal(files.files.get('design.json'), JSON.stringify(DESIGN));
 });
 
+test('a part given as an array of one name is refused: the folder of wireframes is not renamed as plain files', async () => {
+  const before = { 'ui/wireframes/mobile/a.json': '{"id":"mobile/a"}', 'ui/wireframes/mobile/a.svg': '' };
+  const { files, rename } = setup(new MemoryDesignFiles(before));
+  await refusedLater(() => rename.execute({ area: ['wireframes'], path: 'mobile', to: 'phone' }), 'folder-area', `Not a part with folders: wireframes (${AREA_LIST})`, { name: ['wireframes'] });
+  assert.deepEqual(contents(files), before);
+});
+
 test('renaming a folder of pages moves the pages inside it and the kept folders, in their space only', async () => {
   const design = { ...DESIGN, pages: [...DESIGN.pages, { id: 'deep', folder: 'main/sub' }, { id: 'other', folder: 'mainly' }], folders: { pages: ['main/kept', 'empty'] } };
   const { files, rename } = withDesign({}, design);
