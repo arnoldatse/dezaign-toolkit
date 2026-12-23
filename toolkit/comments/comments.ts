@@ -1,28 +1,35 @@
 // The comments page (design: design/pages/comments, DC-001): every review comment, filtered by status (To check first: the
 // owner's job), grouped by page, searchable; the selected one at the right. Writes through /__comments.
+// The `!`: an element or a data-* attribute read is the one of the markup written here (or in index.html) or of the selector
+// just matched; a row clicked names one of the comments it was written from.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, formatDate, icon, onSegmented, segmented, toast, TONE } from '/lib/ui.js';
 import { comments as loaded, config, specs, spaceTitle, startShell } from '/lib/shell.js';
 import { entryOfPath } from '/lib/spaces.js';
+import type { Comment } from '../tools/core/comments.mjs';
+import type { EditCommentInput, SetStatusInput } from '../tools/app/comments/use-cases.mjs';
+
+/** The body of a request to /__comments/<id>, by method (the id is in the path). */
+type CommentRequest = { PATCH: Omit<EditCommentInput, 'id'> | Omit<SetStatusInput, 'id' | 'by'>; DELETE: Record<string, never> };
 
 let comments = [...loaded];
 const params = new URLSearchParams(location.search);
 let status = params.get('status') ?? 'resolved'; // the owner's job first: what agents resolved, to check
 let query = '';
-let selected = null;
-const $ = (selector) => document.querySelector(selector);
+let selected: Comment | null = null;
+const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 // a page's title, a component's id, a spec's name; with its space when it has one
-const titleOf = (path) => {
+const titleOf = (path: string) => {
   const shown = entryOfPath(config, path);
   const name = shown ? (shown.kind === 'page' ? shown.entry.title : shown.entry.id) : specs.find((spec) => spec.path === path)?.title ?? path;
   return shown?.entry.space ? `${name} · ${spaceTitle(shown.entry.space)}` : name;
 };
-const number = (comment) => comment.id.slice(2).replace(/^0+/, '');
-const link = (comment) => `${comment.page}?state=${encodeURIComponent(comment.state)}&lang=${encodeURIComponent(comment.lang)}&comment=${comment.id}&mode=comment`;
-const where = (comment) => [comment.anchor.marker && `[${comment.anchor.marker}]`, comment.anchor.component, comment.anchor.tag].filter(Boolean).join(' · ');
+const number = (comment: Comment) => comment.id.slice(2).replace(/^0+/, '');
+const link = (comment: Comment) => `${comment.page}?state=${encodeURIComponent(comment.state)}&lang=${encodeURIComponent(comment.lang)}&comment=${comment.id}&mode=comment`;
+const where = (comment: Comment) => [comment.anchor.marker && `[${comment.anchor.marker}]`, comment.anchor.component, comment.anchor.tag].filter(Boolean).join(' · ');
 
 function renderBar() {
-  const by = (value) => comments.filter((comment) => comment.status === value).length;
+  const by = (value: Comment['status']) => comments.filter((comment) => comment.status === value).length;
   $('.tk-comments__bar').innerHTML = `
     <h1 class="tk-comments__title">${esc(tt('comments.title'))}</h1>
     ${segmented({ label: tt('comments.show'), value: status, size: 'sm', options: [
@@ -93,7 +100,7 @@ function renderDetail() {
   </section>`;
 }
 
-async function send(url, method, body) {
+async function send<Method extends keyof CommentRequest>(url: string, method: Method, body: CommentRequest[Method]): Promise<Comment | null> {
   const response = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!response.ok) {
     toast(tt('comment.not-saved', { error: await response.text() }), { tone: 'danger' });
@@ -103,22 +110,22 @@ async function send(url, method, body) {
 }
 
 document.addEventListener('click', async (event) => {
-  const row = event.target.closest('.tk-comments__link');
+  const row = (event.target as Element).closest<HTMLElement>('.tk-comments__link');
   if (row) {
     event.preventDefault();
-    selected = comments.find((comment) => comment.id === row.dataset.id);
+    selected = comments.find((comment) => comment.id === row.dataset.id)!;
     return renderList();
   }
   if (!selected) return;
   const comment = selected;
-  if (event.target.closest('[data-save-text]')) {
-    const saved = await send(`/__comments/${comment.id}`, 'PATCH', { body: $('[data-body]').value });
+  if ((event.target as Element).closest('[data-save-text]')) {
+    const saved = await send(`/__comments/${comment.id}`, 'PATCH', { body: ($('[data-body]') as HTMLTextAreaElement).value });
     if (!saved) return;
     Object.assign(comment, saved);
     toast(tt('comment.text-saved', { id: comment.id }));
     return renderList();
   }
-  if (event.target.closest('[data-delete]')) {
+  if ((event.target as Element).closest('[data-delete]')) {
     const sure = await confirmDialog({ heading: tt('comment.delete-heading'), body: `<p>${esc(tt('comment.delete-confirm', { id: comment.id }))}</p>`, action: tt('common.delete'), tone: 'danger' });
     if (!sure || !(await send(`/__comments/${comment.id}`, 'DELETE', {}))) return;
     comments = comments.filter((item) => item !== comment);
@@ -127,9 +134,9 @@ document.addEventListener('click', async (event) => {
     renderBar();
     return renderList();
   }
-  const change = event.target.closest('[data-status]');
+  const change = (event.target as Element).closest<HTMLElement>('[data-status]');
   if (change) {
-    const saved = await send(`/__comments/${comment.id}`, 'PATCH', { status: change.dataset.status, note: $('[data-note]').value });
+    const saved = await send(`/__comments/${comment.id}`, 'PATCH', { status: change.dataset.status!, note: ($('[data-note]') as HTMLTextAreaElement).value });
     if (!saved) return;
     Object.assign(comment, saved);
     toast(tt(change.dataset.status === 'done' ? 'comment.marked-done' : 'comment.reopened', { id: comment.id }));
@@ -143,8 +150,8 @@ onSegmented($('.tk-comments__bar'), (value) => {
   renderList();
 });
 $('.tk-comments__bar').addEventListener('input', (event) => {
-  if (!event.target.matches('[data-search]')) return;
-  query = event.target.value.trim().toLowerCase();
+  if (!(event.target as Element).matches('[data-search]')) return;
+  query = (event.target as HTMLInputElement).value.trim().toLowerCase();
   renderList();
 });
 

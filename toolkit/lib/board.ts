@@ -2,40 +2,44 @@
 // by status, quick actions. Grouped by space (lib/spaces.js), then by kind and folder; the space select shows one space,
 // with the components it inherits (dimmed); a card's quick action moves it into another space.
 // Design: design/pages/board (DC-001). Design tooling.
+// The `!`: an element or a data-* attribute read is the one of the markup written here (or by the shell) or of the selector
+// just matched.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { button, badge, confirmDialog, esc, icon, toast, TONE } from '/lib/ui.js';
 import { designLanguage, items, openCount, spaces, spaceTitle, specs, startShell } from '/lib/shell.js';
 import { chainOf } from '/lib/spaces.js';
+import type { DesignItem, ShellSpace, SpecItem } from '/lib/shell.js';
+import type { MovedEntry, MoveEntryInput } from '../tools/app/spaces/use-cases.mjs';
 
 const lang = designLanguage();
-const plane = document.querySelector('.tk-board__plane');
-const filters = document.querySelector('.tk-board__filters');
+const plane = document.querySelector<HTMLElement>('.tk-board__plane')!;
+const filters = document.querySelector<HTMLElement>('.tk-board__filters')!;
 let filter = 'all';
 let query = '';
 // the space shown ('all': every space, one block each)
 let spaceShown = new URLSearchParams(location.search).get('space') ?? sessionStorage.getItem('design.board-space') ?? 'all';
 if (spaceShown !== 'all' && !spaces.some((space) => space.id === spaceShown)) spaceShown = 'all';
-const depthOf = (id) => (id ? id.split('/').length : 0);
+const depthOf = (id: string) => (id ? id.split('/').length : 0);
 if (spaces.length > 1) {
-  document.querySelector('.tk-board__title').insertAdjacentHTML('afterend', `<label class="tk-board__space-pick"><span class="tk-visually-hidden">${esc(tt('spaces.label'))}</span>${icon('layers', 'sm')}<select class="tk-input tk-input--sm" data-board-space aria-label="${esc(tt('spaces.label'))}">
+  document.querySelector('.tk-board__title')!.insertAdjacentHTML('afterend', `<label class="tk-board__space-pick"><span class="tk-visually-hidden">${esc(tt('spaces.label'))}</span>${icon('layers', 'sm')}<select class="tk-input tk-input--sm" data-board-space aria-label="${esc(tt('spaces.label'))}">
     <option value="all"${spaceShown === 'all' ? ' selected' : ''}>${esc(tt('spaces.all'))}</option>
     ${spaces.map((space) => `<option value="${esc(space.id)}"${space.id === spaceShown ? ' selected' : ''}>${'\u2003'.repeat(depthOf(space.id))}${esc(space.title)}</option>`).join('')}</select></label>`);
 }
 
 // -- the filters: All, each status, With open comments; the counts are those of the whole design
-const count = (status) => items.filter((item) => item.status === status).length;
+const count = (status: DesignItem['status']) => items.filter((item) => item.status === status).length;
 const withOpen = items.filter((item) => openCount(item.path)).length;
-const chip = (value, label, n, iconName) => `<button type="button" class="tk-chip" data-filter="${value}" aria-pressed="${value === filter}">${iconName ? icon(iconName, 'sm') : ''}<span>${esc(label)}</span><span class="tk-chip__count">${n}</span></button>`;
+const chip = (value: string, label: string, n: number, iconName?: string) => `<button type="button" class="tk-chip" data-filter="${value}" aria-pressed="${value === filter}">${iconName ? icon(iconName, 'sm') : ''}<span>${esc(label)}</span><span class="tk-chip__count">${n}</span></button>`;
 filters.innerHTML = [
   chip('all', tt('board.filter.all'), items.length),
-  ...['draft', 'review', 'validated'].map((status) => chip(status, tt(`status.${status}`), count(status))),
+  ...(['draft', 'review', 'validated'] as const).map((status) => chip(status, tt(`status.${status}`), count(status))),
   chip('open', tt('board.filter.open'), withOpen, 'comment'),
 ].join('');
 
-document.querySelector('.tk-board__zoom').innerHTML = `${button({ label: tt('zoom.out'), icon: 'minus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-zoom="-1"' })}<output class="tk-board__zoom-value tk-mono">100%</output>${button({ label: tt('zoom.in'), icon: 'plus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-zoom="1"' })}${button({ label: tt('zoom.fit'), icon: 'fit', variant: 'quiet', size: 'sm', attrs: 'data-zoom="0"' })}`;
+document.querySelector('.tk-board__zoom')!.innerHTML = `${button({ label: tt('zoom.out'), icon: 'minus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-zoom="-1"' })}<output class="tk-board__zoom-value tk-mono">100%</output>${button({ label: tt('zoom.in'), icon: 'plus', variant: 'ghost', size: 'sm', iconOnly: true, attrs: 'data-zoom="1"' })}${button({ label: tt('zoom.fit'), icon: 'fit', variant: 'quiet', size: 'sm', attrs: 'data-zoom="0"' })}`;
 
 // -- the cards
-function card(item) {
+function card(item: DesignItem & { inherited?: boolean }) {
   const open = openCount(item.path);
   const href = `${item.path}?lang=${lang}`;
   const frame = frameLink(item.path);
@@ -54,30 +58,30 @@ function card(item) {
     </div>
   </article>`;
 }
-const frameLink = (path) => `/frame/?page=${encodeURIComponent(path)}`;
+const frameLink = (path: string) => `/frame/?page=${encodeURIComponent(path)}`;
 
-const section = (title, list, parts = false, inherited = false) => (list.length ? `<section class="tk-board__section${inherited ? ' tk-board__section--inherited' : ''}" data-section><h2 class="tk-board__heading"><span>${esc(title)}</span><span class="tk-text-muted">${list.length}</span></h2><div class="tk-board__grid${parts ? ' tk-board__grid--parts' : ''}">${list.map(card).join('')}</div></section>` : '');
+const section = (title: string, list: (DesignItem & { inherited?: boolean })[], parts = false, inherited = false) => (list.length ? `<section class="tk-board__section${inherited ? ' tk-board__section--inherited' : ''}" data-section><h2 class="tk-board__heading"><span>${esc(title)}</span><span class="tk-text-muted">${list.length}</span></h2><div class="tk-board__grid${parts ? ' tk-board__grid--parts' : ''}">${list.map(card).join('')}</div></section>` : '');
 
 // -- the previews load when their card comes near the view; a page without a "default" state shows its first state
-const canvas = document.querySelector('.tk-board__canvas');
+const canvas = document.querySelector<HTMLElement>('.tk-board__canvas')!;
 const loader = new IntersectionObserver((entries) => entries.forEach((entry) => {
   if (!entry.isIntersecting) return;
-  const frame = entry.target.querySelector('iframe');
-  frame.src = frame.dataset.src;
+  const frame = entry.target.querySelector('iframe')!;
+  frame.src = frame.dataset.src!;
   frame.addEventListener('load', () => {
     const states = frame.contentDocument?.body?.dataset.states?.split(/\s+/).filter(Boolean) ?? [];
-    const label = document.querySelector(`[data-states-of="${entry.target.querySelector('.tk-board__preview').getAttribute('href').split('?')[0]}"]`);
+    const label = document.querySelector(`[data-states-of="${entry.target.querySelector('.tk-board__preview')!.getAttribute('href')!.split('?')[0]}"]`);
     if (label && states.length) label.textContent = tt(states.length === 1 ? 'board.states.one' : 'board.states.other', { n: states.length });
   }, { once: true });
   loader.unobserve(entry.target);
 }), { root: canvas, rootMargin: '400px' });
 // one section per folder (design.json "folder"), the pages and components without folder first; a space's spec after them
-const specCard = (spec) => `<article class="tk-board__card" data-status="spec" data-open="0" data-name="${esc(spec.title.toLowerCase())}">
+const specCard = (spec: SpecItem) => `<article class="tk-board__card" data-status="spec" data-open="0" data-name="${esc(spec.title.toLowerCase())}">
   <a class="tk-board__preview" href="${spec.path}?lang=${lang}" tabindex="-1" aria-hidden="true"><iframe data-src="${spec.path}?lang=${lang}&shot=1" title="${esc(spec.title)}" tabindex="-1" loading="lazy"></iframe></a>
   <div class="tk-board__meta"><a class="tk-board__name" href="${spec.path}?lang=${lang}">${esc(spec.title)}</a></div></article>`;
-function spaceBlock(space) {
+function spaceBlock(space: ShellSpace) {
   const own = items.filter((item) => item.space === space.id);
-  const byFolder = (kind, title, parts) => [...new Set(own.filter((item) => item.kind === kind).map((item) => item.folder))]
+  const byFolder = (kind: DesignItem['kind'], title: string, parts: boolean) => [...new Set(own.filter((item) => item.kind === kind).map((item) => item.folder))]
     .sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)))
     .map((folder) => section(folder ? `${title} · ${folder}` : title, own.filter((item) => item.kind === kind && item.folder === folder), parts)).join('');
   const spec = specs.find((item) => item.space === space.id);
@@ -103,57 +107,57 @@ renderPlane();
 // -- filtering: by status and by the sidebar's filter text
 function filterCards() {
   let shown = 0;
-  plane.querySelectorAll('.tk-board__card').forEach((element) => {
+  plane.querySelectorAll<HTMLElement>('.tk-board__card').forEach((element) => {
     const status = element.dataset.status;
     const byStatus = filter === 'all' || status === filter || (filter === 'open' && Number(element.dataset.open) > 0);
-    element.hidden = !(byStatus && element.dataset.name.includes(query));
+    element.hidden = !(byStatus && element.dataset.name!.includes(query));
     shown += element.hidden ? 0 : 1;
   });
-  plane.querySelectorAll('[data-section]').forEach((element) => (element.hidden = !element.querySelector('.tk-board__card:not([hidden])')));
+  plane.querySelectorAll<HTMLElement>('[data-section]').forEach((element) => (element.hidden = !element.querySelector('.tk-board__card:not([hidden])')));
   // a space with nothing left to show goes while a filter is on
-  plane.querySelectorAll('[data-space-block]').forEach((element) => (element.hidden = (filter !== 'all' || Boolean(query)) && !element.querySelector('.tk-board__card:not([hidden])')));
-  const none = plane.querySelector('.tk-board__no-match');
+  plane.querySelectorAll<HTMLElement>('[data-space-block]').forEach((element) => (element.hidden = (filter !== 'all' || Boolean(query)) && !element.querySelector('.tk-board__card:not([hidden])')));
+  const none = plane.querySelector<HTMLElement>('.tk-board__no-match');
   if (none) none.hidden = shown > 0;
 }
 filters.addEventListener('click', (event) => {
-  const choice = event.target.closest('[data-filter]');
+  const choice = (event.target as Element).closest<HTMLElement>('[data-filter]');
   if (!choice) return;
-  filter = choice.dataset.filter;
+  filter = choice.dataset.filter!;
   filters.querySelectorAll('.tk-chip').forEach((element) => element.setAttribute('aria-pressed', String(element === choice)));
   filterCards();
 });
 plane.addEventListener('click', async (event) => {
-  if (event.target.closest('[data-reset-filters]')) {
+  if ((event.target as Element).closest('[data-reset-filters]')) {
     filter = 'all';
     query = '';
-    document.querySelector('.tk-design-tree__input').value = '';
-    document.querySelector('.tk-design-tree__input').dispatchEvent(new Event('input'));
-    filters.querySelectorAll('.tk-chip').forEach((element) => element.setAttribute('aria-pressed', String(element.dataset.filter === 'all')));
+    document.querySelector<HTMLInputElement>('.tk-design-tree__input')!.value = '';
+    document.querySelector('.tk-design-tree__input')!.dispatchEvent(new Event('input'));
+    filters.querySelectorAll<HTMLElement>('.tk-chip').forEach((element) => element.setAttribute('aria-pressed', String(element.dataset.filter === 'all')));
     filterCards();
   }
-  if (event.target.closest('[data-copy-prompt]')) await navigator.clipboard?.writeText(tt('board.empty.prompt'));
-  const move = event.target.closest('[data-move-space]');
-  if (move) moveToSpace(...move.dataset.moveSpace.split('|'));
+  if ((event.target as Element).closest('[data-copy-prompt]')) await navigator.clipboard?.writeText(tt('board.empty.prompt'));
+  const move = (event.target as Element).closest<HTMLElement>('[data-move-space]');
+  if (move) moveToSpace(...(move.dataset.moveSpace!.split('|') as [kind: string, id: string, from: string]));
 });
 
 // -- the space shown, and a card moved into another space (its folder, its texts and its comments follow: tools/app/spaces/)
 document.querySelector('[data-board-space]')?.addEventListener('change', (event) => {
-  spaceShown = event.target.value;
+  spaceShown = (event.target as HTMLSelectElement).value;
   sessionStorage.setItem('design.board-space', spaceShown);
   renderPlane();
   filterCards();
 });
-async function moveToSpace(kind, id, from) {
+async function moveToSpace(kind: string, id: string, from: string) {
   let to = from;
   const body = `<p class="tk-text-secondary">${esc(tt('spaces.move-body'))}</p><label class="tk-field"><span class="tk-field__label">${esc(tt('spaces.label'))}</span><select class="tk-input" data-move-to>${spaces.map((space) => `<option value="${esc(space.id)}"${space.id === from ? ' selected' : ''}>${'\u2003'.repeat(depthOf(space.id))}${esc(space.title)}</option>`).join('')}</select></label>`;
-  const track = (event) => event.target.matches?.('[data-move-to]') && (to = event.target.value);
+  const track = (event: Event) => (event.target as Element).matches?.('[data-move-to]') && (to = (event.target as HTMLSelectElement).value);
   document.addEventListener('change', track, true);
   const sure = await confirmDialog({ heading: tt('spaces.move-heading', { name: id }), body, action: tt('spaces.move'), tone: 'default' });
   document.removeEventListener('change', track, true);
   if (!sure || to === from) return;
-  const response = await fetch('/__spaces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'move', kind, id, from, to }) });
+  const response = await fetch('/__spaces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'move', kind, id, from, to } satisfies MoveEntryInput & { action: 'move' }) });
   if (!response.ok) return toast(tt('spaces.failed', { error: await response.text() }), { tone: 'danger' });
-  const moved = await response.json();
+  const moved: MovedEntry = await response.json();
   sessionStorage.setItem('design.space-note', tt(moved.kept?.length ? 'spaces.kept' : 'spaces.moved', { space: spaces.find((space) => space.id === to)?.title ?? to, n: moved.kept?.length || moved.texts }));
   location.reload();
 }
@@ -164,14 +168,15 @@ async function moveToSpace(kind, id, from) {
 const STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
-const saved = JSON.parse(sessionStorage.getItem('design.board') ?? 'null');
+// parsed, not checked: what this tab kept
+const saved: { x: number; y: number; zoom: number } | null = JSON.parse(sessionStorage.getItem('design.board') ?? 'null');
 const view = saved && Number.isFinite(saved.zoom) ? saved : { x: 0, y: 0, zoom: 1 };
 function apply() {
   plane.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
-  document.querySelector('.tk-board__zoom-value').textContent = `${Math.round(view.zoom * 100)}%`;
+  document.querySelector('.tk-board__zoom-value')!.textContent = `${Math.round(view.zoom * 100)}%`;
   sessionStorage.setItem('design.board', JSON.stringify(view));
 }
-function zoomAt(next, cx, cy) {
+function zoomAt(next: number, cx: number, cy: number) {
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
   view.x = cx - ((cx - view.x) * zoom) / view.zoom;
   view.y = cy - ((cy - view.y) * zoom) / view.zoom;
@@ -183,9 +188,9 @@ function fit() {
   Object.assign(view, { x: (canvas.clientWidth - plane.offsetWidth * zoom) / 2, y: 16, zoom: Math.max(MIN_ZOOM, zoom) });
   apply();
 }
-const centre = () => [canvas.clientWidth / 2, canvas.clientHeight / 2];
-document.querySelector('.tk-board__zoom').addEventListener('click', (event) => {
-  const step = event.target.closest('[data-zoom]');
+const centre = (): [number, number] => [canvas.clientWidth / 2, canvas.clientHeight / 2];
+document.querySelector('.tk-board__zoom')!.addEventListener('click', (event) => {
+  const step = (event.target as Element).closest<HTMLElement>('[data-zoom]');
   if (!step) return;
   const delta = Number(step.dataset.zoom);
   if (delta === 0) return fit();
@@ -201,10 +206,10 @@ canvas.addEventListener('wheel', (event) => {
   }
   zoomAt(view.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1), event.clientX - box.left, event.clientY - box.top);
 }, { passive: false });
-let drag = null;
+let drag: { x: number; y: number; startX: number; startY: number; id: number } | null = null;
 let moved = false;
 canvas.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || event.target.closest('button, input, select')) return;
+  if (event.button !== 0 || (event.target as Element).closest('button, input, select')) return;
   drag = { x: event.clientX - view.x, y: event.clientY - view.y, startX: event.clientX, startY: event.clientY, id: event.pointerId };
   moved = false;
 });
@@ -236,7 +241,7 @@ canvas.addEventListener('click', (event) => {
 canvas.addEventListener('dragstart', (event) => event.preventDefault());
 canvas.addEventListener('keydown', (event) => {
   if (event.target !== canvas) return;
-  const move = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[event.key];
+  const move = ({ ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, [number, number]>)[event.key];
   if (move) {
     event.preventDefault();
     view.x += move[0];
