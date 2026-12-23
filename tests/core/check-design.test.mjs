@@ -165,6 +165,35 @@ test('delivery: absent is fine; a repository is required, base and folder are te
   assert.deepEqual(deliveryProblems({ delivery: null }).errors, ['design.json: "delivery.repository" is the developers\' repository (a git URL or a local path)']);
 });
 
+test('delivery: a credential in an address is a warning that names its key and never the address (DT-112)', () => {
+  const delivery = { repository: 'https://s3cr3t@h.test/x.git', paths: { other: 'b' }, parts: { documents: { repository: 'https://ana:s3cr3t@h.test/x.git' } } };
+  assert.deepEqual(deliveryProblems({ delivery }), {
+    errors: [],
+    warnings: [
+      'design.json: "delivery.paths" has an unknown part other',
+      'design.json: "delivery.parts.documents.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+      'design.json: "delivery.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+    ],
+  });
+});
+
+test('delivery: a warning shows no key that holds a credential, nor a control character of a key (DT-112)', () => {
+  const address = 'https://ana:s3cr3t@h.test/x';
+  const delivery = { repository: '../dev', parts: { [address]: { repository: address }, 'a\u001bb': { repository: 'https://s3cr3t@h.test/x' } } };
+  assert.deepEqual(deliveryProblems({ delivery }).warnings, [
+    'design.json: "delivery.parts.<key with a credential>" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+    'design.json: "delivery.parts.<key with a credential>.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+    'design.json: "delivery.parts.a\\u001bb.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.',
+  ]);
+});
+
+test('delivery: an unknown part of "paths" that holds a credential is not shown (DT-112)', () => {
+  const delivery = { repository: '../dev', paths: { 'https://ana:s3cr3t@h.test/x': 'design', 'https://ana:s3/cr3t@h.test/x': 'design' } };
+  const { warnings } = deliveryProblems({ delivery });
+  assert.deepEqual(warnings.slice(0, 2), ['design.json: "delivery.paths" has an unknown part <key with a credential>', 'design.json: "delivery.paths" has an unknown part <key with a credential>']);
+  assert.doesNotMatch(warnings.join('\n'), /s3|cr3t/);
+});
+
 test('folder names: "folder" of an entry and "folders" of the design and of its spaces', () => {
   assert.deepEqual(folderNameErrors({ ...base, pages: [{ id: 'p', folder: 'mobile/onboarding' }, { id: 'q' }], components: [{ id: 'c', folder: 'Bad' }, { id: 'd', folder: 3 }] }), [
     'design.json: "folder" of c is kebab-case folders (mobile/onboarding)',

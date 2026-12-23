@@ -304,25 +304,33 @@ describe('deliver to an address that holds a user name and a token', { skip: has
       config.delivery = { repository: `${address}remote.git`, base: 'main', folder: 'design' };
       writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
       const clean = 'https://git.example.test/remote.git';
-      const result = runCli(['deliver', 'ui', '--no-pr', '--yes'], { content: copy.dir, env });
+      // the ui part sends design.json, which holds them: refused, and the check warns (DT-112)
+      for (const flags of [['--yes', '--no-pr'], ['--dry-run']]) {
+        const refused = runCli(['deliver', 'ui', ...flags], { content: copy.dir, env });
+        assert.deepEqual(refused, { status: 1, stdout: '', stderr: 'deliver: ui: this part sends design.json, where "delivery.repository" holds a password, a token or a user name that may be one: nothing was sent. Write the address without it and let git sign in (its credential manager, or an ssh key), then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git\'s history still holds it.\n' }, flags.join(' '));
+      }
+      assert.equal(git(bare, 'branch', '--list', 'design/*'), '');
+      const checked = runCli(['check'], { content: copy.dir, env });
+      assert.deepEqual([checked.status, checked.stdout.split('\n').filter((line) => line.startsWith('warning: design.json: "delivery')), `${checked.stdout}${checked.stderr}`.match(/s3cr3t|\bana\b/g)], [0, ['warning: design.json: "delivery.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.'], null]);
+      const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env });
       const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
       assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-3)], [0, '', [`Sending the branch ${branch}…`, `Branch ${branch} sent to ${clean} (no pull request, as asked).`, '']]);
       assert.equal(result.stdout.match(/s3cr3t|\bana\b/g), null);
-      const file = join(copy.dir, '.delivery', 'ui.json');
+      const file = join(copy.dir, '.delivery', 'documents.json');
       const kept = readFileSync(file, 'utf8');
       assert.deepEqual([JSON.parse(kept).repository, kept.match(/s3cr3t|\bana\b/g)], [clean, null]);
       // the record as 0.1.x wrote it
       writeFileSync(file, kept.replace(clean, `${address}remote.git`));
-      const again = runCli(['deliver', 'ui', '--no-pr', '--yes'], { content: copy.dir, env });
-      assert.deepEqual([again.status, again.stderr, again.stdout], [0, '', `ui: the user name, password or token of the repository address was removed from .delivery/ui.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.\nReading ${clean} (main) for ui…\nui: already delivered (branch ${branch}), waiting for its merge.\n`]);
+      const again = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env });
+      assert.deepEqual([again.status, again.stderr, again.stdout], [0, '', `documents: the user name, password or token of the repository address was removed from .delivery/documents.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.\nReading ${clean} (main) for documents…\ndocuments: already delivered (branch ${branch}), waiting for its merge.\n`]);
       assert.equal(readFileSync(file, 'utf8'), kept);
       // a record cut short inside the address: Node would quote the line with the password
       const cut = `{\n  "repository": "${address}remote.git`;
       writeFileSync(file, cut);
       for (const flags of [['--dry-run'], ['--no-pr', '--yes']]) {
-        const damaged = runCli(['deliver', 'ui', ...flags], { content: copy.dir, env });
+        const damaged = runCli(['deliver', 'documents', ...flags], { content: copy.dir, env });
         assert.deepEqual([damaged.status, `${damaged.stdout}${damaged.stderr}`.match(/s3cr3t|\bana\b/g)], [1, null], flags.join(' '));
-        assert.equal(damaged.stderr, 'deliver: .delivery/ui.json is not valid JSON: restore it from git, or remove it. It may hold a user name, password or token of the repository address.\n');
+        assert.equal(damaged.stderr, 'deliver: .delivery/documents.json is not valid JSON: restore it from git, or remove it. It may hold a user name, password or token of the repository address.\n');
       }
       assert.equal(readFileSync(file, 'utf8'), cut);
     } finally {

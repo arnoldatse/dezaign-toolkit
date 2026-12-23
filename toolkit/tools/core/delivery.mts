@@ -104,11 +104,31 @@ export function designFolder(delivery: DeliveryTarget, own: DeliveryTarget = {})
   return (own.layout ?? delivery.layout) === 'package' ? folder : joinPath(folder, 'content');
 }
 
+/**
+ * The error of a folder, a path or a branch of design.json "delivery" that holds a credential: it would be shown, and sent as a
+ * name. Only its key is said.
+ */
+export const deliveryCredentialSettingError = (part: string, key: string) => new DesignError('delivery-credential-in-setting', `${part}: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. ${SIGN_IN_ADVICE}. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`, { part, key });
+
+// tested on the text as written: cleanSegments makes `://` into `:/`, which the patterns do not see
+function refuseCredentialSettings(delivery: Delivery, part: string, own: DeliveryPart) {
+  const inOwn = `delivery.parts.${part}`;
+  const used: [value: unknown, key: string][] = [
+    own.folder == null ? [delivery.folder, 'delivery.folder'] : [own.folder, `${inOwn}.folder`],
+    own.path == null ? [delivery.paths?.[part], `delivery.paths.${part}`] : [own.path, `${inOwn}.path`],
+    own.base == null ? [delivery.base, 'delivery.base'] : [own.base, `${inOwn}.base`],
+  ];
+  // `String`: the shape is not checked yet, and a list is shown as its texts
+  const held = used.find(([value]) => heldIn(String(value ?? '')));
+  if (held) throw deliveryCredentialSettingError(part, held[1]);
+}
+
 /** Where a part goes: repository (with `local` telling a path to resolve), branch, folder, host and path. */
 export function targetOf(delivery: Delivery, part: string) {
   const own: DeliveryPart = delivery.parts?.[part] ?? {};
   const repository = own.repository ?? delivery.repository;
   if (!repository) throw new DesignError('delivery-no-repository', `${part}: no repository for it in design.json "delivery" (nor "parts.${part}.repository")`, { part });
+  refuseCredentialSettings(delivery, part, own);
   const path = cleanSegments(own.path ?? delivery.paths?.[part] ?? joinPath(designFolder(delivery, own), part));
   // the toolkit part goes by `folder`, not by a path of its own
   if (!path && part !== 'toolkit') throw deliveryPathRootError(part);
@@ -238,6 +258,9 @@ export const isYesAnswer = (answer: string) => ['y', 'yes', 'o', 'oui'].includes
 /** The question as it is asked on the terminal (the answer is typed after the space). */
 export const confirmPrompt = (question: string) => `${question} [y/N] `;
 
+// what a URL holds before its `@` (the second group), after `://` (the first); global: only for replace and matchAll, which keep no state
+const USER_INFO = /((?<!\bfile):\/\/\/?|:\/\/)([^\t-\r /]+)@/gi;
+
 /**
  * A text without the user name and the token a repository URL may carry (`https://user:token@host/x` shows `https://host/x`): every
  * message that shows a repository goes through it, so a secret kept in design.json is never printed. What a delivery keeps goes
@@ -245,7 +268,126 @@ export const confirmPrompt = (question: string) => `${question} [y/N] `;
  * with an @ or a Unicode space is wholly removed. A third slash is passed over, except after `file` (the path of a local file). No scheme
  * is scanned, so the time stays linear.
  */
-export const withoutCredentials = (text: string) => text.replace(/((?<!\bfile):\/\/\/?|:\/\/)[^\t-\r /]+@/gi, '$1');
+export const withoutCredentials = (text: string) => text.replace(USER_INFO, '$1');
+
+/**
+ * What the texts of design.json "delivery" hold: the key paths of those with a password or a token, those with only a user name
+ * before the `@`, which may be one.
+ */
+export interface HeldCredentials {
+  passwords: string[];
+  names: string[];
+}
+
+/** What a message about a credential of design.json advises. */
+export const SIGN_IN_ADVICE = 'Write the address without it and let git sign in (its credential manager, or an ssh key)';
+
+// `%3A` is a `:` written in the address
+const PASSWORD_MARK = /:|%3a/i;
+// the protocols whose user name alone is no secret (`ssh://git@`), at the end of what precedes `://` (`gcrypt::ssh` too)
+const SSH_SCHEME = /(?<![a-z0-9+.-])(?:ssh|git\+ssh|ssh\+git)$/i;
+// the longest of them and the character before it: only so much is read back from each `://`, so the time stays linear
+const SSH_SCHEME_REACH = 'git+ssh'.length + 1;
+// an http(s) address: its authority, then its path, then its query; each is read once
+const HTTP_ADDRESS = /https?:\/\/\/?([^\t-\r /?#]*)([^\t-\r ?#]*)(\?[^\t-\r #]*)?/gi;
+// the port of an authority with no user info (the brackets of an IPv6 host hold colons)
+const PORT = /^(?:\[[^\]]*\]|[^:[\]]*):(.*)$/;
+const SECRET_PARAMETER = /token|password|passwd|secret|api_key/i;
+
+/**
+ * Whether an http(s) address holds a secret that the part before `@` does not show: a port that is no number with an `@` further
+ * (a password written with a `/`, `?` or `#`), or a query parameter named for a secret.
+ */
+function holdsHttpSecret(text: string) {
+  const lastAt = text.lastIndexOf('@');
+  return [...text.matchAll(HTTP_ADDRESS)].some((match) => {
+    const [address, authority = '', path = '', query = ''] = match;
+    const port = PORT.exec(authority.slice(authority.lastIndexOf('@') + 1))?.[1] ?? '';
+    if (!/^\d*$/.test(port) && lastAt >= match.index + address.length - path.length - query.length) return true;
+    return query.split(/[?&;]/).some((parameter) => {
+      const [name = '', ...value] = parameter.split('=');
+      return SECRET_PARAMETER.test(name) && value.join('=') !== '';
+    });
+  });
+}
+
+/** Which list of `HeldCredentials` a text belongs to, if it holds anything. */
+function heldIn(text: string): keyof HeldCredentials | undefined {
+  const found = [...text.matchAll(USER_INFO)];
+  // `!`: the second group of the pattern is not optional
+  if (found.some((match) => PASSWORD_MARK.test(match[2]!)) || holdsHttpSecret(text)) return 'passwords';
+  if (found.some((match) => !SSH_SCHEME.test(text.slice(Math.max(0, match.index - SSH_SCHEME_REACH), match.index)))) return 'names';
+  return undefined;
+}
+
+/** A key of "delivery" as a message may show it: never one that holds a credential. */
+export const shownName = (name: string) => (heldIn(name) ? '<key with a credential>' : name);
+
+/**
+ * Every value under `root` with its key path and its texts (its key, and itself when it is a text), in the order of the file,
+ * `repository` of the top level first. A key that holds a credential is not written in the paths.
+ */
+function textsUnder(root: string, value: unknown, rootName = '') {
+  const found: { key: string; texts: string[] }[] = [];
+  // a stack, not recursion: any depth is read; what is pushed last is read first
+  const stack: [key: string, item: unknown, name: string][] = [[root, value, rootName]];
+  while (stack.length) {
+    const [key, item, name] = stack.pop()!; // `!`: the stack is not empty
+    found.push({ key, texts: typeof item === 'string' ? [name, item] : [name] });
+    if (typeof item !== 'object' || item === null) continue;
+    const entries = Object.entries(item);
+    if (key === root) entries.sort(([a], [b]) => Number(b === 'repository') - Number(a === 'repository'));
+    for (const [childName, child] of entries.reverse()) stack.push([Array.isArray(item) ? `${key}[${childName}]` : `${key}.${shownName(childName)}`, child, childName]);
+  }
+  return found;
+}
+
+/**
+ * What the whole of design.json holds, for all of it is sent: the passwords and tokens anywhere, the user names alone under
+ * "delivery" only (elsewhere a text is no address git signs in to). In the order of the file.
+ */
+export function heldInDesign(config: unknown): HeldCredentials {
+  const held: HeldCredentials = { passwords: [], names: [] };
+  for (const [name, value] of Object.entries(config ?? {})) {
+    if (name === 'delivery') {
+      const delivery = heldCredentials(value as Delivery);
+      held.passwords.push(...delivery.passwords);
+      held.names.push(...delivery.names);
+      continue;
+    }
+    for (const { key, texts } of textsUnder(shownName(name), value, name)) if (texts.some((text) => heldIn(text) === 'passwords')) held.passwords.push(key);
+  }
+  return held;
+}
+
+// a string of a JSON text, quotes included; unrolled, so that the time stays linear
+const JSON_STRING = /"[^"\\]*(?:\\.[^"\\]*)*"/g;
+
+/**
+ * Whether the text of design.json writes a credential that its parsed value does not hold: of a key written twice only the last
+ * value is read, yet the file is sent whole. A user name alone counts too. `text` is the JSON `config` was parsed from.
+ */
+export function hidesCredential(text: string, config: unknown) {
+  const read = new Set(textsUnder('design', config).flatMap(({ texts }) => texts));
+  return [...text.matchAll(JSON_STRING)].some(([literal]) => {
+    const written = JSON.parse(literal) as string;
+    return !read.has(written) && heldIn(written) !== undefined;
+  });
+}
+
+/**
+ * Looks at every text and key of "delivery", of the parts not asked and of the unknown keys too: design.json is sent whole, and
+ * it is not checked yet, so any shape is accepted. A user name alone is held unless its protocol is one of ssh.
+ */
+export function heldCredentials(delivery: Delivery | undefined): HeldCredentials {
+  const held: HeldCredentials = { passwords: [], names: [] };
+  for (const { key, texts } of textsUnder('delivery', delivery)) {
+    const lists = texts.map(heldIn);
+    if (lists.includes('passwords')) held.passwords.push(key);
+    else if (lists.includes('names')) held.names.push(key);
+  }
+  return held;
+}
 
 /** The text of a baseline file without the credentials an earlier version kept in its repository address (the rest as it is). */
 export const cleanedBaseline = (text: string) =>

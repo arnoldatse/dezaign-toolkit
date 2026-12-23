@@ -11,16 +11,16 @@ import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
 import {
   NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PARTS, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
   baselineText, baselineUnreadLine, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, cleanedBaseline, confirmPrompt, copyChanged, countLine, credentialsKeptLine, credentialsRemovedLine, deliverDryRunLine, deliveryBody, deliveryTitle,
-  designFolder, differLines, differing, dryRunLines, emptiedLine, errorLinesOf, groupParts, hashInput, isEmptySummary, isDeliverable, isEmptiedByPull, isOwned, keptUnder, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
+  designFolder, differLines, differing, dryRunLines, emptiedLine, errorLinesOf, groupParts, hashInput, heldInDesign, hidesCredential, isEmptySummary, isDeliverable, isEmptiedByPull, isOwned, keptUnder, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
   openNotes, ownedAndAbsent, parseArguments, pullDryRunLine, pullQuestion, pullRequestOpenedLine, pullStoppedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
 import { withCleanup } from '../shared/cleanup.mjs';
 import type { Cleanup } from '../shared/cleanup.mjs';
-import { checkUtf8, exists, filesUnder, parentOf, pathIn, readDesign, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
+import { checkUtf8, exists, filesUnder, parentOf, pathIn, readDesignAndText, readExistingBytes, unreadable, walkFiles } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import {
-  baselineDamagedError, checkFailedError, copyChangedError, folderInTheWayError, gitFailedError, gitMissingError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
+  baselineDamagedError, checkFailedError, copyChangedError, credentialInDesignError, folderInTheWayError, gitFailedError, gitMissingError, hiddenCredentialInDesignError, needsYesError, noLocalPartError, nothingToDoError, stoppedOpenError,
   partUnreachableError, stoppedPullError, stoppedReplaceError,
 } from './errors.mjs';
 import { DesignError } from '../../core/errors.mjs';
@@ -95,6 +95,8 @@ interface Run {
   pulling: boolean;
   asked: string[];
   config: DesignConfig;
+  /** design.json as written: the ui part sends it so */
+  designText: string;
   delivery: Delivery;
   branches: string[];
   changes: Change[];
@@ -173,11 +175,11 @@ class DeliveryWork {
   // -- the request: the arguments checked against design.json "delivery"
   async open({ args, packaged, npm }: DeliveryInput): Promise<Run> {
     const { flags, customMessage, pulling, asked, dryRunFromNpm } = parseArguments(args, npm);
-    const config = await readDesign(this.design);
+    const { config, text: designText } = await readDesignAndText(this.design);
     const { delivery } = config;
     checkRequest({ delivery, asked, pulling, packaged });
     // `as`: checkRequest refused a request with no "delivery"
-    return { flags, dryRunFromNpm, customMessage, pulling, asked, config, delivery, branches: [], changes: [] } satisfies UncheckedRun as Run;
+    return { flags, dryRunFromNpm, customMessage, pulling, asked, config, designText, delivery, branches: [], changes: [] } satisfies UncheckedRun as Run;
   }
 
   // a part with nothing here is not sent (it would empty the developers' copy); asked by its name, it is an error
@@ -411,10 +413,20 @@ export class DeliverDesignUseCase {
     const parts = await this.work.selectParts(run);
     const groups = this.work.groupsOf(run, parts);
     await this.work.cleanBaselines(run, parts);
+    this.#refuseCredential(run, parts);
     await this.#ensureCheckPasses(parts);
     await this.#confirmOpenWork(run, parts);
     await this.work.inClones(groups, (group, clone) => this.#deliver(run, group, clone));
     return { branches: run.branches };
+  }
+
+  // the ui part sends design.json as it is: no credential goes with it, whatever the options
+  #refuseCredential(run: Run, parts: string[]) {
+    if (!parts.includes('ui')) return;
+    const { passwords, names } = heldInDesign(run.config);
+    const keys = [...passwords, ...names];
+    if (keys.length) throw credentialInDesignError(keys);
+    if (hidesCredential(run.designText, run.config)) throw hiddenCredentialInDesignError();
   }
 
   // 1. nothing broken goes out
