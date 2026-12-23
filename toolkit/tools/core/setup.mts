@@ -1,5 +1,6 @@
 // Pure rules of `dezaign init`, `adopt` and `skills`: reading the options, choosing the agent tools, turning an agent file
 // into the one of another tool. No I/O (app/setup does the files and the questions).
+import { PACKAGED_DESIGN_DIR } from './design-location.mjs';
 import { DesignError } from './errors.mjs';
 import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, uiPath } from './layout.mjs';
 import { keysFile, languageOf, textsFile } from './text-files.mjs';
@@ -105,10 +106,20 @@ export const emptiedDesign = (design: RawDesign): RawDesign => ({ ...design, pag
 /** The package.json made when the project has none: for design/ (`inside`) or for the repository. */
 export const newPackageJson = (inside: boolean, folderName: string) => (inside ? { name: `${folderName}-design`, private: true } : { name: folderName, private: true });
 
+/**
+ * The command a script of the project starts with. A script of the repository's package.json runs from the repository, where only
+ * `design/` is found by itself: another folder is named with --content.
+ * @param path the folder of the design (designDirPath), checked by checkScriptDir
+ */
+export const dezaignCommand = (inside: boolean, path: string) => (inside || path === PACKAGED_DESIGN_DIR ? 'dezaign' : `dezaign --content "${path}"`);
+
 /** The scripts to add: `serve` and the commands by their names inside design/, `design` and `design:<command>` in the repository's package.json. */
-export const wantedScripts = (inside: boolean): Record<string, string> => (inside
-  ? { serve: 'dezaign serve', ...Object.fromEntries(TOOL_SCRIPTS.map((name) => [name, `dezaign ${name}`])) }
-  : { design: 'dezaign serve', ...Object.fromEntries(TOOL_SCRIPTS.map((name) => [`design:${name}`, `dezaign ${name}`])) });
+export const wantedScripts = (inside: boolean, path: string): Record<string, string> => {
+  const command = dezaignCommand(inside, path);
+  const serveName = inside ? 'serve' : 'design';
+  const prefix = inside ? '' : 'design:';
+  return { [serveName]: `${command} serve`, ...Object.fromEntries(TOOL_SCRIPTS.map((name) => [`${prefix}${name}`, `${command} ${name}`])) };
+};
 
 /**
  * What the wanted scripts change in the `scripts` of a package.json: the ones to set (each as [name, command]), and the names of the
@@ -132,8 +143,8 @@ export const withToolkit = (devDependencies: Record<string, string> | undefined,
 export const scriptsNote = (inside: boolean) => `scripts ${inside ? 'serve, check…' : 'design, design:check…'} and the devDependency dezaign-toolkit`;
 /** The command that starts the design. */
 export const runCommand = (inside: boolean, dir: string) => (inside ? `cd ${dir} && npm run serve` : 'npm run design');
-/** The line saying which scripts of the project were kept. */
-export const keptScriptsLine = (kept: string[]) => `Kept the project's own scripts ${kept.join(', ')} (dezaign <command> does the same).`;
+/** The line saying which scripts of the project were kept; `command` is that of dezaignCommand. */
+export const keptScriptsLine = (kept: string[], command: string) => `Kept the project's own scripts ${kept.join(', ')} (${command} <command> does the same).`;
 
 /** A line of the report of what was done: the verb, the path (from the repository, with `/`), and a note. */
 export const reportLine = (verb: string, shown: string, note = '') => `  ${verb.padEnd(9)} ${shown}${note ? `  (${note})` : ''}`;
@@ -199,14 +210,14 @@ export const TSCONFIG_ADVICE_END = '(if it has no "exclude" yet, list its output
 export const typescriptProjectLine = (dir: string) => `This project has a tsconfig.json: if it covers ${dir}/, add "${dir}" to its "exclude" ${TSCONFIG_ADVICE_END}`;
 
 /**
- * What `init` and `adopt` say after its report, from what was found (`noted`: how many instructions files have the note;
+ * What `init` and `adopt` say after its report, from what was found (`dir`: the folder of the design, as its path; `noted`: how many instructions files have the note;
  * `typescriptLine`: the line of typescriptProjectLine, when the repository has a tsconfig.json).
  */
-export function finishLines(run: string, tools: AgentTool[], noted: number, typescriptLine?: string) {
+export function finishLines(dir: string, run: string, tools: AgentTool[], noted: number, typescriptLine?: string) {
   return [
     `\nNext: ${run}, then open http://localhost:4300/`,
     ...(!tools.length ? ['No agent tool found (.claude/, .codex/, CLAUDE.md, AGENTS.md): the review agent is in .agents/agents/. dezaign skills --agents claude,codex puts it where yours reads it.'] : []),
-    ...(!noted ? ['No AGENTS.md nor CLAUDE.md here: tell your agents the design is in design/ and to read the skills design-toolkit and design-prototyping.'] : []),
+    ...(!noted ? [`No AGENTS.md nor CLAUDE.md here: tell your agents the design is in ${dir}/ and to read the skills design-toolkit and design-prototyping.`] : []),
     ...(typescriptLine ? [typescriptLine] : []),
     'Nothing was committed: look at the change (git status), then commit it.',
   ];
@@ -214,8 +225,8 @@ export function finishLines(run: string, tools: AgentTool[], noted: number, type
 /** What `skills` says when no agent tool is found. */
 export const noToolLine = () => 'No agent tool found: --agents claude,codex puts the review agent where yours reads it.';
 
-/** The folder name asked by --dir, without its closing slashes (design by default). It is the text the messages, the .gitignore line, the scripts and the note for the agents show. */
-export const designDirOption = (value: string | undefined) => (value ?? 'design').replace(/[\\/]+$/, '');
+/** The folder name asked by --dir, without its closing slashes (design by default). It is the text the messages, the .gitignore line and the note for the agents show; the scripts use its path (designDirPath). */
+export const designDirOption = (value: string | undefined) => (value ?? PACKAGED_DESIGN_DIR).replace(/[\\/]+$/, '');
 
 /** The folder name asked by --dir as a path of the file ports: `/` for `\\`, no empty segment, no `.` ('' is the root of the repository). */
 export const designDirPath = (dir: string) => cleanSegments(dir.replace(/\\/g, '/'));
@@ -231,6 +242,22 @@ export const setupDirError = (dir: string) => new DesignError('setup-dir', `--di
 export function checkedDesignDir(dir: string) {
   if (/^[\\/]|^[A-Za-z]:/.test(dir) || dir.split(/[\\/]/).includes('..')) throw setupDirError(dir);
   return designDirPath(dir);
+}
+
+// The characters of a folder a script can name between double quotes and that both cmd and sh leave as written. No escape works in
+// both, so any other name is refused.
+const SCRIPT_PATH = /^[\p{L}\p{M}\p{N} ._\-+@(),&'/]+$/u;
+
+/** The refusal of a --dir whose name a script of the repository's package.json cannot hold. */
+export const scriptDirError = (dir: string) => new DesignError('setup-script-dir', `--dir ${dir}: the scripts of the repository's package.json cannot name this folder (only letters, digits, spaces and . _ - + @ ( ) , & ' /): choose another name, or --inside`, { dir });
+
+/**
+ * Refuses, for the scripts of the repository's package.json, a folder whose name they cannot hold.
+ * @param dir the value of designDirOption, as the message shows it
+ * @param path the folder as the script writes it (designDirPath)
+ */
+export function checkScriptDir(dir: string, path: string, inside: boolean): void {
+  if (!inside && !SCRIPT_PATH.test(path)) throw scriptDirError(dir);
 }
 
 /** The errors of `init` and `adopt` (the message is the text printed). */

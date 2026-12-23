@@ -164,6 +164,8 @@ npx dezaign migrate               # a design made with an older version: brings 
 npx dezaign skills                # the skills and the review agent, again (after an update)
 ```
 
+For a design in another folder than `design/`, use the scripts `init` added or `npx dezaign --content <folder> <command>`.
+
 ## The folder
 
 | Where | What |

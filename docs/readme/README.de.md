@@ -164,6 +164,8 @@ npx dezaign migrate               # ein Design aus einer älteren Version: bring
 npx dezaign skills                # die Skills und der Review-Agent, erneut (nach einem Update)
 ```
 
+Liegt das Design in einem anderen Ordner als `design/`, verwenden Sie die von `init` hinzugefügten Skripte oder `npx dezaign --content <folder> <command>`.
+
 ## Der Ordner
 
 | Wo | Was |

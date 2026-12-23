@@ -7,14 +7,27 @@
 //   - cloned (the toolkit's own repository, or a design/ folder copied from it): toolkit/ and content/ side by side.
 // The design folder is, in this order: the DEZAIGN_CONTENT environment variable (set by the dezaign command's --content);
 // the first folder, from the current one up, that has design/design.json, content/design.json next to a toolkit/, or
-// design.json itself; else the content/ folder next to this toolkit (the cloned layout). The search is in details/config/design.mts.
+// design.json itself; else the content/ folder next to this toolkit (the cloned layout). An installed toolkit (under
+// node_modules/) that finds none stops here with one line: a tool never works on the package's example design. The search is
+// in details/config/design.mts. setup.mts does not read this file: init runs where there is no design yet.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DesignError } from './core/errors.mjs';
 import { discoverDesign } from './details/config/design.mjs';
 
 // the engine: toolkit/ (its lib/, screens and tools/)
 export const TOOLKIT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const design = discoverDesign({ toolkit: TOOLKIT, environment: process.env, current: process.cwd() });
+// thrown while the modules load, before any command runs: said here, without a stack
+function findDesignOrExit() {
+  try {
+    return discoverDesign({ toolkit: TOOLKIT, environment: process.env, current: process.cwd() });
+  } catch (error) {
+    if (!(error instanceof DesignError)) throw error;
+    console.error(`dezaign: ${error.message}`);
+    process.exit(1);
+  }
+}
+const design = findDesignOrExit();
 export const PACKAGE = design.package;
 // the design: design.json, comments.json, ui/, architecture/, documents/
 export const CONTENT = design.content;

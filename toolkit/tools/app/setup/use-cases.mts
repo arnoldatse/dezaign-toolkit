@@ -13,7 +13,7 @@ import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
 import {
   ADOPT_DRY_RUN_LINE, ADOPT_QUESTION, ADOPT_STOPPED_LINE, AGENT_NOTE_REPORT, AGENT_TOOL_MARKERS, DONE_LINE, EMPTY_COMPONENTS_CSS, EMPTY_COMPONENTS_INDEX, EXAMPLE_FOLDERS,
   NOTE_FILES, NPM_INSTALL_FAILED_LINE, REPORT_VERBS, SCREENSHOT_FOLDERS, adoptClash, adoptClashError, adoptStops, adoptSummary, adoptedCopies, adoptedNote,
-  agentFiles, agentNote, agentTargets, askPrompt, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError,
+  agentFiles, agentNote, agentTargets, askPrompt, checkScriptDir, checkedDesignDir, clonedToolkitError, defaultPlace, describedDesign, designDirOption, designExistsError, dezaignCommand,
   designNote, emptiedDesign, emptiedTextFile, finishLines, foundAgentTools, isInsideAnswer, isTemplateFile, keptScriptsLine, missingIgnoreLines, namedAgentTools, newPackageJson,
   noToolLine, nothingToAdoptError, npmInstallLine, options, parseAgent, placeQuestion, reportLine, runCommand, scriptChanges, scriptsNote, setupDirError,
   skillTargets, staleIgnoreLine, typescriptProjectLine, wantedScripts, withAgentNote, withIgnoreBlock, withToolkit, withoutClonedRule,
@@ -41,7 +41,7 @@ export interface DesignPorts extends AgentPorts {
   projectName: string;
 }
 
-/** The folder of the design: `dir` as --dir wrote it (every text shows it), `path` as the file ports write it. */
+/** The folder of the design: `dir` as --dir wrote it (the texts show it), `path` as the file ports and the scripts write it. */
 interface Folder {
   dir: string;
   path: string;
@@ -257,12 +257,12 @@ class DesignInstall {
     const created = !(await exists(this.project, file));
     const data = await readJson<PackageJson>(this.project, file, newPackageJson(inside, this.projectName));
     data.scripts ??= {};
-    const { set, kept } = scriptChanges(data.scripts, wantedScripts(inside));
+    const { set, kept } = scriptChanges(data.scripts, wantedScripts(inside, path));
     for (const [name, command] of set) data.scripts[name] = command;
     data.devDependencies = withToolkit(data.devDependencies, this.spec);
     await writeJsonLf(this.project, file, data);
     report.add(created ? REPORT_VERBS.created : REPORT_VERBS.changed, file, scriptsNote(inside));
-    if (kept.length) this.output.write(keptScriptsLine(kept));
+    if (kept.length) this.output.write(keptScriptsLine(kept, dezaignCommand(inside, path)));
     return { file, run: runCommand(inside, dir) };
   }
 
@@ -297,8 +297,15 @@ class DesignInstall {
     if (result.status !== 0) this.output.write(NPM_INSTALL_FAILED_LINE);
   }
 
-  // where the scripts go: --root, --inside, else the question (default: the repository's package.json when it has one)
-  async placeOf(dir: string, flags: Options['flags']) {
+  // where the scripts go, refused before anything is written when the scripts cannot name the folder
+  async placeOf({ dir, path }: Folder, flags: Options['flags']) {
+    const inside = await this.#chosenPlace(dir, flags);
+    checkScriptDir(dir, path, inside);
+    return inside;
+  }
+
+  // --root, --inside, else the question (default: the repository's package.json when it has one)
+  async #chosenPlace(dir: string, flags: Options['flags']) {
     if (flags.has('root')) return false;
     if (flags.has('inside')) return true;
     const isJs = await exists(this.project, PACKAGE_JSON);
@@ -314,7 +321,7 @@ class DesignInstall {
     this.output.write(DONE_LINE);
     report.say();
     const typescriptLine = (await exists(this.project, TSCONFIG_JSON)) ? typescriptProjectLine(folder.path) : undefined;
-    for (const line of finishLines(scripts.run, tools, noted, typescriptLine)) this.output.write(line);
+    for (const line of finishLines(folder.path, scripts.run, tools, noted, typescriptLine)) this.output.write(line);
     return { scriptsFile: scripts.file, tools, noted };
   }
 }
@@ -330,7 +337,8 @@ export class InitUseCase {
   /**
    * `args`: the arguments after `init` (--empty, --root, --inside, --dir <name>, --agents <tools>, --yes, --no-install).
    *   A --dir that leaves the repository (an absolute path, a drive letter, a `..`) is the `setup-dir` error, before anything is read or
-   *   written; one that is the repository itself (`.`) is refused as 0.1.x did: `setup-design-exists`.
+   *   written; one that is the repository itself (`.`) is refused as 0.1.x did: `setup-design-exists`. A folder the scripts of the
+   *   repository's package.json cannot name is the `setup-script-dir` error, before anything is written.
    */
   async execute({ args }: SetupInput): Promise<InitResult> {
     const { flags, values } = options(args);
@@ -339,7 +347,7 @@ export class InitUseCase {
     const { project, output } = this.install;
     if ((await exists(project, pathIn(path, 'toolkit'))) && (await exists(project, pathIn(path, `content/${LAYOUT.designFile}`)))) throw clonedToolkitError(dir);
     if (await exists(project, path)) throw designExistsError(dir);
-    const inside = await this.install.placeOf(dir, flags);
+    const inside = await this.install.placeOf({ dir, path }, flags);
     const report = makeReport(output);
     await this.install.copyTemplate(path, flags.has('empty'));
     await this.install.describe(path);
@@ -359,7 +367,8 @@ export class AdoptUseCase {
   /**
    * `args`: the arguments after `adopt` (--dry-run, --yes, --root, --inside, --dir <name>, --agents <tools>, --no-install).
    * Gives `adopted: false` for a dry run and when the owner answered no. A --dir that leaves the repository, or is the repository
-   * itself, is the `setup-dir` error, before anything is read or written.
+   * itself, is the `setup-dir` error, before anything is read or written. A folder the scripts of the repository's package.json
+   * cannot name is the `setup-script-dir` error, after the summary and the answer, before anything is moved or written.
    */
   async execute({ args }: SetupInput): Promise<AdoptResult> {
     const { flags, values } = options(args);
@@ -377,7 +386,7 @@ export class AdoptUseCase {
       output.write(ADOPT_STOPPED_LINE);
       return { adopted: false };
     }
-    const inside = await this.install.placeOf(dir, flags);
+    const inside = await this.install.placeOf({ dir, path }, flags);
     const report = makeReport(output);
     await this.#move(dir, path, entries, copies, report);
     await this.#forgetClonedRule(dir);

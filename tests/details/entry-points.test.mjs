@@ -1,5 +1,6 @@
-// The two entry points that no command imports (toolkit/tools/journal.mts and anchors.mts): their exports, and what the journal
-// reads of the example design. Run in a process of their own, as they read the folders when they are loaded.
+// The entry points that no command line reaches: toolkit/tools/journal.mts and anchors.mts, that no command imports (their
+// exports, and what the journal reads of the example design), and what paths.mts does with a failure of the search that is not
+// a refusal. Run in a process of their own, as they read the folders when they are loaded.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -24,4 +25,15 @@ console.log(JSON.stringify([Object.keys(journal).sort(), Object.keys(anchors).so
   } finally {
     copy.cleanup();
   }
+});
+
+test('paths.mjs lets a failure that is not a DesignError through, with its stack and no dezaign: line', () => {
+  const paths = JSON.stringify(pathToFileURL(join(DIST, 'toolkit', 'tools', 'paths.mjs')).href);
+  const script = `process.cwd = () => { throw new TypeError('cwd gone'); };
+await import(${paths});`;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: childEnvironment(), encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual([result.status, result.stdout], [1, '']);
+  assert.match(result.stderr, /TypeError: cwd gone/);
+  assert.match(result.stderr, /^ +at findDesignOrExit /m);
+  assert.doesNotMatch(result.stderr, /^dezaign: /m);
 });

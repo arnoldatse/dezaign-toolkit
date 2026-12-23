@@ -164,6 +164,8 @@ npx dezaign migrate               # 用旧版本做的设计：更新到新版�
 npx dezaign skills                # 重新安装 skills 和评审智能体（更新之后）
 ```
 
+如果设计不在 `design/` 而在其他文件夹，请使用 `init` 添加的脚本，或 `npx dezaign --content <folder> <command>`。
+
 ## 文件夹结构
 
 | 位置 | 内容 |
