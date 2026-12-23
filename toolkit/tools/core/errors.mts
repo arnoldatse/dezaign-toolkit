@@ -7,8 +7,8 @@ export class DesignError extends Error {
    * @param code a stable kebab-case code
    * @param message the exact text shown to the user
    */
-  constructor(code: string, message: string, params: Record<string, unknown> = {}) {
-    super(message);
+  constructor(code: string, message: string, params: Record<string, unknown> = {}, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'DesignError';
     this.code = code;
     this.params = params;
@@ -25,3 +25,9 @@ export type FileMissingParams = { path: string; to?: string; file?: string };
  *   `file`: the absolute path of the file, when it is not below the design folder
  */
 export const fileMissingError = (path: string, extra: Omit<FileMissingParams, 'path'> = {}) => new DesignError('file-missing', `No such file: ${path}`, { path, ...extra });
+
+/**
+ * The error of a file whose text is written back or copied into a written file and that is not UTF-8: writing that text would
+ * damage it. `options.cause`: what the decoding failed with.
+ */
+export const fileNotUtf8Error = (path: string, options?: ErrorOptions) => new DesignError('file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path }, options);

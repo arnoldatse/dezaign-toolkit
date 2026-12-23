@@ -247,19 +247,27 @@ export class CreateSpaceSpecUseCase {
 }
 
 // -- moving a page or a component into another space
-async function unregister(files: DesignFiles, space: string, id: string) {
+// The two registry files of a space (null when missing). A move rewrites them, so they are read with `readToEdit`, and before
+// anything moves: a file that is refused leaves the design as it was.
+async function readRegistry(files: DesignFiles, space: string) {
   const folder = ui(space, UI_LAYOUT.components);
-  const [scripts, styles] = await Promise.all([UI_LAYOUT.componentsIndex, UI_LAYOUT.componentsStyles].map((file) => files.read(`${folder}/${file}`)));
-  const [nextScripts, nextStyles] = registry.withoutComponent(scripts ?? '', styles ?? '', space, id);
-  if (scripts !== null) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
-  if (styles !== null) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
+  const [scripts, styles] = await Promise.all([UI_LAYOUT.componentsIndex, UI_LAYOUT.componentsStyles].map((file) => files.readToEdit(`${folder}/${file}`)));
+  // `!`: one text or null per file asked
+  return { folder, scripts: scripts!, styles: styles! };
 }
 
-async function register(files: DesignFiles, space: string, id: string) {
-  const folder = ui(space, UI_LAYOUT.components);
+type Registry = Awaited<ReturnType<typeof readRegistry>>;
+
+async function unregister(files: DesignFiles, space: string, id: string, { folder, scripts, styles }: Registry) {
+  const [nextScripts, nextStyles] = registry.withoutComponent(scripts ?? '', styles ?? '', space, id);
+  if (scripts !== null && nextScripts !== scripts) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
+  if (styles !== null && nextStyles !== styles) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
+}
+
+async function register(files: DesignFiles, space: string, id: string, { folder, ...found }: Registry) {
   await files.makeFolder(folder);
-  const scripts = (await files.read(`${folder}/${UI_LAYOUT.componentsIndex}`)) ?? registry.startScripts(space);
-  const styles = (await files.read(`${folder}/${UI_LAYOUT.componentsStyles}`)) ?? registry.startStyles(space);
+  const scripts = found.scripts ?? registry.startScripts(space);
+  const styles = found.styles ?? registry.startStyles(space);
   const [nextScripts, nextStyles] = registry.withComponent(scripts, styles, space, id);
   if (nextScripts !== scripts) await files.write(`${folder}/${UI_LAYOUT.componentsIndex}`, nextScripts);
   if (nextStyles !== styles) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
@@ -321,12 +329,13 @@ export class MoveSpaceEntryUseCase {
     if (kind === 'pages') core.checkPageFree(design, id, target);
     const destination = ui(target, kind, id);
     if (await exists(files, destination)) throw core.moveTakenError(target, kind, id);
+    const registries = kind === 'components' ? { left: await readRegistry(files, from), joined: await readRegistry(files, target) } : null;
     await files.makeFolder(parentOf(destination));
     await files.move(ui(from, kind, id), destination);
     await fillFolder(files, ui(target));
-    if (kind === 'components') {
-      await unregister(files, from, id);
-      await register(files, target, id);
+    if (registries) {
+      await unregister(files, from, id, registries.left);
+      await register(files, target, id, registries.joined);
     }
     const { moved: texts, kept } = await moveTexts(files, id, from, target, design.languages);
     const shots = ui(UI_LAYOUT.screenshots, from, kind, id);

@@ -7,6 +7,8 @@
     "dist/toolkit/lib/core/wireframe.js",
     "dist/toolkit/tools/core/tree.mjs",
     "dist/toolkit/tools/core/css.mjs",
+    "dist/toolkit/tools/core/css-reader.mjs",
+    "dist/toolkit/tools/core/css-writer.mjs",
     "dist/toolkit/tools/core/space-spec.mjs",
     "dist/toolkit/tools/core/component-registry.mjs",
     "dist/toolkit/tools/core/styles.mjs",

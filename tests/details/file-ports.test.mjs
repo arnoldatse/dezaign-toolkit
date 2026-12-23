@@ -13,6 +13,7 @@ import { FsProjectFiles } from '../../dist/toolkit/tools/details/fs/project-file
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from '../app/helpers/memory-design-files.mjs';
 import { MemoryProjectFiles } from '../app/helpers/memory-project-files.mjs';
 import { LinkedDesignFiles } from '../app/helpers/linked-design-files.mjs';
+import { refusedLater } from '../app/helpers/refused.mjs';
 
 const onDisk = (Adapter) => (content) => {
   const root = mkdtempSync(join(tmpdir(), 'dezaign-files-'));
@@ -176,6 +177,48 @@ for (const [name, make] of PROJECT_KINDS) {
   projectContract(name, make);
 }
 
+// readToEdit is a method of DesignFiles; the port ProjectFiles has none (its adapter inherits it)
+for (const [name, make] of DESIGN_KINDS) {
+  test(`${name}: readToEdit answers as read, with the same refused paths`, async () => {
+    const made = make(CONTENT);
+    try {
+      for (const path of ['a.txt', 'sub/b.txt', 'sub/deep/c.txt', 'nope.txt', 'nope/x', 'sub', '', 'a.txt/x']) assert.equal(await made.files.readToEdit(path), await made.files.read(path), path);
+      for (const path of REFUSED) await assert.rejects(made.files.readToEdit(path), { message: `Path not allowed: ${path}` });
+    } finally {
+      made.cleanup();
+    }
+  });
+
+  test(`${name}: readToEdit refuses bytes that are not UTF-8 text and keeps a UTF-8 byte order mark; read takes them all`, async () => {
+    // [path, bytes, what read gives]
+    const refusedFiles = [
+      ['broken.css', Uint8Array.of(0x61, 0xc3, 0x28), 'a\uFFFD('],
+      ['windows-1252.css', Uint8Array.of(0x2f, 0x2a, 0x93, 0xe9, 0x94, 0x2a, 0x2f), '/*\uFFFD\uFFFD*/'],
+      ['utf-16.css', Uint8Array.of(0xff, 0xfe, 0x61, 0x00), '\uFFFD\uFFFDa\u0000'],
+      ['utf-16-no-mark.css', Uint8Array.of(0x61, 0x00), 'a\u0000'],
+    ];
+    const made = make({ ...Object.fromEntries(refusedFiles.map(([path, bytes]) => [path, bytes])), 'bom.css': Uint8Array.of(0xef, 0xbb, 0xbf, 0x61) });
+    try {
+      for (const [path, , text] of refusedFiles) {
+        await refusedLater(() => made.files.readToEdit(path), 'file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path });
+        assert.equal(await made.files.read(path), text, path);
+      }
+      assert.equal(await made.files.readToEdit('bom.css'), '\uFEFFa');
+    } finally {
+      made.cleanup();
+    }
+  });
+}
+
+test('the adapter keeps what the decoding failed with as the cause', async () => {
+  const made = onDisk(FsDesignFiles)({ 'broken.css': Uint8Array.of(0xc3, 0x28) });
+  try {
+    await assert.rejects(made.files.readToEdit('broken.css'), (error) => error.cause.code === 'ERR_ENCODING_INVALID_ENCODED_DATA');
+  } finally {
+    made.cleanup();
+  }
+});
+
 const TOOLKIT_KINDS = [
   ['the fake ToolkitFiles', inMemory(MemoryToolkitFiles)],
   ['the adapter readOnlyFiles', (content) => {
@@ -214,10 +257,10 @@ describe('what only the file system answers', () => {
   });
 
   // a NUL passes the grammar of the port and node refuses it: a portable error that is not "nothing there"
-  test('another error rejects read, list, kind and readBytes: never a null nor an empty list', async () => {
+  test('another error rejects read, readToEdit, list, kind and readBytes: never a null nor an empty list', async () => {
     const made = onDisk(FsProjectFiles)(CONTENT);
     try {
-      for (const method of ['read', 'list', 'kind', 'readBytes']) await assert.rejects(made.files[method]('a\u0000b'), { code: 'ERR_INVALID_ARG_VALUE' }, method);
+      for (const method of ['read', 'readToEdit', 'list', 'kind', 'readBytes']) await assert.rejects(made.files[method]('a\u0000b'), { code: 'ERR_INVALID_ARG_VALUE' }, method);
     } finally {
       made.cleanup();
     }
@@ -305,8 +348,8 @@ for (const [name, make] of LINK_KINDS) {
         const { files } = made;
         assert.deepEqual(sorted(await files.list('')), [{ name: 'broken', folder: false }, { name: 'kept', folder: true }, { name: 'leads-out', folder: false }, { name: 'other.txt', folder: false }, { name: 'to-folder', folder: false }]);
         const seen = [];
-        for (const path of ['broken', 'leads-out', 'to-folder']) seen.push([path, await files.kind(path), await files.read(path)]);
-        assert.deepEqual(seen, [['broken', null, null], ['leads-out', null, null], ['to-folder', 'folder', null]]);
+        for (const path of ['broken', 'leads-out', 'to-folder']) seen.push([path, await files.kind(path), await files.read(path), await files.readToEdit(path)]);
+        assert.deepEqual(seen, [['broken', null, null, null], ['leads-out', null, null, null], ['to-folder', 'folder', null, null]]);
       } finally {
         made.cleanup();
       }
@@ -350,6 +393,7 @@ for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
         const { files } = made;
         for (const path of ['.git', '.git/config', 'sub/.GIT/x']) assert.deepEqual([path, await files.read(path), await files.kind(path), await files.list(path)], [path, null, null, []]);
         if (files.readBytes) assert.equal(await files.readBytes('.git/config'), null);
+        if (files.readToEdit) for (const path of ['.git', '.git/config', 'sub/.GIT/x']) assert.equal(await files.readToEdit(path), null, path);
         await assert.rejects(files.write('.git/config', 'x'), refusal('.git/config'));
         await assert.rejects(files.makeFolder('.git/hooks'), refusal('.git/hooks'));
         if (files.writeBytes) await assert.rejects(files.writeBytes('.git/config', Uint8Array.of(1)), refusal('.git/config'));

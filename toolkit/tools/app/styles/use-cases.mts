@@ -2,7 +2,6 @@
 // element is styled (its rule in the component's stylesheet, the page's page.css or base.css), so every use of the class gets it.
 // Only top-level rules are edited. The rules are in core/styles.mts; the file is reached through the DesignFiles port.
 import { checkDeclaration, editRule } from '../../core/styles.mjs';
-import { newlineOf } from '../../core/tree.mjs';
 import { uiPath } from '../../core/layout.mjs';
 import type { Declaration } from '../../core/styles.mjs';
 import type { DesignFiles, FilesPorts } from '../ports.mjs';
@@ -28,11 +27,11 @@ export class SetStyleDeclarationUseCase {
   async execute(request: DeclarationRequest): Promise<Declaration> {
     const { file, selector, property, value } = checkDeclaration(request);
     const path = uiPath(file); // FILE allows only names under (a space's) pages/, components/ and styles/ (no ..)
-    const existing = await this.files.read(path);
+    const existing = await this.files.readToEdit(path);
     // removing from a stylesheet that is not there: no file to make
     if (existing === null && !value) return { file, selector, property, value };
     const text = existing ?? '';
-    await this.files.write(path, editRule(text, selector, property, value, newlineOf(text)));
+    await this.files.write(path, editRule(text, path, { selector, property, value }));
     return { file, selector, property, value };
   }
 }

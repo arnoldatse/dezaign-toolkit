@@ -93,13 +93,13 @@ for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFile
   describe(`${name} and links`, () => {
     test('read, kind and list: nothing there for what leads outside or nowhere', using(async ({ root }) => {
       const files = new Adapter(root);
-      for (const path of NOWHERE) assert.deepEqual([path, await files.read(path), await files.kind(path), await files.list(path)], [path, null, null, []]);
+      for (const path of NOWHERE) assert.deepEqual([path, await files.read(path), await files.readToEdit(path), await files.kind(path), await files.list(path)], [path, null, null, null, []]);
       assert.deepEqual([await files.read('out'), await files.kind('out'), await files.list('out'), await files.list('out/folder')], [null, null, [], []]);
     }));
 
     test('git\'s folder is nothing there to read, named or reached through a link', using(async ({ root }) => {
       const files = new Adapter(root);
-      for (const asked of ['.git/config', 'gitlink/config', 'gitlink']) assert.deepEqual([asked, await files.read(asked), await files.kind(asked), await files.list(asked)], [asked, null, null, []]);
+      for (const asked of ['.git/config', 'gitlink/config', 'gitlink']) assert.deepEqual([asked, await files.read(asked), await files.readToEdit(asked), await files.kind(asked), await files.list(asked)], [asked, null, null, null, []]);
       if (files.readBytes) assert.equal(await files.readBytes('gitlink/config'), null);
       assert.equal(await new FsFileTimes(root).modifiedAt('gitlink/config'), null);
       assert.equal(await new Adapter(root, { followLinks: true }).read('gitlink/config'), 'mine');
@@ -115,7 +115,7 @@ for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFile
 
     test('a link that stays inside is followed, to read and to write, and stays a link', using(async ({ root }) => {
       const files = new Adapter(root);
-      assert.deepEqual([await files.read('in/b.txt'), await files.kind('in'), await files.list('in')], ['beta', 'folder', [{ name: 'b.txt', folder: false }]]);
+      assert.deepEqual([await files.read('in/b.txt'), await files.readToEdit('in/b.txt'), await files.kind('in'), await files.list('in')], ['beta', 'beta', 'folder', [{ name: 'b.txt', folder: false }]]);
       await files.write('in/b.txt', 'two');
       await files.write('in/c.txt', 'new');
       assert.deepEqual([readFileSync(join(root, 'sub', 'b.txt'), 'utf8'), readFileSync(join(root, 'sub', 'c.txt'), 'utf8')], ['two', 'new']);

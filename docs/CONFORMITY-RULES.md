@@ -550,3 +550,51 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/`.
 - **Check**: review of every `.replace(` whose second argument is not a literal or a function. Two known exceptions have tickets: `withAgentNote` in `toolkit/tools/core/setup.mts` and the draggable row of `toolkit/lib/folders.js`.
 - **Source**: the plan of DT-30 (2026-12-22).
+
+### CR-69 — CSS text is read, cut and edited only by the reader and the writer
+
+- **Rule**: a stylesheet, a selector, a declaration name or a value read from a stylesheet is split, trimmed, freed of its comments and edited only through `toolkit/tools/core/css-reader.mts` and `css-writer.mts`; never with a local loop, a pattern on the whole text, `split` or `trim()`.
+- **Risk**: a second reading forgets strings, escapes, comments or the CSS spaces (a no-break space is not one), and the wrong rule or too much text is written.
+- **Scope**: `toolkit/tools/`. Known exceptions, ticketed: `tokensOf` in `core/check-design.mts` (check only) and the token readers of the browser (`toolkit/themes/themes.js`, `toolkit/lib/tokens.js`).
+- **Check**: review of every pattern, `split` or `trim()` applied to CSS text outside the two files.
+- **Source**: the plan of DT-66 (2026-12-22, section 2.9) and the reliability and conformity guardians' round 1 on its unit U1.
+
+### CR-70 — A stylesheet that cannot be read safely is refused before any write
+
+- **Rule**: when a quote, a comment, a brace or a bracket is not closed, or a declaration to change, remove or copy holds the next one, the request is refused with the path, the problem and the line, for every stylesheet the write depends on; nothing is written and no folder is made.
+- **Risk**: a guess about where a rule ends is written into the user's file, and text nobody asked to change is lost.
+- **Scope**: every write of a stylesheet (`toolkit/tools/`).
+- **Check**: review; a test per use case with a damaged stylesheet that asserts the files and folders unchanged.
+- **Source**: the plan of DT-66 (2026-12-22, section 2.9, decision Q1).
+
+### CR-71 — A test of a parser guard gives another result when the guard is missing
+
+- **Rule**: a test case that aims at a guard of a parser uses a text that is read differently without it; a text read the same way with or without the guard protects nothing.
+- **Risk**: the guard can be removed with every test green.
+- **Scope**: the tests of the readers in `tests/core`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-66 unit U1 (CR-56 says it for refusals only).
+
+### CR-72 — A file rewritten or copied from its text is read with `readToEdit`, before the first write or move
+
+- **Rule**: a use case that writes back the text of a file, or copies it into a file it writes, reads it with `readToEdit` (or `readExistingToEdit`), never with `read`; every file of one operation is read before its first write, folder or move. A file only checked or shown keeps `read`.
+- **Risk**: `read` replaces the bytes that are not UTF-8, so the write destroys them; a refusal that comes after a move leaves half the work done.
+- **Scope**: `toolkit/tools/app`. Known exceptions, ticketed (DT-72, "Bug : un fichier non UTF-8 (textes, design.json, comments.json, .gitignore) est abîmé quand il est réécrit"): the JSON files, the Markdown documents and the files of `ProjectFiles`, which has no strict read.
+- **Check**: review of every `.write(` and `writeJson(` whose text was read; a test with a Latin-1 file per use case that asserts the files and folders unchanged.
+- **Source**: the reliability, conformity and clean architecture guardians' round 1 on DT-66 units U2 and U3 (decision proxy D2).
+
+### CR-73 — A use case that refuses a file already there removes the one it created when a later write fails
+
+- **Rule**: when a use case refuses to write over a file and a write after the creation of that file fails, it removes the file if something is there now, then throws the error of the write; a failure of the removal does not hide it.
+- **Risk**: the leftover makes every later try refused, for a file the person did not write.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review; a test with a port whose second write fails, then a second try.
+- **Source**: the reliability guardian's round 1 on DT-66 unit U2 (decision proxy D3).
+
+### CR-74 — Every read method of a file port is in the link and git-folder suites
+
+- **Rule**: each method of a file adapter that reads is tried on the links (outside, broken, loop, to git's folder) and on git's own folder, besides the refused paths of CR-27.
+- **Risk**: a new method can follow a link out of the design with every test green.
+- **Scope**: `tests/details/links.test.mjs`, `tests/details/file-ports.test.mjs`, `toolkit/tools/details/fs/`.
+- **Check**: review; each read method of the port appears in both suites.
+- **Source**: the test guardian's round 1 on DT-66 unit U3 (completes CR-27).

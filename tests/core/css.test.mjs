@@ -1,9 +1,19 @@
-// The CSS value that edits accept (toolkit/tools/core/css.mts): one to 300 characters, none of ; { } < > \
+// The CSS value that edits accept (toolkit/tools/core/css.mts): one to 300 characters, none of ; { } < > \, and every
+// quote, comment and bracket closed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CSS_VALUE } from '../../dist/toolkit/tools/core/css.mjs';
+import { isCssValue } from '../../dist/toolkit/tools/core/css.mjs';
 
 test('the limits and the refused characters', () => {
-  assert.deepEqual([CSS_VALUE.test('x'), CSS_VALUE.test('x'.repeat(300)), CSS_VALUE.test('x'.repeat(301)), CSS_VALUE.test('')], [true, true, false, false]);
-  for (const bad of [';', '{', '}', '<', '>', '\\']) assert.equal(CSS_VALUE.test(`a${bad}b`), false, bad);
+  assert.deepEqual([isCssValue('x'), isCssValue('x'.repeat(300)), isCssValue('x'.repeat(301)), isCssValue('')], [true, true, false, false]);
+  for (const bad of [';', '{', '}', '<', '>', '\\']) assert.equal(isCssValue(`a${bad}b`), false, bad);
+});
+
+test('a value is acceptable only when it also closes what it opens', () => {
+  assert.equal(isCssValue('calc(1px + 2px)'), true);
+  for (const value of ['calc(1px', '/* x', '#url(/*)']) assert.equal(isCssValue(value), false, value);
+});
+
+test('a value with a NUL is refused', () => {
+  for (const value of ['a\u0000b', '\u0000url(/*)']) assert.equal(isCssValue(value), false, value);
 });
