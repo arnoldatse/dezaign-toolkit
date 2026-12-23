@@ -290,20 +290,54 @@ test('each agent tool marker alone makes the tool found, and a file of another t
   assert.deepEqual((await skills(world({ project: { 'CLAUDE.md': '', 'AGENTS.md': '' } }))).tools, ['claude', 'codex']);
 });
 
-test('init with --agents names the tools whatever the repository holds, and refuses an unknown one before anything is written', async () => {
+test('init with --agents names the tools whatever the repository holds', async () => {
   const named = world({ project: { 'AGENTS.md': '# Rules\n' } });
   await init(named, '--yes', '--no-install', '--agents', ' Claude , ');
   assert.equal(named.project.paths().includes('.claude/agents/design-guardian.md'), true);
   assert.equal(named.project.paths().includes('.codex/agents/design-guardian.toml'), false);
-  const unknown = world();
-  await refusedLater(() => init(unknown, '--yes', '--no-install', '--agents', 'claude,vim'), 'setup-agent-tool', 'unknown agent tool: vim (claude, codex)', { unknown: ['vim'] });
-  assert.deepEqual([unknown.project.paths(), unknown.project.writes], [[], []]);
 });
 
-test('adopt refuses an unknown agent tool before anything is moved or written', async () => {
-  const w = world({ project: cloned() });
-  await refusedLater(() => adopt(w, '--yes', '--no-install', '--inside', '--agents', 'vim'), 'setup-agent-tool', 'unknown agent tool: vim (claude, codex)', { unknown: ['vim'] });
-  assert.deepEqual([w.project.paths(), w.project.writes], [Object.keys(cloned()).sort(), []]);
+test('adopt installs for the tools named by --agents, not for those the repository holds', async () => {
+  const w = world({ project: { ...cloned(), 'AGENTS.md': '# Rules\n' } });
+  await adopt(w, '--yes', '--no-install', '--inside', '--agents', 'claude');
+  assert.deepEqual(w.project.paths().filter((path) => /^\.(claude|codex)\/agents\//.test(path)), ['.claude/agents/design-guardian.md']);
+});
+
+test('--agents naming no tool means none; an empty --agents finds those of the repository', async () => {
+  const found = async (named) => (await skills(world({ project: { 'CLAUDE.md': '' } }), '--agents', named)).tools;
+  assert.deepEqual([await found(' , '), await found('')], [[], ['claude']]);
+});
+
+// a world whose install would really write, move and run npm (no --no-install): a refusal must leave all three alone
+const untouched = (w, project) => assert.deepEqual([w.project.paths(), w.project.writes, w.runner.calls, w.output.lines], [Object.keys(project).sort(), [], [], []]);
+
+test('init, adopt and skills refuse an unknown agent tool before they write, move or run anything', async () => {
+  const project = { 'package.json': '{"name":"shop"}\n' };
+  for (const [command, files, args] of [[init, project, ['--yes']], [adopt, cloned(), ['--yes', '--inside']], [adopt, cloned(), ['--dry-run']], [skills, project, []]]) {
+    const w = world({ project: files });
+    await refusedLater(() => command(w, ...args, '--agents', 'claude,vim'), 'setup-agent-tool', 'unknown agent tool: vim (claude, codex)', { unknown: ['vim'] });
+    untouched(w, files);
+  }
+});
+
+test('npm\'s dry run: init and skills, which have none, are refused before they write or run anything, --no-install or not', async () => {
+  const project = { 'package.json': '{"name":"shop"}\n' };
+  for (const [Use, name, args] of [[InitUseCase, 'init', ['--yes']], [InitUseCase, 'init', ['--yes', '--no-install']], [InstallSkillsUseCase, 'skills', []]]) {
+    const w = world({ project });
+    const message = `${name} has no dry run, and npm's dry-run option is on: nothing was written. To run it for real: run it again with npm's --no-dry-run option (before the command name with npx)`;
+    await refusedLater(() => new Use(w).execute({ args, npmDryRun: 'true' }), 'setup-no-dry-run', message, { command: name });
+    untouched(w, project);
+  }
+});
+
+test('npm\'s dry run makes adopt a dry run that says where it came from: nothing is asked, moved, written or run', async () => {
+  // with no argument, a real adopt would ask "Go on?"
+  for (const args of [['--yes', '--inside'], []]) {
+    const w = world({ project: cloned(), interactive: true });
+    assert.deepEqual(await new AdoptUseCase(w).execute({ args, npmDryRun: 'true' }), { adopted: false });
+    assert.deepEqual(w.output.lines, [ADOPT_SUMMARY, "Dry run (npm's dry-run option is on): nothing changed. To adopt: run it again with npm's --no-dry-run option (before the command name with npx)"]);
+    assert.deepEqual([w.project.paths(), w.project.writes, w.runner.calls, w.prompt.questions], [Object.keys(cloned()).sort(), [], [], []]);
+  }
 });
 
 test('init refuses before it writes anything: a cloned toolkit, a design that is there, an unknown argument, --root with --inside', async () => {
@@ -314,7 +348,7 @@ test('init refuses before it writes anything: a cloned toolkit, a design that is
   const custom = world({ project: { 'ui/x': '' } });
   await refusedLater(() => init(custom, '--yes', '--dir', 'ui/'), 'setup-design-exists', 'ui/ exists already: nothing was changed (dezaign skills updates the skills; --dir <name> uses another folder)', { dir: 'ui' });
   const word = world();
-  await refusedLater(() => init(word, 'now'), 'setup-argument', 'unknown argument "now" (dezaign help)', { arg: 'now' });
+  await refusedLater(() => init(word, 'now'), 'unknown-argument', 'unknown argument "now" (dezaign help)', { arg: 'now' });
   await refusedLater(() => init(word, '--root', '--inside'), 'setup-root-inside', '--root or --inside, not both');
   // only one of the two signs of a cloned toolkit: a design that is there, not a cloned toolkit
   for (const files of [{ 'design/toolkit/x': '' }, { 'design/content/design.json': '{}' }]) {
@@ -435,7 +469,7 @@ test('skills with no agent tool puts the agent in .agents/agents/ and says how t
   ]);
   assert.equal(w.project.text('.agents/skills/design-toolkit/SKILL.md'), 'toolkit skill\n');
   await refusedLater(() => skills(w, '--agents', 'zed'), 'setup-agent-tool', 'unknown agent tool: zed (claude, codex)', { unknown: ['zed'] });
-  await refusedLater(() => skills(w, 'extra'), 'setup-argument', 'unknown argument "extra" (dezaign help)', { arg: 'extra' });
+  await refusedLater(() => skills(w, 'extra'), 'unknown-argument', 'unknown argument "extra" (dezaign help)', { arg: 'extra' });
 });
 
 test('skills of a package with no skill and no agent copies nothing', async () => {

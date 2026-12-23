@@ -573,14 +573,11 @@ for (const { name, Use, flag, project, files } of INSTALLS) {
   });
 }
 
-test('adopt --dry-run announces neither a package.json that is not UTF-8 nor an unknown agent tool: nothing is written (D7)', async () => {
-  const project = { ...CLONE, 'package.json': latin1(textOf('package.json')) };
-  for (const args of [['--dry-run'], ['--dry-run', '--agents', 'vim']]) {
-    const w = world({ project });
-    const before = snapshot(w.project);
-    assert.deepEqual(await new AdoptUseCase(w).execute({ args }), { adopted: false });
-    assert.deepEqual([snapshot(w.project), w.project.writes], [before, []]);
-  }
+test('adopt --dry-run does not announce a package.json that is not UTF-8: nothing is written (D7)', async () => {
+  const w = world({ project: { ...CLONE, 'package.json': latin1(textOf('package.json')) } });
+  const before = snapshot(w.project);
+  assert.deepEqual(await new AdoptUseCase(w).execute({ args: ['--dry-run'] }), { adopted: false });
+  assert.deepEqual([snapshot(w.project), w.project.writes], [before, []]);
 });
 
 test('.gitignore and AGENTS.md keep their byte order mark', async () => {

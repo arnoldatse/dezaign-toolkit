@@ -132,6 +132,20 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
     assert.equal(state.git(state.bare, 'branch', '--list', 'design/*'), '');
   });
 
+  test('a misspelled --dry-run is refused: nothing is sent', () => {
+    assert.deepEqual(deliver('ui', '--dryrun', '--yes'), { status: 1, stdout: '', stderr: 'deliver: unknown argument "--dryrun" (options: --dry-run, --yes, --no-pr, --message <text>)\n' });
+    assert.equal(state.git(state.bare, 'branch', '--list', 'design/*'), '');
+  });
+
+  // the CI is on Linux, where the upper-case variable reaches the command as written
+  test('npm\'s own --dry-run makes a delivery a dry run, in any letter case of its variable', () => {
+    for (const name of ['npm_config_dry_run', 'NPM_CONFIG_DRY_RUN']) {
+      const result = runCli(['deliver', 'ui', '--no-pr', '--yes'], { content: state.design.dir, env: { ...state.env, [name]: 'true' } });
+      assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-2)], [0, '', ["Dry run (npm's dry-run option is on): nothing was sent. To deliver: run it again with npm's --no-dry-run option (before the command name with npx)", '']], name);
+      assert.equal(state.git(state.bare, 'branch', '--list', 'design/*'), '', name);
+    }
+  });
+
   test('a real delivery without pull request sends a branch with one commit', () => {
     const result = deliver('ui', '--no-pr', '--yes', '--message', 'design: test');
     const branch = /^design\/ui-\d{12}$/m.exec(state.git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/gm, ''))[0];
@@ -206,6 +220,39 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
       stdout: `Reading ${state.bare} (main) for documents…\ndocuments: 1 added, 0 changed, 0 removed\n  documents + design/content/documents/features/home.md\nDry run: nothing was sent.\n`,
       stderr: '',
     });
+  });
+});
+
+describe('deliver with npm\'s own --no-pr', { skip: hasGit ? false : 'git is not installed' }, () => {
+  test('the branch is sent and no pull request is asked for', () => {
+    const work = makeTempFolder();
+    const copy = makeDesignCopy();
+    try {
+      const env = {
+        GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+        GIT_CONFIG_GLOBAL: join(work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+      };
+      const git = makeGit(env);
+      const bare = join(work.dir, 'remote.git');
+      const seed = join(work.dir, 'seed');
+      mkdirSync(bare);
+      mkdirSync(seed);
+      git(bare, 'init', '--bare', '--quiet', '-b', 'main');
+      git(seed, 'init', '--quiet', '-b', 'main');
+      writeFileSync(join(seed, 'README.md'), 'devs\n');
+      git(seed, 'add', '-A');
+      git(seed, 'commit', '--quiet', '-m', 'first');
+      git(seed, 'push', '--quiet', bare, 'main');
+      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: bare, base: 'main', folder: 'design' };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      const result = runCli(['deliver', 'ui', '--yes'], { content: copy.dir, env: { ...env, npm_config_pr: '' } });
+      const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
+      assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-2)], [0, '', [`Branch ${branch} sent to ${bare} (no pull request, as asked).`, '']]);
+    } finally {
+      copy.cleanup();
+      work.cleanup();
+    }
   });
 });
 

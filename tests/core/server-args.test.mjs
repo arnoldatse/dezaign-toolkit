@@ -2,6 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { portAsked } from '../../dist/toolkit/tools/core/server-args.mjs';
+import { refused } from './helpers/refused.mjs';
+
+const HINT = 'options: --port <number>, -p <number>, or the number alone';
 
 test('the port: the last of the forms on the command line, else PORT when not empty, else 4300', () => {
   assert.equal(portAsked([], undefined), 4300);
@@ -13,17 +16,21 @@ test('the port: the last of the forms on the command line, else PORT when not em
   assert.equal(portAsked(['4403'], undefined), 4403);
   assert.equal(portAsked(['--port', '4400', '4405'], undefined), 4405);
   assert.equal(portAsked(['--port', '4400', '-p', '4406'], undefined), 4406);
-  assert.equal(portAsked(['--other', '4407'], undefined), 4407);
+  refused(() => portAsked(['--other', '4407'], undefined), 'unknown-argument', `unknown argument "--other" (${HINT})`, { arg: '--other' });
 });
 
 test('the limits: 1 and 65535 are accepted, 0 and 65536 are not', () => {
   assert.deepEqual([portAsked(['--port', '1'], undefined), portAsked(['--port', '65535'], undefined)], [1, 65535]);
   for (const args of [['--port', '0'], ['--port', '65536'], ['--port', 'abc'], ['--port=1.5'], ['--port=-1']]) assert.equal(portAsked(args, undefined), null, args.join(' '));
   assert.equal(portAsked([], 'x'), null);
-  assert.equal(portAsked(['--port'], undefined), 4300);
+  refused(() => portAsked(['--port'], '4500'), 'missing-value', '--port needs a value, for example --port 4400', { option: '--port' });
+  refused(() => portAsked(['-p'], undefined), 'missing-value', '-p needs a value, for example -p 4400', { option: '-p' });
+  refused(() => portAsked(['--port=4401', '--port'], undefined), 'missing-value', '--port needs a value, for example --port 4400', { option: '--port' });
+  refused(() => portAsked(['--port', '-p', '4402'], undefined), 'missing-value', '--port needs a value, for example --port 4400', { option: '--port' });
 });
 
-test('portAsked: a bare word that is not a number is ignored, an empty --port= is refused', () => {
-  assert.equal(portAsked(['abc'], ''), 4300);
+test('portAsked: a bare word that is not a number is refused, an empty --port= gives no port, a leading -- is skipped', () => {
+  refused(() => portAsked(['abc'], ''), 'unknown-argument', `unknown argument "abc" (${HINT})`, { arg: 'abc' });
+  assert.equal(portAsked(['--', '--port=4408'], undefined), 4408);
   assert.equal(portAsked(['--port='], ''), null);
 });

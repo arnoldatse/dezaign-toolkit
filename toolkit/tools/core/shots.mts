@@ -1,16 +1,18 @@
 // Pure rules of `npm run shoot`: reading the options, choosing the targets, which pictures a target makes (scenario, language,
 // viewport), their file names and addresses, the steps of a scenario. No I/O, no browser (app/shoot drives them).
+import { readArguments, valueOf, wordsOf } from './command-line.mjs';
+import type { AcceptedArguments } from './command-line.mjs';
 import { DesignError } from './errors.mjs';
 import { pageUrl } from './page-url.mjs';
 import { dirOf, spaceOf } from '../../lib/core/spaces.js';
 import { ARCHITECTURE_LAYOUT, SHOT_FOLDERS, UI_LAYOUT, uiPath } from './layout.mjs';
 import type { DesignConfig } from '../../lib/core/design-config.js';
 
-/** The options of `shoot`; an option with no value after it is undefined. */
+/** The options of `shoot`; null when not given. */
 export interface ShootOptions {
   only: string | null;
-  lang: string | null | undefined;
-  viewport: string | null | undefined;
+  lang: string | null;
+  viewport: string | null;
 }
 
 /** A scenario of a screens.json, none of it checked. */
@@ -37,15 +39,16 @@ export type ImageKind = (typeof IMAGE_KINDS)[number];
 /** The page a component is shot in unless the scenario names another file. */
 export const DEMO_PAGE = 'demo.html';
 
+const SHOOT_ARGUMENTS: AcceptedArguments = { values: { '--lang': 'fr', '--viewport': 'mobile' }, hint: 'options: --lang <code>, --viewport <name>' };
+
 /** The options of the command: --lang <code>, --viewport <name>, and the target (the last word; a trailing slash is dropped). */
-export function parseShootArguments(args: string[]) {
-  const options: ShootOptions = { only: null, lang: null, viewport: null };
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--lang') options.lang = args[++index];
-    else if (args[index] === '--viewport') options.viewport = args[++index];
-    else options.only = args[index]!.replace(/\/$/, ''); // `!`: the index is below the length
-  }
-  return options;
+export function parseShootArguments(args: string[]): ShootOptions {
+  const read = readArguments(args, SHOOT_ARGUMENTS);
+  return {
+    only: wordsOf(read).at(-1)?.replace(/\/$/, '') ?? null,
+    lang: valueOf(read, '--lang') ?? null,
+    viewport: valueOf(read, '--viewport') ?? null,
+  };
 }
 
 /** The error of a target that is not in the design. */

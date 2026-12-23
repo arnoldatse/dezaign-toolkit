@@ -11,4 +11,4 @@ import { CONTENT, DESIGN_DIR, TOOLKIT } from './paths.mjs';
 import { runCommand } from './details/cli/failure.mjs';
 import { runShoot } from './details/cli/shoot.mjs';
 
-await runCommand(CONTENT, () => runShoot({ content: CONTENT, toolkit: TOOLKIT, designDir: DESIGN_DIR, args: process.argv.slice(2) }));
+process.exitCode = await runCommand(CONTENT, () => runShoot({ content: CONTENT, toolkit: TOOLKIT, designDir: DESIGN_DIR, args: process.argv.slice(2) }));

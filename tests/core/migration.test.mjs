@@ -82,7 +82,7 @@ test('every other word is refused, the first one named', () => {
     [['x', 'y'], 'x'],
   ];
   assert.equal(refusals.length, 8);
-  for (const [args, arg] of refusals) refused(() => migrateOptions(args, undefined), 'migrate-argument', `unknown argument "${arg}" (the only option is --dry-run)`, { arg });
+  for (const [args, arg] of refusals) refused(() => migrateOptions(args, undefined), 'unknown-argument', `unknown argument "${arg}" (the only option is --dry-run)`, { arg });
 });
 
 test('npm_config_dry_run is off only when empty, false, 0 or null; any other value is a dry run', () => {
@@ -97,7 +97,7 @@ test('--dry-run on the command line is a dry run whatever npm says, and an unkno
   assert.deepEqual(migrateOptions(['--dry-run'], 'false'), { dryRun: true, fromNpm: false });
   // given both ways, the command line wins: no word about npm
   assert.deepEqual(migrateOptions(['--dry-run'], 'true'), { dryRun: true, fromNpm: false });
-  refused(() => migrateOptions(['--dryrun'], 'true'), 'migrate-argument', 'unknown argument "--dryrun" (the only option is --dry-run)', { arg: '--dryrun' });
+  refused(() => migrateOptions(['--dryrun'], 'true'), 'unknown-argument', 'unknown argument "--dryrun" (the only option is --dry-run)', { arg: '--dryrun' });
 });
 
 test('the preview: what would move, stay and go, or nothing to move; always that nothing changed', () => {

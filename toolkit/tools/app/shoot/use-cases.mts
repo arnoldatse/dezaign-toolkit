@@ -1,8 +1,8 @@
 // The use case of `npm run shoot` (behavior of shoot.mjs of 0.1.x): the screenshots of every scenario of screens.json, in every
 // language and viewport, and the pictures of the wireframes and the diagrams. The rules (the options, the targets, the jobs, the file
 // names, the steps) are in core/shots.mts; the browser, the server and the pictures are ports; the design is read through DesignFiles.
-// 0.1.x defects kept: the ids of design.json are not checked before they make a path (the port's confinement refuses the ones that
-// leave the design), and `--lang` as the last word reads no language (everything is shot).
+// 0.1.x defect kept: the ids of design.json are not checked before they make a path (the port's confinement refuses the ones that
+// leave the design).
 import { renderSvg as renderDiagram } from '../../../lib/core/diagram.js';
 import { renderSvg as renderWireframe } from '../../../lib/core/wireframe.js';
 import { ARCHITECTURE_LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
@@ -88,8 +88,8 @@ export class ShootUseCase {
 
   /** Gives how many pictures were taken; the lines of the command went to `output`. */
   async execute({ args, designDir }: ShootInput): Promise<ShootResult> {
+    const options = parseShootArguments(args); // refused before the design is read
     const config = await readDesign(this.files);
-    const options = parseShootArguments(args);
     return withPreview({ server: this.server, browser: this.browser }, async ({ url, session }) => {
       const run = { config, options, url, session, count: 0 };
       for (const target of await this.#targets(config, options)) await this.#shootOne(run, target);

@@ -4,17 +4,6 @@ import assert from 'node:assert/strict';
 import * as s from '../../dist/toolkit/tools/core/setup.mjs';
 import { refused } from './helpers/refused.mjs';
 
-test('options: flags and the two options with a value', () => {
-  const { flags, values } = s.options(['--root', '--agents', 'claude,codex', '--dir', 'design', '--yes']);
-  assert.deepEqual([...flags], ['root', 'yes']);
-  assert.deepEqual(values, { agents: 'claude,codex', dir: 'design' });
-  assert.deepEqual(s.options(['--agents']).values, { agents: undefined });
-  assert.deepEqual([...s.options([]).flags], []);
-  refused(() => s.options(['oops']), 'setup-argument', 'unknown argument "oops" (dezaign help)', { arg: 'oops' });
-  refused(() => s.options(['--root', '--inside']), 'setup-root-inside', '--root or --inside, not both');
-  assert.deepEqual([...s.options(['--root']).flags], ['root']);
-});
-
 test('agent tools: named ones are checked, found ones come from the repository', () => {
   assert.deepEqual([...s.AGENT_TOOLS], ['claude', 'codex']);
   assert.equal(Object.isFrozen(s.AGENT_TOOLS), true);
@@ -251,7 +240,7 @@ test('what the setup commands say and ask, word for word', () => {
   assert.equal(s.adoptedNote('dz'), 'the design, from dz/content/');
   assert.equal(s.askPrompt('Go on? [y/N]'), 'Go on? [y/N] ');
   assert.equal(s.ADOPT_QUESTION, 'Go on? [y/N]');
-  assert.equal(s.ADOPT_DRY_RUN_LINE, 'Dry run: nothing changed.');
+  assert.equal(s.adoptDryRunLine(false), 'Dry run: nothing changed.');
   assert.equal(s.ADOPT_STOPPED_LINE, 'Stopped: nothing changed.');
   assert.equal(s.npmInstallLine('R:/repo'), 'npm install in R:/repo…');
   assert.equal(s.NPM_INSTALL_FAILED_LINE, 'npm install did not finish: run it again there.');

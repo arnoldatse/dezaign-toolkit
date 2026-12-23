@@ -939,3 +939,47 @@ test('a real folder of another letter case is absent where the case counts, and 
   const ignored = caseless(deliverWorld({ remotes: { [REMOTE]: { 'design/Content/ui': '../../elsewhere' } } }));
   await assert.rejects(deliver(ignored, 'pull', 'ui', '--yes'), { code: 'delivery-part-unreachable', params: { part: 'ui', path: 'design/content/ui' } });
 });
+
+const deliverWithNpm = (w, npm, ...args) => useCaseFor(w, args).execute({ args, packaged: false, npm });
+const npmDryRun = (nothing, action) => `Dry run (npm's dry-run option is on): ${nothing}. To ${action}: run it again with npm's --no-dry-run option (before the command name with npx)`;
+
+// design.json is damaged: reading it first would stop with a SyntaxError instead (CR-17)
+test('deliver and pull refuse an unknown option before design.json is read, and nothing is checked, cloned or written', async () => {
+  for (const args of [['ui', '--dryrun'], ['pull', 'ui', '--dryrun']]) {
+    const w = deliverWorld({ design: { ...designFiles(), 'design.json': '{x' } });
+    await refusedLater(() => deliver(w, ...args), 'unknown-argument', 'unknown argument "--dryrun" (options: --dry-run, --yes, --no-pr, --message <text>)', { arg: '--dryrun' });
+    assert.deepEqual([w.events, w.design.reads, w.design.writes, w.tempFolders.made], [[], [], [], []]);
+  }
+});
+
+test('npm\'s dry run: deliver commits, pushes and writes nothing, and its last line says where the dry run came from', async () => {
+  const w = deliverWorld();
+  assert.deepEqual(await deliverWithNpm(w, { dryRun: 'true' }, 'ui', '--yes'), { branches: [] });
+  assert.equal(w.output.lines.at(-1), npmDryRun('nothing was sent', 'deliver'));
+  assert.deepEqual([gitCalls(w).filter((call) => /^(commit|push)/.test(call)), w.design.writes], [[], []]);
+});
+
+test('npm\'s dry run: pull changes nothing here, and its last line says where the dry run came from', async () => {
+  const w = deliverWorld({ remotes: { [REMOTE]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
+  await deliverWithNpm(w, { dryRun: 'true' }, 'pull', 'ui', '--yes');
+  assert.equal(w.output.lines.at(-1), npmDryRun('nothing changed here', 'pull'));
+  assert.deepEqual([w.design.writes, w.design.text('ui/pages/home/page.md')], [[], '# Home\n']);
+});
+
+test('npm\'s no-pr option (an empty npm_config_pr) sends the branch and runs no gh', async () => {
+  const w = deliverWorld({ origin: 'https://github.com/devs/app.git' });
+  const result = await deliverWithNpm(w, { pr: '' }, 'ui', '--yes');
+  assert.equal(result.branches.length, 1);
+  assert.deepEqual([gitCalls(w).filter((call) => call.startsWith('push')).length, w.runner.calls.filter((call) => call.command === 'gh')], [1, []]);
+  assert.equal(w.output.lines.at(-1), `Branch ${result.branches[0]} sent to ${REMOTE} (no pull request, as asked).`);
+});
+
+test('a dry run of a pull with nothing to change writes no baseline', async () => {
+  const same = { [REMOTE]: { [TARGET('ui/pages/home/page.md')]: '# Home\n', [TARGET('ui/screenshots/home.png')]: BINARY, [TARGET('ui/tokens/tokens.css')]: ':root { --a: 1px; }\n', [TARGET('design.json')]: designJson(), [TARGET('comments.json')]: '{\n  "comments": []\n}\n' } };
+  for (const [args, npm, last] of [[['--dry-run'], undefined, 'Dry run: nothing changed here.'], [[], { dryRun: 'true' }, npmDryRun('nothing changed here', 'pull')]]) {
+    const w = deliverWorld({ remotes: same });
+    await deliverWithNpm(w, npm, 'pull', 'ui', ...args);
+    assert.deepEqual(w.output.lines.slice(1), ["ui: already the same as the developers' version.", last]);
+    assert.deepEqual(w.design.writes, []);
+  }
+});

@@ -1,5 +1,7 @@
 // Pure rules of `dezaign init`, `adopt` and `skills`: reading the options, choosing the agent tools, turning an agent file
 // into the one of another tool. No I/O (app/setup does the files and the questions).
+import { flagsOf, isDryRunFromNpm, isNpmOptionOn, npmDryRunLine, readArguments, valueOf } from './command-line.mjs';
+import type { AcceptedArguments } from './command-line.mjs';
 import { isDamaged } from './damaged.mjs';
 import { PACKAGED_DESIGN_DIR } from './design-location.mjs';
 import { DesignError } from './errors.mjs';
@@ -17,19 +19,40 @@ export interface Agent {
   body: string;
 }
 
-/** The options of a command: --flag and --agents / --dir <value>; any other word is an error. */
-export function options(args: string[]) {
-  const flags = new Set<string>();
-  const values: Record<string, string | undefined> = {};
-  for (let index = 0; index < args.length; index += 1) {
-    // `!`: the index is below the length
-    const arg = args[index]!;
-    if (['--agents', '--dir'].includes(arg)) values[arg.slice(2)] = args[(index += 1)];
-    else if (arg.startsWith('--')) flags.add(arg.slice(2));
-    else throw new DesignError('setup-argument', `unknown argument "${arg}" (dezaign help)`, { arg });
-  }
-  if (flags.has('root') && flags.has('inside')) throw new DesignError('setup-root-inside', '--root or --inside, not both');
-  return { flags, values };
+const rootInsideError = () => new DesignError('setup-root-inside', '--root or --inside, not both');
+
+const noDryRunError = (command: SetupCommand) =>
+  new DesignError('setup-no-dry-run', `${command} has no dry run, and npm's dry-run option is on: nothing was written. To run it for real: run it again with npm's --no-dry-run option (before the command name with npx)`, { command });
+
+export type SetupCommand = 'init' | 'adopt' | 'skills';
+
+const PLACE_FLAGS = ['--root', '--inside', '--yes'] as const;
+const INSTALL_VALUES = { '--agents': 'claude', '--dir': 'design' } as const;
+const SETUP_HINT = 'dezaign help';
+
+const SETUP_ARGUMENTS: Readonly<Record<SetupCommand, AcceptedArguments>> = Object.freeze({
+  init: { flags: [...PLACE_FLAGS, '--empty', '--no-install'], values: INSTALL_VALUES, words: false, hint: SETUP_HINT },
+  adopt: { flags: ['--dry-run', ...PLACE_FLAGS, '--no-install'], values: INSTALL_VALUES, words: false, hint: SETUP_HINT },
+  skills: { values: { '--agents': INSTALL_VALUES['--agents'] }, words: false, hint: SETUP_HINT },
+});
+
+/**
+ * The options of a setup command, all of them checked before the command does anything.
+ * @param npmDryRun `npm_config_dry_run`: a dry run for `adopt`; `init` and `skills`, which have none, are refused
+ * @returns `flags` and `values` without their dashes; `agents`: the tools named by --agents, null when they are to be found
+ *   in the repository; `dryRunFromNpm`: the dry run comes from npm alone
+ */
+export function setupOptions(command: SetupCommand, args: string[], npmDryRun?: string) {
+  const read = readArguments(args, SETUP_ARGUMENTS[command]);
+  const flags = new Set(flagsOf(read).map((flag) => flag.slice(2)));
+  if (flags.has('root') && flags.has('inside')) throw rootInsideError();
+  const dryRunFromNpm = command === 'adopt' && isDryRunFromNpm(flags.has('dry-run'), npmDryRun);
+  if (dryRunFromNpm) flags.add('dry-run');
+  const values = { agents: valueOf(read, '--agents'), dir: valueOf(read, '--dir') };
+  // an empty --agents "" finds the tools, as before
+  const agents = values.agents ? namedAgentTools(values.agents) : null;
+  if (command !== 'adopt' && isNpmOptionOn(npmDryRun)) throw noDryRunError(command);
+  return { flags, values, agents, dryRunFromNpm };
 }
 
 /** The agent tools named by --agents (an error for an unknown name). */
@@ -290,8 +313,9 @@ export const adoptedNote = (dir: string) => `the design, from ${dir}/content/`;
 export const askPrompt = (question: string) => `${question} `;
 /** The question of `adopt`. */
 export const ADOPT_QUESTION = 'Go on? [y/N]';
-/** The line of a dry run of `adopt`. */
-export const ADOPT_DRY_RUN_LINE = 'Dry run: nothing changed.';
+const ADOPT_DRY_RUN_LINE = 'Dry run: nothing changed.';
+/** The last line of a dry run of `adopt`. */
+export const adoptDryRunLine = (fromNpm: boolean) => (fromNpm ? npmDryRunLine('nothing changed', 'adopt') : ADOPT_DRY_RUN_LINE);
 /** The line when the owner stops `adopt`. */
 export const ADOPT_STOPPED_LINE = 'Stopped: nothing changed.';
 /** The line before the packages are installed in a folder. */

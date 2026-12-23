@@ -62,6 +62,9 @@ export async function readOwner(content: string): Promise<string> {
 // the ports of the files of a design; none of them reads anything when made
 const designPorts = ({ content, toolkit }: DesignFolders) => ({ files: new FsDesignFiles(content), clock: new SystemClock(), toolkit: readOnlyFiles(toolkit), times: new FsFileTimes(content) });
 
+/** Where a command says a refusal: the output given, else the standard error. */
+export const errorOutput = (errors?: Output): Output => errors ?? new ConsoleOutput(process.stderr);
+
 /**
  * The use cases of the wireframes, the diagrams, the shapes and the documents: none of them needs design.json, which is not read
  * here, so a design.json being repaired does not stop the commands that only use them. `output` is given back for the command

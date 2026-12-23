@@ -21,7 +21,10 @@ Set up (npx dezaign-toolkit <command> before the package is installed)
                         --no-install        does not run npm install            --dir <name>   another folder than design
                         --agents <list>     claude, codex (default: the tools found in the repository)
   dezaign adopt       turns a design/ cloned from the toolkit into this install (keeps the design, removes the copy)
+                        --dry-run           only says what would change   --yes   no question
+                        --root | --inside, --no-install, --dir <name>, --agents <list>   as for init
   dezaign skills      updates the skills and the review agent after an update of the package
+                        --agents <list>     as for init
 
 Work
   dezaign serve       the toolkit in the browser (http://localhost:4300/)
@@ -29,10 +32,14 @@ Work
   dezaign status      where the design stands      dezaign comments   the review comments
   dezaign wireframes  dezaign diagrams  dezaign documents             read them as text
   dezaign deliver     sends or brings back parts of the design (ui, architecture, documents, all)
+                        pull <parts>        brings the developers' version back
+                        --dry-run           only says what would change   --yes   no question
+                        --no-pr             pushes the branch only        --message <text>   the commit's first line
   dezaign migrate     brings a design made with an older version up to date
                         --dry-run           only says what would change
 
   --content <folder>  works on that design folder (default: design/ found from the current folder)
+                      not for init and adopt, which take --dir
 `;
 
 // each test works on its own copy of a design
@@ -67,6 +74,25 @@ describe('the command line itself', () => {
 
   test('--content needs a folder', () => {
     assert.deepEqual(runCli(['--content']), { status: 1, stdout: '', stderr: 'dezaign: --content needs a folder\n' });
+  });
+
+  test('--content never takes an option for its folder, and init and adopt refuse it', () => {
+    for (const args of [['--content', '--yes', 'init'], ['--content', '-y', 'status']]) {
+      assert.deepEqual(runCli(args), { status: 1, stdout: '', stderr: 'dezaign: --content needs a folder\n' });
+    }
+    for (const command of ['init', 'adopt']) {
+      assert.deepEqual(runCli([command, '--content', 'x']), { status: 1, stdout: '', stderr: `dezaign: --content is not an option of ${command}: use --dir <name>\n` });
+    }
+  });
+
+  test('serve and shoot refuse an unknown option in one line', () => {
+    const copy = makeDesignCopy();
+    try {
+      assert.deepEqual(runCli(['serve', '--foo'], { content: copy.dir }), { status: 1, stdout: '', stderr: 'serve: unknown argument "--foo" (options: --port <number>, -p <number>, or the number alone)\n' });
+      assert.deepEqual(runCli(['shoot', '--foo'], { content: copy.dir }), { status: 1, stdout: '', stderr: 'shoot: unknown argument "--foo" (options: --lang <code>, --viewport <name>)\n' });
+    } finally {
+      copy.cleanup();
+    }
   });
 
   test('--content works on that design folder, wherever the command is run', () => {
@@ -286,6 +312,11 @@ describe('migrate', () => {
       assert.deepEqual(runCli(['migrate', '--dry-run'], { content: copy.dir }), dry);
       assert.deepEqual(runCli(['migrate', '--dry-run', '--content', copy.dir]), dry);
       assert.deepEqual(runCli(['migrate'], { content: copy.dir, env: { npm_config_dry_run: 'true' } }), {
+        status: 0,
+        stdout: `${would}Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)\n`,
+        stderr: '',
+      });
+      assert.deepEqual(runCli(['migrate'], { content: copy.dir, env: { NPM_CONFIG_DRY_RUN: 'true' } }), {
         status: 0,
         stdout: `${would}Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)\n`,
         stderr: '',

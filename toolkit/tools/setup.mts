@@ -16,4 +16,4 @@ import { setupCommands } from './details/cli/setup.mjs';
 // the package, found without paths.mts: it looks for a design, and there is none before init
 const PACKAGE = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
-export const { init, adopt, skills } = setupCommands({ packageFolder: PACKAGE });
+export const { init, adopt, skills } = setupCommands({ packageFolder: PACKAGE, environment: process.env });
