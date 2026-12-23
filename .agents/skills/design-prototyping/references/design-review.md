@@ -76,7 +76,7 @@ The change is made where it serves every user of it:
 |---|---|
 | a raw value (color, size, shadow, blur, opacity) | a token in `tokens/tokens.css` (new semantic token or new value), never a value in a page |
 | the look of something every page has (a field, a card, a heading) | `styles/base.css` utility, or its component |
-| a piece a component renders | the component (`.js` / `.css`), with a new attribute or variant when only some uses differ; never an override in a `page.css` |
+| a piece a component renders | the component (`.ts` or `.js`, and `.css`), with a new attribute or variant when only some uses differ; never an override in a `page.css` |
 | a piece used on two pages or more, or a self-contained control | a component (registered in `design.json`, `components/index.js`, `components/components.css`) |
 | a layout that only this page has | the page |
 
@@ -94,11 +94,12 @@ Findings:
 - Block, element, modifier classes; states through ARIA attributes or `data-state`, styled on that attribute.
 - Semantic HTML (buttons for actions, links for navigation, a label for every field, lists and tables), section markers `<!-- [page.section] -->`.
 - Every visible text a key in every language; data values stay data; counted texts use `.one` / `.other`.
-- A component's contract follows its code: its `.md` (Usage table, Anatomy, Variants, Rendered markup), its `demo.html` and its `screens.json` show the new attribute, variant or state.
-- **Live scripts never own a screen**: a script that makes a state live (`live.js`) clones the static markup of the page and of its states (a `template` or `cloneNode` of the `data-show-in` sections) and only fills values; it never keeps its own copy of the markup. A live screen that differs from the static state a developer reproduces (a button missing, other options, another error layout) is To fix; a feature the live script removes from a state is Blocking.
+- A component's contract follows its code: its `.md` (Usage table, Anatomy, Variants, Rendered markup), its `demo.html` and its `screens.json` show the new attribute, variant or state. In TypeScript, the exported type, the `.md` table and the demo name the same variants (the type does not check `demo.html`).
+- Scripts (skill `design-toolkit`, references/structure.md, "Scripts: TypeScript"): new ones in TypeScript; types imported with `import type`; no `enum`, `namespace` or parameter property; no `as` nor `!` (`/lib/dom.js`); no `.js` left beside its `.ts`.
+- **Live scripts never own a screen**: a script that makes a state live (`page.ts`, `live.js`) clones the static markup of the page and of its states (a `template` or `cloneNode` of the `data-show-in` sections) and only fills values; it never keeps its own copy of the markup. A live screen that differs from the static state a developer reproduces (a button missing, other options, another error layout) is To fix; a feature the live script removes from a state is Blocking.
 - Number input in a live script is parsed by the language (group and decimal separators from `Intl.NumberFormat`), so 1,200.00 in English and 1 200,00 in French read the same.
 - Live dialogs behave like the application's modal: focus moves in, stays in (Tab), and returns to the opener on close.
-- Design-only devices are marked as such so a developer does not copy them: page scripts that simulate behavior (`page.js`, `live.js`), `data-goto`, `data-overlay`, sample values as keys; `page.md` says what they simulate and what the application does instead. A page script stays small and readable; no business rule lives only in it (the rule is written in `page.md` or the change).
+- Design-only devices are marked as such so a developer does not copy them: page scripts that simulate behavior (`page.ts` or `page.js`, `live.js`), `data-goto`, `data-overlay`, sample values as keys; `page.md` says what they simulate and what the application does instead. A page script stays small and readable; no business rule lives only in it (the rule is written in `page.md` or the change).
 - Nothing broken elsewhere: other pages and components that use what changed still render (shoot them when the change is shared).
 
 ## 5. Ready for the development session

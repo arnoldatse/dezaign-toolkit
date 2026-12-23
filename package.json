@@ -2,7 +2,7 @@
   "name": "dezaign-toolkit",
   "version": "0.1.0",
   "private": true,
-  "description": "Dezaign Toolkit: design an application in plain HTML, CSS and JavaScript, in its own repository, with any coding agent.",
+  "description": "Dezaign Toolkit: design an application in plain HTML, CSS and TypeScript (or JavaScript), in its own repository, with any coding agent.",
   "type": "module",
   "license": "MIT",
   "author": "Arnold Atse",

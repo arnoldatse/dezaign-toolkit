@@ -4,7 +4,7 @@
 
 # Dezaign Toolkit
 
-**在应用自己的代码仓库中**设计它的界面：使用纯 HTML、CSS 和 JavaScript 页面，搭配**任意编码智能体**，并以经过优化的形式交付给开发，让能力一般的模型也能实现，同时尽量减少实现错误和与设计不一致的问题。
+**在应用自己的代码仓库中**设计它的界面：使用纯 HTML、CSS 和 TypeScript（或 JavaScript）页面，搭配**任意编码智能体**，并以经过优化的形式交付给开发，让能力一般的模型也能实现，同时尽量减少实现错误和与设计不一致的问题。
 
 ## 设计整个项目，而不只是界面
 
@@ -22,7 +22,7 @@
 
 Dezaign Toolkit 让设计和代码待在同一个地方：仓库里的一个 `design/` 文件夹，由任何智能体、任何人都能读懂的文件组成：
 
-- **没有锁定**：纯网页，无框架、无构建、无账号。任何能读写文件的智能体都能用它做设计；任何人都能在浏览器里打开它。
+- **没有锁定**：纯网页，无框架、无构建（本地服务器编译 TypeScript）、无账号。任何能读写文件的智能体都能用它做设计；任何人都能在浏览器里打开它。
 - **为实现而生**：每个页面都附带一份简短的规格说明（`page.md`）、标记中的区块标识、用设计 token 代替硬编码值、所有文本都通过 key 引用、每种状态、语言和视口的截图，以及标注精确间距的测量截图。开发会话只需读取几个文件和图片，就能在应用自己的框架中重建该界面，无需任何猜测，即使使用能力较弱的模型也一样。
 - **修改成本低**：一种颜色就是一个 token，一段文本就是一个 key，十个页面共用的部件就是一个组件。
 - **什么都不会丢**：设计负责人的每个决定都连同理由被记录下来，每一次设计变更都会作为工单进入你的 backlog。
@@ -112,7 +112,7 @@ Dezaign Toolkit 把这种迭代从代码里拿出来。你和你的智能体只�
 
 ## 安装
 
-环境要求：git、Node.js 26 或更高版本，以及用于截图的 Chrome 或 Edge（不会下载任何东西）。
+环境要求：git、Node.js 26 或更高版本，以及用于截图的 Chrome 或 Edge（不会下载任何东西）。TypeScript 随工具包一起安装。
 
 1. 在项目仓库的根目录**安装它**：
 
@@ -142,7 +142,7 @@ Dezaign Toolkit 把这种迭代从代码里拿出来。你和你的智能体只�
 
 **设计放在单独的仓库？** 在 `design.json` 中设置 `"delivery": { "repository": "<开发者的仓库>" }`，然后运行 `npx dezaign deliver ui`（skill `design-toolkit`，“Delivering the design”）。
 
-**更新**：`npm install --save-dev dezaign-toolkit@latest`（在包含工具包的 `package.json` 所在文件夹中运行：非 JavaScript 项目为 `design/`），然后 `npx dezaign migrate`（用旧版本做的设计）和 `npx dezaign skills`（新的 skills）：你的设计不受影响。**已经把工具包克隆到 `design/` 了？** `npx dezaign-toolkit adopt` 会把它转成这种安装方式（保留你的设计，移除工具包副本）。**使用工具包请通过 npm**（或 `npx dezaign-toolkit adopt`）：本仓库的检出只用于开发工具包本身，先运行 `npm ci`，再运行 `npm run serve`（示例设计在 `content/` 中）。
+**更新**：`npm install --save-dev dezaign-toolkit@latest`（在包含工具包的 `package.json` 所在文件夹中运行：非 JavaScript 项目为 `design/`），然后 `npx dezaign migrate`（用旧版本做的设计）和 `npx dezaign skills`（新的 skills）：你的设计不受影响。**已经把工具包克隆到 `design/` 了？** `npx dezaign-toolkit adopt` 会把它转成这种安装方式（保留你的设计，移除工具包副本）。**使用工具包请通过 npm**（或 `npx dezaign-toolkit adopt`）：本仓库的检出只用于开发工具包本身，先运行 `npm ci`，再运行 `npm run serve`（示例设计在 `content/` 中）。**用 JavaScript 和 JSON 做的设计照常工作**（`migrate` 会把其中的文本转为 TypeScript）。如果你的项目有自己的 `tsconfig.json`，请在其中排除 `design/`（如果还没有 `exclude`，也要列出输出目录，例如 `dist`）；另外，`/lib/dom.js` 现在属于工具包：你自己的 `design/ui/lib/dom.js` 不再被提供。
 
 ## 日常命令
 

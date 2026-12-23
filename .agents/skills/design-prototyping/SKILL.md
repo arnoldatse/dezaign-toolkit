@@ -11,7 +11,7 @@ The design of an application lives in its repository, next to its code, so that 
 
 - **a design session** builds the screens the owner wants to see, as simple pages they can open and click, and gets them validated;
 - **a development session** implements a validated screen exactly as validated, by reading a short spec, a few screenshots and the marked part of the markup, without spending many tokens;
-- the design **changes cheaply**: a color is one token, a text is one key in a JSON file, a piece used on ten pages is one component.
+- the design **changes cheaply**: a color is one token, a text is one key with one value per language, a piece used on ten pages is one component.
 
 ## The toolkit
 
@@ -52,7 +52,7 @@ The goal: `design/` describes the application as it is meant to be, built cleanl
    - **The running application**, when it can be run: screenshots of its screens and states, in the session's scratchpad (not committed), as a reference of what exists.
    - **An earlier design**, if there is one (a design tool, an artifact, mock-up images): noted as a source in `DECISIONS.md`.
 3. **Inventory first**, in the change file: the screens (with their route), the shared components, the tokens found in the theme, the states, and the documents used. Show it to the owner before building.
-4. **Build from the bottom**: tokens from the application's theme (semantic names that the application can map 1:1), then the shared components, then the pages, each live and with every state the code handles. Keep the application's text keys and texts (`i18n/<lang>.json`), so the mapping stays direct. The usual method holds for every page: "Design session" steps, "Visual rigor", the two sections for the development session, the guardian.
+4. **Build from the bottom**: tokens from the application's theme (semantic names that the application can map 1:1), then the shared components, then the pages, each live and with every state the code handles. Keep the application's text keys and texts (`i18n/keys.ts` and `<lang>.ts`, or the design's `<lang>.json`), so the mapping stays direct. The usual method holds for every page: "Design session" steps, "Visual rigor", the two sections for the development session, the guardian.
 5. **Clean, not a copy of the defects**: a visual bug of the application (text badly placed, overflow, overlap, misalignment, a layout that breaks at some width, a missing state, two looks for the same thing, a value off the scale) is **not reproduced**: the design shows it right. Each one goes into the change file, subsection "Differences with the current application" (of "What changed"): what the application does, what the design does, why. Fixing a defect needs no decision; changing the look or the behavior beyond a fix, or adding what the application does not have, does: ask the owner (through the decision proxy where the project has one).
 6. **Nothing of the existing is lost**: every section, action, field, state and rule of an existing screen is in its design page, or its absence is a decision of the owner.
 7. **Validation and backlog**: the owner validates page by page as usual. At the end of the session, the differences become tickets in the backlog ("End of a design session"), so the development fixes the application to match the design. From then on, `design/` is the source of truth.
@@ -150,7 +150,7 @@ A page whose buttons do nothing is not finished, and a flow that cannot be walke
 
 ## The owner's direct edits
 
-The owner can change a style or a text themselves in the browser (the toolkit's Edit mode) and save it into the stylesheets or the language files (`i18n/<lang>.json`), without asking an agent. Those changes are **their decisions**:
+The owner can change a style or a text themselves in the browser (the toolkit's Edit mode) and save it into the stylesheets or the language files (`i18n/<lang>.ts`, or `.json`), without asking an agent. Those changes are **their decisions**:
 
 1. At the start of a design session (and before committing), `git status design/` and `git diff design/` show the stylesheets and language files they changed since the last commit.
 2. Record each as a decision in `DECISIONS.md` ("Given by: owner (Edit mode)", with what changed; ask them the reason once when it is not obvious) and in the change in progress, and reshoot what it touches.
@@ -235,7 +235,7 @@ A screen shows what the design looks like; the specification says **why and by h
 - **Every visible text is a key**: `data-i18n="key"` for text, `data-i18n-attr="aria-label:key; placeholder:key"` for attributes, `data-i18n-args='{"count":3}'` for values (a `count` picks `key.one` / `key.other`). Data values (a name, an amount) stay in the markup.
 - **Navigation**: plain links with absolute paths (`<a href="/pages/settings/">`); the runtime keeps the language across pages. A flow is a chain of pages or of states of one page.
 - **Accessibility**: targets at least `--touch-target-min`, a visible focus (the global `:focus-visible` ring), text contrast AA, a name for every control and landmark.
-- **JavaScript where it makes the page live**: components render once from their attributes (`toolkit/lib/component.js`), in the light DOM, so the global styles apply and the rendered markup is plain HTML; the page's script (`pages/<id>/page.js`) makes the page react like the application ("Live pages"), cloning the static markup, never replacing it.
+- **JavaScript where it makes the page live**: components render once from their attributes (`toolkit/lib/component.js`), in the light DOM, so the global styles apply and the rendered markup is plain HTML; the page's script (`pages/<id>/page.ts`, or `.js`; skill `design-toolkit`, references/structure.md, "Scripts: TypeScript") makes the page react like the application ("Live pages"), cloning the static markup, never replacing it.
 - **Libraries**: none by default. When a screen needs one (a chart, a map), the owner agrees first; the file is vendored in `design/vendor/` with its licence (no CDN, so the design works offline and does not change by itself), and `page.md` names it. A simple chart is an inline SVG.
 
 ## Development session: implementing a validated screen
@@ -245,7 +245,7 @@ Read `references/implementing.md` before writing code. In short:
 1. The screenshots are not in the repository: if `design/content/ui/screenshots/` is missing or older than the design, run `cd design && npm install && npm run shoot -- pages/<id>` (the pages you build) first. Start from the ticket: its Design section names the change (`design/content/ui/changes/DC-<nnn>-*.md`); read that file's "For the development session" first. Only a `validated` page or component is implemented; a `draft` or `review` one is asked about first.
 2. Read in this order and stop as soon as you know enough: `design.json` (status) → `pages/<id>/page.md` → the screenshots of the states and viewports you build (default language), including its `measure-*` shots → the marked section of `index.html` and the matching rules of `page.css` → the `.md` of each component used ("Rendered markup") → the part of `spec/` that rules what you build (spacing, typography, the pattern). Once per project or when the foundations change: the spec's foundations.
 3. Map tokens 1:1 by name into the application's tokens (add the missing ones there with the same name and value); copy texts by key into the application's i18n (its key convention, the same text in every language).
-4. Rebuild with the application's framework and its own components; never import `design/toolkit/`, `design/content/ui/components/*.js` or the design stylesheets into the application.
+4. Rebuild with the application's framework and its own components; never import `design/toolkit/`, the design's scripts (`design/content/ui/components/*.ts`, `*.js`) or its stylesheets into the application.
 5. Any visible difference with the validated design (a framework limit, a rule of the specification) is asked to the owner, or noted in the review report when they already agreed; the design is then updated by a design session so it stays true.
 6. The implementation's review compares the running screen with the screenshots of the same state, language and viewport.
 

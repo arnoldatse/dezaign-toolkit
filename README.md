@@ -4,7 +4,7 @@
 
 # Dezaign Toolkit
 
-Design your application's screens **in its own repository**, as plain HTML, CSS and JavaScript pages, with **any coding agent**, and hand them over to development in a form optimized so that even a modest model can implement them, keeping implementation mistakes and gaps with the design to a minimum.
+Design your application's screens **in its own repository**, as plain HTML, CSS and TypeScript (or JavaScript) pages, with **any coding agent**, and hand them over to development in a form optimized so that even a modest model can implement them, keeping implementation mistakes and gaps with the design to a minimum.
 
 ## Design the whole project, not only its screens
 
@@ -22,7 +22,7 @@ Agent providers now ship their own design tools: Claude has its design artifacts
 
 Dezaign Toolkit keeps the design where the code is, in a `design/` folder of the repository, made of files every agent and every person can read:
 
-- **No lock-in**: plain web pages, no framework, no build, no account. Any agent that reads and writes files can design with it; anyone can open it in a browser.
+- **No lock-in**: plain web pages, no framework, no build (the local server compiles the TypeScript), no account. Any agent that reads and writes files can design with it; anyone can open it in a browser.
 - **Made to be implemented**: each page comes with a short spec (`page.md`), section markers in its markup, design tokens instead of raw values, every text behind a key, screenshots of every state, language and viewport, and measure shots with the exact spacing. A development session reads a few files and images and rebuilds the screen in the application's own framework without guessing, even with a less capable model.
 - **Cheap to change**: a color is one token, a text is one key, a piece used on ten pages is one component.
 - **Nothing gets lost**: every decision of the design owner is written down with its reason, and every design change is carried into your backlog as a ticket.
@@ -112,7 +112,7 @@ The repository carries what your agent needs, in `.agents/` (the folder of the [
 
 ## Installation
 
-Requirements: git, Node.js 26 or later, and Chrome or Edge for the screenshots (nothing is downloaded).
+Requirements: git, Node.js 26 or later, and Chrome or Edge for the screenshots (nothing is downloaded). TypeScript comes with the toolkit.
 
 1. **Install it** at the root of your project's repository:
 
@@ -142,7 +142,7 @@ Requirements: git, Node.js 26 or later, and Chrome or Edge for the screenshots (
 
 **The design in its own repository?** Set `"delivery": { "repository": "<the developers' repository>" }` in `design.json`, then `npx dezaign deliver ui` (skill `design-toolkit`, "Delivering the design").
 
-**Update** with `npm install --save-dev dezaign-toolkit@latest` (in the folder of the `package.json` that has the toolkit: `design/` for a project that is not JavaScript), then `npx dezaign migrate` (a design made with an older version) and `npx dezaign skills` (the new skills): your design is untouched. **Already cloned the toolkit into `design/`?** `npx dezaign-toolkit adopt` turns it into this install (it keeps your design and removes the copy of the toolkit). **Using the toolkit goes through npm** (or `npx dezaign-toolkit adopt`): a checkout of this repository is only for developing the toolkit, with `npm ci`, then `npm run serve` (its example design is in `content/`).
+**Update** with `npm install --save-dev dezaign-toolkit@latest` (in the folder of the `package.json` that has the toolkit: `design/` for a project that is not JavaScript), then `npx dezaign migrate` (a design made with an older version) and `npx dezaign skills` (the new skills): your design is untouched. **Already cloned the toolkit into `design/`?** `npx dezaign-toolkit adopt` turns it into this install (it keeps your design and removes the copy of the toolkit). **Using the toolkit goes through npm** (or `npx dezaign-toolkit adopt`): a checkout of this repository is only for developing the toolkit, with `npm ci`, then `npm run serve` (its example design is in `content/`). **A design in JavaScript and JSON keeps working** (`migrate` converts its texts to TypeScript). If your project has its own `tsconfig.json`, exclude `design/` in it (and its output folder, such as `dist`, if it has no `exclude` yet); and `/lib/dom.js` is now the toolkit's, so a `design/ui/lib/dom.js` of yours is no longer served.
 
 ## Everyday commands
 
