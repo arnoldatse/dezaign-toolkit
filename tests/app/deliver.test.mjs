@@ -724,18 +724,18 @@ test('the user name and the token of a repository address are left out of what i
   const clean = 'https://git.example.test/devs/app.git';
   const delivery = { repository: secret, base: 'main', folder: 'design' };
   const ok = deliverWorld({ design: designFiles(delivery), remotes: { [secret]: {} }, origin: secret });
-  await deliver(ok, 'ui', '--yes', '--no-pr');
-  assert.deepEqual([ok.output.lines[0], ok.output.lines.at(-1)], [`Reading ${clean} (main) for ui…`, `Branch design/ui-${STAMP} sent to ${clean} (no pull request, as asked).`]);
+  await deliver(ok, 'documents', '--yes', '--no-pr');
+  assert.deepEqual([ok.output.lines[0], ok.output.lines.at(-1)], [`Reading ${clean} (main) for documents…`, `Branch design/documents-${STAMP} sent to ${clean} (no pull request, as asked).`]);
   const noTool = deliverWorld({ design: designFiles(delivery), remotes: { [secret]: {} }, origin: secret });
-  await deliver(noTool, 'ui', '--yes');
-  assert.equal(noTool.output.lines.at(-1), `Branch design/ui-${STAMP} sent. Open its pull request into main on ${clean}.`);
+  await deliver(noTool, 'documents', '--yes');
+  assert.equal(noTool.output.lines.at(-1), `Branch design/documents-${STAMP} sent. Open its pull request into main on ${clean}.`);
   const failing = deliverWorld({ design: designFiles(delivery), remotes: {} });
-  await refusedLater(() => deliver(failing, 'ui', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${clean} T:/tmp/dezaign-deliver-1 failed:\nfatal: repository '${clean}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', clean, 'T:/tmp/dezaign-deliver-1'], output: `fatal: repository '${clean}' does not exist\n` });
+  await refusedLater(() => deliver(failing, 'documents', '--yes'), 'delivery-git-failed', `git clone --quiet --depth 1 --branch main -- ${clean} T:/tmp/dezaign-deliver-1 failed:\nfatal: repository '${clean}' does not exist\n`, { command: ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', clean, 'T:/tmp/dezaign-deliver-1'], output: `fatal: repository '${clean}' does not exist\n` });
   // neither what a delivery keeps nor what a pull keeps holds them; git still gets the whole address
   const pull = deliverWorld({ design: designFiles(delivery), remotes: { [secret]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
   await deliver(pull, 'pull', 'ui', '--yes');
-  for (const w of [ok, pull]) {
-    const kept = w.design.text('.delivery/ui.json');
+  for (const [w, part] of [[ok, 'documents'], [pull, 'ui']]) {
+    const kept = w.design.text(`.delivery/${part}.json`);
     assert.deepEqual([JSON.parse(kept).repository, kept.match(/s3cr3t|\bana\b/g), w.runner.calls[0].args.at(-2)], [clean, null, secret]);
   }
 });
@@ -1191,18 +1191,17 @@ test('a dry run of a pull with nothing to change writes no baseline', async () =
 
 // -- the baselines an earlier version wrote with the credentials of the repository address
 const SECRET = 'https://ana:s3cr3t@git.example.test/devs/app.git';
-const SECRET_DELIVERY = { repository: SECRET, base: 'main', folder: 'design' };
 const keptText = (repository) => `${JSON.stringify({ repository, base: 'main', branch: null, updated: '2030-01-02T00:00:00.000Z', before: {}, delivered: {} }, null, 2)}\n`;
 const removed = (part) => `${part}: the user name, password or token of the repository address was removed from .delivery/${part}.json. If a password or token was there and the file was ever committed, revoke it: git's history still holds it.`;
-const oldWorld = (kept, options = {}) => deliverWorld({ design: { ...designFiles(SECRET_DELIVERY), ...kept }, remotes: { [SECRET]: {} }, ...options });
+const oldWorld = (kept, options = {}) => deliverWorld({ design: { ...designFiles(), ...kept }, remotes: { [REMOTE]: {} }, ...options });
 
 test('an old baseline is cleaned even when the delivery waits for its merge: the rest of the file is as it was, the line is said first, no branch is sent', async () => {
-  const first = deliverWorld({ design: designFiles(SECRET_DELIVERY), remotes: { [SECRET]: {} } });
+  const first = deliverWorld({ remotes: { [REMOTE]: {} } });
   await deliver(first, 'ui', '--yes', '--no-pr');
   const clean = first.design.text('.delivery/ui.json');
   const old = clean.replace(REMOTE, SECRET);
   assert.equal(old.includes('s3cr3t'), true); // the fixture holds the credentials
-  const waiting = deliverWorld({ design: { ...Object.fromEntries(first.design.files), '.delivery/ui.json': old }, remotes: { [SECRET]: {} } });
+  const waiting = deliverWorld({ design: { ...Object.fromEntries(first.design.files), '.delivery/ui.json': old }, remotes: { [REMOTE]: {} } });
   assert.deepEqual(await deliver(waiting, 'ui', '--yes'), { branches: [] });
   assert.equal(waiting.design.text('.delivery/ui.json'), clean);
   assert.deepEqual(waiting.output.lines, [removed('ui'), `Reading ${REMOTE} (main) for ui…`, `ui: already delivered (branch design/ui-${STAMP}), waiting for its merge.`]);
@@ -1210,10 +1209,10 @@ test('an old baseline is cleaned even when the delivery waits for its merge: the
 });
 
 test('an old baseline is cleaned when there is nothing to deliver, and when it is the one of a part that is not asked', async () => {
-  const merged = oldWorld({ '.delivery/ui.json': keptText(SECRET) }, { remotes: { [SECRET]: { ...UI_FILES, [TARGET('design.json')]: designJson(SECRET_DELIVERY) } }, interactive: true });
+  const merged = oldWorld({ '.delivery/ui.json': keptText(SECRET) }, { remotes: { [REMOTE]: { ...UI_FILES, [TARGET('design.json')]: designJson() } }, interactive: true });
   // their copy is the one this repository delivered
   const kept = JSON.parse(merged.design.text('.delivery/ui.json'));
-  kept.delivered = hashes({ ...UI_FILES, [TARGET('design.json')]: designJson(SECRET_DELIVERY) });
+  kept.delivered = hashes({ ...UI_FILES, [TARGET('design.json')]: designJson() });
   await merged.design.write('.delivery/ui.json', `${JSON.stringify(kept, null, 2)}\n`);
   await deliver(merged, 'ui', '--yes');
   assert.deepEqual(merged.output.lines, [removed('ui'), `Reading ${REMOTE} (main) for ui…`, 'ui: 0 added, 0 changed, 0 removed', 'Nothing to deliver: the developers already have this version.']);
@@ -1233,7 +1232,7 @@ test('each old baseline is written once and said once, in the order of the parts
 });
 
 test('a pull cleans the old baseline of a part it does not pull', async () => {
-  const w = oldWorld({ '.delivery/documents.json': keptText(SECRET) }, { remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
+  const w = oldWorld({ '.delivery/documents.json': keptText(SECRET) }, { remotes: { [REMOTE]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
   await deliver(w, 'pull', 'ui', '--yes');
   assert.equal(w.design.text('.delivery/documents.json'), keptText(REMOTE));
   assert.equal(w.output.lines[0], removed('documents'));
@@ -1265,7 +1264,7 @@ test('a refused request reads and writes no baseline', async () => {
   await assert.rejects(() => deliver(none, 'ui'), { code: 'delivery-config' });
   assert.deepEqual([w.design.reads, w.design.writes, none.design.reads, none.design.writes], [['design.json'], [], ['design.json'], []]);
   // a part with nothing here is refused before any record is touched
-  const { 'documents/readme.md': _readme, ...withoutDocuments } = designFiles(SECRET_DELIVERY);
+  const { 'documents/readme.md': _readme, ...withoutDocuments } = designFiles();
   for (const args of [['documents'], ['pull', 'documents']]) {
     const absent = deliverWorld({ design: { ...withoutDocuments, '.delivery/ui.json': keptText(SECRET) } });
     await assert.rejects(() => deliver(absent, ...args), { code: 'delivery-no-local-part' });
@@ -1276,7 +1275,7 @@ test('a refused request reads and writes no baseline', async () => {
 test('a record that is not UTF-8 and holds no credential stops nothing and is left as it is', async () => {
   const latin1 = Uint8Array.from(Buffer.from(keptText(REMOTE).replace('"main"', '"mé"'), 'latin1'));
   for (const args of [['ui', '--yes', '--no-pr'], ['pull', 'ui', '--yes']]) {
-    const w = oldWorld({ '.delivery/documents.json': latin1 }, { remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } }, interactive: true, answers: ['y'] });
+    const w = oldWorld({ '.delivery/documents.json': latin1 }, { remotes: { [REMOTE]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } }, interactive: true, answers: ['y'] });
     if (args[0] === 'ui') w.design.files.set('.delivery/ui.json', Buffer.from(`${JSON.stringify({ delivered: hashes({ [TARGET('ui/pages/home/page.md')]: '# Theirs\n' }) })}\n`));
     await deliver(w, ...args);
     assert.deepEqual([w.design.files.get('.delivery/documents.json'), w.design.writes.includes('.delivery/documents.json'), w.output.lines.includes(removed('documents'))], [latin1, false, false], args.join(' '));
@@ -1301,7 +1300,7 @@ test('the record of a part not asked that the system refuses is said and does no
   ];
   for (const [method, code, line] of refusals) {
     for (const [args, branches] of [[['ui', '--yes', '--no-pr'], 1], [['pull', 'ui', '--yes'], 0]]) {
-      const w = refusing(oldWorld(kept, { remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } }, interactive: true, answers: ['y'] }), method, '.delivery/documents.json', systemError(code));
+      const w = refusing(oldWorld(kept, { remotes: { [REMOTE]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } }, interactive: true, answers: ['y'] }), method, '.delivery/documents.json', systemError(code));
       if (args[0] === 'ui') await w.design.write('.delivery/ui.json', `${JSON.stringify({ delivered: hashes({ [TARGET('ui/pages/home/page.md')]: '# Theirs\n' }) })}\n`);
       assert.equal((await deliver(w, ...args)).branches.length, branches, args.join(' '));
       assert.deepEqual(w.output.lines.slice(0, 2), [line, removed('toolkit')], args.join(' '));
@@ -1343,9 +1342,119 @@ test('the password of an ssh address that git repeats without its scheme is left
   const refusal = 'ana:s3cr#t@git.example.test: Permission denied (publickey).\n';
   for (const verb of ['clone', 'push']) {
     const w = deliverWorld({ design: designFiles(delivery), remotes: { [ssh]: {} }, git: (call) => (call.args[0] === verb ? { status: 128, stderr: refusal } : undefined) });
-    await assert.rejects(() => deliver(w, 'ui', '--yes', '--no-pr'), (error) => {
+    await assert.rejects(() => deliver(w, 'documents', '--yes', '--no-pr'), (error) => {
       assert.deepEqual([error.code, error.params.output, error.message.split('\n').slice(1)], ['delivery-git-failed', 'git.example.test: Permission denied (publickey).\n', ['git.example.test: Permission denied (publickey).', '']]);
       return true;
     });
+  }
+});
+
+// -- a credential written in design.json: the ui part sends that file, so it is refused (DT-112)
+const delivering = (repository, more = {}) => ({ repository, base: 'main', folder: 'design', ...more });
+const refusal = (keys) => `ui: this part sends design.json, where ${keys} holds a password, a token or a user name that may be one: nothing was sent. Write the address without it and let git sign in (its credential manager, or an ssh key), then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
+const untouched = (w) => [w.events, w.output.lines, w.design.writes, w.tempFolders.made, w.runner.calls];
+const NOTHING_DONE = [[], [], [], [], []];
+const assertRefused = async (w, action, keys, shown) => {
+  await refusedLater(action, 'delivery-credential-in-design', refusal(shown), { keys });
+  assert.deepEqual(untouched(w), NOTHING_DONE);
+};
+
+test('a password in design.json refuses the ui part, whatever the options and the parts asked with it: nothing is checked, asked, cloned or written', async () => {
+  const cases = [[['ui']], [['ui', 'documents']], [['documents', 'ui']], [['all']], [['ui', '--yes']], [['ui', '--no-pr']], [['ui', '--dry-run']], [['ui'], { dryRun: 'true' }]];
+  for (const [args, npm] of cases) {
+    const w = deliverWorld({ design: designFiles(delivering(SECRET)), remotes: { [SECRET]: {} } });
+    await assertRefused(w, () => deliverWithNpm(w, npm, ...args), ['delivery.repository'], '"delivery.repository"');
+  }
+});
+
+test('a user name alone in an http address refuses the ui part too: it may be a token', async () => {
+  for (const repository of ['https://s3cr3t@git.example.test/devs/app.git', 'http://s3cr3t@git.example.test/devs/app.git']) {
+    const w = deliverWorld({ design: designFiles(delivering(repository)), remotes: { [repository]: {} } });
+    await assertRefused(w, () => deliver(w, 'ui', '--yes'), ['delivery.repository'], '"delivery.repository"');
+  }
+});
+
+test('every address of "delivery" counts, those of the parts not asked too: the keys of the passwords are said first, then those of the names', async () => {
+  const other = deliverWorld({ design: designFiles(delivering(REMOTE, { parts: { documents: { repository: SECRET } } })) });
+  await assertRefused(other, () => deliver(other, 'ui'), ['delivery.parts.documents.repository'], '"delivery.parts.documents.repository"');
+  const both = deliverWorld({ design: designFiles(delivering('https://s3cr3t@git.example.test/a.git', { parts: { documents: { repository: SECRET } } })) });
+  await assertRefused(both, () => deliver(both, 'ui'), ['delivery.parts.documents.repository', 'delivery.repository'], '"delivery.parts.documents.repository", "delivery.repository"');
+});
+
+test('neither the message nor the params show a key that holds a credential, nor a control character of a key', async () => {
+  const named = deliverWorld({ design: designFiles(delivering(REMOTE, { parts: { [SECRET]: {} } })) });
+  await assertRefused(named, () => deliver(named, 'ui'), ['delivery.parts.<key with a credential>'], '"delivery.parts.<key with a credential>"');
+  const control = deliverWorld({ design: designFiles(delivering(REMOTE, { parts: { 'a\u001bb': { repository: SECRET } } })) });
+  await assertRefused(control, () => deliver(control, 'ui'), ['delivery.parts.a\\u001bb.repository'], '"delivery.parts.a\\u001bb.repository"');
+});
+
+test('a part that does not send design.json is delivered with a password in the address, and git receives the whole address', async () => {
+  const cases = [[['documents'], {}], [['toolkit'], {}], [['all'], { features: { ui: false } }]];
+  for (const [args, extra] of cases) {
+    const w = deliverWorld({ design: { ...designFiles(), 'design.json': designJson(delivering(SECRET), extra) }, remotes: { [SECRET]: {} } });
+    assert.equal((await deliver(w, ...args, '--yes', '--no-pr')).branches.length, 1, args.join(' '));
+    assert.equal(w.runner.calls[0].args.at(-2), SECRET, args.join(' '));
+    assert.equal(w.commits[0].clone.includes(TARGET('design.json')), false, args.join(' '));
+  }
+});
+
+test('a pull of the ui part is never refused: it sends nothing', async () => {
+  const w = deliverWorld({ design: designFiles(delivering(SECRET)), remotes: { [SECRET]: { [TARGET('ui/pages/home/page.md')]: '# Theirs\n' } } });
+  await deliver(w, 'pull', 'ui', '--yes');
+  assert.deepEqual([w.design.text('ui/pages/home/page.md'), w.runner.calls[0].args.at(-2)], ['# Theirs\n', SECRET]);
+});
+
+test('an ssh address with a user name is delivered with the ui part', async () => {
+  for (const repository of ['ssh://git@git.example.test/devs/app.git', 'git@git.example.test:devs/app.git']) {
+    const w = deliverWorld({ design: designFiles(delivering(repository)), remotes: { [repository]: {} } });
+    assert.equal((await deliver(w, 'ui', '--yes', '--no-pr')).branches.length, 1, repository);
+    assert.equal(w.runner.calls[0].args.at(-2), repository);
+  }
+});
+
+test('the refusal comes after the old records are cleaned and before the check; a dry run writes nothing', async () => {
+  const design = { ...designFiles(delivering(SECRET)), '.delivery/ui.json': keptText(SECRET) };
+  const check = { passed: false, output: 'error a.json: broken' };
+  const real = deliverWorld({ design, check });
+  await refusedLater(() => deliver(real, 'ui'), 'delivery-credential-in-design', refusal('"delivery.repository"'), { keys: ['delivery.repository'] });
+  assert.deepEqual([real.events, real.output.lines, real.design.text('.delivery/ui.json')], [['write:.delivery/ui.json', 'say'], [removed('ui')], keptText(REMOTE)]);
+  const dry = deliverWorld({ design, check });
+  await assertRefused(dry, () => deliver(dry, 'ui', '--dry-run'), ['delivery.repository'], '"delivery.repository"');
+  assert.equal(dry.design.text('.delivery/ui.json'), keptText(SECRET));
+});
+
+test('a password or a token anywhere in design.json refuses the ui part; a user name alone outside "delivery" does not (DT-112)', async () => {
+  const stray = deliverWorld({ design: { ...designFiles(), 'design.json': designJson(delivering(REMOTE), { delivery_old: { repository: SECRET } }) } });
+  await assertRefused(stray, () => deliver(stray, 'ui'), ['delivery_old.repository'], '"delivery_old.repository"');
+  const name = deliverWorld({ design: { ...designFiles(), 'design.json': designJson(delivering(REMOTE), { homepage: 'https://ana@git.example.test/' }) } });
+  assert.equal((await deliver(name, 'ui', '--yes', '--no-pr')).branches.length, 1);
+});
+
+const hiddenRefusal = "ui: this part sends design.json, where a key is written twice and a value that is not read holds a password, a token or a user name that may be one: nothing was sent. Write each key once. Write the address without it and let git sign in (its credential manager, or an ssh key), then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.";
+const written = (delivery) => `{ "name": "Shop", "pages": [], "components": [], ${delivery} }\n`;
+
+test('a credential hidden by a key written twice refuses the ui part, without its value, and the text is read with its escapes (DT-112)', async () => {
+  const cases = [
+    written(`"delivery": { "repository": "${SECRET}", "repository": "${REMOTE}" }`),
+    written(`"delivery": { "repository": "${SECRET}" }, "delivery": { "repository": "${REMOTE}" }`),
+    written(`"delivery": { "repository": "https:\\/\\/s3cr3t\\u0040git.example.test/x", "repository": "${REMOTE}" }`),
+  ];
+  for (const text of cases) {
+    const w = deliverWorld({ design: { ...designFiles(), 'design.json': text } });
+    await refusedLater(() => deliver(w, 'ui', '--yes'), 'delivery-hidden-credential', hiddenRefusal, {});
+    assert.deepEqual(untouched(w), NOTHING_DONE, text);
+    assert.equal((await deliver(w, 'documents', '--yes', '--no-pr')).branches.length, 1);
+  }
+});
+
+test('a folder, a path or a branch that holds a credential stops deliver and pull of any part, naming its key only (DT-112)', async () => {
+  const cases = [[{ folder: SECRET }, 'delivery.folder'], [{ paths: { documents: SECRET } }, 'delivery.paths.documents'], [{ base: SECRET }, 'delivery.base'], [{ parts: { documents: { base: SECRET } } }, 'delivery.parts.documents.base']];
+  for (const [settings, key] of cases) {
+    const message = `documents: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. Write the address without it and let git sign in (its credential manager, or an ssh key). If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
+    for (const args of [['documents'], ['documents', '--dry-run'], ['pull', 'documents'], ['pull', 'documents', '--dry-run']]) {
+      const w = deliverWorld({ design: designFiles({ repository: REMOTE, ...settings }) });
+      await refusedLater(() => deliver(w, ...args), 'delivery-credential-in-setting', message, { part: 'documents', key });
+      assert.deepEqual(untouched(w), NOTHING_DONE, `${key} ${args.join(' ')}`);
+    }
   }
 });

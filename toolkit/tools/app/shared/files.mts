@@ -98,7 +98,13 @@ export function unreadable(error: unknown): null {
 }
 
 /** design.json, parsed, not checked (file-missing when there is none; file-not-json when it is not JSON). */
-export const readDesign = async (files: Pick<DesignFiles, 'read'>): Promise<DesignConfig> => parsedJson(DESIGN, await readExisting(files, DESIGN));
+export const readDesign = async (files: Pick<DesignFiles, 'read'>): Promise<DesignConfig> => (await readDesignAndText(files)).config;
+
+/** `readDesign` with the text it was parsed from, for what looks at the file as it is written. */
+export async function readDesignAndText(files: Pick<DesignFiles, 'read'>): Promise<{ config: DesignConfig; text: string }> {
+  const text = await readExisting(files, DESIGN);
+  return { config: parsedJson(DESIGN, text), text };
+}
 
 /** `readDesign` for a use case that writes design.json back or copies from it: it must also be UTF-8 (`readToEdit`). */
 export const readDesignToEdit = async (files: Pick<DesignFiles, 'readToEdit'>): Promise<DesignConfig> => parsedJson(DESIGN, await readExistingToEdit(files, DESIGN));

@@ -2,7 +2,8 @@
 // `deliver: ` before it stopped with exit code 1. The errors of the request (no "delivery" in design.json, an unknown part, ...) are
 // the ones of core/delivery.mts.
 import { DesignError } from '../../core/errors.mjs';
-import { noLocalPart, withoutCredentials, withoutSecretsOf } from '../../core/delivery.mjs';
+import { printable } from '../../core/check-design.mjs';
+import { SIGN_IN_ADVICE, noLocalPart, withoutCredentials, withoutSecretsOf } from '../../core/delivery.mjs';
 import { LAYOUT } from '../../core/layout.mjs';
 
 export const noLocalPartError = (part: string, pulling: boolean) => new DesignError('delivery-no-local-part', noLocalPart(part, pulling), { part, pulling });
@@ -30,6 +31,13 @@ export const gitFailedError = (command: string[], output: string, address: strin
   const said = withoutSecretsOf(output, address);
   return new DesignError('delivery-git-failed', `git ${args.join(' ')} failed:\n${said}`, { command: args, output: said });
 };
+/** `keys`: where design.json holds a credential, as key paths. Only the keys are said, never what they hold. */
+export const credentialInDesignError = (keys: string[]) => {
+  const shown = keys.map(printable);
+  return new DesignError('delivery-credential-in-design', `ui: this part sends design.json, where ${shown.map((key) => `"${key}"`).join(', ')} holds a password, a token or a user name that may be one: nothing was sent. ${SIGN_IN_ADVICE}, then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`, { keys: shown });
+};
+/** design.json writes a credential under a key that a later one replaces. Nothing of it is said. */
+export const hiddenCredentialInDesignError = () => new DesignError('delivery-hidden-credential', `ui: this part sends design.json, where a key is written twice and a value that is not read holds a password, a token or a user name that may be one: nothing was sent. Write each key once. ${SIGN_IN_ADVICE}, then deliver again. The other parts can be delivered without ui. If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`);
 /** The record of a part is not JSON. Neither its text nor the parser's message, which quotes it, is said: it may hold a password. */
 export const baselineDamagedError = (part: string, cause: SyntaxError) => new DesignError('delivery-baseline-damaged', `${LAYOUT.delivery}/${part}.json is not valid JSON: restore it from git, or remove it. It may hold a user name, password or token of the repository address.`, { part }, { cause });
 /** `touched`: the targets that changed in the developers' copy. */

@@ -8,6 +8,7 @@ import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, cleanSegments, 
 import { FOLDER } from './folders.mjs';
 import { PLATFORMS } from './spaces-config.mjs';
 import { hiddenSources } from './scripts.mjs';
+import { SIGN_IN_ADVICE, heldInDesign, hidesCredential, shownName } from './delivery.mjs';
 import type { FolderPart } from './layout.mjs';
 import type { DesignConfig, DesignEntry, RawDesign, Space } from '../../lib/core/design-config.js';
 
@@ -218,17 +219,28 @@ export function unsafeNameErrors(config: Pick<RawDesign, 'pages' | 'components' 
   return errors;
 }
 
-/** design.json "delivery" (npm run deliver): where the design goes in the developers' repository. */
-export function deliveryProblems(config: Pick<RawDesign, 'delivery'>): Problems {
+/**
+ * design.json "delivery" (npm run deliver): where the design goes in the developers' repository; and the credentials written
+ * anywhere in design.json, which is sent whole. `config`: all of it; `text`: the file it was parsed from.
+ */
+export function deliveryProblems(config: Pick<RawDesign, 'delivery'>, text = ''): Problems {
   const errors: string[] = [];
   const warnings: string[] = [];
   const delivery = config.delivery;
-  if (delivery === undefined) return { errors, warnings };
+  if (delivery !== undefined) deliverySettingProblems(delivery, { errors, warnings });
+  // warnings, not errors: the other parts can still be delivered; the address is never shown, nor one written as a key
+  const { passwords, names } = heldInDesign(config);
+  for (const key of passwords) warnings.push(`design.json: "${printable(key)}" holds a password or token: the deliver command refuses the ui part, which sends this file. ${SIGN_IN_ADVICE}. If this file was ever committed or delivered with it, revoke it: git's history still holds it.`);
+  for (const key of names) warnings.push(`design.json: "${printable(key)}" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. ${SIGN_IN_ADVICE}. If it is a password or token and this file was ever committed or delivered with it, revoke it: git's history still holds it.`);
+  if (hidesCredential(text, config)) warnings.push(`design.json: a key is written twice, and a value that is not read holds a password, a token or a user name that may be one: the deliver command refuses the ui part, which sends this file. Write each key once. ${SIGN_IN_ADVICE}. If this file was ever committed or delivered with it, revoke it: git's history still holds it.`);
+  return { errors, warnings };
+}
+
+function deliverySettingProblems(delivery: RawDesign['delivery'], { errors, warnings }: Problems) {
   if (typeof delivery?.repository !== 'string' || !delivery.repository.trim()) errors.push('design.json: "delivery.repository" is the developers\' repository (a git URL or a local path)');
   for (const name of ['base', 'folder'] as const) if (delivery?.[name] !== undefined && typeof delivery[name] !== 'string') errors.push(`design.json: "delivery.${name}" is a text`);
   // `as`: widened to ask about any text
-  for (const part of Object.keys(delivery?.paths ?? {})) if (!(DELIVERY_PARTS as readonly string[]).includes(part)) warnings.push(`design.json: "delivery.paths" has an unknown part ${part}`);
-  return { errors, warnings };
+  for (const part of Object.keys(delivery?.paths ?? {})) if (!(DELIVERY_PARTS as readonly string[]).includes(part)) warnings.push(`design.json: "delivery.paths" has an unknown part ${shownName(part)}`);
 }
 
 /**

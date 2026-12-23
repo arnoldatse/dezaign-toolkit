@@ -375,3 +375,138 @@ test('the lines of a record that the system refuses, word for word', () => {
   assert.equal(d.credentialsKeptLine('documents', 'EPERM'), 'documents: .delivery/documents.json still holds the user name, password or token of the repository address and could not be written (EPERM): remove it by hand.');
   assert.equal(d.baselineUnreadLine('documents', 'EACCES'), 'documents: .delivery/documents.json could not be read (EACCES), so it was not checked for a user name, password or token of the repository address.');
 });
+
+const heldBy = (repository) => d.heldCredentials({ repository });
+
+test('an address holds a password when what is before its @ has a colon, whatever its protocol (DT-112)', () => {
+  for (const address of ['https://ana:s3cr3t@h.test/x.git', 'https://ana:s3@cr3t@h.test/x', 'https:///ana:s3cr3t@h.test/x', 'HTTPS://ana:s3cr3t@h.test/x', 'https://s3cr3t:@h.test/x', 'ssh://ana:s3cr3t@h.test/x', 'https://ana:s3\u00A0cr3t@h.test/x', 'ssh://ana%3As3cr3t@h.test/x', 'ssh://ana%3as3cr3t@h.test/x', 'https://ana@h.test/?u=https://ana:s3cr3t@h.test/x']) {
+    assert.deepEqual(heldBy(address), { passwords: ['delivery.repository'], names: [] }, address);
+  }
+});
+
+test('a user name alone is held whatever the protocol but those of ssh, for it may be a token (DT-112)', () => {
+  for (const address of ['https://s3cr3t@h.test/x', 'http://s3cr3t@h.test/x', 'HTTPS://s3cr3t@h.test/x', ' https://s3cr3t@h.test/x', 'https:///s3cr3t@h.test/x', 'ftp://s3cr3t@h.test/x', 'ftps://s3cr3t@h.test/x', 'gcrypt::https://s3cr3t@h.test/x', 'hg::https://s3cr3t@h.test/x', 'persistent-https://s3cr3t@h.test/x', 'xssh://s3cr3t@h.test/x', 'x-ssh://s3cr3t@h.test/x', 'ssh://git@h.test/?u=https://s3cr3t@h.test/x']) {
+    assert.deepEqual(heldBy(address), { passwords: [], names: ['delivery.repository'] }, address);
+  }
+  for (const address of ['git@h.test:a.git', 'ssh://git@h.test/x', 'SSH://git@h.test/x', 'git+ssh://git@h.test/x', 'ssh+git://git@h.test/x', 'gcrypt::ssh://git@h.test/x', 'ssh://git@h.test/https:x', 'https://h.test/a@b', 'file:///C:/a@b', 'C:/a@b', '../dev', '']) {
+    assert.deepEqual(heldBy(address), { passwords: [], names: [] }, address);
+  }
+});
+
+test('an http(s) address whose port is no number, with an @ further, holds a password written with a / ? or # (DT-112)', () => {
+  for (const address of ['https://ana:s3/cr3t@h.test/x', 'http://ana:s3?cr3t@h.test/x', 'https://ana:s3#cr3t@h.test/x', 'gcrypt::https://ana:s3/cr3t@h.test/x', 'https://[::1]:s3/cr3t@h.test/x']) {
+    assert.deepEqual(heldBy(address), { passwords: ['delivery.repository'], names: [] }, address);
+  }
+  for (const address of ['https://h.test:80/a@b', 'https://h.test:/x', 'https://h.test:/a@b', 'https://[::1]/a@b', 'https://[::1]:80/a@b', 'https://[fe80::1]/x', 'https://github.com:org/repo', 'ssh://h.test:org/a@b']) {
+    assert.deepEqual(heldBy(address), { passwords: [], names: [] }, address);
+  }
+});
+
+test('an http(s) address with a query parameter named for a secret holds one (DT-112)', () => {
+  for (const address of ['https://h.test/x?access_token=s3cr3t', 'https://h.test/x?ref=main&Password=s3cr3t', 'https://h.test/x?passwd=s3cr3t', 'http://h.test?client_SECRET=s3cr3t', 'https://h.test/x?api_key=s3cr3t#top', 'https://h.test/x?u=https://h.test/y?token=s3cr3t']) {
+    assert.deepEqual(heldBy(address), { passwords: ['delivery.repository'], names: [] }, address);
+  }
+  for (const address of ['https://h.test/x?ref=main', 'https://h.test/x?token=', 'https://h.test/x?token', 'https://h.test/x?ref=token', 'https://h.test/token=1', 'https://h.test/x#?token=1', 'ssh://h.test/x?token=1']) {
+    assert.deepEqual(heldBy(address), { passwords: [], names: [] }, address);
+  }
+});
+
+test('every text of "delivery" is looked at with its key path: the top address first, then the order of the file (DT-112)', () => {
+  assert.deepEqual(d.heldCredentials({ repository: '../dev', parts: { ui: { repository: 'git@h.test:a.git' }, documents: { repository: 'https://ana:s3cr3t@h.test/x' } } }), {
+    passwords: ['delivery.parts.documents.repository'],
+    names: [],
+  });
+  assert.deepEqual(d.heldCredentials({ parts: { documents: { repository: 'https://s3cr3t@h.test/x' }, ui: { repository: 'ssh://ana:s3cr3t@h.test/x' }, architecture: { repository: 'http://ana@h.test/x' } }, repository: 'https://ana:s3cr3t@h.test/x' }), {
+    passwords: ['delivery.repository', 'delivery.parts.ui.repository'],
+    names: ['delivery.parts.documents.repository', 'delivery.parts.architecture.repository'],
+  });
+});
+
+test('a credential in a shape or a key the delivery does not expect is held too (DT-112)', () => {
+  const address = 'https://ana:s3cr3t@h.test/x';
+  assert.deepEqual(d.heldCredentials({ parts: { documents: address, ui: { repository: ['../dev', address] } }, host: address, base: { deep: [[address]] }, url: 'https://s3cr3t@h.test/x' }), {
+    passwords: ['delivery.parts.documents', 'delivery.parts.ui.repository[1]', 'delivery.host', 'delivery.base.deep[0][0]'],
+    names: ['delivery.url'],
+  });
+  assert.deepEqual(d.heldCredentials(address), { passwords: ['delivery'], names: [] });
+});
+
+test('a "delivery" of any depth is read without failing (DT-112)', () => {
+  let deep = 'https://s3cr3t@h.test/x';
+  for (let depth = 0; depth < 20000; depth += 1) deep = [deep];
+  assert.deepEqual(d.heldCredentials({ deep }), { passwords: [], names: [`delivery.deep${'[0]'.repeat(20000)}`] });
+});
+
+test('a "delivery" of any shape, not checked yet, holds nothing where it has no address text (DT-112)', () => {
+  for (const delivery of [undefined, null, 1, {}, { parts: null }, { parts: { ui: null } }, { repository: 1, parts: { ui: { repository: ['../dev', true] } } }]) {
+    assert.deepEqual(d.heldCredentials(delivery), { passwords: [], names: [] });
+  }
+});
+
+test('long texts made to be read again and again are read in one pass (DT-112)', () => {
+  const none = { passwords: [], names: [] };
+  const cases = [
+    ['http://h:a '.repeat(50000), none],
+    [`https://h.test/x?${'token&'.repeat(50000)}`, none],
+    [`${'http://'.repeat(50000)}@`, none],
+    ['a://b@'.repeat(50000), { passwords: [], names: ['delivery.repository'] }],
+  ];
+  const started = performance.now();
+  for (const [text, held] of cases) assert.deepEqual(heldBy(text), held);
+  assert.equal(performance.now() - started < 1000, true);
+});
+
+test('a key that holds a credential is held as a text is, and never written in a key path (DT-112)', () => {
+  const hidden = '<key with a credential>';
+  assert.deepEqual(d.heldCredentials({ parts: { 'https://ana:s3cr3t@h.test/x': { base: 'main' } } }), { passwords: [`delivery.parts.${hidden}`], names: [] });
+  assert.deepEqual(d.heldCredentials({ paths: { 'https://ana:s3cr3t@h.test/x': 'design' } }), { passwords: [`delivery.paths.${hidden}`], names: [] });
+  assert.deepEqual(d.heldCredentials({ parts: { 'https://ana:s3/cr3t@h.test/x': { repository: 'https://s3cr3t@h.test/x' } } }), { passwords: [`delivery.parts.${hidden}`], names: [`delivery.parts.${hidden}.repository`] });
+  assert.deepEqual(d.heldCredentials({ parts: { 'https://s3cr3t@h.test/x': {} } }), { passwords: [], names: [`delivery.parts.${hidden}`] });
+});
+
+test('the whole of design.json holds its passwords anywhere and its lone user names under "delivery" only (DT-112)', () => {
+  const password = 'https://ana:s3cr3t@h.test/x';
+  const name = 'https://s3cr3t@h.test/x';
+  assert.deepEqual(d.heldInDesign({ pages: [{ url: password }], delivery_old: { repository: password }, homepage: name, delivery: { repository: name } }), { passwords: ['pages[0].url', 'delivery_old.repository'], names: ['delivery.repository'] });
+  assert.deepEqual(d.heldInDesign({ [password]: 1, other: { [name]: 1 } }), { passwords: ['<key with a credential>'], names: [] });
+  for (const config of [undefined, null, {}, { name: 'Shop' }]) assert.deepEqual(d.heldInDesign(config), { passwords: [], names: [] });
+});
+
+test('a credential of the text that the parsed value does not hold is hidden by a key written twice (DT-112)', () => {
+  const hides = (text) => d.hidesCredential(text, JSON.parse(text));
+  for (const text of [
+    '{"a":"https://ana:s3cr3t@h.test/x","a":""}',
+    '{"delivery":{"repository":"https://s3cr3t@h.test/x"},"delivery":{}}',
+    '{"a":"https:\\/\\/ana:s3cr3t\\u0040h.test/x","a":""}',
+    '{"a":{"https://ana:s3cr3t@h.test/x":1},"a":1}',
+  ]) assert.equal(hides(text), true, text);
+  for (const text of [
+    '{}',
+    '{"a":"https://ana:s3cr3t@h.test/x"}',
+    '{"a":"https:\\/\\/ana:s3cr3t\\u0040h.test/x","b":"quote \\" and \\\\"}',
+    '{"a":"git@h.test:a.git","a":"../dev"}',
+    `{"a":"${'\\\\x'.repeat(100000)}","a":"${'y'.repeat(100000)}"}`,
+  ]) assert.equal(hides(text), false, text.slice(0, 80));
+});
+
+test('targetOf refuses a folder, a path or a branch that holds a credential, on the text as written, and names its key only (DT-112)', () => {
+  const password = 'https://ana:s3cr3t@h.test/../x';
+  const name = 'https://s3cr3t@h.test/x';
+  const message = (key) => `ui: "${key}" in design.json holds a password, a token or a user name that may be one, where a folder or a branch is expected: nothing was sent or changed. Write the folder or the branch there. Write the address without it and let git sign in (its credential manager, or an ssh key). If design.json was ever committed or delivered with it, revoke it: git's history still holds it.`;
+  const cases = [
+    [{ folder: password }, 'delivery.folder'],
+    [{ paths: { ui: name } }, 'delivery.paths.ui'],
+    [{ base: password }, 'delivery.base'],
+    [{ base: [name] }, 'delivery.base'],
+    [{ parts: { ui: { folder: name } } }, 'delivery.parts.ui.folder'],
+    [{ parts: { ui: { path: password } } }, 'delivery.parts.ui.path'],
+    [{ parts: { ui: { base: name } } }, 'delivery.parts.ui.base'],
+    // a null of the part is replaced by the top level value, which is then used
+    [{ folder: password, parts: { ui: { folder: null } } }, 'delivery.folder'],
+    [{ paths: { ui: name }, parts: { ui: { path: null } } }, 'delivery.paths.ui'],
+    [{ base: password, parts: { ui: { base: null } } }, 'delivery.base'],
+  ];
+  for (const [settings, key] of cases) refused(() => d.targetOf({ repository: 'r', ...settings }, 'ui'), 'delivery-credential-in-setting', message(key), { part: 'ui', key });
+  // a value of the top level that the part replaces is not used, so it is not shown
+  assert.equal(d.targetOf({ repository: 'r', base: name, parts: { ui: { base: 'main' } } }, 'ui').base, 'main');
+});

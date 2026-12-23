@@ -17,7 +17,7 @@ import { REQUIRED_FILES, blockedFileErrors, changeSectionWarnings, checkReport, 
 import { tooLargeScriptError, typeCheckSources, typeErrors } from '../../core/check-types.mjs';
 import { DesignError, fileMissingError, fileNotUtf8Error } from '../../core/errors.mjs';
 import { MAX_SOURCE_LENGTH, hiddenSources, isDeclaration, servedSources } from '../../core/scripts.mjs';
-import { exists, filesAmong, isNotUtf8, reachable, readDesign, readExisting, readScriptRegistry, walk } from '../shared/files.mjs';
+import { exists, filesAmong, isNotUtf8, reachable, readDesignAndText, readExisting, readScriptRegistry, walk } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import { readSpaceTexts, typedTextPaths } from '../shared/texts.mjs';
 import { filesWith, lenient, unreachablePaths } from './reads.mjs';
@@ -65,6 +65,8 @@ export interface CheckResult extends Problems {
 interface Run {
   files: Reads;
   config: DesignConfig;
+  /** design.json as written */
+  designText: string;
   spaces: SpaceRef[];
   scripts: Scripts;
 }
@@ -139,10 +141,10 @@ export class CheckDesignUseCase {
     const missing = REQUIRED_FILES.filter((file) => !present.has(file));
     found.errors.push(...missingFileErrors(missing));
     if (!present.has(LAYOUT.designFile)) return resultOf(found);
-    const config = await readDesign(this.files);
+    const { config, text: designText } = await readDesignAndText(this.files);
     // the shared space first, then every space; a folder of the design in a space is under content/ui/<space>/
     const spaces = checkedSpaces(config);
-    const run = { files, config, spaces, scripts: await scriptsOf(files, config, spaces) };
+    const run = { files, config, designText, spaces, scripts: await scriptsOf(files, config, spaces) };
     const refused = await this.#structureChecks(run, found);
     const changes = await this.#contentChecks(run, found, designDir);
     await this.#configurationChecks(run, found);
@@ -183,7 +185,7 @@ export class CheckDesignUseCase {
     found.add(featureProblems(run.config));
     found.errors.push(...folderNameErrors(run.config));
     found.errors.push(...unsafeNameErrors(run.config));
-    found.add(deliveryProblems(run.config));
+    found.add(deliveryProblems(run.config, run.designText));
     found.add(await themeChecks(run));
   }
 

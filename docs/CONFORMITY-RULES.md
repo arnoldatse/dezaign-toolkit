@@ -891,3 +891,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/`.
 - **Check**: review.
 - **Source**: the plan DT-42e (2026-12-23), section 2.4.
+
+### CR-111 — A rule that looks for a secret names what is allowed, not what is forbidden
+
+- **Rule**: a rule that decides whether a text holds a secret lists the few forms that are allowed and holds every other one; it looks at every text of what is sent, whatever its shape or key.
+- **Risk**: a forgotten protocol, shape or key lets the secret through without a word.
+- **Scope**: `toolkit/tools/`.
+- **Check**: review; core tests with an unknown protocol and an unexpected shape.
+- **Source**: the reliability guardian's round 1 on DT-112 unit core (2026-12-23).
+
+### CR-112 — A control that protects a file sent as it is reads the text sent, not only its parsed value
+
+- **Rule**: a check that keeps a secret out of a file that leaves the machine as written looks at that text too, not only at the object parsed from it.
+- **Risk**: `JSON.parse` keeps the last of two keys of one name, so the value it drops is sent without a word.
+- **Scope**: `toolkit/tools/core`, `toolkit/tools/app` (the delivery and its check).
+- **Check**: review; core and app tests with a key written twice and with an escaped string.
+- **Source**: the reliability guardian's round 1 on DT-112 unit app (2026-12-23).

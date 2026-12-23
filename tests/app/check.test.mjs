@@ -583,3 +583,29 @@ test('check: a script longer than the server compiles is an error, its type prob
   assert.deepEqual((await run(5_000_000)).errors, ['ui/pages/home/helper.ts:1: Wrong. (TS2322)']);
   assert.deepEqual((await run(5_000_001)).errors, ['pages/home/helper.ts: The source is longer than 5 000 000 characters: it is not compiled']);
 });
+
+test('check: a password and a user name alone written in "delivery" are each a warning, and the check does not fail (DT-112)', async () => {
+  const cases = [
+    ['https://ana:s3cr3t@git.example.test/app.git', 'design.json: "delivery.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.'],
+    ['https://s3cr3t@git.example.test/app.git', 'design.json: "delivery.repository" holds a user name that may be a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If it is a password or token and this file was ever committed or delivered with it, revoke it: git\'s history still holds it.'],
+  ];
+  for (const [repository, warning] of cases) {
+    const result = await setup({ config: { ...CONFIG, delivery: { repository } } }).check.execute({ designDir: 'content' });
+    assert.deepEqual([result.errors, result.warnings.filter((text) => text.startsWith('design.json: "delivery')), result.exitCode], [[], [warning], 0]);
+    assert.equal(result.lines.join('\n').match(/s3cr3t|\bana\b/g), null);
+  }
+});
+
+test('check: a password outside "delivery" and a key written twice are warnings, with no "delivery" either; a clean file has none (DT-112)', async () => {
+  const address = 'https://ana:s3cr3t@git.example.test/app.git';
+  const credentialsOf = async (design) => {
+    const result = await setup(design).check.execute({ designDir: 'content' });
+    assert.deepEqual([result.errors, result.exitCode], [[], 0]);
+    assert.equal(result.lines.join('\n').match(/s3cr3t|\bana\b/g), null);
+    return result.warnings.filter((text) => text.startsWith('design.json: '));
+  };
+  assert.deepEqual(await credentialsOf({ config: { ...CONFIG, delivery_old: { repository: address } } }), ['design.json: "delivery_old.repository" holds a password or token: the deliver command refuses the ui part, which sends this file. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.']);
+  const twice = JSON.stringify(CONFIG).replace('{', `{"homepage":"${address}","homepage":"https://git.example.test/",`);
+  assert.deepEqual(await credentialsOf({ files: { 'design.json': twice } }), ['design.json: a key is written twice, and a value that is not read holds a password, a token or a user name that may be one: the deliver command refuses the ui part, which sends this file. Write each key once. Write the address without it and let git sign in (its credential manager, or an ssh key). If this file was ever committed or delivered with it, revoke it: git\'s history still holds it.']);
+  assert.deepEqual(await credentialsOf({ config: { ...CONFIG, homepage: 'https://ana.example.test/' } }), []);
+});
