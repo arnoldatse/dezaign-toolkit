@@ -1,5 +1,6 @@
 // Pure rules of `dezaign init`, `adopt` and `skills`: reading the options, choosing the agent tools, turning an agent file
 // into the one of another tool. No I/O (app/setup does the files and the questions).
+import { isDamaged } from './damaged.mjs';
 import { PACKAGED_DESIGN_DIR } from './design-location.mjs';
 import { DesignError } from './errors.mjs';
 import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, uiPath } from './layout.mjs';
@@ -98,8 +99,8 @@ export function emptiedTextFile(name: string) {
   return lang === null ? null : textsFile(lang, {}, [], '\n');
 }
 
-/** design.json of a new design: the name of the application and the design owner (when git knows one) over the example's. */
-export const describedDesign = (design: RawDesign, projectName: string | undefined, folderName: string, owner: string | undefined): RawDesign => ({ ...design, name: projectName ?? folderName, ...(owner ? { owner } : {}) });
+/** design.json of a new design: the name of the application and the design owner (when git knows one, undamaged) over the example's. */
+export const describedDesign = (design: RawDesign, projectName: string | undefined, folderName: string, owner: string | undefined): RawDesign => ({ ...design, name: projectName ?? folderName, ...(owner && !isDamaged(owner) ? { owner } : {}) });
 /** design.json of an empty design: no page, no component. */
 export const emptiedDesign = (design: RawDesign): RawDesign => ({ ...design, pages: [], components: [] });
 

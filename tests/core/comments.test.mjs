@@ -156,6 +156,13 @@ test('ownerOf: design.json "owner" trimmed and cut at 80 characters, else "owner
   for (const text of [null, '{}', '{"owner":null}', '{"owner":"  "}', '{"owner":""}']) assert.equal(c.ownerOf(text), 'owner');
 });
 
+test('ownerOf: a damaged name (design.json is not UTF-8 there) is "owner"; an ASCII name beside damaged text and an accented name are kept', () => {
+  assert.equal(c.ownerOf('{"owner":"Ats\uFFFD"}'), 'owner');
+  assert.equal(c.ownerOf(`{"owner":"${'x'.repeat(80)}\uFFFD"}`), 'owner');
+  assert.equal(c.ownerOf('{"name":"\uFFFDt\uFFFD","owner":"Ana"}'), 'Ana');
+  assert.equal(c.ownerOf('{"owner":"Atsé"}'), 'Atsé');
+});
+
 test('ownerOf: a design.json that is not JSON is a SyntaxError and one that is `null` a TypeError, as in 0.1.x (only a missing file gives "owner")', () => {
   assert.throws(() => c.ownerOf('null'), TypeError);
   assert.throws(() => c.ownerOf('not json'), SyntaxError);
@@ -195,4 +202,11 @@ test('the lines of `npm run comments`', () => {
 test('a comment cannot be on a page that leads to another site (DT-39)', () => {
   for (const page of ['//h/x', '/\\h/x', '/\t/h/x', '//', '///h', '//page.invalid/x']) refused(() => c.checkCommentPage(page), 'comment-page', 'A comment needs the page path');
   c.checkCommentPage('/a//b');
+});
+
+test('a damaged text does not replace the one of a comment that is not damaged, whatever another comment holds', () => {
+  const list = [{ id: 'C-001', status: 'open', body: 'Été', history: [] }, { id: 'C-002', status: 'open', body: '\uFFFD', history: [] }];
+  refused(() => c.applyEdit(list, 'C-001', '\uFFFD', { today: '2026-12-23', owner: 'Ana' }), 'text-damaged', 'The new text for comments.json holds damaged characters (U+FFFD) and the saved one does not: reload the page, then make your changes again', { path: 'comments.json' });
+  assert.deepEqual(list[0], { id: 'C-001', status: 'open', body: 'Été', history: [] });
+  assert.equal(c.applyEdit(list, 'C-002', '\uFFFD!', { today: '2026-12-23', owner: 'Ana' }).body, '\uFFFD!');
 });

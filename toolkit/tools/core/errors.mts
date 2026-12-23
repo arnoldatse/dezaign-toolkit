@@ -32,5 +32,8 @@ export const fileMissingError = (path: string, extra: Omit<FileMissingParams, 'p
  */
 export const fileNotUtf8Error = (path: string, options?: ErrorOptions) => new DesignError('file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path }, options);
 
+/** The error of a damaged text (core/damaged.mts) that would replace a saved one that is not. */
+export const textDamagedError = (path: string) => new DesignError('text-damaged', `The new text for ${path} holds damaged characters (U+FFFD) and the saved one does not: reload the page, then make your changes again`, { path });
+
 /** The error of a TypeScript source longer than the server compiles (core/scripts.mts `MAX_SOURCE_LENGTH`). */
 export const sourceTooLargeError = () => new DesignError('source-too-large', 'The source is longer than 5 000 000 characters: it is not compiled');

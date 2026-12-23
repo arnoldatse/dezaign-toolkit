@@ -3,7 +3,7 @@
 // is a literal observed from the code before the clean-architecture refactor; the refactor must keep them all.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIST, freePort, listFiles, makeDesignCopy, runServe, startToolkit } from './helpers/design-fixture.mjs';
 
@@ -19,6 +19,8 @@ const answer = (response) => ({ status: response.status, type: response.type, ca
 const found = (status, data) => ({ status, type: JSON_TYPE, cache: 'no-store', data });
 const read = (dir, path) => readFileSync(join(dir, path), 'utf8');
 const readJson = (dir, path) => JSON.parse(read(dir, path));
+// every file and folder, so that an empty folder made before a refusal is seen
+const entriesOf = (dir) => readdirSync(dir, { recursive: true }).sort();
 // the lines of a Markdown document that carry a canvas ("dezaign:kind/id")
 const embeds = (text) => text.split('\n').filter((line) => line.includes('dezaign:'));
 
@@ -566,9 +568,9 @@ describe('/__styles and /__themes: a stylesheet that cannot be rewritten', () =>
   // the answer is 400 with the text, and every file keeps its bytes
   async function refused(method, route, body, text) {
     const bytes = () => listFiles(toolkit.dir).map((path) => [path, readFileSync(join(toolkit.dir, path))]);
-    const before = bytes();
+    const [before, entries] = [bytes(), entriesOf(toolkit.dir)];
     assert.deepEqual(plain(await toolkit.send(method, route, { body })), reply(400, text));
-    assert.deepEqual(bytes(), before);
+    assert.deepEqual([bytes(), entriesOf(toolkit.dir)], [before, entries]);
   }
 
   test('a damaged stylesheet: a style change, a token change and a theme creation are 400', async () => {
@@ -804,6 +806,78 @@ describe('/__documents', () => {
     assert.deepEqual(listFiles(join(toolkit.dir, 'documents')), ['deep/er/home.md', 'features/.gitkeep', 'notes/.gitkeep']);
     assert.deepEqual(answer(await toolkit.send('DELETE', '/__documents', { body: { path: 'documents/notes/a.md' } })), found(200, { path: 'documents/notes/a.md' }));
     assert.deepEqual(plain(await toolkit.send('DELETE', '/__documents', { body: {} })), reply(400, NOT_A_DOCUMENT('undefined')));
+  });
+});
+
+// not a behavior of 0.1.x: changed on purpose by DT-72
+describe('a file that is not UTF-8', () => {
+  const COMMENTS = 'comments.json';
+  const DESIGN = 'design.json';
+  const TEXTS = 'ui/i18n/fr.json';
+  const DOCUMENT = 'documents/notes/latin.md';
+  const WIREFRAME = 'ui/wireframes/home.json';
+  const DIAGRAM = 'architecture/diagrams/overview.json';
+  // written in Latin-1, where é is one byte that UTF-8 cannot read
+  const latin1 = (dir, path, text) => writeFileSync(join(dir, path), Buffer.from(text, 'latin1'));
+  // the same, for a file of the example: the byte is put inside the first text that holds `after`
+  const damage = (dir, path, after) => {
+    const bytes = readFileSync(join(dir, path));
+    assert.notEqual(bytes.indexOf(after), -1, path);
+    const at = bytes.indexOf(after) + after.length;
+    writeFileSync(join(dir, path), Buffer.concat([bytes.subarray(0, at), Buffer.from([0xe9]), bytes.subarray(at)]));
+  };
+  const toolkit = server((dir) => {
+    const design = readJson(dir, DESIGN);
+    design.spaces = [{ id: 'client', title: 'Client' }];
+    writeFileSync(join(dir, DESIGN), `${JSON.stringify(design, null, 2)}\n`);
+    damage(dir, DESIGN, '"name": "My application');
+    latin1(dir, COMMENTS, '{ "comments": [{ "id": "C-001", "status": "open", "page": "/pages/home/", "body": "café", "history": [] }] }\n');
+    damage(dir, TEXTS, '": "');
+    mkdirSync(join(dir, 'documents/notes'), { recursive: true });
+    latin1(dir, DOCUMENT, '# Café\n');
+    damage(dir, WIREFRAME, '"title": "');
+    damage(dir, DIAGRAM, '"title": "');
+  });
+  const notUtf8 = (path) => `${path} is not UTF-8 text: save it as UTF-8 first`;
+
+  // the answer is 400 with the text, and every file keeps its bytes
+  async function refused(method, route, body, path) {
+    const bytes = () => listFiles(toolkit.dir).map((file) => [file, readFileSync(join(toolkit.dir, file))]);
+    const [before, entries] = [bytes(), entriesOf(toolkit.dir)];
+    assert.deepEqual(plain(await toolkit.send(method, route, { body })), reply(400, notUtf8(path)));
+    assert.deepEqual([bytes(), entriesOf(toolkit.dir)], [before, entries]);
+  }
+
+  test('the comments, a text, a canvas, a folder and a space: every write is 400 and changes nothing', async () => {
+    await refused('POST', '/__comments', { body: 'x', page: '/pages/home/' }, COMMENTS);
+    await refused('PATCH', '/__comments/C-001', { body: 'new' }, COMMENTS);
+    await refused('DELETE', '/__comments/C-001', {}, COMMENTS);
+    await refused('PATCH', '/__texts', { lang: 'fr', key: 'home.title', value: 'Salut' }, TEXTS);
+    await refused('PUT', '/__wireframes', { wireframe: { id: 'home' } }, WIREFRAME);
+    await refused('POST', '/__wireframes', { from: 'home', to: 'screens/home' }, WIREFRAME);
+    await refused('PUT', '/__diagrams', { diagram: { id: 'overview', title: 'N', nodes: [], links: [] } }, DIAGRAM);
+    await refused('POST', '/__folders', { area: 'pages', action: 'create', path: 'flows' }, DESIGN);
+    await refused('POST', '/__spaces', { action: 'rename', id: 'client', to: 'front' }, DESIGN);
+  });
+
+  test('a document and a wireframe are still read', async () => {
+    assert.deepEqual(answer(await toolkit.send('GET', `/__documents?path=${DOCUMENT}`)), found(200, { path: DOCUMENT, text: '# Caf\uFFFD\n' }));
+    const wireframe = await toolkit.send('GET', '/__wireframes?id=home');
+    assert.deepEqual([wireframe.status, wireframe.data.title], [200, '\uFFFDHome (example)']);
+  });
+
+  test('a document saved as UTF-8 meanwhile does not take the damaged text of the editor; a reload does it', async () => {
+    const put = (text) => toolkit.send('PUT', '/__documents', { body: { path: DOCUMENT, text } });
+    const damaged = (await toolkit.send('GET', `/__documents?path=${DOCUMENT}`)).data.text;
+    await refused('PUT', '/__documents', { path: DOCUMENT, text: damaged }, DOCUMENT);
+
+    writeFileSync(join(toolkit.dir, DOCUMENT), '# Café\n');
+    assert.deepEqual(plain(await put(damaged)), reply(400, `The new text for ${DOCUMENT} holds damaged characters (U+FFFD) and the saved one does not: reload the page, then make your changes again`));
+    assert.equal(read(toolkit.dir, DOCUMENT), '# Café\n');
+
+    const reloaded = (await toolkit.send('GET', `/__documents?path=${DOCUMENT}`)).data.text;
+    assert.deepEqual(answer(await put(`${reloaded}au lait\n`)), found(200, { path: DOCUMENT }));
+    assert.equal(read(toolkit.dir, DOCUMENT), '# Café\nau lait\n');
   });
 });
 

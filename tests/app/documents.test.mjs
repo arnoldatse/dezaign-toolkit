@@ -14,6 +14,10 @@ const BAD_PATH = (path) => `Not a document path: ${path} (documents/<folders>/<n
 const design = (files) => new MemoryDesignFiles(files);
 
 const contents = (files) => Object.fromEntries(files.files);
+/** Plans with a relink use case, then writes. */
+const apply = async (useCase, input) => useCase.execute({ writes: await useCase.plan(input) });
+/** The same for the links of documents that stay where they are. */
+const fixAt = (useCase, path) => apply(useCase, { moves: [{ from: path, to: path }] });
 
 test('the list of a root: every .md at any depth, by path, with its title, its folder and the day it changed', async () => {
   // notes/a.md inserted before b.md (the fake lists in insertion order): the list is in the order of the sorted paths
@@ -129,18 +133,18 @@ test('deleting a path that is a folder (documents/v1.md holds a.md) is refused b
 test('the links of a document are made again from its folder; a text left as it is is not written; a missing file is file-missing', async () => {
   const files = design({ 'documents/a.md': `${HOME('home.svg')}\n`, 'documents/b.md': `${HOME('../ui/wireframes/home.svg')}\n` });
   const fix = new FixEmbedPathsUseCase({ files });
-  await fix.execute({ path: 'documents/a.md' });
-  await fix.execute({ path: 'documents/b.md' });
+  await fixAt(fix, 'documents/a.md');
+  await fixAt(fix, 'documents/b.md');
   assert.equal(files.files.get('documents/a.md'), `${HOME('../ui/wireframes/home.svg')}\n`);
   assert.deepEqual(files.writes, ['documents/a.md']);
-  await refusedLater(() => fix.execute({ path: 'documents/c.md' }), 'file-missing', 'No such file: documents/c.md', { path: 'documents/c.md' });
-  await refusedLater(() => fix.execute({ path: 'c.md' }), 'document-path', BAD_PATH('c.md'), { path: 'c.md' });
+  await refusedLater(() => fixAt(fix, 'documents/c.md'), 'file-missing', 'No such file: documents/c.md', { path: 'documents/c.md' });
+  await refusedLater(() => fixAt(fix, 'c.md'), 'document-path', BAD_PATH('c.md'), { path: 'c.md' });
 });
 
 test('a canvas moved: every document of both roots that shows it follows, the others are not written', async () => {
   const diagram = '![Diagram: Overview](../architecture/diagrams/home.svg "dezaign:diagram/home")\n';
   const files = design({ 'documents/a.md': `${HOME('../ui/wireframes/home.svg')}\n`, 'architecture/docs/sub/b.md': `${HOME('../../../ui/wireframes/home.svg')}\n`, 'documents/c.md': diagram });
-  await new RelinkEmbedsUseCase({ files }).execute({ kind: 'wireframe', from: 'home', to: 'mobile/start' });
+  await apply(new RelinkEmbedsUseCase({ files }), { kind: 'wireframe', moves: [{ from: 'home', to: 'mobile/start' }] });
   assert.deepEqual(contents(files), {
     'documents/a.md': '![Wireframe: Home](../ui/wireframes/mobile/start.svg "dezaign:wireframe/mobile/start")\n',
     'architecture/docs/sub/b.md': '![Wireframe: Home](../../../ui/wireframes/mobile/start.svg "dezaign:wireframe/mobile/start")\n',
@@ -152,7 +156,7 @@ test('a canvas moved: every document of both roots that shows it follows, the ot
 test('a page moved into a space: the links to it follow, a page whose reference does not change is not written', async () => {
   const page = (ref, path) => `[Page: Home](${path} "dezaign:page/${ref}?state=empty")`;
   const files = design({ 'documents/a.md': `${page('home', '../ui/pages/home/index.html')}\n`, 'documents/b.md': `${page('about', '../ui/pages/about/index.html')}\n` });
-  await new RelinkPagesUseCase({ files }).execute({ rename: (ref) => (ref === 'home' ? 'web/home' : ref) });
+  await apply(new RelinkPagesUseCase({ files }), { rename: (ref) => (ref === 'home' ? 'web/home' : ref) });
   assert.deepEqual(contents(files), { 'documents/a.md': `${page('web/home', '../ui/web/pages/home/index.html')}\n`, 'documents/b.md': `${page('about', '../ui/pages/about/index.html')}\n` });
   assert.deepEqual(files.writes, ['documents/a.md']);
 });

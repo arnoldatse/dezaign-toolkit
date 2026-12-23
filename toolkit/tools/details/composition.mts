@@ -8,7 +8,7 @@ import { ownerOf } from '../core/comments.mjs';
 import { DESIGN_BASES, LAYOUT } from '../core/layout.mjs';
 import { CheckDesignUseCase } from '../app/check/use-cases.mjs';
 import { AddCommentUseCase, DeleteCommentUseCase, DeleteOldDoneCommentsUseCase, EditCommentUseCase, ListCommentsUseCase, MoveCommentAnchorUseCase, PreviewOldDoneCommentsUseCase, ReviewCommentsUseCase, SetCommentStatusUseCase } from '../app/comments/use-cases.mjs';
-import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase, WriteDiagramSvgUseCase } from '../app/diagrams/use-cases.mjs';
+import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase } from '../app/diagrams/use-cases.mjs';
 import { DeleteDocumentUseCase, FixEmbedPathsUseCase, ListDocumentsUseCase, ListEveryDocumentUseCase, MoveDocumentUseCase, ReadDocumentUseCase, RelinkEmbedsUseCase, RelinkPagesUseCase, WriteDocumentUseCase } from '../app/documents/use-cases.mjs';
 import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../app/folders/use-cases.mjs';
 import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, DescribeSpacesUseCase, MoveSpaceEntryUseCase, RenameSpaceUseCase, UpdateSpaceUseCase } from '../app/spaces/use-cases.mjs';
@@ -19,7 +19,7 @@ import { ReportStatusUseCase } from '../app/status/use-cases.mjs';
 import { SetStyleDeclarationUseCase } from '../app/styles/use-cases.mjs';
 import { ReadDictionaryUseCase, ReadTextUseCase, SetTextUseCase } from '../app/texts/use-cases.mjs';
 import { CreateThemeUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from '../app/themes/use-cases.mjs';
-import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../app/wireframes/use-cases.mjs';
+import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase } from '../app/wireframes/use-cases.mjs';
 import { FsDesignFiles, readOnlyFiles } from './fs/design-files.mjs';
 import { FsFileTimes } from './fs/file-times.mjs';
 import { makeRoutes } from './http/routes.mjs';
@@ -73,28 +73,25 @@ export function composeCanvases({ content, toolkit, output = new ConsoleOutput()
   const relinkEmbeds = new RelinkEmbedsUseCase(ports);
   const fixEmbedPaths = new FixEmbedPathsUseCase(ports);
   const listWireframes = new ListWireframesUseCase(ports);
-  const writeWireframeSvg = new WriteWireframeSvgUseCase(ports);
   const listDiagrams = new ListDiagramsUseCase(ports);
-  const writeDiagramSvg = new WriteDiagramSvgUseCase(ports);
   const listDocuments = new ListDocumentsUseCase(ports);
   const readDocument = new ReadDocumentUseCase(ports);
 
   return {
     output,
     fixEmbedPaths,
+    relinkEmbeds,
     listWireframes,
     readWireframe: new ReadWireframeUseCase(ports),
     saveWireframe: new SaveWireframeUseCase(ports),
-    writeWireframeSvg,
-    redrawWireframes: new RedrawWireframesUseCase({ listWireframes, writeWireframeSvg }),
+    redrawWireframes: new RedrawWireframesUseCase({ ...ports, listWireframes }),
     moveWireframe: new MoveWireframeUseCase({ ...ports, relinkEmbeds }),
     deleteWireframe: new DeleteWireframeUseCase(ports),
     listShapes: new ListShapesUseCase(ports),
     listDiagrams,
     readDiagram: new ReadDiagramUseCase(ports),
     saveDiagram: new SaveDiagramUseCase(ports),
-    writeDiagramSvg,
-    redrawDiagrams: new RedrawDiagramsUseCase({ listDiagrams, writeDiagramSvg }),
+    redrawDiagrams: new RedrawDiagramsUseCase({ ...ports, listDiagrams }),
     moveDiagram: new MoveDiagramUseCase({ ...ports, relinkEmbeds }),
     deleteDiagram: new DeleteDiagramUseCase(ports),
     listDocuments,
@@ -116,10 +113,10 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
   const canvases = composeCanvases({ content, toolkit, output });
   const ports = { ...designPorts({ content, toolkit }), owner };
   const { files } = ports;
-  const { fixEmbedPaths, moveWireframe, moveDiagram, moveDocument, listShapes, listDocuments, readDocument } = canvases;
+  const { fixEmbedPaths, relinkEmbeds, moveWireframe, moveDiagram, moveDocument, listShapes, listDocuments, readDocument } = canvases;
 
   const relinkPages = new RelinkPagesUseCase(ports);
-  const movers = { files, moveWireframe, moveDiagram, moveDocument, fixEmbedPaths };
+  const movers = { files, moveWireframe, moveDiagram, moveDocument, fixEmbedPaths, relinkEmbeds };
   const listComments = new ListCommentsUseCase(ports);
   const readChanges = new ReadChangesUseCase(ports);
   const readDecisions = new ReadDecisionsUseCase(ports);

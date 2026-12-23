@@ -131,3 +131,9 @@ test('textsFollowEntry: the texts follow unless the old space is the new one or 
 test('the folder of a space, cleaned as a path is; null when it cannot name one', () => {
   assert.deepEqual(['', 'client', 'client/', '/client', './client', 'Client_A', 'lib', '../x', 'a/../b', 'a\\b'].map(s.spaceFolder), ['', 'client', 'client', 'client', 'client', 'Client_A', 'lib', null, null, null]);
 });
+
+// DT-72: the limit of 60 units never leaves the first half of an emoji, which the spec page would write as U+FFFD
+test('a title with an emoji across the 60 limit loses the whole emoji; one that ends on it keeps it', () => {
+  assert.equal(s.cleanTitle(`${'x'.repeat(59)}\u{1F600}`, 'a'), 'x'.repeat(59));
+  assert.equal(s.cleanTitle(`${'x'.repeat(58)}\u{1F600}y`, 'a'), `${'x'.repeat(58)}\u{1F600}`);
+});

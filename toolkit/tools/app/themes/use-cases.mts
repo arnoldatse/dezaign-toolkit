@@ -9,7 +9,7 @@ import * as core from '../../core/themes.mjs';
 import { chainOf } from '../../../lib/core/spaces.js';
 import { checkedSpaceId } from '../../core/spaces-config.mjs';
 import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
-import { exists, parentOf, readDesign, readExistingToEdit, writeJson } from '../shared/files.mjs';
+import { exists, parentOf, readDesign, readDesignToEdit, readExistingToEdit, writeJson } from '../shared/files.mjs';
 
 import type { CreatedTheme } from '../../core/themes.mjs';
 import type { DesignFiles, FilesPorts } from '../ports.mjs';
@@ -103,7 +103,7 @@ export class CreateThemeUseCase {
 
   async execute({ id, title, from = core.BASE_THEME }: CreateThemeInput): Promise<CreatedTheme> {
     core.checkThemeId(id);
-    const config = await readDesign(this.files);
+    const config = await readDesignToEdit(this.files);
     core.checkNewTheme(config, id);
     core.knownTheme(config, from);
     const file = fileOf(id);
@@ -150,7 +150,7 @@ export class SetApplicationThemeUseCase {
   }
 
   async execute({ id }: SetApplicationThemeInput): Promise<ApplicationTheme> {
-    const config = await readDesign(this.files);
+    const config = await readDesignToEdit(this.files);
     core.knownTheme(config, id);
     config.theme = id;
     await writeJson(this.files, CONFIG, config);

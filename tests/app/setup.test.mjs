@@ -290,17 +290,20 @@ test('each agent tool marker alone makes the tool found, and a file of another t
   assert.deepEqual((await skills(world({ project: { 'CLAUDE.md': '', 'AGENTS.md': '' } }))).tools, ['claude', 'codex']);
 });
 
-test('init with --agents names the tools whatever the repository holds, and refuses an unknown one only after the design was written (0.1.x defect, kept)', async () => {
+test('init with --agents names the tools whatever the repository holds, and refuses an unknown one before anything is written', async () => {
   const named = world({ project: { 'AGENTS.md': '# Rules\n' } });
   await init(named, '--yes', '--no-install', '--agents', ' Claude , ');
   assert.equal(named.project.paths().includes('.claude/agents/design-guardian.md'), true);
   assert.equal(named.project.paths().includes('.codex/agents/design-guardian.toml'), false);
   const unknown = world();
   await refusedLater(() => init(unknown, '--yes', '--no-install', '--agents', 'claude,vim'), 'setup-agent-tool', 'unknown agent tool: vim (claude, codex)', { unknown: ['vim'] });
-  // the design, its package.json and the .gitignore are there already; the skills and the agent are not
-  assert.equal(unknown.project.paths().includes('design/design.json'), true);
-  assert.equal(unknown.project.text('.gitignore'), IGNORE_INSIDE);
-  assert.equal(unknown.project.paths().some((path) => path.startsWith('.agents/')), false);
+  assert.deepEqual([unknown.project.paths(), unknown.project.writes], [[], []]);
+});
+
+test('adopt refuses an unknown agent tool before anything is moved or written', async () => {
+  const w = world({ project: cloned() });
+  await refusedLater(() => adopt(w, '--yes', '--no-install', '--inside', '--agents', 'vim'), 'setup-agent-tool', 'unknown agent tool: vim (claude, codex)', { unknown: ['vim'] });
+  assert.deepEqual([w.project.paths(), w.project.writes], [Object.keys(cloned()).sort(), []]);
 });
 
 test('init refuses before it writes anything: a cloned toolkit, a design that is there, an unknown argument, --root with --inside', async () => {
@@ -642,8 +645,8 @@ test('a file of the package that vanishes while it is copied is a missing file',
   template.toolkitPackage.readBytes = async (path) => (path === 'content/ui/assets/logo.bin' ? null : readBytes(path));
   await refusedLater(() => init(template, '--yes', '--no-install'), 'file-missing', 'No such file: content/ui/assets/logo.bin', { path: 'content/ui/assets/logo.bin', file: template.toolkitPackage.locate('content/ui/assets/logo.bin') });
   const agent = world();
-  const read = agent.toolkitPackage.read.bind(agent.toolkitPackage);
-  agent.toolkitPackage.read = async (path) => (path.endsWith('design-guardian.md') ? null : read(path));
+  const read = agent.toolkitPackage.readToEdit.bind(agent.toolkitPackage);
+  agent.toolkitPackage.readToEdit = async (path) => (path.endsWith('design-guardian.md') ? null : read(path));
   await refusedLater(() => skills(agent), 'file-missing', 'No such file: .agents/agents/design-guardian.md', { path: '.agents/agents/design-guardian.md' });
 });
 

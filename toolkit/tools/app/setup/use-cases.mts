@@ -5,8 +5,7 @@
 // (ProcessRunner), the questions (Prompt) and what it says (Output, line by line as it goes). A refusal is the DesignError of
 // core/setup.mts (the command printed its message and stopped). Where the repository is (git's top level, else the folder that holds
 // design.json's folder) is found by the composition root, which roots `project` there.
-// 0.1.x defects kept: an unknown --agents is refused after the design folder, the scripts and the .gitignore were written (the tools
-// are chosen at the end); `$&` and the like in the agent note or in the .gitignore text go through String.replace; a `scripts` of a
+// 0.1.x defects kept: `$&` and the like in the agent note or in the .gitignore text go through String.replace; a `scripts` of a
 // package.json that is a text, a number or true stops `init` with the TypeError of the assignment, an array is written back as it was.
 import { fileMissingError } from '../../core/errors.mjs';
 import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
@@ -21,7 +20,7 @@ import {
 import type { AgentTool } from '../../core/setup.mjs';
 import type { RawDesign } from '../../../lib/core/design-config.js';
 import type { Output, PackageFiles, ProcessRunner, ProjectFiles, Prompt } from '../ports.mjs';
-import { exists, jsonText, parentOf, pathIn, readExistingBytes } from '../shared/files.mjs';
+import { checkUtf8, exists, jsonText, parentOf, pathIn, readExistingBytes } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 
 /** What the install of the skills and of the agents needs. */
@@ -66,6 +65,13 @@ type Options = ReturnType<typeof options>;
 interface Finish extends Options {
   inside: boolean;
   report: Report;
+  agents: PreparedAgents;
+}
+
+/** The agent tools and the review agents of the package, read and checked before anything is written. */
+interface PreparedAgents {
+  tools: AgentTool[];
+  files: { file: string; text: string; agent: ReturnType<typeof parseAgent> }[];
 }
 
 export interface SetupInput {
@@ -102,8 +108,9 @@ const TSCONFIG_JSON = 'tsconfig.json';
 
 // a JSON file written with LF endings (a design.json or a package.json written again keeps no CRLF: 0.1.x wrote it so)
 const writeJsonLf = (files: ProjectFiles, path: string, data: unknown) => files.write(path, jsonText(data));
-// the text of a JSON file, or the fallback when there is no such file (0.1.x: a file that cannot be read gave the fallback)
-const readJson = async <T,>(files: ProjectFiles, path: string, fallback: T): Promise<T> => JSON.parse((await files.read(path)) ?? JSON.stringify(fallback));
+// the text of a JSON file, or the fallback when there is no such file (0.1.x: a file that cannot be read gave the fallback). Every
+// file read here is written back or copied: it must be UTF-8
+const readJson = async <T,>(files: ProjectFiles, path: string, fallback: T): Promise<T> => JSON.parse((await files.readToEdit(path)) ?? JSON.stringify(fallback));
 
 /** Copies a folder of one tree into another, bytes untouched, empty folders included; `accept` judges each path below the copied folder. */
 // CR-59: every listed file of the toolkit is copied on purpose, so an unreadable one stops the setup
@@ -153,11 +160,22 @@ class AgentInstall {
     return foundAgentTools((name) => found.has(name));
   }
 
-  async install(values: Options['values'], report: Report) {
+  // refused here (an unknown tool, a missing or damaged agent file), nothing has been written yet
+  async prepare(values: Options['values']): Promise<PreparedAgents> {
     const tools = await this.tools(values);
-    await this.#installSkills(tools, report);
-    await this.#installAgents(tools, report);
-    return tools;
+    const files: PreparedAgents['files'] = [];
+    for (const file of agentFiles((await this.toolkitPackage.list(SOURCE_AGENTS)).sort(byName).map((entry) => entry.name))) {
+      const text = await this.toolkitPackage.readToEdit(`${SOURCE_AGENTS}/${file}`);
+      if (text === null) throw fileMissingError(`${SOURCE_AGENTS}/${file}`);
+      files.push({ file, text, agent: parseAgent(text) });
+    }
+    return { tools, files };
+  }
+
+  async install(prepared: PreparedAgents, report: Report) {
+    await this.#installSkills(prepared.tools, report);
+    await this.#installAgents(prepared, report);
+    return prepared.tools;
   }
 
   async #installSkills(tools: AgentTool[], report: Report) {
@@ -171,12 +189,8 @@ class AgentInstall {
     }
   }
 
-  async #installAgents(tools: AgentTool[], report: Report) {
-    const agents = agentFiles((await this.toolkitPackage.list(SOURCE_AGENTS)).sort(byName).map((entry) => entry.name));
-    for (const file of agents) {
-      const text = await this.toolkitPackage.read(`${SOURCE_AGENTS}/${file}`);
-      if (text === null) throw fileMissingError(`${SOURCE_AGENTS}/${file}`);
-      const agent = parseAgent(text);
+  async #installAgents({ tools, files }: PreparedAgents, report: Report) {
+    for (const { file, text, agent } of files) {
       for (const [shown, content] of agentTargets(tools, file, text, agent)) {
         await this.project.makeFolder(parentOf(shown));
         await this.project.write(shown, content);
@@ -268,7 +282,7 @@ class DesignInstall {
 
   // the .gitignore lines: the screenshots (never committed), and design/node_modules when design/ has its package.json
   async ignoreFiles(dir: string, inside: boolean, report: Report) {
-    const text = (await this.project.read('.gitignore')) ?? '';
+    const text = (await this.project.readToEdit('.gitignore')) ?? '';
     const lines = missingIgnoreLines(text, dir, inside);
     if (!lines.length) return;
     await this.project.write('.gitignore', withIgnoreBlock(text, lines, inside));
@@ -281,7 +295,7 @@ class DesignInstall {
     const files: string[] = [];
     for (const name of NOTE_FILES) if (await exists(this.project, name)) files.push(name);
     for (const file of files) {
-      const text = (await this.project.read(file)) ?? '';
+      const text = (await this.project.readToEdit(file)) ?? '';
       const next = withAgentNote(text, note);
       if (next !== text) {
         await this.project.write(file, next);
@@ -295,6 +309,11 @@ class DesignInstall {
     this.output.write(npmInstallLine(cwd));
     const result = await this.runner.run('npm', ['install'], { cwd, show: true });
     if (result.status !== 0) this.output.write(NPM_INSTALL_FAILED_LINE);
+  }
+
+  // every file of the repository the install writes back or copies from, refused before anything is copied, moved or written
+  async refuseNotUtf8(packageFile: string) {
+    for (const file of [packageFile, '.gitignore', ...NOTE_FILES]) await checkUtf8(this.project, file);
   }
 
   // where the scripts go, refused before anything is written when the scripts cannot name the folder
@@ -312,10 +331,10 @@ class DesignInstall {
     return isInsideAnswer(await this.ask(flags, placeQuestion(dir, isJs), defaultPlace(isJs)));
   }
 
-  async finish(folder: Folder, { inside, flags, values, report }: Finish): Promise<Installed> {
+  async finish(folder: Folder, { inside, flags, report, agents }: Finish): Promise<Installed> {
     const scripts = await this.addScripts(folder, inside, report);
     await this.ignoreFiles(folder.dir, inside, report);
-    const tools = await this.agents.install(values, report);
+    const tools = await this.agents.install(agents, report);
     const noted = await this.noteForAgents(folder.dir, inside, report);
     if (!flags.has('no-install')) await this.npmInstall(this.project.locate(parentOf(scripts.file)));
     this.output.write(DONE_LINE);
@@ -338,7 +357,9 @@ export class InitUseCase {
    * `args`: the arguments after `init` (--empty, --root, --inside, --dir <name>, --agents <tools>, --yes, --no-install).
    *   A --dir that leaves the repository (an absolute path, a drive letter, a `..`) is the `setup-dir` error, before anything is read or
    *   written; one that is the repository itself (`.`) is refused as 0.1.x did: `setup-design-exists`. A folder the scripts of the
-   *   repository's package.json cannot name is the `setup-script-dir` error, before anything is written.
+   *   repository's package.json cannot name is the `setup-script-dir` error, before anything is written. So are a package.json,
+   *   .gitignore or agent instructions file of the repository that is not UTF-8 (`file-not-utf8`, before anything is copied) and
+   *   an unknown --agents tool.
    */
   async execute({ args }: SetupInput): Promise<InitResult> {
     const { flags, values } = options(args);
@@ -348,11 +369,14 @@ export class InitUseCase {
     if ((await exists(project, pathIn(path, 'toolkit'))) && (await exists(project, pathIn(path, `content/${LAYOUT.designFile}`)))) throw clonedToolkitError(dir);
     if (await exists(project, path)) throw designExistsError(dir);
     const inside = await this.install.placeOf({ dir, path }, flags);
+    // the repository's package.json even with --inside: its name is copied into design.json
+    await this.install.refuseNotUtf8(PACKAGE_JSON);
+    const agents = await this.install.agents.prepare(values);
     const report = makeReport(output);
     await this.install.copyTemplate(path, flags.has('empty'));
     await this.install.describe(path);
     report.add(REPORT_VERBS.created, path, designNote(flags.has('empty')));
-    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, values, report })) };
+    return { dir, ...(await this.install.finish({ dir, path }, { inside, flags, values, report, agents })) };
   }
 }
 
@@ -368,7 +392,9 @@ export class AdoptUseCase {
    * `args`: the arguments after `adopt` (--dry-run, --yes, --root, --inside, --dir <name>, --agents <tools>, --no-install).
    * Gives `adopted: false` for a dry run and when the owner answered no. A --dir that leaves the repository, or is the repository
    * itself, is the `setup-dir` error, before anything is read or written. A folder the scripts of the repository's package.json
-   * cannot name is the `setup-script-dir` error, after the summary and the answer, before anything is moved or written.
+   * cannot name is the `setup-script-dir` error, after the summary and the answer, before anything is moved or written. So are a
+   * package.json (the one of content/ with --inside), .gitignore or agent instructions file that is not UTF-8 (`file-not-utf8`)
+   * and an unknown --agents tool; a dry run announces neither.
    */
   async execute({ args }: SetupInput): Promise<AdoptResult> {
     const { flags, values } = options(args);
@@ -387,10 +413,13 @@ export class AdoptUseCase {
       return { adopted: false };
     }
     const inside = await this.install.placeOf({ dir, path }, flags);
+    // with --inside, the package.json of content/ becomes the design's own
+    await this.install.refuseNotUtf8(inside ? `${path}/content/${PACKAGE_JSON}` : PACKAGE_JSON);
+    const agents = await this.install.agents.prepare(values);
     const report = makeReport(output);
     await this.#move(dir, path, entries, copies, report);
     await this.#forgetClonedRule(dir);
-    await this.install.finish({ dir, path }, { inside, flags, values, report });
+    await this.install.finish({ dir, path }, { inside, flags, values, report, agents });
     return { adopted: true };
   }
 
@@ -420,7 +449,7 @@ export class AdoptUseCase {
   // the rule of the cloned layout for the screenshots matches nothing anymore: it goes (finish adds the new one)
   async #forgetClonedRule(dir: string) {
     const { project, output } = this.install;
-    const ignore = (await project.read('.gitignore')) ?? '';
+    const ignore = (await project.readToEdit('.gitignore')) ?? '';
     const { text: cleaned, changed } = withoutClonedRule(ignore, dir);
     if (changed) await project.write('.gitignore', cleaned);
     if (cleaned.includes(`${dir}/content/`)) output.write(staleIgnoreLine(dir));
@@ -439,7 +468,7 @@ export class InstallSkillsUseCase {
   async execute({ args }: SetupInput): Promise<InstallSkillsResult> {
     const { values } = options(args);
     const report = makeReport(this.agents.output);
-    const tools = await this.agents.install(values, report);
+    const tools = await this.agents.install(await this.agents.prepare(values), report);
     report.say();
     if (!tools.length) this.agents.output.write(noToolLine());
     return { tools };

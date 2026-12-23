@@ -37,7 +37,7 @@ function setup(files) {
     files,
     list: new ListFoldersUseCase({ files }),
     create: new CreateFolderUseCase({ files }),
-    rename: new RenameFolderUseCase({ files, ...moves, fixEmbedPaths }),
+    rename: new RenameFolderUseCase({ files, ...moves, fixEmbedPaths, relinkEmbeds }),
     del: new DeleteFolderUseCase({ files }),
     move: new MoveItemUseCase({ files, ...moves }),
   };

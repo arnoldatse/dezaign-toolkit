@@ -3,11 +3,13 @@
 // (component-registry.mts holds the lines that register a component, space-spec.mts the spec page.) Functions that take the design change it in place, as 0.1.x did.
 // No I/O (app/spaces reads and writes the files).
 //
+import { checkNotDamaged } from './damaged.mjs';
 import { DesignError } from './errors.mjs';
+import { cut } from '../../lib/core/cut.js';
 import { chainOf, cleanSpaceId, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';
 import { inside, moved } from './tree.mjs';
 import type { Dictionary } from './tree.mjs';
-import { FOLDER_PARTS, cleanSegments, isReadablePath } from './layout.mjs';
+import { FOLDER_PARTS, LAYOUT, cleanSegments, isReadablePath } from './layout.mjs';
 import type { FolderPart } from './layout.mjs';
 import type { DesignConfig, DesignEntry, Platform, Space } from '../../lib/core/design-config.js';
 
@@ -48,7 +50,7 @@ export const knownSpace = (design: Pick<DesignConfig, 'spaces'>, id: string) => 
 
 /** The title of a space: the one given (60 characters), else made from the last part of its id. */
 export function cleanTitle(title: unknown, id: string) {
-  return String(title ?? '').trim().slice(0, 60) || id.split('/').pop()!.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase()); // `!`: split gives at least one part
+  return cut(String(title ?? '').trim(), 60) || id.split('/').pop()!.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase()); // `!`: split gives at least one part
 }
 
 /** An error unless the platform is one of the platforms. */
@@ -85,7 +87,11 @@ export function addSpace(design: Pick<DesignConfig, 'spaces'>, space: string, ti
 export function changeSpace(design: Pick<DesignConfig, 'spaces'>, id: string, { title, platform }: { title?: unknown; platform?: string }) {
   const space = (design.spaces ?? []).find((item) => item.id === id);
   if (!space) throw unknownSpaceError(id);
-  if (title !== undefined) space.title = cleanTitle(title, id);
+  if (title !== undefined) {
+    const next = cleanTitle(title, id);
+    checkNotDamaged(LAYOUT.designFile, next, space.title);
+    space.title = next;
+  }
   if (platform !== undefined) {
     if (platform) checkPlatform(platform);
     if (platform) space.platform = platform as Platform; // checked just above

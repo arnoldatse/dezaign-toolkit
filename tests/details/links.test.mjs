@@ -102,7 +102,8 @@ for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFile
       for (const asked of ['.git/config', 'gitlink/config', 'gitlink']) assert.deepEqual([asked, await files.read(asked), await files.readToEdit(asked), await files.kind(asked), await files.list(asked)], [asked, null, null, null, []]);
       if (files.readBytes) assert.equal(await files.readBytes('gitlink/config'), null);
       assert.equal(await new FsFileTimes(root).modifiedAt('gitlink/config'), null);
-      assert.equal(await new Adapter(root, { followLinks: true }).read('gitlink/config'), 'mine');
+      const followed = new Adapter(root, { followLinks: true });
+      assert.deepEqual([await followed.read('gitlink/config'), await followed.readToEdit('gitlink/config')], ['mine', 'mine']);
     }));
 
     test('removeFolder of the root removes it and nothing beside it; of a root that is a link, the link only', using(async ({ base, root, outside }) => {
@@ -169,7 +170,7 @@ for (const [name, Adapter] of [['FsDesignFiles', FsDesignFiles], ['FsProjectFile
 
     test('followLinks: the links are followed wherever they lead (the user\'s own repository)', using(async ({ root, outside }) => {
       const files = new Adapter(root, { followLinks: true });
-      assert.equal(await files.read('out/secret.txt'), 'secret');
+      assert.deepEqual([await files.read('out/secret.txt'), await files.readToEdit('out/secret.txt')], ['secret', 'secret']);
       await files.write('out/new.txt', 'x');
       await files.removeFile('out/secret.txt');
       assert.deepEqual([readFileSync(join(outside, 'new.txt'), 'utf8'), existsSync(join(outside, 'secret.txt'))], ['x', false]);
@@ -212,7 +213,7 @@ describe('a link to what cannot be read', () => {
   const asRefused = async (root, outside) => {
     const files = new FsProjectFiles(root);
     for (const asked of DENIED) {
-      assert.deepEqual([asked, await files.read(asked), await files.kind(asked), await files.list(asked)], [asked, null, null, []]);
+      assert.deepEqual([asked, await files.read(asked), await files.readToEdit(asked), await files.kind(asked), await files.list(asked)], [asked, null, null, null, []]);
       assert.deepEqual([await files.readBytes(asked), await new FsFileTimes(root).modifiedAt(asked)], [null, null]);
       await assert.rejects(files.write(asked, 'x'), refused(asked));
       await assert.rejects(files.writeBytes(asked, Uint8Array.of(1)), refused(asked));

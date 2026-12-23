@@ -89,6 +89,7 @@ test('design.json: the name of the project or of its folder, the owner when git 
   assert.deepEqual(s.describedDesign({ name: 'old', pages: [1] }, 'shop', 'repo', 'Ana'), { name: 'shop', pages: [1], owner: 'Ana' });
   assert.deepEqual(s.describedDesign({ owner: 'Bob' }, undefined, 'repo', ''), { owner: 'Bob', name: 'repo' });
   assert.deepEqual(s.describedDesign({}, null, 'repo', undefined), { name: 'repo' });
+  assert.deepEqual(s.describedDesign({ owner: 'Bob' }, 'shop', 'repo', 'Ats\uFFFD'), { owner: 'Bob', name: 'shop' });
   assert.deepEqual(s.emptiedDesign({ name: 'x', pages: [1], components: [2], languages: ['en'] }), { name: 'x', pages: [], components: [], languages: ['en'] });
 });
 

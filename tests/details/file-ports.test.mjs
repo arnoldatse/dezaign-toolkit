@@ -177,8 +177,8 @@ for (const [name, make] of PROJECT_KINDS) {
   projectContract(name, make);
 }
 
-// readToEdit is a method of DesignFiles; the port ProjectFiles has none (its adapter inherits it)
-for (const [name, make] of DESIGN_KINDS) {
+// readToEdit is a method of both ports
+for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
   test(`${name}: readToEdit answers as read, with the same refused paths`, async () => {
     const made = make(CONTENT);
     try {
@@ -279,9 +279,9 @@ describe('what only the file system answers', () => {
 
   test('a comment added when the read of comments.json is refused fails and writes nothing', async () => {
     class Refused extends FsDesignFiles {
-      async read(path) {
+      async readToEdit(path) {
         if (path === 'comments.json') throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-        return super.read(path);
+        return super.readToEdit(path);
       }
     }
     const made = onDisk(Refused)({ 'comments.json': '{"comments":[{"id":"C-001"}]}' });
@@ -393,7 +393,7 @@ for (const [name, make] of [...DESIGN_KINDS, ...PROJECT_KINDS]) {
         const { files } = made;
         for (const path of ['.git', '.git/config', 'sub/.GIT/x']) assert.deepEqual([path, await files.read(path), await files.kind(path), await files.list(path)], [path, null, null, []]);
         if (files.readBytes) assert.equal(await files.readBytes('.git/config'), null);
-        if (files.readToEdit) for (const path of ['.git', '.git/config', 'sub/.GIT/x']) assert.equal(await files.readToEdit(path), null, path);
+        for (const path of ['.git', '.git/config', 'sub/.GIT/x']) assert.equal(await files.readToEdit(path), null, path);
         await assert.rejects(files.write('.git/config', 'x'), refusal('.git/config'));
         await assert.rejects(files.makeFolder('.git/hooks'), refusal('.git/hooks'));
         if (files.writeBytes) await assert.rejects(files.writeBytes('.git/config', Uint8Array.of(1)), refusal('.git/config'));

@@ -5,6 +5,7 @@
 // The rules are in core/texts.mts; the files are reached through the DesignFiles port.
 import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, usePattern } from '../../core/texts.mjs';
 import { chainOf } from '../../../lib/core/spaces.js';
+import { checkNotDamaged } from '../../core/damaged.mjs';
 import { checkedSpaceId, spaceFolder } from '../../core/spaces-config.mjs';
 import { isLanguageCode } from '../../core/text-files.mjs';
 import { LAYOUT, UI_LAYOUT, isReadablePath, textFile, uiPath } from '../../core/layout.mjs';
@@ -122,6 +123,7 @@ export class SetTextUseCase {
     const level = (await levelOf(this.files, key, space, config.languages)) ?? '';
     checkPlaceholders(key, text, reference ?? seen[key]);
     const { path, before, text: written } = await planTextWrite(this.files, { level, lang, key, text });
+    checkNotDamaged(path, text, before);
     await writeTexts(this.files, [{ path, text: written }]);
     return { lang, key, value: text, before, level };
   }

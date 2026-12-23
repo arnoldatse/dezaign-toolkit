@@ -44,12 +44,12 @@ const fixture = (extra = {}) => new MemoryDesignFiles({
 });
 
 /**
- * A fake of the documents feature's relink use case (RelinkPagesUseCase, same input `{ rename }`): records what each ref of the
- * documents becomes. The real one is wired by the last test.
+ * A fake of the documents feature's relink use case (RelinkPagesUseCase: `plan({ rename })`, then `execute({ writes })`): records,
+ * once executed, what each ref of the documents became. The real one is wired by a test below.
  */
 const relinker = (refs = ['home', 'client/web/login', 'client/webs/login', 'client']) => {
   const calls = [];
-  return { calls, execute: async ({ rename }) => calls.push(refs.map(rename)) };
+  return { calls, plan: async ({ rename }) => refs.map(rename), execute: async ({ writes }) => calls.push(writes) };
 };
 const design = (files) => JSON.parse(files.files.get('design.json'));
 const pagesOf = (files) => JSON.parse(files.files.get('comments.json')).comments.map((comment) => comment.page);
@@ -358,7 +358,7 @@ test('moving a page or a component whose folder is missing fails on the move: de
   assert.deepEqual(files.writes, []);
 });
 
-test('the real relink use case of the documents follows a renamed space and a moved page (the contract of `execute({ rename })`)', async () => {
+test('the real relink use case of the documents follows a renamed space and a moved page (the contract of `plan` then `execute`)', async () => {
   const guide = (page) => `[Login](x "dezaign:page/${page}") and [Home](y "dezaign:page/home")`;
   const renamed = fixture({ 'documents/guide.md': guide('client/web/login') });
   await new RenameSpaceUseCase({ files: renamed, relinkPages: new RelinkPagesUseCase({ files: renamed }) }).execute({ id: 'client/web', to: 'shop/web' });

@@ -97,6 +97,14 @@ export function unreadable(error: unknown): null {
 /** design.json, parsed, not checked (file-missing when there is none; its SyntaxError when it is not JSON, as in 0.1.x). */
 export const readDesign = async (files: Pick<DesignFiles, 'read'>): Promise<DesignConfig> => JSON.parse(await readExisting(files, DESIGN));
 
+/** `readDesign` for a use case that writes design.json back or copies from it: it must also be UTF-8 (`readToEdit`). */
+export const readDesignToEdit = async (files: Pick<DesignFiles, 'readToEdit'>): Promise<DesignConfig> => JSON.parse(await readExistingToEdit(files, DESIGN));
+
+/** Refuses a file that is there and is not UTF-8 (a missing one passes), before an operation that writes over it or copies it. */
+export async function checkUtf8(files: Pick<DesignFiles, 'readToEdit'>, path: string) {
+  await files.readToEdit(path);
+}
+
 export { jsonText };
 
 /** The names in a folder that pass the test, sorted by code unit ([] when the folder is missing). */
@@ -105,8 +113,8 @@ export async function namesIn(files: Pick<DesignFiles, 'list'>, folder: string, 
 }
 
 /** Writes a JSON file, keeping the CRLF line endings of the file it replaces (LF for a new one). */
-export async function writeJson(files: Pick<DesignFiles, 'read' | 'write'>, path: string, value: unknown) {
-  await files.write(path, jsonText(value, newlineOf((await files.read(path)) ?? '')));
+export async function writeJson(files: Pick<DesignFiles, 'readToEdit' | 'write'>, path: string, value: unknown) {
+  await files.write(path, jsonText(value, newlineOf((await files.readToEdit(path)) ?? '')));
 }
 
 /**

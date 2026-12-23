@@ -2,10 +2,11 @@
 // folders: mobile/onboarding; behavior of wireframes-store.mjs of 0.1.x): list, read, save, delete, make the image again, move.
 // The rules are in lib/core/wireframe.ts and core/canvases.mts; the date comes from the Clock port.
 import { normalize, renderSvg } from '../../../lib/core/wireframe.js';
+import { checkNotDamaged } from '../../core/damaged.mjs';
 import { checkWireframeId, idOfFile, wireframeRow } from '../../core/canvases.mjs';
 import type { WireframeRow } from '../../core/canvases.mjs';
 import { AREAS } from '../../core/folders.mjs';
-import { filesUnder, jsonText, parentOf, readExisting, unreadable } from '../shared/files.mjs';
+import { filesUnder, jsonText, parentOf, readExisting, readExistingToEdit, unreadable } from '../shared/files.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
 import { wireframeExistsError } from './errors.mjs';
 
@@ -32,14 +33,24 @@ async function readWireframe(files: DesignFiles, clock: Clock, id: string) {
   return normalize(JSON.parse(await readExisting(files, pathOf(id, 'json'))), clock.today());
 }
 
-async function saveWireframe(files: DesignFiles, clock: Clock, input: RawWireframe) {
-  const wireframe = normalize({ ...input, updated: clock.today() }, clock.today());
+/** `readWireframe` for a use case that writes from it: the file must be UTF-8. */
+async function readWireframeToEdit(files: DesignFiles, clock: Clock, id: string) {
+  return normalize(JSON.parse(await readExistingToEdit(files, pathOf(id, 'json'))), clock.today());
+}
+
+// a wireframe as it is written: checked, and dated today
+const prepareWireframe = (clock: Clock, input: RawWireframe) => normalize({ ...input, updated: clock.today() }, clock.today());
+
+async function writeWireframe(files: DesignFiles, wireframe: Wireframe) {
   await files.makeFolder(parentOf(pathOf(wireframe.id, 'json')));
   await fillFolder(files, parentOf(pathOf(wireframe.id, 'json')));
   await files.write(pathOf(wireframe.id, 'json'), jsonText(wireframe));
   await files.write(pathOf(wireframe.id, 'svg'), renderSvg(wireframe));
   return wireframe;
 }
+
+/** The image of a wireframe, made from its JSON; nothing is written. */
+const drawWireframe = async (files: DesignFiles, clock: Clock, id: string) => renderSvg(await readWireframeToEdit(files, clock, id));
 
 export class ListWireframesUseCase {
   readonly files: DesignFiles;
@@ -83,8 +94,12 @@ export class SaveWireframeUseCase {
   }
 
   /** Takes the wireframe from the editor and gives it as written: its JSON and its image. */
-  execute(input: RawWireframe): Promise<Wireframe> {
-    return saveWireframe(this.files, this.clock, input);
+  async execute(input: RawWireframe): Promise<Wireframe> {
+    const wireframe = prepareWireframe(this.clock, input);
+    // the editor was given a damaged text when the file it saves over is not UTF-8, or was not when it was opened
+    const path = pathOf(wireframe.id, 'json');
+    checkNotDamaged(path, jsonText(wireframe), await this.files.readToEdit(path));
+    return writeWireframe(this.files, wireframe);
   }
 }
 
@@ -103,23 +118,6 @@ export class DeleteWireframeUseCase {
   }
 }
 
-/** Makes <id>.svg again from <id>.json (after a hand or agent edit of the JSON). */
-export class WriteWireframeSvgUseCase {
-  readonly files: DesignFiles;
-  readonly clock: Clock;
-
-  constructor({ files, clock }: ClockPorts) {
-    this.files = files;
-    this.clock = clock;
-  }
-
-  async execute({ id }: WireframeId): Promise<Wireframe> {
-    const wireframe = await readWireframe(this.files, this.clock, id);
-    await this.files.write(pathOf(id, 'svg'), renderSvg(wireframe));
-    return wireframe;
-  }
-}
-
 /** Moves or renames one (its JSON and its image) into another folder or name; refuses to overwrite; the documents follow. */
 export class MoveWireframeUseCase {
   readonly files: DesignFiles;
@@ -132,35 +130,58 @@ export class MoveWireframeUseCase {
     this.relinkEmbeds = relinkEmbeds;
   }
 
+  /**
+   * Refuses a taken id and an item that cannot be moved; nothing is written. The documents that show it are not checked here: the
+   * caller plans their links with `relinkEmbeds.plan`.
+   */
+  async check(input: MoveWireframeInput): Promise<void> {
+    await this.#prepare(input);
+  }
+
   /** Gives the wireframe under its new id. */
   async execute({ from, to }: MoveWireframeInput): Promise<Wireframe> {
+    // refused before the documents are read
+    await this.#prepare({ from, to });
+    const writes = await this.relinkEmbeds.plan({ kind: 'wireframe', moves: [{ from, to }] });
+    // read last, just before the move: what was saved while the documents were read is kept
+    const moved = await this.#prepare({ from, to });
     const target = pathOf(to, 'json');
-    if (await this.files.kind(target)) throw wireframeExistsError(to);
-    const item = await readWireframe(this.files, this.clock, from);
     await this.files.makeFolder(parentOf(target));
     await this.files.move(pathOf(from, 'json'), target);
     await this.files.removeFile(pathOf(from, 'svg'));
     await keepFolder(this.files, parentOf(pathOf(from, 'json')), FOLDER);
-    const moved = await saveWireframe(this.files, this.clock, { ...item, id: to });
-    await this.relinkEmbeds.execute({ kind: 'wireframe', from, to });
+    await writeWireframe(this.files, moved);
+    await this.relinkEmbeds.execute({ writes });
     return moved;
+  }
+
+  async #prepare({ from, to }: MoveWireframeInput) {
+    const target = pathOf(to, 'json');
+    if (await this.files.kind(target)) throw wireframeExistsError(to);
+    const item = await readWireframeToEdit(this.files, this.clock, from);
+    return prepareWireframe(this.clock, { ...item, id: to });
   }
 }
 
 /** Makes the image of every wireframe again. */
 export class RedrawWireframesUseCase {
+  readonly files: DesignFiles;
+  readonly clock: Clock;
   readonly listWireframes: ListWireframesUseCase;
-  readonly writeWireframeSvg: WriteWireframeSvgUseCase;
 
-  constructor({ listWireframes, writeWireframeSvg }: { listWireframes: ListWireframesUseCase; writeWireframeSvg: WriteWireframeSvgUseCase }) {
+  constructor({ files, clock, listWireframes }: ClockPorts & { listWireframes: ListWireframesUseCase }) {
+    this.files = files;
+    this.clock = clock;
     this.listWireframes = listWireframes;
-    this.writeWireframeSvg = writeWireframeSvg;
   }
 
   /** Gives how many images were made. */
   async execute(): Promise<number> {
     const all = await this.listWireframes.execute();
-    for (const { id } of all) await this.writeWireframeSvg.execute({ id });
+    // every one is checked before the first write (one that is refused leaves every image as it was), then each image is drawn
+    // just before it is written, from what its JSON holds then
+    for (const { id } of all) await drawWireframe(this.files, this.clock, id);
+    for (const { id } of all) await this.files.write(pathOf(id, 'svg'), await drawWireframe(this.files, this.clock, id));
     return all.length;
   }
 }
