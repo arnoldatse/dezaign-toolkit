@@ -180,20 +180,32 @@ describe('a temporary folder', () => {
     }
   });
 
-  // the folder is held by a running program (Windows), or by a folder that cannot be written to (the others, but root)
-  test('that stays held is given up in less than 10 seconds, with the error of the system', async (context) => {
+  // the folder is held by a running program (Windows), or by a folder that cannot be written to (the others, but root).
+  // The waits are recorded and run at once: each try takes time of its own, much more on a loaded machine, so the upper
+  // bound only refuses a wait with no end. The program that holds the folder lives longer than that bound.
+  test('that stays held is given up after 5 seconds of waits in all, with the error of the system', async (context) => {
     if (process.getuid?.() === 0) return context.skip('root removes from every folder');
     const { work, folder, deep } = await made();
     let release = async () => {};
+    let restore = () => {};
     try {
-      if (process.platform === 'win32') release = await holding(deep, 30000);
+      if (process.platform === 'win32') release = await holding(deep, 60000);
       else chmodSync(join(folder, 'a', 'b'), 0o555);
+      const delays: number[] = [];
+      const real = globalThis.setTimeout;
+      const spy = context.mock.method(globalThis, 'setTimeout', (done: () => void, wait: number) => {
+        delays.push(wait);
+        return real(done, 0);
+      });
+      restore = () => spy.mock.restore();
       const start = performance.now();
       await assert.rejects(work.remove(), // `!`: a refusal of the system has a code
       (error) => ['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code!));
       const elapsed = performance.now() - start;
-      assert.equal(elapsed >= 4500 && elapsed < 10000, true, `${elapsed} ms`);
+      assert.equal(delays.reduce((sum, wait) => sum + wait, 0), 5000);
+      assert.equal(elapsed < 30000, true, `${elapsed} ms`);
     } finally {
+      restore();
       await release();
       if (process.platform !== 'win32') chmodSync(join(folder, 'a', 'b'), 0o755);
       await work.remove();
