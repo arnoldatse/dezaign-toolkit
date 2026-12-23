@@ -50,3 +50,11 @@ The format is written in the users' designs, so it is costly to undo (plan `docs
 - `typescript` 7.1.2, exact, moves from `devDependencies` to `dependencies`: the server compiles a design's `.ts` when its `.js` is asked (nothing compiled is written in a design, and there is no cache). The install grows by about 35 MB (the package and the compiler of one platform), under the Apache-2.0 licence.
 - Only `toolkit/tools/details/typescript/` imports it (`typescript/async`), and only at the first `.ts` asked. It starts its own `tsc` program: a written exception to CR-25, with no `tsserverPath`, the toolkit folder as `cwd`, a time limit per call and `close`. `close` is final and waits for the end of the program, killed when it does not end by itself: the package only closes its input, so the adapter reads its internal `client.process` (admitted because the version is exact; a test fails if it moves). The program inherits the standard error: a crash of the compiler prints its trace there.
 - Set aside: `module.stripTypeScriptTypes` of Node (experimental, errors with no line) and `typescript/sync` (blocks the server).
+
+## Amendment (2026-12-22, DT-42c part 3): `check` types a design's TypeScript
+
+- `details/typescript/` also imports `typescript/fs`: the sources are given to the compiler in a file system in memory (`createFileSystemWithLib`: they and the compiler's own lib files, nothing else of the disk). The compiler and the checker share the start, time limit, kill and close of the program (`session.mts`).
+- The checker resolves as NodeNext (in a module scope of its own, `/package.json` in memory), not as a bundler: a browser needs the extension in an import.
+- The checker's options are the toolkit's, never a design's `tsconfig.json`: a check says the same on every machine, and an editor's configuration cannot silence it.
+- `toolkit/lib/component.d.ts` is written by hand beside `component.js` (a test compares their exports) until DT-19b converts the module.
+- Set aside: `tsc -p` on the design folder (see the amendment of part 1) and a checker kept by the server (the type errors are the `check` command's; a page shows syntax errors only).

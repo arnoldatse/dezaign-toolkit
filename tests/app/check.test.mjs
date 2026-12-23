@@ -15,19 +15,27 @@ import { LinkedDesignFiles } from './helpers/linked-design-files.mjs';
 import { CHANGE, DONE, SCENARIOS } from './helpers/check-scenarios.mjs';
 import { refusedLater } from './helpers/refused.mjs';
 import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
+import { typeCheckerMissingError, typeCheckerSilentError } from '../../dist/toolkit/tools/app/check/errors.mjs';
+import { FakeTypeChecker } from './helpers/fake-type-checker.mjs';
+import { typeCheckerContract } from './helpers/type-checker-contract.mjs';
+
+typeCheckerContract('fake type checker', () => new FakeTypeChecker(), () => new FakeTypeChecker({ silent: true }), () => new FakeTypeChecker({ failure: typeCheckerMissingError() }));
 
 const clock = new FixedClock();
 const withoutNulls = (files) => Object.fromEntries(Object.entries(files).filter(([, text]) => text !== null));
 
 /** The use case on a design: the valid one changed by `files` (null removes a file), or only the files of `only`; `times` and `shapes` as in the scenarios. */
-function setup({ config = CONFIG, files = {}, only = null, times = {}, shapes = {}, clockOf = clock, links = [], folderLinks = [] } = {}) {
+function setup({ config = CONFIG, files = {}, only = null, times = {}, shapes = {}, clockOf = clock, links = [], folderLinks = [], library = {}, checker = new FakeTypeChecker() } = {}) {
   // the folder of each link is there
   const parents = [...links, ...folderLinks].filter((path) => path.includes('/')).map((path) => [`${path.slice(0, path.lastIndexOf('/'))}/.gitkeep`, '']);
   const design = new LinkedDesignFiles({ ...Object.fromEntries(parents), ...(only ?? withoutNulls({ ...validDesign(config), ...files })) }, links, folderLinks);
   const fileTimes = new MemoryFileTimes(times);
   // the documents listed by the use case have a day: any document of the design was changed on 2031-01-01
   const allTimes = { modifiedAt: async (path) => (await fileTimes.modifiedAt(path)) ?? (path.endsWith('.md') && design.files.has(path) ? Date.UTC(2031, 0, 1) : null) };
+  const toolkit = new MemoryToolkitFiles(library);
   const check = new CheckDesignUseCase({
+    toolkit,
+    checker,
     files: design,
     times: allTimes,
     clock: clockOf,
@@ -37,7 +45,7 @@ function setup({ config = CONFIG, files = {}, only = null, times = {}, shapes = 
     readChanges: new ReadChangesUseCase({ files: design }),
     readDecisions: new ReadDecisionsUseCase({ files: design }),
   });
-  return { design, check };
+  return { design, check, checker, toolkit };
 }
 
 for (const { name, expected, exitCode, ...design } of SCENARIOS) {
@@ -62,7 +70,7 @@ test('check: the warnings alone do not fail the check; one error does (exit 1, i
 test('check: a design in the old layout (no ui/, its pages at the root) is told to migrate, and nothing else is read', async () => {
   const design = new MemoryDesignFiles({ 'design.json': '{', 'pages/home/index.html': '<p></p>' });
   const never = { execute: async () => assert.fail('nothing else is read') };
-  const check = new CheckDesignUseCase({ files: design, times: new MemoryFileTimes(), clock, listShapes: never, listDocuments: never, readDocument: never, readChanges: never, readDecisions: never });
+  const check = new CheckDesignUseCase({ files: design, times: new MemoryFileTimes(), clock, listShapes: never, listDocuments: never, readDocument: never, readChanges: never, readDecisions: never, toolkit: { read: never.execute, list: never.execute, kind: never.execute }, checker: { check: never.execute, close: never.execute } });
   assert.deepEqual(await check.execute({ designDir: 'design' }), {
     errors: [],
     warnings: [],
@@ -441,4 +449,133 @@ test('check: in i18n/, only the typed texts the text checks read are left to the
     const own = await errorsOf({ 'ui/client/i18n/keys.ts': keys, 'ui/client/i18n/en.ts': lang('en'), 'ui/client/i18n/fr.ts': latinScript });
     assert.equal(own.length, 1, own.join('\n'));
   }
+});
+
+// -- the types of a design's TypeScript
+
+const HELPER = 'ui/pages/home/helper.ts';
+const WRONG_TYPE = "export const a = 1;\nexport const b: number = 'text';\n";
+const LIBRARY = { 'lib/component.js': '// component\n', 'lib/component.d.ts': '// types\n', 'lib/core/spaces.js': '// spaces\n', 'lib/core/spaces.d.ts': '', 'lib/runtime.css': '', 'lib/i18n/en.json': '{}', 'lib/diagram.ts': '', 'shapes/x.js': '' };
+const checkOf = (setUp) => setUp.check.execute({ designDir: 'content' });
+
+test('check: a design with no TypeScript of its own never calls the type checker, nor reads toolkit/lib', async () => {
+  const keys = "export const StringKeys = {\n  'home.title': 'home.title',\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n";
+  const lang = (code) => `import type { StringsType } from './keys.js';\nconst ${code}: StringsType = {\n  'home.title': 'x',\n};\nexport default ${code};\n`;
+  const typedTexts = { 'ui/i18n/keys.ts': keys, 'ui/i18n/en.ts': lang('en'), 'ui/i18n/fr.ts': lang('fr'), 'ui/i18n/en.json': null, 'ui/i18n/fr.json': null };
+  const designs = {
+    javascript: {},
+    'typed texts only': typedTexts,
+    'a declaration': { 'ui/lib/dom.d.ts': '' },
+    'a .ts its .js hides': { [HELPER]: WRONG_TYPE, 'ui/pages/home/helper.js': '' },
+    'a .ts among the pictures': { 'ui/screenshots/pages/home/x.ts': WRONG_TYPE },
+    'a .ts outside ui/': { 'tools/x.ts': WRONG_TYPE },
+  };
+  for (const [name, files] of Object.entries(designs)) {
+    const set = setup({ files, checker: new FakeTypeChecker({ failure: typeCheckerSilentError() }) });
+    set.toolkit.list = async () => assert.fail(`${name}: toolkit read`);
+    const result = await checkOf(set);
+    assert.deepEqual([result.errors, set.checker.checked], [[], []], name);
+  }
+});
+
+test('check: a script of its own, even empty, calls the type checker, a helper in i18n/ too', async () => {
+  for (const [path, text] of [[HELPER, ''], ['ui/i18n/helper.ts', 'export {};\n'], ['ui/client/i18n/fr.ts', 'export {};\n'], ['ui/screenshots-old/x.ts', 'export {};\n']]) {
+    const set = setup({ files: { [path]: text } });
+    assert.deepEqual([(await checkOf(set)).errors, set.checker.checked.length], [[], 1], path);
+    assert.equal(set.checker.checked[0].design.get(path), text);
+  }
+});
+
+test('check: the type checker is given the .ts and .js of ui/ without the pictures, and the .js and .d.ts of toolkit/lib', async () => {
+  const files = { [HELPER]: 'export {};\n', 'ui/lib/dom.d.ts': 'export {};\n', 'ui/screenshots/pages/home/x.js': '', 'ui/screenshots/pages/home/x.ts': '', 'ui/tsconfig.json': '{', 'tsconfig.json': '{', 'tools/x.js': '' };
+  const set = setup({ files, library: LIBRARY });
+  await checkOf(set);
+  const [{ design, toolkit }] = set.checker.checked;
+  assert.deepEqual([...design.keys()].sort(), ['ui/components/button/button.js', 'ui/components/index.js', HELPER, 'ui/lib/dom.d.ts'].sort());
+  assert.equal(design.get('ui/components/index.js'), "import './button/button.js';\n");
+  assert.deepEqual(Object.fromEntries(toolkit), { 'lib/component.js': '// component\n', 'lib/component.d.ts': '// types\n', 'lib/core/spaces.js': '// spaces\n', 'lib/core/spaces.d.ts': '' });
+});
+
+test('check: a .ts its .js hides is not given to the type checker, the .js is, and a declaration stays', async () => {
+  const files = { [HELPER]: 'export {};\n', 'ui/lib/dom.ts': WRONG_TYPE, 'ui/lib/dom.js': 'export {};\n', 'ui/lib/dom.d.ts': 'export {};\n' };
+  const set = setup({ files });
+  assert.deepEqual((await checkOf(set)).errors, []);
+  const given = [...set.checker.checked[0].design.keys()].filter((path) => path.startsWith('ui/lib/'));
+  assert.deepEqual(given.sort(), ['ui/lib/dom.d.ts', 'ui/lib/dom.js']);
+});
+
+// a problem of the last of the other checks: the type errors come after it
+const BAD_CHANGE = { 'ui/changes/DC-001-first.md': CHANGE({ ...DONE, status: 'lost' }) };
+
+test('check: each type error is an error, after the other errors, the typed texts left to the text checks', async () => {
+  const problems = [
+    { path: HELPER, line: 2, code: 2322, message: 'Wrong.\nMore.' },
+    { path: 'ui/i18n/fr.ts', line: 1, code: 2741, message: 'Missing.' },
+    { path: 'design.json', line: 1, code: 5023, message: 'No file.' },
+  ];
+  const files = { ...BAD_CHANGE, [HELPER]: WRONG_TYPE, 'ui/spec/index.html': null };
+  const { errors, exitCode, lines } = await checkOf(setup({ files, checker: new FakeTypeChecker({ problems }) }));
+  // ui/i18n/fr.ts is no typed text here (the design's texts are JSON): its problem is reported
+  assert.deepEqual(errors, [
+    'spec/index.html: missing (the design specification page)',
+    'changes/DC-001-first.md: status must be in-progress | done',
+    'design.json:1: No file. (TS5023)',
+    'ui/i18n/fr.ts:1: Missing. (TS2741)',
+    'ui/pages/home/helper.ts:2: Wrong. (TS2322)',
+  ]);
+  const keys = "export const StringKeys = {\n  'home.title': 'home.title',\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n";
+  const lang = (code) => `import type { StringsType } from './keys.js';\nconst ${code}: StringsType = {\n  'home.title': 'x',\n};\nexport default ${code};\n`;
+  const typed = { 'ui/i18n/keys.ts': keys, 'ui/i18n/en.ts': lang('en'), 'ui/i18n/fr.ts': lang('fr'), 'ui/i18n/en.json': null, 'ui/i18n/fr.json': null };
+  const withTexts = await checkOf(setup({ files: { ...files, ...typed }, checker: new FakeTypeChecker({ problems }) }));
+  assert.deepEqual(withTexts.errors, [
+    'spec/index.html: missing (the design specification page)',
+    'changes/DC-001-first.md: status must be in-progress | done',
+    'design.json:1: No file. (TS5023)',
+    'ui/pages/home/helper.ts:2: Wrong. (TS2322)',
+  ]);
+  assert.deepEqual([exitCode, lines.at(-1)], [1, `\n${errors.length} error(s)`]);
+});
+
+test('check: a type error alone fails the check', async () => {
+  const { errors, exitCode } = await checkOf(setup({ files: { [HELPER]: WRONG_TYPE } }));
+  assert.deepEqual([errors, exitCode], [["ui/pages/home/helper.ts:2: Type 'string' is not assignable to type 'number'. (TS2322)"], 1]);
+});
+
+test('check: a type checker that is missing or silent is an error beside the others, never a silent pass', async () => {
+  for (const [failure, message] of [
+    [typeCheckerMissingError(), 'TypeScript is not installed: the types are not checked, run npm install'],
+    [typeCheckerSilentError(), 'TypeScript did not answer: the types are not checked, run the check again'],
+  ]) {
+    const { errors, warnings, exitCode } = await checkOf(setup({ files: { ...BAD_CHANGE, [HELPER]: '' }, checker: new FakeTypeChecker({ failure }) }));
+    assert.deepEqual({ errors, warnings, exitCode }, { errors: ['changes/DC-001-first.md: status must be in-progress | done', message], warnings: ['no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design'], exitCode: 1 });
+  }
+});
+
+test('check: a type checker that fails otherwise stops the check', async () => {
+  const failure = new TypeError('a defect');
+  await assert.rejects(checkOf(setup({ files: { [HELPER]: '' }, checker: new FakeTypeChecker({ failure }) })), (error) => error === failure);
+});
+
+test('check: the use case leaves the type checker open: it serves the next check', async () => {
+  const set = setup({ files: { [HELPER]: '' } });
+  await checkOf(set);
+  assert.deepEqual((await checkOf(set)).errors, []);
+  assert.deepEqual([set.checker.checked.length, set.checker.closes], [2, 0]);
+});
+
+test('check: a script the server refuses is given to the type checker, its own type problems left out', async () => {
+  const other = 'ui/pages/home/other.ts';
+  const problems = [{ path: HELPER, line: 1, code: 1127, message: 'Invalid character.' }, { path: other, line: 2, code: 2322, message: 'Wrong.' }];
+  const set = setup({ files: { [HELPER]: latinScript, [other]: WRONG_TYPE }, checker: new FakeTypeChecker({ problems }) });
+  assert.deepEqual((await checkOf(set)).errors, ['pages/home/helper.ts is not UTF-8 text: save it as UTF-8 first', 'ui/pages/home/other.ts:2: Wrong. (TS2322)']);
+  assert.equal(set.checker.checked[0].design.has(HELPER), true);
+  const alone = setup({ files: { [HELPER]: latinScript }, checker: new FakeTypeChecker({ problems: [problems[0]] }) });
+  assert.deepEqual((await checkOf(alone)).errors, ['pages/home/helper.ts is not UTF-8 text: save it as UTF-8 first']);
+});
+
+test('check: a script longer than the server compiles is an error, its type problems left out; one at the limit is sound', async () => {
+  const problems = [{ path: HELPER, line: 1, code: 2322, message: 'Wrong.' }];
+  const run = (length) => checkOf(setup({ files: { [HELPER]: ' '.repeat(length) }, checker: new FakeTypeChecker({ problems }) }));
+  assert.deepEqual((await run(5_000_000)).errors, ['ui/pages/home/helper.ts:1: Wrong. (TS2322)']);
+  assert.deepEqual((await run(5_000_001)).errors, ['pages/home/helper.ts: The source is longer than 5 000 000 characters: it is not compiled']);
 });

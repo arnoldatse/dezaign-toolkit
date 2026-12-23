@@ -65,7 +65,7 @@ export interface FilesPorts {
 }
 
 /**
- * The files of the toolkit itself that a use case reads (today the base shapes, shapes/*.svg), by path relative to the toolkit
+ * The files of the toolkit itself that a use case reads (the base shapes, shapes/*.svg, and the lib/ a design imports, for the type check), by path relative to the toolkit
  * folder, read-only. Same path grammar, same confinement and same answers as the reading part of DesignFiles.
  */
 export type ToolkitFiles = Pick<DesignFiles, 'read' | 'list' | 'kind'>;

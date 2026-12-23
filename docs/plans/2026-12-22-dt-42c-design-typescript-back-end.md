@@ -28,7 +28,7 @@ It is too large for one session: about 1,500 changed lines without tests (my est
 |---|---|---|
 | 42c-1 Typed texts | `feat/DT-42c-1-typed-texts` | file format, reading, editing, moving, checking, migrating, `/i18n/<lang>.json`. No compiler |
 | 42c-2 Serve TypeScript | `feat/DT-42c-2-serve-typescript` | `x.js` answered from `x.ts`, visible error, `typescript` becomes a runtime dependency |
-| 42c-3 Check types | `feat/DT-42c-3-check-types` | type check in `dezaign check`, shipped declarations and the two DOM helpers |
+| 42c-3 Check types | `feat/DT-42c-3-check-types` | type check in `dezaign check`, the shipped declaration |
 
 The current ticket keeps part 1; the session creates two tickets for parts 2 and 3 (Q1). The parent plan's order is otherwise unchanged: 42c-1 → 42c-2 → 42c-3 → 42d → 42e.
 
@@ -88,7 +88,7 @@ All "to do". Sizes are estimates, without tests.
 | 3.core | wording and filtering of type problems | 70 |
 | 3.app | `TypeChecker` port used by the check | 80 |
 | 3.details | checker adapter on the in-memory file system | 130 |
-| 3.lib | `component.d.ts`, `dom.js`, `dom.d.ts` (Q5) | 50 |
+| 3.lib | `component.d.ts` (Q5) | 20 |
 
 ## 1.5 Contract delivered to DT-19b and DT-42d
 
@@ -96,7 +96,7 @@ All "to do". Sizes are estimates, without tests.
 - On a compile failure: 200, a module that fills `#dezaign-script-error` (`role="alert"`) and does not throw.
 - `GET /[<space>/]i18n/<lang>.json`: same body shape for a typed space. A malformed text file answers the error status of the existing read routes, `{error}`, the message holding path, line and problem. Today's `runtime.js` treats that as an empty dictionary, so **the page shows the keys**, as it does for a broken JSON today. Showing that message in the page is DT-19b's.
 - `/__spaces` (`files.i18n`, `files.components`) and `/__texts`: same shapes for typed spaces.
-- `/lib/component.js` has a declaration (`defineComponent<Attributes>`, `CountedKey<Key>`); `/lib/dom.js` gives `element(selector)` and `copy(node, deep)`. When DT-19b converts these to TypeScript, the emitted declarations replace the hand-written ones, with the same names.
+- `/lib/component.js` has a declaration (`defineComponent<Attributes>`, `CountedKey<Key>`). When DT-19b converts these to TypeScript, the emitted declarations replace the hand-written ones, with the same names.
 - Left to 42d: example design, shipped skills, READMEs, the "texts still in JSON" warning (Q2), a `tsconfig.json` for editors (Q6), the typing of the toolkit's own texts.
 
 ## 1.6 Closing loop (each layer, then each part)
@@ -256,8 +256,20 @@ export default fr;
 ### core
 `core/check-types.mts`: `interface TypeProblem {path; line; code; message}`; `typeErrors(problems): string[]` → `ui/components/button/button.ts:12: message (TS2322)`. First line of the message, cut at 300 characters; `i18n/*.ts` dropped (D9); sorted by path and line.
 
+**Choices of unit 3.core** (replace D9 and the `i18n` condition of the app paragraph below, CR-83): the signature is `typeErrors(problems, textFiles)` and only the paths of `typedTextPaths` are left out, never a whole `i18n/`. In 3.app the checker runs when at least one served `.ts` (no `.d.ts`, none hidden by its `.js`) is not in that list, and the same list serves the condition and `typeErrors`; test: a design whose only non-text `.ts` is `ui/i18n/helper.ts` calls the checker.
+
 ### app
 `app/check/ports.mts`: `interface TypeChecker { check(input: {design: ReadonlyMap<string, string>; toolkit: ReadonlyMap<string, string>}): Promise<TypeProblem[]>; close(): Promise<void> }`. `CheckDesignUseCase` calls it only when `ui/` holds a `.ts` outside the `i18n` folders. It gives every `.ts` and `.js` of `ui/` (without screenshots), and the `.js` and `.d.ts` of `toolkit/lib` through `ToolkitFiles`. A missing or silent compiler is an **error** of the check, never a silent pass.
+
+**Choices of unit 3.app**
+- The port's errors are the check's own (`app/check/errors.mts`, `type-checker-missing` and `type-checker-silent`), not those of `app/scripts`: a feature imports no other, and "load the page again" is not for the command. The code `session.mts` shares takes the errors to throw.
+- Either is an error line of the report (the other checks are reported); an error that is not a `DesignError` stops the check.
+- "A `.ts` outside the `i18n` folders" is read as the Choices of 3.core say: a served `.ts` that is no typed text, the pictures of `ui/screenshots/` not counted. `design` is every `.ts` and `.js` of `ui/`, declarations too, but not a `.ts` its `.js` hides (changes the app paragraph): what is checked is what the server serves, and `./x.js` resolves to the `.js`.
+- **Round 1 (core changed in this unit)**: `core/scripts.mts` holds the one rule of the hidden and served sources (`hiddenSources`, `servedSources`, also used by `shadowedScriptWarnings`); `core/check-types.mts` chooses the checker's sources (`typeCheckSources`) and `typeErrors` takes every file left to another check; `sourceTooLargeError` moved to `core/errors.mts`; `LAYOUT.toolkitLibrary` names `lib`.
+- A script the server refuses (not UTF-8, or longer than `MAX_SOURCE_LENGTH`) is an error of `check`; it stays among the checker's sources (its importers find it) and its type problems are left out.
+- Port: only the syntax of an imported `.js` is reported, and nothing of a file of `toolkit`.
+- **For 3.details** also: a test of the `check` command on a design with a wrong `.ts`, through the real composition, that the checker is closed.
+- **For 3.details**: run `typeCheckerContract(name, make, makeSilent, makeMissing)` (`tests/app/helpers/type-checker-contract.mjs`; code 1109 to confirm on the real compiler) on the real adapter, replace `noTypeChecker` of `composition.mts`, and close the checker in `cli/check.mts`.
 
 ### details
 `details/typescript/type-checker.mts`:
@@ -267,12 +279,22 @@ export default fr;
 - timeout 30 s. The start / timeout / close code is shared with the compiler in `details/typescript/session.mts`, extracted here
 - `details/cli/check.mts` closes it in a `finally`
 
+**Choices of unit 3.details** (2026-12-22)
+- Guardians' round 1: the sources are in memory at their address on the server (no `paths`, no `/design` nor `/toolkit`), so a relative import is found as an absolute one; names keep their case on every system; `ui/` and `toolkit/` only, not the design folder outside `ui/` ([decision](https://app.notion.com/p/43f81c63584b81108ddaed935effd11f)); the order of the server's folders is `DESIGN_BASES` (`core/layout.mts`); of a `.d.ts` of the design only the syntax is read; `component.d.ts` types an attribute and a named slot as possibly missing (`Attributes extends { … ?: string } = Partial<Record<string, string>>`).
+- Guardians' round 2: `module` and `moduleResolution` are `NodeNext` in the checker only (instead of `Bundler` and `paths` above), in a module scope (`/package.json` in memory), so that an import with no extension is refused; `rootDirs` of the root and of `@taken/` keeps the relative imports of a script the toolkit hides.
+- `session.mts` holds the start, the time limit, the kill and the close of a program (`Session`, `startProgram`); each adapter gives the errors of its port.
+- `lib` as listed.
+- The semantic diagnostics of a `.js` are left out: `// @ts-check` would turn `checkJs: false` around (a case added to the port's suite). Only the category "error" counts.
+- `composeDesign` gives `closeChecker`; `cli/check.mts` calls it in a `finally`.
+- Limits: those of "Known limits" of `docs/ARCHITECTURE.md` (among them: a `.json`, a `.css`, a script outside `ui/` and, of two names differing only by case, the second import are errors of `check`; `./decl.js` with only `decl.d.ts` passes it).
+
 ### lib
 - `toolkit/lib/component.d.ts`: `defineComponent<Attributes>(name: string, render: (input: {attrs: Attributes; slots: Record<string, string>}) => string): void`; `CountedKey<Key extends string>` (the keys that have an `.other` form, without it)
-- `toolkit/lib/dom.js` + `dom.d.ts`: `element(selector): HTMLElement` (throws, naming the selector), `copy<Kind extends Element>(source: Kind, deep: boolean): Kind`
 
 ### Tests
-Each error kind with its line; `enum` refused; TS importing JS; unknown `/lib/x.js`; import of a real file outside the design → not found; key of a parent space; a JS design never calls the checker (its output is unchanged); full design with the shipped declarations; the package holds the three `lib` files.
+Each error kind with its line; `enum` refused; TS importing JS; unknown `/lib/x.js`; import of a real file outside the design → not found; key of a parent space; a JS design never calls the checker (its output is unchanged); full design with the shipped declarations; the package holds `component.d.ts`.
+
+**Release note** (part 3): `npm run check` now fails on a type error in a design that has its own TypeScript; `lib/component.js` ships with its types. What the check does not find is in "Known limits" of `docs/ARCHITECTURE.md`.
 
 ## 2.5 Anticipated problems
 

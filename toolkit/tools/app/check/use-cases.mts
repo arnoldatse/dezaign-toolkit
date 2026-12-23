@@ -1,7 +1,8 @@
 // The use case of `npm run check` (behavior of check.mjs of 0.1.x): the checks of the design folder, and the report the command
 // prints. The rules are in core/check-*.mts (data in, the problems out, in the wording and the order of 0.1.x); this reads the
 // design through the ports, calls them in the order of 0.1.x and returns what the command prints and its exit code. The
-// shapes, the documents and the journal are read through the use cases of their features, given by the constructor.
+// shapes, the documents and the journal are read through the use cases of their features, given by the constructor. The types
+// of the design's TypeScript are checked by the TypeChecker port (app/check/ports.mts), last.
 import { chainOf, spaceOf } from '../../../lib/core/spaces.js';
 import { renderMarkdown } from '../../../lib/core/markdown.js';
 import { LAYOUT, UI_LAYOUT, isReadablePath, joinPath, uiPath } from '../../core/layout.mjs';
@@ -13,8 +14,9 @@ import { textProblems, usedKeys } from '../../core/check-texts.mjs';
 import { componentChainErrors, componentDocPath, handWrittenMarkupWarnings, inlineStyleErrors, pageClassesOf, rawValueErrors, spaceOfComponents } from '../../core/check-styles.mjs';
 import { diagramProblems, embedTarget, embedWarnings, wireframeProblems } from '../../core/check-canvases.mjs';
 import { REQUIRED_FILES, blockedFileErrors, changeSectionWarnings, checkReport, journalWarnings, missingFileErrors, oldLayoutMessage, screenshotWarnings, unreachableWarnings } from '../../core/check-upkeep.mjs';
-import { fileMissingError, fileNotUtf8Error } from '../../core/errors.mjs';
-import { isDeclaration } from '../../core/scripts.mjs';
+import { tooLargeScriptError, typeCheckSources, typeErrors } from '../../core/check-types.mjs';
+import { DesignError, fileMissingError, fileNotUtf8Error } from '../../core/errors.mjs';
+import { MAX_SOURCE_LENGTH, hiddenSources, isDeclaration, servedSources } from '../../core/scripts.mjs';
 import { exists, filesAmong, isNotUtf8, reachable, readDesign, readExisting, readScriptRegistry, walk } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
 import { readSpaceTexts, typedTextPaths } from '../shared/texts.mjs';
@@ -29,7 +31,8 @@ import type { FolderPart } from '../../core/layout.mjs';
 import type { ImageKind } from '../../core/shots.mjs';
 import type { DesignConfig, DesignEntry } from '../../../lib/core/design-config.js';
 import type { Embed } from '../../../lib/core/markdown.js';
-import type { Clock, DesignFiles, FileTimes } from '../ports.mjs';
+import type { Clock, DesignFiles, FileTimes, ToolkitFiles } from '../ports.mjs';
+import type { TypeChecker } from './ports.mjs';
 import type { ListShapesUseCase } from '../diagrams/use-cases.mjs';
 import type { ListDocumentsUseCase, ReadDocumentUseCase } from '../documents/use-cases.mjs';
 import type { ReadChangesUseCase, ReadDecisionsUseCase } from '../journal/use-cases.mjs';
@@ -43,6 +46,8 @@ export interface CheckPorts {
   readDocument: ReadDocumentUseCase;
   readChanges: ReadChangesUseCase;
   readDecisions: ReadDecisionsUseCase;
+  toolkit: ToolkitFiles;
+  checker: TypeChecker;
 }
 
 export interface CheckInput {
@@ -61,6 +66,19 @@ interface Run {
   files: Reads;
   config: DesignConfig;
   spaces: SpaceRef[];
+  scripts: Scripts;
+}
+
+/** The scripts of ui/, as paths relative to the design. */
+interface Scripts {
+  /** every .js and .ts */
+  all: readonly string[];
+  /** the .ts its .js hides: never served */
+  hidden: ReadonlySet<string>;
+  /** the typed texts the text checks read */
+  texts: ReadonlySet<string>;
+  /** the .ts the server can serve (`servedSources`) */
+  served: readonly string[];
 }
 
 /** The problems found, in the order they are found. */
@@ -80,8 +98,10 @@ export class CheckDesignUseCase {
   readonly readDocument: ReadDocumentUseCase;
   readonly readChanges: ReadChangesUseCase;
   readonly readDecisions: ReadDecisionsUseCase;
+  readonly toolkit: ToolkitFiles;
+  readonly checker: TypeChecker;
 
-  constructor({ files, times, clock, listShapes, listDocuments, readDocument, readChanges, readDecisions }: CheckPorts) {
+  constructor({ files, times, clock, listShapes, listDocuments, readDocument, readChanges, readDecisions, toolkit, checker }: CheckPorts) {
     this.files = files;
     this.times = times;
     this.clock = clock;
@@ -90,6 +110,8 @@ export class CheckDesignUseCase {
     this.readDocument = readDocument;
     this.readChanges = readChanges;
     this.readDecisions = readDecisions;
+    this.toolkit = toolkit;
+    this.checker = checker;
   }
 
   /**
@@ -98,7 +120,8 @@ export class CheckDesignUseCase {
    * ui/DECISIONS.md, only those links and one error per file they hide are reported. A required file that is simply missing is an error:
    * without design.json nothing else is checked; without tokens.css (the token names of the themes are then not compared) or
    * DECISIONS.md the rest is. A design.json that is not JSON, or has no `pages` or `components`, stops the check with an
-   * error, as in 0.1.x.
+   * error, as in 0.1.x. A design with a TypeScript script also has its types checked: each type error is an error, and so is
+   * a checker that is missing or does not answer.
    */
   async execute({ designDir }: CheckInput): Promise<CheckResult> {
     const files = lenient(this.files);
@@ -118,23 +141,27 @@ export class CheckDesignUseCase {
     if (!present.has(LAYOUT.designFile)) return resultOf(found);
     const config = await readDesign(this.files);
     // the shared space first, then every space; a folder of the design in a space is under content/ui/<space>/
-    const run = { files, config, spaces: checkedSpaces(config) };
-    await this.#structureChecks(run, found);
+    const spaces = checkedSpaces(config);
+    const run = { files, config, spaces, scripts: await scriptsOf(files, config, spaces) };
+    const refused = await this.#structureChecks(run, found);
     const changes = await this.#contentChecks(run, found, designDir);
     await this.#configurationChecks(run, found);
     await this.#journalChecks(found, changes, present.has(uiPath(UI_LAYOUT.decisionsFile)));
+    found.errors.push(...(await this.#typeChecks(run, refused)));
     return resultOf(found);
   }
 
-  // spaces, folders, registration, spec: what design.json promises about the files
+  // spaces, folders, registration, spec: what design.json promises about the files; gives the scripts the server refuses
   async #structureChecks(run: Run, found: Collector) {
     const { files, config, spaces } = run;
     found.add(await spaceChecks(run));
     for (const [kind, entries] of [[UI_LAYOUT.pages, config.pages], [UI_LAYOUT.components, config.components]] satisfies DeclaredKind[]) found.errors.push(...(await folderChecks(run, kind, entries)));
     found.errors.push(...(await registrationChecks(run)));
-    found.add(await scriptChecks(run));
+    const scripts = await scriptChecks(run);
+    found.add(scripts);
     // spec.js and spec.css come from the toolkit (toolkit/spec/, served at /spec/); a space's own spec is optional
     found.errors.push(...specErrors(spaces, await existingOf(files, specProbes(spaces))));
+    return scripts.refused;
   }
 
   // what the pages, the components, the canvases and the documents hold; gives the changes of the journal
@@ -165,6 +192,21 @@ export class CheckDesignUseCase {
     const decisions = hasDecisions ? await this.readDecisions.execute() : [];
     found.errors.push(...journalErrors(changes, decisions));
     found.warnings.push(...journalWarnings(changes, decisions));
+  }
+
+  // a design with no script of its own to check never starts the checker, nor has toolkit/lib read
+  // a refused script stays in what is given (a file that imports it finds it); its own problems are left out
+  async #typeChecks({ files, scripts }: Run, refused: readonly string[]) {
+    const sources = typeCheckSources(scripts);
+    if (!sources.length) return [];
+    const design = await textsOf(files, sources);
+    const toolkit = await textsOf(this.toolkit, await filesWith(this.toolkit, [LAYOUT.toolkitLibrary], ['.js', '.d.ts']));
+    try {
+      return typeErrors(await this.checker.check({ design, toolkit }), new Set([...scripts.texts, ...refused]));
+    } catch (error) {
+      if (!(error instanceof DesignError)) throw error;
+      return [error.message];
+    }
   }
 
   async #screenshotChecks({ files, config }: Run, designDir: string) {
@@ -287,28 +329,43 @@ async function registrationChecks({ files, config, spaces }: Run) {
 }
 
 // a declaration (.d.ts) is no script of the design: the server never serves it
-const withoutDeclarations = (paths: string[]) => paths.filter((path) => !(path.endsWith('.ts') && isDeclaration(path)));
+const withoutDeclarations = (paths: readonly string[]) => paths.filter((path) => !(path.endsWith('.ts') && isDeclaration(path)));
 
-// the scripts of ui/: a .ts that the .js beside it hides, and one the server refuses because it is not UTF-8 (CR-80)
-async function scriptChecks({ files, config, spaces }: Run): Promise<Problems> {
-  const scripts = await filesWith(files, [uiPath()], ['.js', '.ts']);
-  // as shown: relative to ui/
-  const shown = (path: string) => path.slice(uiPath().length + 1);
-  // not read here: the typed texts the text checks read, a declaration, and a .ts its .js hides (never read by the server)
-  const there = new Set(scripts);
+async function scriptsOf(files: Reads, config: DesignConfig, spaces: SpaceRef[]): Promise<Scripts> {
+  const all = await filesWith(files, [uiPath()], ['.js', '.ts']);
   const texts = new Set<string>();
   for (const space of spaces) for (const path of await typedTextPaths(files, space.id, config.languages)) texts.add(path);
-  const served = withoutDeclarations(scripts).filter((file) => file.endsWith('.ts') && !texts.has(file) && !there.has(`${file.slice(0, -'.ts'.length)}.js`));
+  const hidden = hiddenSources(all);
+  return { all, hidden, texts, served: servedSources(all, hidden) };
+}
+
+// the scripts of ui/: a .ts that the .js beside it hides, and one the server refuses, not UTF-8 or too long (CR-80);
+// `refused`: the paths of those
+async function scriptChecks({ files, scripts: { all, texts, served } }: Run) {
+  // as shown: relative to ui/
+  const shown = (path: string) => path.slice(uiPath().length + 1);
   const errors: string[] = [];
-  for (const path of served) {
+  const refused: string[] = [];
+  const refuse = (path: string, error: string) => {
+    errors.push(error);
+    refused.push(path);
+  };
+  // the typed texts are read, decoded, by the text checks
+  for (const path of served.filter((file) => !texts.has(file))) {
     try {
-      await files.readToEdit(path);
+      const text = (await files.readToEdit(path)) ?? '';
+      if (text.length > MAX_SOURCE_LENGTH) refuse(path, tooLargeScriptError(shown(path)));
     } catch (error) {
       if (!isNotUtf8(error)) throw error;
-      errors.push(fileNotUtf8Error(shown(path)).message);
+      refuse(path, fileNotUtf8Error(shown(path)).message);
     }
   }
-  return { errors, warnings: shadowedScriptWarnings(scripts.map(shown)) };
+  return { errors, warnings: shadowedScriptWarnings(all.map(shown)), refused };
+}
+
+/** The texts of files that are there, by path. */
+async function textsOf(files: Pick<DesignFiles, 'read'>, paths: readonly string[]) {
+  return new Map(await Promise.all(paths.map(async (path) => [path, await readExisting(files, path)] as const)));
 }
 
 async function textChecks({ files, config, spaces }: Run) {

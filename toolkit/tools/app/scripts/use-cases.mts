@@ -1,9 +1,8 @@
 // The use case of a design's TypeScript scripts, which the server serves as .js: finds the source of an address, compiles it,
 // and answers a script that cannot be compiled with a module that shows why (core/scripts.mts). Nothing is written.
 import { MAX_SOURCE_LENGTH, errorModule, exportedNames, scriptSourcesOf } from '../../core/scripts.mjs';
-import { DesignError } from '../../core/errors.mjs';
+import { DesignError, sourceTooLargeError } from '../../core/errors.mjs';
 import { isNotUtf8 } from '../shared/files.mjs';
-import { sourceTooLargeError } from './errors.mjs';
 import type { DesignFiles } from '../ports.mjs';
 import type { ScriptCompiler } from './ports.mjs';
 

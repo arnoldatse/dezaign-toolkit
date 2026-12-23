@@ -6,35 +6,19 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMPILE_TIMEOUT, END_GRACE, TypeScriptCompiler, startTypeScript } from '../../dist/toolkit/tools/details/typescript/compiler.mjs';
+import { COMPILE_TIMEOUT, TypeScriptCompiler, startTypeScript } from '../../dist/toolkit/tools/details/typescript/compiler.mjs';
+import { END_GRACE } from '../../dist/toolkit/tools/details/typescript/session.mjs';
 import { composeServer } from '../../dist/toolkit/tools/details/composition.mjs';
 import { HttpPreviewServer } from '../../dist/toolkit/tools/details/http/preview-server.mjs';
 import { listen } from '../../dist/toolkit/tools/details/http/server.mjs';
 import { compilerContract } from '../app/helpers/compiler-contract.mjs';
+import { alive, running, watched } from './helpers/typescript-package.mjs';
 import { makeDesignCopy, send } from '../e2e/helpers/design-fixture.mjs';
 
 const TOOLKIT = fileURLToPath(new URL('../../dist/toolkit', import.meta.url));
 const SOURCE = { path: 'ui/a.ts', text: 'export const a: number = 1;\n' };
 const silent = async () => ({ transpile: () => new Promise(() => {}), close: async () => {} });
 const real = () => new TypeScriptCompiler({ cwd: TOOLKIT });
-
-/** The real package, with every API it makes and its program kept in `made`; `override`: methods put on those APIs. */
-async function watched(made, override = {}) {
-  const typescript = await import('typescript/async');
-  class Watched extends typescript.API {
-    constructor(options) {
-      super(options);
-      const api = Object.assign(this, override);
-      made.push({ api, options, get program() { return this.seen; } });
-      const connect = api.client.connect.bind(api.client);
-      api.client.connect = async () => {
-        await connect();
-        made.at(-1).seen ??= api.client.process;
-      };
-    }
-  }
-  return { ...typescript, API: Watched };
-}
 
 /** A program that ends when it is asked (`api.close`) or killed; an `error` with no listener is thrown, as by a child process. */
 function fakeProgram({ exitCode = null, signalCode = null } = {}) {
@@ -69,8 +53,6 @@ const standIn = (transpile, made = [], refusal = null, program = null) => async 
 /** A compiler that answers, and counts its closes. */
 const answering = (closes = []) => async () => ({ transpile: async () => ({ code: 'out', errors: [] }), close: async () => { closes.push('close'); } });
 
-const alive = (program) => program.exitCode === null && program.signalCode === null;
-const running = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
 const timers = () => process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
 const later = () => new Promise((done) => setImmediate(done));
 
@@ -95,7 +77,7 @@ describe('the typescript compiler', () => {
       const results = await Promise.all(Array.from({ length: 20 }, (_, at) => compiler.compile({ path: `ui/${at}.ts`, text: `export const n${at}: number = ${at};\n` })));
       assert.deepEqual(results.map(({ code }) => code), Array.from({ length: 20 }, (_, at) => `export const n${at} = ${at};\n`));
       assert.equal(made.length, 1);
-      assert.deepEqual(made[0].options, { cwd: TOOLKIT });
+      assert.deepEqual(made[0].options, { cwd: TOOLKIT, useCaseSensitiveFileNames: true });
       assert.equal(alive(made[0].program), true);
     } finally {
       await compiler.close();
@@ -316,13 +298,16 @@ describe('the typescript compiler', () => {
         return true;
       });
     }
-    assert.deepEqual(made, [{ cwd: TOOLKIT }, { cwd: TOOLKIT }]);
+    assert.deepEqual(made, [{ cwd: TOOLKIT, useCaseSensitiveFileNames: true }, { cwd: TOOLKIT, useCaseSensitiveFileNames: true }]);
     await compiler.close();
   });
 
   test('a package whose program is not where it was fails, it is not taken for a program', async () => {
-    const load = async () => ({ API: class { client = {}; close() {} } });
+    let closes = 0;
+    const load = async () => ({ API: class { client = {}; async close() { closes += 1; } } });
     await assert.rejects(startTypeScript(TOOLKIT, load), { message: 'typescript: the program of the API is not where it was (client.process)' });
+    // what was started is asked to end
+    assert.equal(closes, 1);
   });
 
   test('errors are the diagnostics of the error category, on line 1 when they have no position; the options are those of a module', async () => {

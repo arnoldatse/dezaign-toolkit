@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CompileScriptUseCase } from '../../dist/toolkit/tools/app/scripts/use-cases.mjs';
-import { compilerMissingError, compilerSilentError, sourceTooLargeError } from '../../dist/toolkit/tools/app/scripts/errors.mjs';
+import { compilerMissingError, compilerSilentError } from '../../dist/toolkit/tools/app/scripts/errors.mjs';
 import { errorModule } from '../../dist/toolkit/tools/core/scripts.mjs';
 import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mjs';
@@ -85,7 +85,6 @@ test('a source longer than 5 000 000 characters is not sent to the compiler: the
   const over = setup({ [SOURCE]: `${at}x` });
   assert.equal(await over.run(), errorModule([{ path: SOURCE, line: 1, message: 'The source is longer than 5 000 000 characters: it is not compiled' }], ['a']));
   assert.deepEqual(over.compiler.compiled, []);
-  assert.equal(sourceTooLargeError().code, 'source-too-large');
 });
 
 test('the cause of a compiler error is never in the module served', async () => {

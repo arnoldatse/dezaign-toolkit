@@ -2,7 +2,7 @@
 // module exports, and the module served for a source that does not compile (run here against a minimal document).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { errorModule, exportedNames, scriptSourcesOf } from '../../dist/toolkit/tools/core/scripts.mjs';
+import { errorModule, exportedNames, hiddenSources, scriptSourcesOf, servedSources } from '../../dist/toolkit/tools/core/scripts.mjs';
 
 test('a .js address is answered by the .ts of the UI design, then by the one of the design', () => {
   assert.deepEqual(scriptSourcesOf('/components/button/button.js'), ['ui/components/button/button.ts', 'components/button/button.ts']);
@@ -156,4 +156,15 @@ test('at most 20 problems are shown, then how many more there are', async () => 
 test('the names found in a source that does not compile make a module that parses', async () => {
   const { module } = await run(errorModule([{ path: 'f.ts', line: 1, message: 'broken' }], exportedNames("export { a b, c as 'd-e', f };\nexport const g = (;")));
   assert.deepEqual(Object.keys(module), ['f', 'g']);
+});
+
+test('a .ts is hidden by the .js of the same folder, a declaration never, whatever folder the paths start from', () => {
+  const paths = ['a.ts', 'b.ts', 'b.js', 'x.d.ts', 'x.d.js', 'one/c.ts', 'two/c.js', 'two/d.js', 'two/d.ts'];
+  assert.deepEqual([...hiddenSources(paths)], ['b.ts', 'two/d.ts']);
+  assert.deepEqual([...hiddenSources(paths.map((path) => `ui/${path}`))], ['ui/b.ts', 'ui/two/d.ts']);
+  assert.deepEqual([...hiddenSources([])], []);
+});
+
+test('the sources served are the .ts that are no declaration and that no .js hides, in the order given', () => {
+  assert.deepEqual(servedSources(['z.ts', 'b.ts', 'b.js', 'x.d.ts', 'a.js', 'a.css', 'a/c.ts']), ['z.ts', 'a/c.ts']);
 });

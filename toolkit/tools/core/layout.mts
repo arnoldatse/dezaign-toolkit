@@ -69,9 +69,17 @@ export const LAYOUT = Object.freeze({
   architectureDocs: `${ARCHITECTURE}/docs`,
   /** The shapes of the toolkit itself, the base ones (a folder of the toolkit, not of the design). */
   baseShapes: 'shapes',
+  /** What a design imports as /lib/… (a folder of the toolkit, not of the design). */
+  toolkitLibrary: 'lib',
   /** What the delivery keeps (the last state sent or pulled, per part): never delivered itself. */
   delivery: '.delivery',
 });
+
+/**
+ * The folders of the design a script of its own is looked up in, in order, after the toolkit's own files: by the server (which
+ * serves it) and by the compiler of its TypeScript. The type checker reads the first only, the UI design.
+ */
+export const DESIGN_BASES = Object.freeze([LAYOUT.ui, ''] as const);
 
 /** Where the pictures of each kind of target go, from the design folder (the kind is the first word of a `shoot` target). */
 export const SHOT_FOLDERS = Object.freeze({

@@ -7,8 +7,13 @@ export interface CheckCommandInput extends DesignWiring {
 }
 
 export async function runCheck({ content, toolkit, designDir, output }: CheckCommandInput): Promise<0 | 1> {
-  const { checkDesign, output: said } = await composeDesign({ content, toolkit, output });
-  const { lines, exitCode } = await checkDesign.execute({ designDir });
-  lines.forEach((line) => said.write(line));
-  return exitCode;
+  const { checkDesign, closeChecker, output: said } = await composeDesign({ content, toolkit, output });
+  try {
+    const { lines, exitCode } = await checkDesign.execute({ designDir });
+    lines.forEach((line) => said.write(line));
+    return exitCode;
+  } finally {
+    // a type checker left running would keep the command from ending
+    await closeChecker();
+  }
 }
