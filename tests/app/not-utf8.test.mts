@@ -16,21 +16,24 @@ import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/mem
 import { MemoryFileTimes } from './helpers/memory-file-times.mts';
 import { packageFiles, world } from './helpers/setup-world.mts';
 import { refusedLater, refusedNotJson } from './helpers/refused.mts';
+import type { MemoryProjectFiles } from './helpers/memory-project-files.mts';
+import type { CommentsFile } from '../../dist/toolkit/tools/core/comments.mjs';
+import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
 
 const clock = new FixedClock();
-const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 /** The text in Latin-1: its "é" is one byte that is not UTF-8. */
-const latin1 = (text) => new Uint8Array(Buffer.from(text, 'latin1'));
-const notUtf8 = (path) => ['file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path }];
+const latin1 = (text: string) => new Uint8Array(Buffer.from(text, 'latin1'));
+const notUtf8 = (path: string): [string, string, { path: string }] => ['file-not-utf8', `${path} is not UTF-8 text: save it as UTF-8 first`, { path }];
 
 // every file (bytes and texts as they are) and folder of a fake, in order
-const snapshot = (files) => ({ files: [...files.files], folders: [...files.folders].sort() });
+const snapshot = (files: MemoryDesignFiles | MemoryProjectFiles) => ({ files: [...files.files], folders: [...files.folders].sort() });
 
 /** `action` on the design `fixture` with `path` in Latin-1 is refused, and nothing changes; in UTF-8 it succeeds. */
-async function refusedUntouched(fixture, path, action) {
+async function refusedUntouched(fixture: Record<string, string>, path: string, action: (files: MemoryDesignFiles) => unknown) {
   const good = new MemoryDesignFiles(fixture);
   await action(good);
-  const bad = new MemoryDesignFiles({ ...fixture, [path]: latin1(fixture[path]) });
+  const bad = new MemoryDesignFiles({ ...fixture, [path]: latin1(fixture[path]!) }); // `!`: every test names a file of its fixture
   const before = snapshot(bad);
   await refusedLater(() => action(bad), ...notUtf8(path));
   assert.deepEqual(snapshot(bad), before);
@@ -40,7 +43,7 @@ async function refusedUntouched(fixture, path, action) {
 const toolkit = () => new MemoryToolkitFiles({ 'shapes/rect.svg': '<svg viewBox="0 0 160 80"><rect/></svg>' });
 
 /** The use cases wired on a design, with the real relink use cases. */
-function setup(files) {
+function setup(files: MemoryDesignFiles) {
   const relinkEmbeds = new RelinkEmbedsUseCase({ files });
   const relinkPages = new RelinkPagesUseCase({ files });
   const fixEmbedPaths = new FixEmbedPathsUseCase({ files });
@@ -82,6 +85,11 @@ function setup(files) {
   };
 }
 
+// `as string` below: a file the use case wrote is a text in the fake, which also holds the bytes of the fixtures.
+// A `!` on a text of a project: the test or the use case has just written the file, and a missing one fails the test.
+type Wired = ReturnType<typeof setup>;
+type Action = (use: Wired) => Promise<unknown>;
+
 // -- design.json
 
 const DESIGN = {
@@ -117,7 +125,7 @@ const DESIGN_WRITERS = {
   'move of a page into a folder': (use) => use.moveItem.execute({ area: 'pages', id: 'home', to: 'spare' }),
   'theme creation': (use) => use.createTheme.execute({ id: 'night' }),
   'application theme': (use) => use.setApplicationTheme.execute({ id: 'dark' }),
-};
+} satisfies Record<string, Action>;
 
 for (const [name, action] of Object.entries(DESIGN_WRITERS)) {
   test(`${name}: a design.json that is not UTF-8 is refused before anything changes`, async () => {
@@ -156,7 +164,7 @@ const COMMENT_EDITS = {
   edit: (use) => use.editComment.execute({ id: 'C-001', body: 'y' }),
   delete: (use) => use.deleteComment.execute({ id: 'C-001' }),
   'deletion of the old done ones': (use) => use.deleteOldDone.execute(),
-};
+} satisfies Record<string, Action>;
 
 for (const [name, action] of Object.entries(COMMENT_EDITS)) {
   test(`comment ${name}: a comments.json that is not UTF-8 is refused before it is written`, async () => {
@@ -192,7 +200,7 @@ const TEXT_FIXTURE = {
   'ui/web/i18n/en.json': '{"login.title":"Entrée"}\n',
   'ui/i18n/en.json': '{"home.title":"Été"}\n',
 };
-const movePage = (files) => setup(files).moveSpaceEntry.execute({ kind: 'pages', id: 'login', from: 'web' });
+const movePage = (files: MemoryDesignFiles) => setup(files).moveSpaceEntry.execute({ kind: 'pages', id: 'login', from: 'web' });
 
 test('a text set in a JSON file that is not UTF-8 is refused', async () => {
   await refusedUntouched(TEXT_FIXTURE, 'ui/i18n/en.json', (files) => setup(files).setText.execute({ lang: 'en', key: 'home.title', value: 'Home' }));
@@ -205,7 +213,7 @@ test('a page move whose source texts, then whose target texts, are not UTF-8 is 
 
 // -- the documents
 
-const link = (path, kind, id) => `![A](${path} "dezaign:${kind}/${id}")`;
+const link = (path: string, kind: string, id: string) => `![A](${path} "dezaign:${kind}/${id}")`;
 const WIREFRAME_LINK = link('../ui/wireframes/a.svg', 'wireframe', 'a');
 
 test('a save over a document that is not UTF-8 is refused: the editor was given damaged text', async () => {
@@ -263,13 +271,13 @@ test('the writes planned for a moved document are not made where no file is (a r
 
 // -- wireframes and diagrams
 
-const CANVASES = [
+const CANVASES: { kind: string; link: string; folder: string; Move: 'moveWireframe' | 'moveDiagram'; Save: 'saveWireframe' | 'saveDiagram'; Redraw: 'redrawWireframes' | 'redrawDiagrams' }[] = [
   { kind: 'wireframes', link: 'wireframe', folder: 'ui/wireframes', Move: 'moveWireframe', Save: 'saveWireframe', Redraw: 'redrawWireframes' },
   { kind: 'diagrams', link: 'diagram', folder: 'architecture/diagrams', Move: 'moveDiagram', Save: 'saveDiagram', Redraw: 'redrawDiagrams' },
 ];
 
 for (const { kind, link: canvas, folder, Move, Save, Redraw } of CANVASES) {
-  const item = (id) => `{"id":"${id}","title":"Été"}`;
+  const item = (id: string) => `{"id":"${id}","title":"Été"}`;
   const fixture = { [`${folder}/old/a.json`]: item('old/a'), [`${folder}/old/b.json`]: item('old/b'), [`${folder}/old/a.svg`]: 'stale' };
   const bad = `${folder}/old/b.json`;
 
@@ -341,7 +349,7 @@ test('the folders of the pages, the review of the comments and their preview, th
   const design = new MemoryDesignFiles({ 'design.json': latin1(json(DESIGN)) });
   assert.deepEqual(await new ListFoldersUseCase({ files: design }).execute({ area: 'pages' }), ['main', 'spare']);
   const comments = new MemoryDesignFiles({ 'comments.json': latin1(COMMENTS) });
-  const steps = [];
+  const steps: (string[] | string)[] = [];
   for await (const step of new ReviewCommentsUseCase({ files: comments, clock }).execute({ which: 'all' })) steps.push(step.comments?.map((comment) => comment.body) ?? typeof step.advice);
   assert.deepEqual(steps, [['\uFFFDt\uFFFD'], 'string']);
   assert.deepEqual((await new PreviewOldDoneCommentsUseCase({ files: comments, clock }).execute()).map((comment) => comment.id), []);
@@ -381,7 +389,7 @@ test('a wireframe that is not valid and a diagram with an unknown shape, over fi
 // -- what changed between the plan and the write is kept
 
 /** `files` with `change` made just before the first move (another program writing meanwhile). */
-function changedAtMove(files, change) {
+function changedAtMove(files: MemoryDesignFiles, change: () => unknown) {
   const move = files.move.bind(files);
   let done = false;
   files.move = async (from, to) => {
@@ -404,7 +412,7 @@ const followFixture = () => ({
 for (const [name, run, page, ref] of [
   ['space rename', (use) => use.renameSpace.execute({ id: 'web', to: 'site' }), '/site/pages/about/', 'site/about'],
   ['page move', (use) => use.moveSpaceEntry.execute({ kind: 'pages', id: 'about', from: 'web' }), '/pages/about/', 'about'],
-]) {
+] satisfies [string, Action, string, string][]) {
   test(`${name}: a comment and a document line added during the move are kept`, async () => {
     const files = new MemoryDesignFiles(followFixture());
     changedAtMove(files, () => {
@@ -412,8 +420,8 @@ for (const [name, run, page, ref] of [
       files.files.set('documents/a.md', `${PAGE_LINK}\nadded\n`);
     });
     await run(setup(files));
-    assert.deepEqual(JSON.parse(files.files.get('comments.json')).comments.map((comment) => [comment.id, comment.page]), [['C-001', page], ['C-002', page]]);
-    assert.equal(files.files.get('documents/a.md').endsWith(`"dezaign:page/${ref}")\nadded\n`), true);
+    assert.deepEqual((JSON.parse(files.files.get('comments.json') as string) as Required<CommentsFile>).comments.map((comment) => [comment.id, comment.page]), [['C-001', page], ['C-002', page]]);
+    assert.equal((files.files.get('documents/a.md') as string).endsWith(`"dezaign:page/${ref}")\nadded\n`), true);
   });
 }
 
@@ -437,11 +445,11 @@ test('a document moved, alone or with its folder, or following a canvas, keeps t
   for (const [run, path, target] of [
     [(use) => use.moveDocument.execute({ from: 'documents/old/a.md', to: 'documents/a.md' }), 'documents/old/a.md', 'documents/a.md'],
     [(use) => use.renameFolder.execute({ area: 'documents', path: 'old', to: 'new/deep' }), 'documents/old/a.md', 'documents/new/deep/a.md'],
-  ]) {
+  ] satisfies [Action, string, string][]) {
     const files = new MemoryDesignFiles({ [path]: text });
     changedAtMove(files, () => files.files.set(path, `${text}added\n`));
     await run(setup(files));
-    assert.equal(files.files.get(target).endsWith('added\n'), true);
+    assert.equal((files.files.get(target) as string).endsWith('added\n'), true);
   }
   const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': '{"id":"a"}', 'documents/a.md': `${link('../ui/wireframes/a.svg', 'wireframe', 'a')}\n` });
   changedAtMove(files, () => files.files.set('documents/a.md', `${link('../ui/wireframes/a.svg', 'wireframe', 'a')}\nadded\n`));
@@ -450,7 +458,7 @@ test('a document moved, alone or with its folder, or following a canvas, keeps t
 });
 
 test('a wireframe and a diagram saved while the documents are read for their move keep that save', async () => {
-  for (const [Move, folder] of [['moveWireframe', 'ui/wireframes'], ['moveDiagram', 'architecture/diagrams']]) {
+  for (const [Move, folder] of [['moveWireframe', 'ui/wireframes'], ['moveDiagram', 'architecture/diagrams']] satisfies ['moveWireframe' | 'moveDiagram', string][]) {
     const files = new MemoryDesignFiles({ [`${folder}/a.json`]: '{"id":"a","title":"Old"}', 'documents/a.md': 'x\n' });
     const read = files.readToEdit.bind(files);
     files.readToEdit = async (path) => {
@@ -458,12 +466,12 @@ test('a wireframe and a diagram saved while the documents are read for their mov
       return read(path);
     };
     await setup(files)[Move].execute({ from: 'a', to: 'b' });
-    assert.equal(JSON.parse(files.files.get(`${folder}/b.json`)).title, 'New');
+    assert.equal((JSON.parse(files.files.get(`${folder}/b.json`) as string) as { title: string }).title, 'New');
   }
 });
 
 test('the design.json and the texts changed while the documents are read are kept by a space rename and a page move', async () => {
-  for (const run of [(use) => use.renameSpace.execute({ id: 'web', to: 'site' }), (use) => use.moveSpaceEntry.execute({ kind: 'pages', id: 'about', from: 'web' })]) {
+  for (const run of [(use) => use.renameSpace.execute({ id: 'web', to: 'site' }), (use) => use.moveSpaceEntry.execute({ kind: 'pages', id: 'about', from: 'web' })] satisfies Action[]) {
     const files = new MemoryDesignFiles({ ...followFixture(), 'ui/web/i18n/en.json': '{"about.title":"Old"}\n' });
     const read = files.readToEdit.bind(files);
     files.readToEdit = async (path) => {
@@ -474,14 +482,14 @@ test('the design.json and the texts changed while the documents are read are kep
       return read(path);
     };
     await run(setup(files));
-    assert.equal(JSON.parse(files.files.get('design.json')).name, 'Changed');
+    assert.equal((JSON.parse(files.files.get('design.json') as string) as DesignConfig).name, 'Changed');
     const texts = files.files.get('ui/i18n/en.json') ?? files.files.get('ui/site/i18n/en.json');
-    assert.equal(JSON.parse(texts)['about.title'], 'New');
+    assert.equal((JSON.parse(texts as string) as Record<string, string>)['about.title'], 'New');
   }
 });
 
 test('an image redrawn after its wireframe or diagram was saved during the redraw shows that save', async () => {
-  for (const [Redraw, folder] of [['redrawWireframes', 'ui/wireframes'], ['redrawDiagrams', 'architecture/diagrams']]) {
+  for (const [Redraw, folder] of [['redrawWireframes', 'ui/wireframes'], ['redrawDiagrams', 'architecture/diagrams']] satisfies ['redrawWireframes' | 'redrawDiagrams', string][]) {
     const files = new MemoryDesignFiles({ [`${folder}/a.json`]: '{"id":"a","title":"A"}', [`${folder}/b.json`]: '{"id":"b","title":"Old"}' });
     const write = files.write.bind(files);
     files.write = async (path, text) => {
@@ -489,16 +497,16 @@ test('an image redrawn after its wireframe or diagram was saved during the redra
       return write(path, text);
     };
     assert.equal(await setup(files)[Redraw].execute(), 2);
-    assert.equal(files.files.get(`${folder}/b.svg`).includes('Fresh'), true);
+    assert.equal((files.files.get(`${folder}/b.svg`) as string).includes('Fresh'), true);
   }
 });
 
 // -- a damaged text sent back by a screen that was given the file before it was saved as UTF-8
 
-const damaged = (path) => ['text-damaged', `The new text for ${path} holds damaged characters (U+FFFD) and the saved one does not: reload the page, then make your changes again`, { path }];
+const damaged = (path: string): [string, string, { path: string }] => ['text-damaged', `The new text for ${path} holds damaged characters (U+FFFD) and the saved one does not: reload the page, then make your changes again`, { path }];
 const BAD = '\uFFFDt\uFFFD';
 
-const SENT_BACK = [
+const SENT_BACK: [string, string, string, Action][] = [
   ['document save', 'documents/a.md', 'Été\n', (use) => use.writeDocument.execute({ path: 'documents/a.md', text: `${BAD}\nedit\n` })],
   ['wireframe save', 'ui/wireframes/a.json', '{"id":"a","title":"Été"}', (use) => use.saveWireframe.execute({ id: 'a', title: BAD })],
   ['diagram save', 'architecture/diagrams/a.json', '{"id":"a","title":"Été"}', (use) => use.saveDiagram.execute({ id: 'a', title: BAD })],
@@ -547,13 +555,13 @@ test('a new document, wireframe, diagram and text that hold U+FFFD are saved: no
 // -- setup: init and adopt
 
 const NOTE_AND_IGNORE = ['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md'];
-const textOf = (file) => (file.endsWith('package.json') ? '{"name":"Été"}\n' : '# Été\n');
+const textOf = (file: string) => (file.endsWith('package.json') ? '{"name":"Été"}\n' : '# Été\n');
 const CLONE = {
   'design/toolkit/lib/runtime.js': '',
   'design/content/design.json': '{"name":"Mine"}\n',
   'design/content/comments.json': '{"comments":[]}\n',
 };
-const INSTALLS = [
+const INSTALLS: { name: string; Use: typeof InitUseCase | typeof AdoptUseCase; flag: string; project: Record<string, string>; files: string[] }[] = [
   { name: 'init --root', Use: InitUseCase, flag: '--root', project: {}, files: ['package.json', ...NOTE_AND_IGNORE] },
   { name: 'init --inside', Use: InitUseCase, flag: '--inside', project: {}, files: ['package.json', ...NOTE_AND_IGNORE] },
   { name: 'adopt --root', Use: AdoptUseCase, flag: '--root', project: CLONE, files: ['package.json', ...NOTE_AND_IGNORE] },
@@ -562,7 +570,7 @@ const INSTALLS = [
 
 for (const { name, Use, flag, project, files } of INSTALLS) {
   test(`${name}: a file it would rewrite or copy that is not UTF-8 is refused before anything is copied, moved or written`, async () => {
-    const run = (w) => new Use(w).execute({ args: ['--yes', '--no-install', flag] });
+    const run = (w: ReturnType<typeof world>) => new Use(w).execute({ args: ['--yes', '--no-install', flag] });
     for (const file of files) {
       await run(world({ project: { ...project, [file]: textOf(file) } }));
       const w = world({ project: { ...project, [file]: latin1(textOf(file)) } });
@@ -583,13 +591,13 @@ test('adopt --dry-run does not announce a package.json that is not UTF-8: nothin
 test('.gitignore and AGENTS.md keep their byte order mark', async () => {
   const w = world({ project: { '.gitignore': '\uFEFFdist\n', 'AGENTS.md': '\uFEFF# Été\n' } });
   await new InitUseCase(w).execute({ args: ['--yes', '--no-install', '--root'] });
-  assert.equal(w.project.text('.gitignore').slice(0, 6), '\uFEFFdist\n');
-  assert.equal(w.project.text('AGENTS.md').slice(0, 5), '\uFEFF# Ét');
+  assert.equal(w.project.text('.gitignore')!.slice(0, 6), '\uFEFFdist\n');
+  assert.equal(w.project.text('AGENTS.md')!.slice(0, 5), '\uFEFF# Ét');
 });
 
 test('a review agent of the package that is not UTF-8 is refused before anything is written, by skills, init and adopt', async () => {
   const agent = '.agents/agents/design-guardian.md';
-  for (const [Use, project, args] of [[InstallSkillsUseCase, {}, []], [InitUseCase, {}, ['--yes', '--no-install']], [AdoptUseCase, CLONE, ['--yes', '--no-install', '--inside']]]) {
+  for (const [Use, project, args] of [[InstallSkillsUseCase, {}, []], [InitUseCase, {}, ['--yes', '--no-install']], [AdoptUseCase, CLONE, ['--yes', '--no-install', '--inside']]] satisfies [typeof InstallSkillsUseCase | typeof InitUseCase | typeof AdoptUseCase, Record<string, string>, string[]][]) {
     const w = world({ project, package: { ...packageFiles(), [agent]: latin1('é') } });
     const before = snapshot(w.project);
     await refusedLater(() => new Use(w).execute({ args }), ...notUtf8(agent));
@@ -600,7 +608,7 @@ test('a review agent of the package that is not UTF-8 is refused before anything
 test('a git owner name that is damaged is not copied into design.json: the owner of the example stays', async () => {
   const w = world({ owner: 'Ats\uFFFD', package: { ...packageFiles(), 'content/design.json': '{"owner":"Example","pages":[],"components":[],"languages":["en"]}\n' } });
   await new InitUseCase(w).execute({ args: ['--yes', '--no-install', '--root'] });
-  assert.equal(JSON.parse(w.project.text('design/design.json')).owner, 'Example');
+  assert.equal((JSON.parse(w.project.text('design/design.json')!) as DesignConfig).owner, 'Example');
 });
 
 test('a comments.json that is not JSON any more after the move is left as it is, the documents are rewritten, then it is refused', async () => {

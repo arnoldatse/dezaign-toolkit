@@ -11,18 +11,19 @@ import { fileMissingError } from '../../dist/toolkit/tools/core/errors.mjs';
 import { MemoryDesignFiles } from './helpers/memory-design-files.mts';
 import { LinkedDesignFiles } from './helpers/linked-design-files.mts';
 import { refusedLater } from './helpers/refused.mts';
+import type { RelinkPages } from '../../dist/toolkit/tools/app/spaces/use-cases.mjs';
 
-const keys = (...names) => `export const StringKeys = {
+const keys = (...names: string[]) => `export const StringKeys = {
 ${names.map((name) => `  '${name}': '${name}',\n`).join('')}} as const;
 export type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];
 export type StringsType = Record<StringKeys, string>;
 `;
-const texts = (lang, entries) => `import type { StringsType } from './keys.js';
+const texts = (lang: string, entries: Record<string, string>) => `import type { StringsType } from './keys.js';
 const ${lang}: StringsType = {
 ${Object.entries(entries).map(([key, value]) => `  '${key}': '${value}',\n`).join('')}};
 export default ${lang};
 `;
-const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const DESIGN = json({
   languages: ['en', 'fr'],
   defaultLanguage: 'en',
@@ -30,12 +31,12 @@ const DESIGN = json({
   pages: [{ id: 'login', space: 'client' }],
   components: [],
 });
-const pathsOf = (files) => [...files.files.keys()].sort();
-const contentsOf = (files) => Object.fromEntries([...files.files.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
+const pathsOf = (files: MemoryDesignFiles) => [...files.files.keys()].sort();
+const contentsOf = (files: MemoryDesignFiles) => Object.fromEntries([...files.files.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
 const NOT_UTF8 = new Uint8Array([0x7b, 0x22, 0xe9, 0x22, 0x3a, 0x31, 0x7d]);
-const notUtf8 = (path) => `${path} is not UTF-8 text: save it as UTF-8 first`;
+const notUtf8 = (path: string) => `${path} is not UTF-8 text: save it as UTF-8 first`;
 
-const typedDesign = (extra = {}) => new MemoryDesignFiles({
+const typedDesign = (extra: Record<string, string | Uint8Array> = {}) => new MemoryDesignFiles({
   'design.json': DESIGN,
   'ui/i18n/keys.ts': keys('home.a', 'home.title'),
   'ui/i18n/en.ts': texts('en', { 'home.a': 'A', 'home.title': 'Home' }),
@@ -113,7 +114,7 @@ test('a space named with an id out of the usual form is served when it was conve
   for (const space of ['../ui/client', 'a\\b']) assert.deepEqual(await read.execute({ space, lang: 'en' }), { typed: false });
 });
 
-const malformed = [['ui/i18n/en.ts', 'nope'], ['ui/i18n/keys.ts', 'nope']];
+const malformed: [string, string][] = [['ui/i18n/en.ts', 'nope'], ['ui/i18n/keys.ts', 'nope']];
 for (const [path, text] of malformed) {
   test(`a malformed ${path} is refused by the Edit mode with its line, and nothing is written`, async () => {
     const files = typedDesign({ [path]: text });
@@ -166,7 +167,7 @@ test('the check is given the texts of a typed space, with keys.ts and the .json 
 });
 
 /** The write of a path fails; with `first`, after the file is made, as a disk that fills up. */
-function failAfterWrite(files, failing, first = true) {
+function failAfterWrite(files: MemoryDesignFiles, failing: string, first = true) {
   const write = files.write.bind(files);
   files.write = async (path, text) => {
     if (path !== failing) return write(path, text);
@@ -177,8 +178,8 @@ function failAfterWrite(files, failing, first = true) {
 
 // -- moving
 
-const relinkPages = { plan: async () => [], execute: async () => {} };
-const move = (files, to) => new MoveSpaceEntryUseCase({ files, relinkPages }).execute({ kind: 'pages', id: 'login', from: 'client', to });
+const relinkPages: RelinkPages = { plan: async () => [], execute: async () => {} };
+const move = (files: MemoryDesignFiles, to: string) => new MoveSpaceEntryUseCase({ files, relinkPages }).execute({ kind: 'pages', id: 'login', from: 'client', to });
 const source = {
   'ui/client/pages/login/index.html': '<p>login</p>',
   'ui/client/i18n/keys.ts': keys('client.x', 'login.help', 'login.title'),
@@ -234,7 +235,7 @@ test('into a typed space: a missing language file is made, the keys in one sorte
     'ui/shop/i18n/en.ts': `// mine\r\n${texts('en', {}).replaceAll('\n', '\r\n')}`,
   });
   await move(files, 'shop');
-  const crlf = (text) => text.replaceAll('\n', '\r\n');
+  const crlf = (text: string) => text.replaceAll('\n', '\r\n');
   assert.equal(files.files.get('ui/shop/i18n/keys.ts'), crlf(keys('login.a', 'login.z')));
   assert.equal(files.files.get('ui/shop/i18n/en.ts'), crlf(`// mine\n${texts('en', { 'login.a': 'A', 'login.z': 'Z' })}`));
   assert.equal(files.files.get('ui/shop/i18n/fr.ts'), crlf(texts('fr', { 'login.a': 'Ah', 'login.z': 'Zed' })));
@@ -254,7 +255,7 @@ test('a page without texts moves between two formats: only design.json is writte
   assert.deepEqual(files.writes, ['design.json']);
 });
 
-const refusedMoves = [
+const refusedMoves: [name: string, extra: Record<string, string | Uint8Array>, code: string, message: string, params: Record<string, unknown>, from?: Record<string, string>][] = [
   ['two formats', { 'ui/shop/i18n/en.json': '{}' }, 'text-format-mixed', 'The texts of client and of shop are not in the same format (JSON and typed): convert the JSON one first with the migrate command', { from: 'client', to: 'shop' }],
   ['a file in the way', { 'ui/shop/i18n/fr.ts': 'mine' }, 'text-file-taken', 'ui/shop/i18n/fr.ts is there already and is not what would be written: move or delete it', { path: 'ui/shop/i18n/fr.ts' }],
   ['a damaged target', { 'ui/shop/i18n/keys.ts': 'nope' }, 'text-file', 'ui/shop/i18n/keys.ts cannot be read: it does not have the form of a text file (line 1)', { path: 'ui/shop/i18n/keys.ts', line: 1, problem: 'form' }],
@@ -278,7 +279,7 @@ for (const [name, extra, code, message, params, from = source] of refusedMoves) 
   });
 }
 
-const failedWrites = [
+const failedWrites: [string, Record<string, string>, string][] = [
   ['a space that becomes typed', {}, 'ui/shop/i18n/keys.ts'],
   ['a typed space', { 'ui/shop/i18n/keys.ts': keys(), 'ui/shop/i18n/en.ts': texts('en', {}), 'ui/shop/i18n/fr.ts': texts('fr', {}) }, 'ui/shop/i18n/keys.ts'],
   ['a JSON space', { 'ui/shop/i18n/en.json': '{}', 'ui/shop/i18n/fr.json': '{}' }, 'ui/shop/i18n/fr.json'],
@@ -305,8 +306,8 @@ test('a removal that fails too does not hide the error of the write', async () =
   await assert.rejects(move(files, 'shop'), { message: 'disk full' });
 });
 
-const linkTaken = (path) => ['text-file-taken', `${path} is there already and is not what would be written: move or delete it`, { path }];
-const links = [
+const linkTaken = (path: string): [string, string, { path: string }] => ['text-file-taken', `${path} is there already and is not what would be written: move or delete it`, { path }];
+const links: [string, string[], string[], string][] = [
   ['a broken link for a language', ['ui/shop/i18n/en.ts'], [], 'ui/shop/i18n/en.ts'],
   ['a broken link for keys.ts', ['ui/shop/i18n/keys.ts'], [], 'ui/shop/i18n/keys.ts'],
   ['a link to a folder', [], ['ui/shop/i18n/fr.ts'], 'ui/shop/i18n/fr.ts'],
@@ -329,7 +330,7 @@ test('a move into a typed space onto a link for a missing language is refused', 
 // -- migrate
 
 const ENGLISH_FRENCH = json({ languages: ['en', 'fr'], defaultLanguage: 'en' });
-const jsonDesign = (extra = {}) => new MemoryDesignFiles({
+const jsonDesign = (extra: Record<string, string | Uint8Array> = {}) => new MemoryDesignFiles({
   'design.json': ENGLISH_FRENCH,
   'i18n/en.json': '{"home.title":"Home"}',
   'i18n/fr.json': '{"home.title":"Accueil"}',
@@ -338,7 +339,7 @@ const jsonDesign = (extra = {}) => new MemoryDesignFiles({
 const jsonTexts = { 'design.json': ENGLISH_FRENCH, 'ui/i18n/en.json': '{"home.title":"Home"}', 'ui/i18n/fr.json': '{"home.title":"Accueil"}' };
 const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
 const CONVERTED = ['ui/i18n/en.json', 'ui/i18n/fr.json'];
-const migrate = (files, dryRun = false) => new MigrateDesignUseCase({ files }).execute({ dryRun });
+const migrate = (files: MemoryDesignFiles, dryRun = false) => new MigrateDesignUseCase({ files }).execute({ dryRun });
 const TYPED_PATHS = ['design.json', 'ui/i18n/en.ts', 'ui/i18n/fr.ts', 'ui/i18n/keys.ts'];
 
 test('migrate converts the texts, read where they are before the move; a second run changes nothing', async () => {
@@ -357,7 +358,7 @@ test('migrate converts the texts, read where they are before the move; a second 
   assert.deepEqual(contentsOf(files), after);
 });
 
-const refusals = [
+const refusals: [string, Record<string, string | Uint8Array>, string[]][] = [
   ['a text file that is not UTF-8', { 'i18n/fr.json': NOT_UTF8 }, [notUtf8('ui/i18n/fr.json')]],
   ['a text that is not JSON', { 'i18n/fr.json': '{' }, ['ui/i18n/fr.json: not valid JSON']],
   ['languages that are not a list', { 'design.json': '{"languages":"en"}' }, ['design.json: "languages" is not a list']],
@@ -379,7 +380,7 @@ for (const [name, extra, problems] of refusals) {
 }
 
 test('a design.json that cannot be read says nothing when no space has JSON texts to convert', async () => {
-  const designs = [
+  const designs: Record<string, string>[] = [
     { 'design.json': '{ bad', 'pages/a.md': 'a' },
     { 'design.json': 'null', 'ui/i18n/keys.ts': keys(), 'ui/i18n/en.json': '{}' },
     { 'pages/a.md': 'a' },
@@ -416,7 +417,8 @@ test('a write that fails in the middle of a conversion leaves a JSON design', as
 });
 
 test('migrate over a link, or a folder, where a typed file goes: refused in the dry run and in the run, and the link stays', async () => {
-  const cases = [
+  // `links`: what a LinkedDesignFiles holds, none in the plain fake
+  const cases: [MemoryDesignFiles & { links?: string[] }, string][] = [
     [new LinkedDesignFiles(jsonTexts, ['ui/i18n/en.ts']), 'ui/i18n/en.ts'],
     [new LinkedDesignFiles(jsonTexts, ['ui/i18n/keys.ts']), 'ui/i18n/keys.ts'],
     [new LinkedDesignFiles(jsonTexts, [], ['ui/i18n/fr.ts']), 'ui/i18n/fr.ts'],
@@ -508,7 +510,7 @@ test('the conversion is planned before the first move: a read that fails moves n
 });
 
 test('a file whose name differs from a typed file by its case is in the way, in the dry run and in the run', async () => {
-  const cases = [['ui/i18n/EN.ts', 'ui/i18n/en.ts'], ['ui/i18n/Keys.ts', 'ui/i18n/keys.ts']];
+  const cases: [string, string][] = [['ui/i18n/EN.ts', 'ui/i18n/en.ts'], ['ui/i18n/Keys.ts', 'ui/i18n/keys.ts']];
   assert.equal(cases.length, 2);
   for (const [there, path] of cases) {
     const files = new MemoryDesignFiles({ ...jsonTexts, [there]: 'mine' });
@@ -520,8 +522,9 @@ test('a file whose name differs from a typed file by its case is in the way, in 
 
 test('a roll-back removes only what was not listed, in any case', async () => {
   const files = new MemoryDesignFiles({ 'ui/i18n/EN.ts': 'mine' });
-  const removed = [];
-  files.removeFile = async (path) => removed.push(path);
+  const removed: string[] = [];
+  // widened: this stand-in resolves the count that `push` gives, and no caller reads it
+  (files as { removeFile: (path: string) => Promise<unknown> }).removeFile = async (path) => removed.push(path);
   const writes = [{ path: 'ui/i18n/en.ts', text: 'a' }, { path: 'ui/i18n/fr.ts', text: 'b' }];
   const check = async () => {
     throw new Error('stop');
@@ -530,11 +533,11 @@ test('a roll-back removes only what was not listed, in any case', async () => {
   assert.deepEqual(removed, ['ui/i18n/fr.ts']);
 });
 
-const unreadableRefusal = (path) => ['text-file-unreadable', `${path} cannot be read (a folder or a file in its place, or a link that leads nowhere or outside the design): fix or remove it`, { path }];
+const unreadableRefusal = (path: string): [string, string, { path: string }] => ['text-file-unreadable', `${path} cannot be read (a folder or a file in its place, or a link that leads nowhere or outside the design): fix or remove it`, { path }];
 const jsonSource = { 'ui/client/pages/login/index.html': '', 'ui/client/i18n/en.json': '{"login.a":"A"}' };
-const typedSource = { ...source };
+const typedSource: Record<string, string> = { ...source };
 delete typedSource['ui/client/i18n/fr.ts'];
-const obstacles = [
+const obstacles: [string, MemoryDesignFiles, [string, string, { path: string }]][] = [
   ['a broken link for the i18n folder of the target', new LinkedDesignFiles({ 'design.json': DESIGN, ...source }, ['ui/shop/i18n']), linkTaken('ui/shop/i18n')],
   ['a file for the i18n folder of the target', new MemoryDesignFiles({ 'design.json': DESIGN, ...source, 'ui/shop/i18n': 'mine' }), linkTaken('ui/shop/i18n')],
   ['a broken link for a typed file of the source', new LinkedDesignFiles({ 'design.json': DESIGN, ...typedSource }, ['ui/client/i18n/fr.ts']), unreadableRefusal('ui/client/i18n/fr.ts')],
@@ -575,7 +578,7 @@ test('a migration stops on a refusal of a read that is not a matter of encoding'
 });
 
 test('a private level is not typed, in any case, whatever texts it holds; its neighbor is', async () => {
-  const level = (folder) => ({ [`ui/${folder}/i18n/keys.ts`]: keys('x.a'), [`ui/${folder}/i18n/en.ts`]: texts('en', { 'x.a': 'A' }) });
+  const level = (folder: string) => ({ [`ui/${folder}/i18n/keys.ts`]: keys('x.a'), [`ui/${folder}/i18n/en.ts`]: texts('en', { 'x.a': 'A' }) });
   const files = typedDesign({ ...level('.dezaign-s'), ...level('a/.Dezaign-S'), ...level('dezaign-s') });
   const read = new ReadDictionaryUseCase({ files });
   for (const space of ['.dezaign-s', 'a/.Dezaign-S']) assert.deepEqual(await read.execute({ space, lang: 'en' }), { typed: false }, space);
