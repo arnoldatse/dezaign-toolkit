@@ -25,6 +25,30 @@ export const isTypeSource = (path) => TYPE_SOURCE.test(path) && !DECLARATION.tes
 /** Whether a file is compiled: a type source of bin/ or toolkit/. */
 export const isCompiled = (path) => COMPILED.test(path) && isTypeSource(path);
 
+/** A compiled file of the toolkit's own texts, one per language; keys.js is not one. */
+const DICTIONARY = /^(toolkit\/lib\/i18n\/(?!keys\.)[^/.]+)\.js$/;
+
+/**
+ * The JSON file the package holds in place of a compiled dictionary, or null for every other file.
+ * @param {string} path a compiled file, relative to the output folder (with `/`)
+ */
+export const dictionaryJsonPath = (path) => (DICTIONARY.test(path) ? path.replace(DICTIONARY, '$1.json') : null);
+
+const isPlainObject = (value) => typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
+
+/**
+ * The JSON file of a dictionary of the toolkit: its texts in their order, two spaces and a final newline.
+ * @param {string} source the dictionary, as the failure names it
+ * @param {unknown} texts what it exports by default
+ * @returns {string}
+ * @throws {Error} when that is not a non-empty plain object of texts
+ */
+export function dictionaryJson(source, texts) {
+  const values = isPlainObject(texts) ? Object.values(texts) : [];
+  if (!values.length || !values.every((value) => typeof value === 'string')) throw new Error(`Build: ${source} does not export its texts by default`);
+  return `${JSON.stringify(texts, null, 2)}\n`;
+}
+
 /** Whether a compiled file is also checked by the pure project. */
 export const isPureSource = (path) => isCompiled(path) && PURE.test(path);
 

@@ -1,15 +1,16 @@
 // The build (development tool, not shipped), started with `npm run build`: stages the complete package in dist/ (git-ignored).
 //   node scripts/dev/build.mjs [root]      root: the repository to build (default: this one)
 // The TypeScript of bin/ and toolkit/ is compiled, every other shipped file is copied as it is, and package.json loses what
-// only the repository needs. dist/ is synchronized, never emptied: other processes may be reading it, so a file is written
-// only when its content changed (a second build writes nothing), and every call on a busy file is tried again. After a
-// successful build dist/ holds exactly the wanted files; a build that fails before writing leaves dist/ untouched. The
-// temporary folder of a build that was stopped is removed by a later build, one hour after. The rules are in lib/build.mjs.
+// only the repository needs. The toolkit's own texts, one TypeScript file per language, are published as JSON. dist/ is
+// synchronized, never emptied: other processes may be reading it, so a file is written only when its content changed (a
+// second build writes nothing), and every call on a busy file is tried again. After a successful build dist/ holds exactly
+// the wanted files; a build that fails before writing leaves dist/ untouched. The temporary folder of a build that was
+// stopped is removed by a later build, one hour after. The rules are in lib/build.mjs.
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { TEMP_PREFIX, differences, isCompiled, isPureSource, isStaged, leftOver, publishedManifest, removeStaleTempFolders, whenFree, writtenTwice } from './lib/build.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { TEMP_PREFIX, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, leftOver, publishedManifest, removeStaleTempFolders, whenFree, writtenTwice } from './lib/build.mjs';
 import { slashed, walk } from './lib/files.mjs';
 import { PACKAGE_ROOTS } from './lib/rules.mjs';
 import { runTsc } from './lib/tsc.mjs';
@@ -40,8 +41,33 @@ function compileSources(sources, out) {
   return existsSync(out) ? walk(out).map((path) => slashed(out, path)) : [];
 }
 
+/** The default export of a compiled dictionary; a failure names its source. */
+async function textsOf(compiled, source) {
+  try {
+    return (await import(pathToFileURL(compiled).href)).default;
+  } catch (error) {
+    throw new Error(`Build: ${source} could not be loaded: ${error.message}`, { cause: error });
+  }
+}
+
+/**
+ * The compiled files to publish, as [path in dist/, the file to copy there]. A dictionary of the toolkit is imported and
+ * written as JSON in place of its .js and its declaration.
+ */
+async function publishedOutputs(compiled, out, temp) {
+  const dictionaries = compiled.filter(dictionaryJsonPath);
+  const replaced = new Set(dictionaries.flatMap((path) => [path, path.replace(/js$/, 'd.ts')]));
+  const json = await Promise.all(dictionaries.map(async (path, index) => {
+    const source = path.replace(/js$/, 'ts');
+    const file = join(temp, `dictionary-${index}.json`);
+    writeFileSync(file, dictionaryJson(source, await textsOf(join(out, path), source)));
+    return [dictionaryJsonPath(path), file];
+  }));
+  return [...compiled.filter((path) => !replaced.has(path)).map((path) => [path, join(out, path)]), ...json];
+}
+
 /** path in dist/ -> the file to copy there and its hash. Everything is made in `temp` before dist/ is touched. */
-function wantedFiles(temp) {
+async function wantedFiles(temp) {
   const sources = repositoryFiles();
   const out = join(temp, 'out');
   const compiled = compileSources(sources, out);
@@ -50,10 +76,14 @@ function wantedFiles(temp) {
   if (twice.length) throw new Error(`Build: a JavaScript file and a TypeScript file give the same output: ${twice.join(', ')}`);
   const manifest = join(temp, 'package.json');
   const published = publishedManifest(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')));
+  // written before the dictionaries are imported: it says that the compiled files below it are modules
   writeFileSync(manifest, `${JSON.stringify(published, null, 2)}\n`);
+  const outputs = await publishedOutputs(compiled, out, temp);
+  const both = writtenTwice(copied, outputs.map(([path]) => path));
+  if (both.length) throw new Error(`Build: a JSON file and a dictionary give the same output: ${both.join(', ')}`);
   const origins = [
     ...copied.map((path) => [path, join(ROOT, path)]),
-    ...compiled.map((path) => [path, join(out, path)]),
+    ...outputs,
     ['package.json', manifest],
   ];
   return new Map(origins.map(([path, from]) => [path, { from, hash: hashOf(from) }]));
@@ -129,13 +159,13 @@ const rootFolders = {
   warn: (message) => console.warn(message),
 };
 
-function build() {
+async function build() {
   if (free(() => lstatSync(DIST, { throwIfNoEntry: false }))?.isSymbolicLink()) throw new Error('Build: dist/ is a link; remove it');
   removeStaleTempFolders(rootFolders, Date.now());
   // next to dist/, so that a rename never crosses two disks
   const temp = mkdtempSync(join(ROOT, TEMP_PREFIX));
   try {
-    synchronize(wantedFiles(temp), temp);
+    synchronize(await wantedFiles(temp), temp);
   } finally {
     // tried again while busy: an error here would replace the one of the build
     rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
@@ -144,7 +174,7 @@ function build() {
 
 // never process.exit() here: on a pipe it drops what is not written yet (CR-35)
 try {
-  build();
+  await build();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -62,3 +62,9 @@ The format is written in the users' designs, so it is costly to undo (plan `docs
 ## Amendment (2026-12-23, DT-42d): the `tsconfig.json` of a new design
 
 A new design has a static `tsconfig.json` at its root, never in `ui/`, which is delivered to another repository. Its `paths` find the toolkit in `../node_modules`, `./node_modules` or `../toolkit`; it resolves as a bundler, so it accepts an import with no extension, which `check` refuses. A design in a nested folder adapts `paths`.
+
+## Amendment (2026-12-23, DT-42d): the toolkit's own texts are typed, the build makes the JSON
+
+- `toolkit/lib/i18n/keys.ts` and one `<lang>.ts` per language, in the form of a design's typed texts: a missing or an extra key fails the compilation.
+- The build imports each compiled dictionary and writes it as `<lang>.json` (two spaces, final newline, the order of the file), the only thing the browser fetches. `dist/` holds `keys.js` and `keys.d.ts`, not the compiled `<lang>.js`: nothing loads them, and the type checker would be given them at each check. A JSON file left beside its dictionary is refused.
+- To add a text: its key in `keys.ts` and its line in the eight languages. To add a language: its `<lang>.ts`, its name in `TOOLKIT_LANGUAGES` (`toolkit/lib/toolkit-i18n.js`) and its file in `tests/core/i18n.test.mjs`.
