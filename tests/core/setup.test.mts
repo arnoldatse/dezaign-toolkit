@@ -106,14 +106,18 @@ test('a line of the report: the verb padded to 9, the path, the note', () => {
 });
 
 test('the .gitignore: the lines it lacks, the block appended after a blank line, the rule of the cloned layout removed', () => {
-  assert.deepEqual(s.missingIgnoreLines('', 'design', false, 'design'), ['design/*/screenshots/*', 'design/**/.dezaign-*']);
-  assert.deepEqual(s.missingIgnoreLines('a\r\ndesign/*/screenshots/*\r\n', 'design', true, 'design'), ['design/**/.dezaign-*', 'design/node_modules/']);
-  assert.deepEqual(s.missingIgnoreLines('design/*/screenshots/*\ndesign/**/.dezaign-*\ndesign/node_modules/', 'design', true, 'design'), []);
-  assert.deepEqual(s.missingIgnoreLines('x design/node_modules/', 'design', true, 'design'), ['design/*/screenshots/*', 'design/**/.dezaign-*', 'design/node_modules/']);
-  // the private rule is made from the path: git applies no `./design/...` nor `a\\b/...`; the root has no folder
-  assert.deepEqual(s.missingIgnoreLines('', './design', false, 'design'), ['./design/*/screenshots/*', 'design/**/.dezaign-*']);
-  assert.deepEqual(s.missingIgnoreLines('', 'a\\b', true, 'a/b'), ['a\\b/*/screenshots/*', 'a/b/**/.dezaign-*', 'a\\b/node_modules/']);
-  assert.deepEqual(s.missingIgnoreLines('', '.', false, ''), ['./*/screenshots/*', '**/.dezaign-*']);
+  assert.deepEqual(s.missingIgnoreLines('', false, 'design'), ['design/*/screenshots/*', 'design/**/.dezaign-*']);
+  assert.deepEqual(s.missingIgnoreLines('a\r\ndesign/*/screenshots/*\r\n', true, 'design'), ['design/**/.dezaign-*', 'design/node_modules/']);
+  assert.deepEqual(s.missingIgnoreLines('design/*/screenshots/*\ndesign/**/.dezaign-*\ndesign/node_modules/', true, 'design'), []);
+  assert.deepEqual(s.missingIgnoreLines('x design/node_modules/', true, 'design'), ['design/*/screenshots/*', 'design/**/.dezaign-*', 'design/node_modules/']);
+  // made from the path of the folder (designDirPath), a nested one included; the root has no folder
+  assert.deepEqual(s.missingIgnoreLines('', true, 'a/b'), ['a/b/*/screenshots/*', 'a/b/**/.dezaign-*', 'a/b/node_modules/']);
+  assert.deepEqual(s.missingIgnoreLines('', false, ''), ['*/screenshots/*', '**/.dezaign-*']);
+  // the folder is escaped for git, never the `*` of the rules; an escaped line already there is not added again
+  const escaped = ['\\#d/*/screenshots/*', '\\#d/**/.dezaign-*', '\\#d/node_modules/'];
+  assert.deepEqual(s.missingIgnoreLines('', true, '#d'), escaped);
+  assert.deepEqual(s.missingIgnoreLines(escaped.join('\n'), true, '#d'), []);
+  assert.deepEqual(['design', 'a[b', 'a]b', 'a*b', 'a?b', '#a', '!a', 'a#!', 'x/#a'].map(s.ignorePatternPath), ['design', 'a\\[b', 'a\\]b', 'a\\*b', 'a\\?b', '\\#a', '\\!a', 'a#!', 'x/#a']);
   assert.equal(s.withIgnoreBlock('', ['d/*/screenshots/*'], false), '# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed\nd/*/screenshots/*\n');
   assert.equal(s.withIgnoreBlock('node_modules\n', ['d/*/screenshots/*', 'd/node_modules/'], true), 'node_modules\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed; the package of design/\nd/*/screenshots/*\nd/node_modules/\n');
   assert.equal(s.withIgnoreBlock('dist', ['x'], false), 'dist\n\n# Dezaign Toolkit: the screenshots made by dezaign shoot and the private files (.dezaign-*) are never committed\nx\n');

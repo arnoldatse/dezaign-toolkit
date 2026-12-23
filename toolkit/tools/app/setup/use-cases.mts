@@ -45,7 +45,7 @@ export interface DesignPorts extends AgentPorts {
   projectName: string;
 }
 
-/** The folder of the design: `dir` as --dir wrote it (the texts show it), `path` as the file ports and the scripts write it. */
+/** The folder of the design: `dir` as --dir wrote it (the texts show it), `path` as the file ports, the scripts and the .gitignore write it. */
 interface Folder {
   dir: string;
   path: string;
@@ -296,9 +296,9 @@ class DesignInstall {
 
   // the .gitignore lines: the screenshots and the private files (never committed), and design/node_modules when design/ has its
   // package.json
-  async ignoreFiles({ dir, path }: Folder, inside: boolean, report: Report) {
+  async ignoreFiles(path: string, inside: boolean, report: Report) {
     const text = (await this.project.readToEdit('.gitignore')) ?? '';
-    const lines = missingIgnoreLines(text, dir, inside, path);
+    const lines = missingIgnoreLines(text, inside, path);
     if (!lines.length) return;
     await this.project.write('.gitignore', withIgnoreBlock(text, lines, inside));
     report.add(text ? REPORT_VERBS.changed : REPORT_VERBS.created, '.gitignore');
@@ -368,7 +368,7 @@ class DesignInstall {
 
   async finish(folder: Folder, { inside, flags, report, agents, manager }: Finish): Promise<Installed> {
     const scripts = await this.addScripts(folder, inside, report);
-    await this.ignoreFiles(folder, inside, report);
+    await this.ignoreFiles(folder.path, inside, report);
     const tools = await this.agents.install(agents, report);
     const noted = await this.noteForAgents(folder.dir, inside, report);
     if (!flags.has('no-install')) await this.installPackages(manager, this.project.locate(parentOf(scripts.file)));
@@ -461,7 +461,7 @@ export class AdoptUseCase {
     const manager = await this.install.packageManager(packageSource, inside ? [`${path}/content`, path] : ['']);
     const report = makeReport(output);
     await this.#move(dir, path, entries, copies, report);
-    await this.#forgetClonedRule(dir);
+    await this.#forgetClonedRule(path);
     await this.install.finish({ dir, path }, { inside, flags, report, agents, manager });
     return { adopted: true };
   }
@@ -490,12 +490,12 @@ export class AdoptUseCase {
   }
 
   // the rule of the cloned layout for the screenshots matches nothing anymore: it goes (finish adds the new one)
-  async #forgetClonedRule(dir: string) {
+  async #forgetClonedRule(path: string) {
     const { project, output } = this.install;
     const ignore = (await project.readToEdit('.gitignore')) ?? '';
-    const { text: cleaned, changed } = withoutClonedRule(ignore, dir);
+    const { text: cleaned, changed } = withoutClonedRule(ignore, path);
     if (changed) await project.write('.gitignore', cleaned);
-    if (cleaned.includes(`${dir}/content/`)) output.write(staleIgnoreLine(dir));
+    if (cleaned.includes(`${path}/content/`)) output.write(staleIgnoreLine(path));
   }
 }
 

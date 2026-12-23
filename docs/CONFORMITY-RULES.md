@@ -956,3 +956,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/`.
 - **Check**: review; with the fix removed, a test fails under Linux.
 - **Source**: the test guardian's round 1 on DT-105 unit details (2026-12-23).
+
+### CR-119 — A name from outside written into a git pattern is escaped for that pattern
+
+- **Rule**: a name that comes from outside (an argument, a file, a folder) and is written into a git pattern, such as a line of a `.gitignore`, is escaped for it (`[ ] * ?`, a leading `#` or `!`); the wildcards of the rule itself are not.
+- **Risk**: `#`, `!` or `[` change or cancel the rule without any error, and files meant to stay private can be committed.
+- **Scope**: `toolkit/tools/`.
+- **Check**: tests with `git check-ignore` on such a name.
+- **Source**: the reliability guardian's round 1 on DT-118 (2026-12-23).
