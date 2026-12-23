@@ -240,3 +240,10 @@ test('what the setup commands say and ask, word for word', () => {
   assert.equal(s.NPM_INSTALL_FAILED_LINE, 'npm install did not finish: run it again there.');
   assert.equal(s.DONE_LINE, '\nDone:');
 });
+
+test('the text files of an empty design: empty, and no other file', () => {
+  assert.equal(s.emptiedTextFile('keys.ts'), 'export const StringKeys = {\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n');
+  assert.equal(s.emptiedTextFile('pt-BR.ts'), "import type { StringsType } from './keys.js';\nconst ptBR: StringsType = {\n};\nexport default ptBR;\n");
+  assert.equal(s.emptiedTextFile('en.json'), '{}\n');
+  assert.deepEqual(['x.d.ts', 'notes.md', '.gitkeep'].map(s.emptiedTextFile), [null, null, null]);
+});

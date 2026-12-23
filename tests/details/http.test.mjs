@@ -28,7 +28,7 @@ async function served(prepare = () => {}) {
   const copy = makeDesignCopy();
   const content = copy.dir;
   prepare(content);
-  const answer = makeRoutes(await composeDesign({ content, toolkit: TOOLKIT }), { content, bases: [TOOLKIT, join(content, 'ui'), content], roots: [TOOLKIT, content] });
+  const answer = makeRoutes(await composeDesign({ content, toolkit: TOOLKIT }), { content, toolkit: TOOLKIT, bases: [TOOLKIT, join(content, 'ui'), content], roots: [TOOLKIT, content] });
   const server = await listen(answer, 0);
   const port = server.address().port;
   return {
@@ -288,12 +288,22 @@ describe('the reads that fail with 500', () => {
   before(async () => { toolkit = await served(); });
   after(() => toolkit.stop());
 
+  test('a typed dictionary that fails for another reason than a refusal', async () => {
+    const answer = makeRoutes({ readDictionary: { execute: async () => { throw new Error('boom'); } } }, { content: toolkit.content, toolkit: TOOLKIT, bases: [], roots: [] });
+    const server = await listen(answer, 0);
+    try {
+      assert.deepEqual(await answered(send(server.address().port, 'GET', '/i18n/en.json')), { status: 500, text: 'Server error' });
+    } finally {
+      await close(server);
+    }
+  });
+
   test('the comments, the spaces and the shapes', async () => {
     writeFileSync(join(toolkit.content, 'comments.json'), 'oops');
     assert.deepEqual(await answered(toolkit.send('GET', '/__comments')), { status: 500, text: 'Server error' });
     writeFileSync(join(toolkit.content, 'design.json'), 'oops');
     assert.deepEqual(await answered(toolkit.send('GET', '/__spaces')), { status: 500, text: 'Server error' });
-    const shapes = makeRoutes({ listShapes: { execute: async () => { throw new Error('boom'); } } }, { content: toolkit.content, bases: [], roots: [] });
+    const shapes = makeRoutes({ listShapes: { execute: async () => { throw new Error('boom'); } } }, { content: toolkit.content, toolkit: TOOLKIT, bases: [], roots: [] });
     const server = await listen(shapes, 0);
     try {
       assert.deepEqual(await answered(send(server.address().port, 'GET', '/__shapes')), { status: 500, text: 'Server error' });
@@ -498,5 +508,115 @@ describe('each route reaches its use case', () => {
     assert.deepEqual(await call('GET', '/ui/pages/'), [404, 'Not found']);
     assert.deepEqual(await call('GET', '/%2e%2e/x'), [404, 'Not found']);
     assert.deepEqual(await call('GET', '/%E0%A4%A'), [500, 'Server error']);
+  });
+});
+
+describe('the texts of a typed space', () => {
+  const file = (lang, text) => `import type { StringsType } from './keys.js';\nconst ${lang}: StringsType = {\n  'home.title': '${text}',\n};\nexport default ${lang};\n`;
+  const keys = "export const StringKeys = {\n  'home.title': 'home.title',\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n";
+  const write = (dir, space, files) => {
+    const folder = join(dir, 'ui', ...space.split('/').filter(Boolean), 'i18n');
+    mkdirSync(folder, { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
+  };
+  let toolkit;
+  let outside;
+  before(async () => {
+    outside = mkdtempSync(join(tmpdir(), 'dezaign-texts-'));
+    toolkit = await served((dir) => {
+      // the shared space is typed: en.json stays beside keys.ts, and there is no file for fr
+      writeFileSync(join(dir, 'ui', 'i18n', 'keys.ts'), keys);
+      writeFileSync(join(dir, 'ui', 'i18n', 'en.ts'), file('en', 'Typed home'));
+      writeFileSync(join(dir, 'ui', 'i18n', 'fr.json'), '{ "home.title": "leftover" }');
+      // a space named lib, as the toolkit's own folder
+      write(dir, 'lib', { 'keys.ts': keys, 'en.ts': file('en', 'Design en'), 'it.ts': file('it', 'Titolo') });
+      write(dir, 'client/web', { 'keys.ts': keys, 'en.ts': file('en', 'Web'), 'fr.ts': file('fr', 'x').replace("'x'", '`x`') });
+      write(dir, 'a b', { 'keys.ts': keys, 'en.ts': file('en', 'Spaced') });
+      write(dir, 'latin', { 'keys.ts': keys, 'en.ts': Buffer.from(file('en', 'Caf\u00e9'), 'latin1') });
+      write(dir, 'plain', { 'en.json': '{ "home.title": "Plain" }' });
+      // the i18n folder of a space leads outside the design
+      writeFileSync(join(outside, 'keys.ts'), keys);
+      writeFileSync(join(outside, 'en.ts'), file('en', 'Outside'));
+      mkdirSync(join(dir, 'ui', 'linked'));
+      symlinkSync(outside, join(dir, 'ui', 'linked', 'i18n'), 'junction');
+    });
+  });
+  after(async () => {
+    await toolkit.stop();
+    rmSync(outside, { recursive: true, force: true });
+  });
+
+  const asked = async (path) => {
+    const { status, type, cache, data, text } = await toolkit.send('GET', path);
+    return { status, type, cache, body: data ?? text };
+  };
+  const dictionary = (value) => ({ status: 200, type: 'application/json; charset=utf-8', cache: 'no-store', body: value });
+  const missing = { status: 404, type: 'text/plain; charset=utf-8', cache: undefined, body: 'Not found' };
+
+  test('the dictionary of a typed space, shared or not', async () => {
+    assert.deepEqual(await asked('/i18n/en.json'), dictionary({ 'home.title': 'Typed home' }));
+    assert.deepEqual(await asked('/client/web/i18n/en.json?v=1'), dictionary({ 'home.title': 'Web' }));
+  });
+
+  test('no file for the language: 404, never the .json left there', async () => {
+    assert.deepEqual(await asked('/i18n/fr.json'), missing);
+    assert.deepEqual(await asked('/client/web/i18n/de.json'), missing);
+  });
+
+  test('a malformed text file: 404 with its path, line and problem', async () => {
+    assert.deepEqual(await asked('/client/web/i18n/fr.json'), {
+      status: 404,
+      type: 'application/json; charset=utf-8',
+      cache: 'no-store',
+      body: { error: 'ui/client/web/i18n/fr.ts cannot be read: a template literal is not allowed (line 3)' },
+    });
+  });
+
+  test('a text file that is not UTF-8: 404 with its path and problem', async () => {
+    assert.deepEqual(await asked('/latin/i18n/en.json'), {
+      status: 404,
+      type: 'application/json; charset=utf-8',
+      cache: 'no-store',
+      body: { error: 'ui/latin/i18n/en.ts is not UTF-8 text: save it as UTF-8 first' },
+    });
+  });
+
+  test('the Edit mode says why a text file of the space cannot be read', async () => {
+    assert.deepEqual(await asked('/__texts?key=home.title&space=client%2Fweb'), { status: 404, type: 'text/plain; charset=utf-8', cache: undefined, body: 'ui/client/web/i18n/fr.ts cannot be read: a template literal is not allowed (line 3)' });
+    assert.deepEqual(await asked('/__texts?key=home.title&space=latin'), { status: 404, type: 'text/plain; charset=utf-8', cache: undefined, body: 'ui/latin/i18n/en.ts is not UTF-8 text: save it as UTF-8 first' });
+  });
+
+  test('a space whose name is written encoded in the URL', async () => {
+    assert.deepEqual(await asked('/a%20b/i18n/en.json'), dictionary({ 'home.title': 'Spaced' }));
+  });
+
+  test('any method is answered, with no guard', async () => {
+    const { status, type, cache, data } = await send(toolkit.port, 'POST', '/i18n/en.json', { origin: null });
+    assert.deepEqual({ status, type, cache, body: data }, dictionary({ 'home.title': 'Typed home' }));
+  });
+
+  test('the .json left in a typed space is still a plain file at the two other addresses (a documented limit)', async () => {
+    assert.deepEqual(await asked('/ui/i18n/fr.json'), dictionary({ 'home.title': 'leftover' }));
+    assert.deepEqual(await asked('/i18n//fr.json'), dictionary({ 'home.title': 'leftover' }));
+  });
+
+  test('an address too long for a file is not found', async () => {
+    assert.deepEqual(await asked(`/${'a'.repeat(4090)}/i18n/en.json`), missing);
+    assert.deepEqual(await asked(`/i18n/${'a'.repeat(5000)}.json`), missing);
+  });
+
+  test("the toolkit's own texts come before those of a space named lib", async () => {
+    const own = JSON.parse(readFileSync(join(TOOLKIT, 'lib', 'i18n', 'en.json'), 'utf8'));
+    assert.deepEqual(await asked('/lib/i18n/en.json'), dictionary(own));
+    assert.deepEqual(await asked('/lib/i18n/it.json'), dictionary({ 'home.title': 'Titolo' }));
+  });
+
+  test('a space without keys.ts serves its files', async () => {
+    assert.deepEqual(await asked('/plain/i18n/en.json'), dictionary({ 'home.title': 'Plain' }));
+    assert.deepEqual(await asked('/plain/i18n/fr.json'), missing);
+  });
+
+  test('a keys.ts a link leads to outside the design is not there', async () => {
+    assert.deepEqual(await asked('/linked/i18n/en.json'), missing);
   });
 });

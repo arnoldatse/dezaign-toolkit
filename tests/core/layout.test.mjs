@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isReadablePath, isTemporaryName, joinPath, temporaryName, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
+import { ARCHITECTURE_LAYOUT, DELIVERY_PARTS, DESIGN_ENTRIES, FEATURE_PARTS, FOLDER_PARTS, LAYOUT, MAX_PORT_PATH, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, isGitFolder, isPortPath, isReadablePath, isTemporaryName, joinPath, temporaryName, textFile, uiPath } from '../../dist/toolkit/tools/core/layout.mjs';
 
 const TOOLS = fileURLToPath(new URL('../../dist/toolkit/tools/', import.meta.url));
 const sourcesOf = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourcesOf(join(dir, entry.name)) : entry.name.endsWith('.mjs') ? [join(dir, entry.name)] : []));
@@ -35,6 +35,7 @@ test('the names inside ui/ and inside architecture/, frozen', () => {
     tokensFile: 'tokens/tokens.css',
     themes: 'tokens/themes',
     i18n: 'i18n',
+    textKeys: 'keys.ts',
     screenshots: 'screenshots',
     wireframes: 'wireframes',
     changes: 'changes',
@@ -135,4 +136,8 @@ test('the temporary name of a file keeps its start, and is told from the names o
   assert.equal(temporaryName('n'.repeat(80), uuid), `.${'n'.repeat(50)}.${uuid}.tmp`);
   for (const name of [temporaryName('a.json', uuid), temporaryName('', uuid), temporaryName('.x\ny', uuid)]) assert.equal(isTemporaryName(name), true, name);
   for (const name of ['a.tmp', '.a.tmp', `a.json.${uuid}.tmp`, `.a.json.${uuid}`, `.a.json.${uuid}.tmp.md`, `.a.json.${uuid.slice(1)}.tmp`]) assert.equal(isTemporaryName(name), false, name);
+});
+
+test('the name of the texts of a language, by format', () => {
+  assert.deepEqual([textFile('fr', 'json'), textFile('pt-BR', 'typed')], ['fr.json', 'pt-BR.ts']);
 });

@@ -7,7 +7,7 @@ import nodePath from 'node:path';
 import { isGitFolder } from '../../core/layout.mjs';
 
 // there is nothing at the path, or it cannot be looked at: the folder above tells where it would be
-const NOT_RESOLVED = new Set<string | undefined>(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);
+const NOT_RESOLVED = new Set<string | undefined>(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'EACCES', 'EPERM']);
 
 /**
  * The path with its links followed; for a path that is not there, or cannot be read, that of the folder above and the rest.

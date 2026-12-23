@@ -14,5 +14,8 @@ export const sortedKeys = <T,>(value: Record<string, T>): Record<string, T> => O
 /** The texts of one language, by key (as parsed: not checked). */
 export type Dictionary = Record<string, string>;
 
+/** A value as the design keeps its JSON files: 2 spaces, a final newline, with the line ending given (LF by default). */
+export const jsonText = (value: unknown, newline = '\n') => `${JSON.stringify(value, null, 2).replace(/\n/g, newline)}${newline}`;
+
 /** The line ending of a text: CRLF when it holds one, else LF (a file is written back with the line endings it had). */
 export const newlineOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n');

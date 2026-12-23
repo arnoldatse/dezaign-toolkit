@@ -7,7 +7,7 @@ import { DesignError } from './errors.mjs';
 import { chainOf, cleanSpaceId, dirOf, spaceIdProblem, spaceOf } from '../../lib/core/spaces.js';
 import { inside, moved } from './tree.mjs';
 import type { Dictionary } from './tree.mjs';
-import { FOLDER_PARTS } from './layout.mjs';
+import { FOLDER_PARTS, cleanSegments, isReadablePath } from './layout.mjs';
 import type { FolderPart } from './layout.mjs';
 import type { DesignConfig, DesignEntry, Platform, Space } from '../../lib/core/design-config.js';
 
@@ -20,6 +20,15 @@ export function checkedSpaceId(id: unknown) {
   const problem = spaceIdProblem(id);
   if (problem) throw new DesignError(problem.code, problem.message, problem.reserved === undefined ? { space: id } : { space: id, reserved: problem.reserved });
   return cleanSpaceId(id);
+}
+
+/**
+ * The folder of a space named by design.json or by an address, cleaned (`client/` is `client`); null when it cannot name one.
+ * The migration and the server use this one rule, so that a space converted is a space served.
+ */
+export function spaceFolder(space: string) {
+  const folder = cleanSegments(space);
+  return isReadablePath(folder) ? folder : null;
 }
 
 /** The error of a move that is not a page nor a component. */

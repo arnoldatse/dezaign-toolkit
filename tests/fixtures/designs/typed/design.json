@@ -1,0 +1,9 @@
+{
+  "name": "Typed texts design",
+  "owner": "Tester",
+  "target": { "frontend": "not chosen yet", "rules": "none" },
+  "languages": ["en", "fr"],
+  "defaultLanguage": "en",
+  "pages": [{ "id": "home", "title": "Home", "status": "draft" }],
+  "components": []
+}

@@ -434,6 +434,10 @@ DT-42 is the parent; each sub-ticket has its own PR. Order:
 - An imported type describes the JSON actually sent.
 - The layer rule does not allow this yet. `scripts/dev/lib/layers.mjs`, its tests, ADR-0001 and the rule in `docs/ARCHITECTURE.md` change in the first DT-19b unit that needs it. Tests: a type-only import accepted from the HTTP folder; a runtime one refused; a type-only one refused from elsewhere in `lib/details`, from `lib/app`, and to `tools/details`.
 
+## A14. No compile cache for design scripts (decision proxy, 2026-12-22)
+*Replaces "cached by modification time" in the DT-42c outline of section 2.9.*
+- A design `.ts` file is compiled at each request (about 1 to 2 ms a file once the compiler runs): no stale result is possible.
+
 ---
 
 # Discoveries

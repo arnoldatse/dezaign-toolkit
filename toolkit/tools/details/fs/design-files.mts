@@ -9,8 +9,9 @@ import { mayReach } from './links.mjs';
 import { replaceFile } from './replace-file.mjs';
 import type { DesignFiles, ListedEntry, PathKind, ToolkitFiles } from '../../app/ports.mjs';
 
-// what "there is no such file or folder" looks like: ENOENT, or ENOTDIR when a part of the path is a file
-const NOTHING_THERE = new Set<string | undefined>(['ENOENT', 'ENOTDIR']);
+// what "there is no such file or folder" looks like: ENOENT, ENOTDIR when a part of the path is a file, ENAMETOOLONG for
+// a name the system cannot hold
+const NOTHING_THERE = new Set<string | undefined>(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']);
 
 /** `fallback` when the error says nothing is there, else the error again. */
 export const nothingThere = <T,>(fallback: T) => (error: NodeJS.ErrnoException): T => {

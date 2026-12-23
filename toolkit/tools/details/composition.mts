@@ -16,7 +16,7 @@ import { ReadChangesUseCase, ReadDecisionsUseCase } from '../app/journal/use-cas
 import { MigrateDesignUseCase } from '../app/migrate/use-cases.mjs';
 import { ReportStatusUseCase } from '../app/status/use-cases.mjs';
 import { SetStyleDeclarationUseCase } from '../app/styles/use-cases.mjs';
-import { ReadTextUseCase, SetTextUseCase } from '../app/texts/use-cases.mjs';
+import { ReadDictionaryUseCase, ReadTextUseCase, SetTextUseCase } from '../app/texts/use-cases.mjs';
 import { CreateThemeUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from '../app/themes/use-cases.mjs';
 import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../app/wireframes/use-cases.mjs';
 import { FsDesignFiles, readOnlyFiles } from './fs/design-files.mjs';
@@ -130,6 +130,7 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
     deleteComment: new DeleteCommentUseCase(ports),
     setStyle: new SetStyleDeclarationUseCase(ports),
     readText: new ReadTextUseCase(ports),
+    readDictionary: new ReadDictionaryUseCase(ports),
     setText: new SetTextUseCase(ports),
     setToken: new SetThemeTokenUseCase(ports),
     createTheme: new CreateThemeUseCase(ports),
@@ -155,7 +156,7 @@ export async function composeDesign({ content, toolkit, output = new ConsoleOutp
 
 /**
  * What `npm run migrate` is given: its use case and where it writes its lines and its refusal. It only needs the files:
- * design.json is not read (CR-30), so a damaged one does not stop it.
+ * the use case reads design.json itself, and a damaged one does not stop the moves.
  */
 export function composeMigration({ content, toolkit, output = new ConsoleOutput(), errors = new ConsoleOutput(process.stderr) }: MigrationWiring) {
   return { migrateDesign: new MigrateDesignUseCase(designPorts({ content, toolkit })), output, errors };
@@ -166,6 +167,6 @@ export function composeMigration({ content, toolkit, output = new ConsoleOutput(
  */
 export async function composeServer({ content, toolkit }: DesignFolders) {
   const useCases = await composeDesign({ content, toolkit });
-  const answer = makeRoutes(useCases, { content, bases: [toolkit, join(content, LAYOUT.ui), content], roots: [toolkit, content] });
+  const answer = makeRoutes(useCases, { content, toolkit, bases: [toolkit, join(content, LAYOUT.ui), content], roots: [toolkit, content] });
   return { useCases, answer };
 }

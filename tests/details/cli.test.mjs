@@ -2,7 +2,7 @@
 // commands are pinned end to end (tests/e2e/); here: what each module wires, its branches and its exit codes.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,11 +124,24 @@ describe('check, status, migrate', () => {
 
   test('migrate --dry-run, or npm\'s own option, says what would move and moves nothing', () => withDesign(async (dir, output) => {
     assert.equal(await runMigrate({ content: dir, toolkit, output, args: ['--dry-run'] }), 0);
-    assert.deepEqual(output.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', 'Dry run: nothing changed.']);
+    const converted = 'Would convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json';
+    assert.deepEqual(output.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', converted, 'Dry run: nothing changed.']);
     const fromNpm = new MemoryOutput();
     assert.equal(await runMigrate({ content: dir, toolkit, output: fromNpm, args: [], npmDryRun: 'true' }), 0);
-    assert.deepEqual(fromNpm.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)"]);
+    assert.deepEqual(fromNpm.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', converted, "Dry run (npm's dry-run option is on): nothing changed. To migrate: run it again with npm's --no-dry-run option (before the command name with npx)"]);
     assert.deepEqual(stayed(dir), [true, false]);
+  }, join(FIXTURES, 'old-layout')));
+
+  test('migrate ends on 1 when the texts are not converted, in a dry run too: the moves are still made', () => withDesign(async (dir, output) => {
+    writeFileSync(join(dir, 'i18n', 'en.json'), '{ bad');
+    const why = ['  ui/i18n/en.json: not valid JSON'];
+    assert.equal(await runMigrate({ content: dir, toolkit, output, args: ['--dry-run'] }), 1);
+    assert.deepEqual(output.lines, ['Would move: pages, tokens, i18n, DECISIONS.md', 'Texts that would not be converted (none would be):', ...why, 'Dry run: nothing changed.']);
+    assert.deepEqual(stayed(dir), [true, false]);
+    const real = new MemoryOutput();
+    assert.equal(await runMigrate({ content: dir, toolkit, output: real, args: [] }), 1);
+    assert.deepEqual(real.lines, ['Moved: pages, tokens, i18n, DECISIONS.md', 'Texts not converted (none was):', ...why, 'Then: npm run check, and commit the move (git sees it as renames).']);
+    assert.deepEqual(readdirSync(join(dir, 'ui', 'i18n')), ['en.json']);
   }, join(FIXTURES, 'old-layout')));
 
   test('a failure of the migration itself is not turned into a refusal: it ends as it did', () => withDesign(async (dir, output) => {

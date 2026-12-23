@@ -149,15 +149,15 @@ test('check: the date of the clock is the one the canvases are made on (read onc
 
 test('reads: a path the port refuses is a file that is not there, a path it allows goes through', async () => {
   const seen = [];
-  const port = { read: async (path) => (seen.push(path), 'text'), list: async (path) => (seen.push(path), [{ name: 'a', folder: false }]), kind: async (path) => (seen.push(path), 'file') };
+  const port = { read: async (path) => (seen.push(path), 'text'), readToEdit: async (path) => (seen.push(path), 'strict'), list: async (path) => (seen.push(path), [{ name: 'a', folder: false }]), kind: async (path) => (seen.push(path), 'file') };
   const files = lenient(port);
   for (const path of ['', 'ui', 'ui/pages/home']) {
-    assert.deepEqual([await files.read(path), await files.list(path), await files.kind(path)], ['text', [{ name: 'a', folder: false }], 'file']);
+    assert.deepEqual([await files.read(path), await files.readToEdit(path), await files.list(path), await files.kind(path)], ['text', 'strict', [{ name: 'a', folder: false }], 'file']);
   }
   for (const path of ['ui/../x', '..', 'ui\\x']) {
-    assert.deepEqual([await files.read(path), await files.list(path), await files.kind(path)], [null, [], null]);
+    assert.deepEqual([await files.read(path), await files.readToEdit(path), await files.list(path), await files.kind(path)], [null, null, [], null]);
   }
-  assert.deepEqual(seen, ['', '', '', 'ui', 'ui', 'ui', 'ui/pages/home', 'ui/pages/home', 'ui/pages/home']);
+  assert.deepEqual(seen, ['', '', '', '', 'ui', 'ui', 'ui', 'ui', 'ui/pages/home', 'ui/pages/home', 'ui/pages/home', 'ui/pages/home']);
   // the `.` and empty segments of a path of design.json are dropped, as the join of 0.1.x did
   seen.length = 0;
   for (const path of ['/ui', 'ui//x', 'ui/./x']) await files.read(path);
@@ -295,4 +295,38 @@ test('check: git\'s folder of a repository nested in the design, or its file for
   const { check } = setup({ files: { 'documents/vendor/.git': 'gitdir: x\n', 'documents/clone/.git/config': 'x' } });
   const result = await check.execute({ designDir: 'content' });
   assert.deepEqual(result.warnings.filter((text) => text.includes('.git')), []);
+});
+
+test('check: the texts of a typed space, a key missing in a language and a .json file left beside', async () => {
+  const keys = "export const StringKeys = {\n  'home.title': 'home.title',\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n";
+  const lang = (code, body) => `import type { StringsType } from './keys.js';\nconst ${code}: StringsType = {\n${body}};\nexport default ${code};\n`;
+  const { check } = setup({ files: { 'ui/i18n/keys.ts': keys, 'ui/i18n/en.ts': lang('en', "  'home.title': 'Home',\n"), 'ui/i18n/fr.ts': lang('fr', ''), 'ui/i18n/fr.json': null } });
+  const result = await check.execute({ designDir: 'content' });
+  assert.deepEqual(result.errors, ['i18n/fr.ts: missing home.title']);
+  assert.deepEqual(result.warnings, ['i18n/en.json: not used (this space has typed texts), delete it', NO_SHOTS]);
+});
+
+test('check: a typed text file that is not UTF-8 is an error, as for the server; a JSON one is read as before', async () => {
+  const keys = "export const StringKeys = {\n  'home.title': 'home.title',\n} as const;\nexport type StringKeys = (typeof StringKeys)[keyof typeof StringKeys];\nexport type StringsType = Record<StringKeys, string>;\n";
+  const lang = (code) => `import type { StringsType } from './keys.js';\nconst ${code}: StringsType = {\n  'home.title': 'Caf\u00e9',\n};\nexport default ${code};\n`;
+  const latin = (text) => Buffer.from(text, 'latin1');
+  const typed = { 'ui/i18n/keys.ts': keys, 'ui/i18n/en.ts': lang('en'), 'ui/i18n/fr.ts': lang('fr'), 'ui/i18n/en.json': null, 'ui/i18n/fr.json': null };
+  const errorsOf = async (files) => (await setup({ files }).check.execute({ designDir: 'content' })).errors;
+  assert.deepEqual(await errorsOf({ ...typed, 'ui/i18n/fr.ts': latin(lang('fr')) }), ['i18n/fr.ts is not UTF-8 text: save it as UTF-8 first']);
+  assert.deepEqual(await errorsOf({ ...typed, 'ui/i18n/keys.ts': latin(`// \u00e9\n${keys}`) }), ['i18n/keys.ts is not UTF-8 text: save it as UTF-8 first']);
+  assert.deepEqual(await errorsOf({ 'ui/i18n/fr.json': latin('{"home.title":"Caf\u00e9"}') }), []);
+
+  // a space of its own, typed, the shared one sound
+  const config = { ...CONFIG, spaces: [{ id: 'client', title: 'Client' }] };
+  const spaced = { ...typed, 'ui/client/i18n/keys.ts': keys, 'ui/client/i18n/en.ts': lang('en'), 'ui/client/i18n/fr.ts': latin(lang('fr')) };
+  assert.deepEqual((await setup({ config, files: spaced }).check.execute({ designDir: 'content' })).errors, ['client/i18n/fr.ts is not UTF-8 text: save it as UTF-8 first']);
+
+  // a read that fails for another reason is not said to be a matter of encoding: the check rejects
+  const { design, check } = setup({ files: typed });
+  const readToEdit = design.readToEdit.bind(design);
+  design.readToEdit = async (path) => {
+    if (path === 'ui/i18n/fr.ts') throw new Error('EACCES');
+    return readToEdit(path);
+  };
+  await assert.rejects(check.execute({ designDir: 'content' }), { message: 'EACCES' });
 });

@@ -8,7 +8,7 @@ import { byPath } from '../shared/names.mjs';
 import type { DesignFiles } from '../ports.mjs';
 
 /** The reading part of the design's files. */
-export type Reads = Pick<DesignFiles, 'read' | 'list' | 'kind'>;
+export type Reads = Pick<DesignFiles, 'read' | 'readToEdit' | 'list' | 'kind'>;
 
 /**
  * The design as the check reads it. A path built from design.json (a space id, a page id, a language) may be one the port refuses
@@ -21,7 +21,7 @@ export const lenient = (files: Reads): Reads => {
     // `as` (both): what the method named gives
     return isReadablePath(clean) ? (files[method](clean) as ReturnType<Reads[Method]>) : (Promise.resolve(missing) as ReturnType<Reads[Method]>);
   };
-  return { read: ask('read', null), list: ask('list', []), kind: ask('kind', null) };
+  return { read: ask('read', null), readToEdit: ask('readToEdit', null), list: ask('list', []), kind: ask('kind', null) };
 };
 
 /**

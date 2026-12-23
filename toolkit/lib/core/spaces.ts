@@ -1,7 +1,7 @@
 // The spaces of the UI design: parts of the design that inherit from the ones above them (client, client/web,
 // client/mobile, admin/web…). The root of content/ui/ is the shared space (id ''): what it holds applies to every space.
 // A space is a folder content/ui/<space>/ with the same folders as the root, all optional: pages/, components/, spec/,
-// tokens/ (tokens.css, themes/<id>.css), styles/, i18n/<lang>.json. design.json lists them ("spaces", the
+// tokens/ (tokens.css, themes/<id>.css), styles/, i18n/ (<lang>.json, or keys.ts and <lang>.ts). design.json lists them ("spaces", the
 // interface Space of design-config.ts) and gives each page and component its space ("space": "client/web"; absent: shared).
 // What a page sees is its chain, from the shared space down to its own: the tokens and the styles of every level in that
 // order (a lower level adds tokens or gives them another value), the texts merged (a key of a lower level wins), the

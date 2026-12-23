@@ -31,20 +31,26 @@ async function resolveIn(base: string, urlPath: string) {
 }
 
 /**
+ * The file a URL path names, null when there is none.
  * @param bases the folders to look in, in order
  * @param roots the folders a file must stay in once its links are followed: apart from the bases, so that a base that is itself
  *   a link (the design's ui/) does not make what it leads to part of the design
  */
-export function staticFiles(bases: string[], roots: string[]) {
+export function fileFinder(bases: string[], roots: string[]) {
   // against every root: a link from ui/ to elsewhere in the design stays served
   const isInARoot = async (path: string) => (await Promise.all(roots.map((root) => leadsOutside(root, path)))).includes(false);
-  const resolvePath = async (urlPath: string) => {
+  return async (urlPath: string) => {
     for (const base of bases) {
       const path = await resolveIn(base, urlPath);
       if (path && (await isInARoot(path))) return path;
     }
     return null;
   };
+}
+
+/** Answers with the file of a URL path, or 404 (the folders: see fileFinder). */
+export function staticFiles(bases: string[], roots: string[]) {
+  const resolvePath = fileFinder(bases, roots);
   return async (response: ServerResponse, pathname: string): Promise<void> => {
     // The toolkit's icon, for the browsers that ask /favicon.ico whatever the page says (unless the design has its own)
     const path = (await resolvePath(pathname)) ?? (pathname === '/favicon.ico' ? await resolvePath('/lib/favicon.svg') : null);

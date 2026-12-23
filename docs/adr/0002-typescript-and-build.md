@@ -35,3 +35,12 @@ The toolkit was plain JavaScript ES modules, served and run as written. The conv
 - Moving the sources to `src/`: moves every path for no gain.
 - esbuild with `tsc`: a second tool, and the types still need `tsc`.
 - Node's own type stripping for the tests: would test something other than what ships, and does not apply inside `node_modules`.
+
+## Amendment (2026-12-22, DT-42c part 1): the typed texts of a design
+
+The format is written in the users' designs, so it is costly to undo (plan `docs/plans/2026-12-22-dt-42c-design-typescript-back-end.md`, D6 to D8 and Q2).
+
+- A space is typed when its `i18n/keys.ts` is there; otherwise its texts are JSON. One rule everywhere; `keys.ts`, written last, is the switch.
+- `keys.ts` and each `<lang>.ts` have a fixed format (the `StringKeys` object and the `StringsType` type of the skill `typed-keys-internationalization`). The toolkit reads them without executing them and edits one literal in place.
+- JSON texts stay accepted in 0.2.x; `dezaign migrate` converts them, all or none.
+- Set aside: importing the dictionaries in Node (runs a design's code in the server), and `tsc -p` on the design folder (reads the disk through links and needs a configuration file in the design).

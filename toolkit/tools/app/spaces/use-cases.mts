@@ -9,11 +9,11 @@ import * as registry from '../../core/component-registry.mjs';
 import { specPage, SPEC_SCREENS } from '../../core/space-spec.mjs';
 import { rewriteCommentPages } from '../../core/comments.mjs';
 import { LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
-import { moved, sortedKeys } from '../../core/tree.mjs';
+import { moved } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
-import { countFiles, exists, parentOf, readDesign, writeJson } from '../shared/files.mjs';
+import { countFiles, exists, namesIn, parentOf, readDesign, writeJson } from '../shared/files.mjs';
+import { moveTexts, planTextsMove, textLanguages } from '../shared/texts.mjs';
 import type { CommentsFile } from '../../core/comments.mjs';
-import type { Dictionary } from '../../core/tree.mjs';
 import type { DesignConfig, Space } from '../../../lib/core/design-config.js';
 import type { DesignFiles, FilesPorts } from '../ports.mjs';
 import type { RelinkPagesUseCase } from '../documents/use-cases.mjs';
@@ -66,12 +66,6 @@ export interface MoveEntryInput {
   to?: string;
 }
 
-/** How many texts moved, and the keys that stayed. */
-export interface TextMove {
-  moved: number;
-  kept: string[];
-}
-
 /** The entry that moved; `texts` and `kept` only when it changed space. */
 export type MovedEntry = { id: string; space: string; texts?: undefined; kept?: undefined } | { id: string; space: string; texts: number; kept: string[] };
 
@@ -81,11 +75,6 @@ const ui = uiPath;
 function writeDesign(files: DesignFiles, design: DesignConfig) {
   if (design.spaces && !design.spaces.length) delete design.spaces;
   return writeJson(files, DESIGN, design);
-}
-
-/** The names in a folder that pass the test, sorted by code unit ([] when the folder is missing). */
-async function namesIn(files: DesignFiles, path: string, test: (name: string) => boolean) {
-  return (await files.list(path)).map((item) => item.name).filter(test).sort();
 }
 
 /** A page's URL and its reference in documents carry its space: they follow a renamed space or a moved page. */
@@ -115,7 +104,7 @@ export class DescribeSpacesUseCase {
         exists(files, `${base}/tokens/tokens.css`),
         namesIn(files, `${base}/tokens/themes`, (name) => name.endsWith('.css')).then((names) => names.map((name) => name.slice(0, -4))),
         namesIn(files, `${base}/styles`, (name) => name.endsWith('.css')),
-        namesIn(files, `${base}/i18n`, (name) => name.endsWith('.json')).then((names) => names.map((name) => name.slice(0, -5))),
+        textLanguages(files, cleanSegments(space.id)),
         exists(files, `${base}/${UI_LAYOUT.components}/${UI_LAYOUT.componentsIndex}`),
         exists(files, `${base}/${UI_LAYOUT.spec}/${UI_LAYOUT.indexPage}`),
       ]);
@@ -273,39 +262,6 @@ async function register(files: DesignFiles, space: string, id: string, { folder,
   if (nextStyles !== styles) await files.write(`${folder}/${UI_LAYOUT.componentsStyles}`, nextStyles);
 }
 
-const readTexts = async (files: DesignFiles, path: string): Promise<Dictionary> => JSON.parse((await files.read(path)) ?? '{}');
-
-// The texts of a page or a component are the keys that start with its id: they go with it when the old space's texts would not
-// be seen from the new one. A key the new space already has keeps its value there: the old one stays where it was, never lost.
-async function moveTexts(files: DesignFiles, id: string, from: string, to: string, languages: string[]): Promise<TextMove> {
-  if (!core.textsFollowEntry(from, to)) return { moved: 0, kept: [] };
-  let count = 0;
-  const targets: Record<string, Dictionary> = {};
-  const sources: Record<string, Dictionary> = {};
-  for (const lang of languages) {
-    targets[lang] = await readTexts(files, ui(to, UI_LAYOUT.i18n, `${lang}.json`));
-    sources[lang] = await readTexts(files, ui(from, UI_LAYOUT.i18n, `${lang}.json`));
-  }
-  const { free, kept } = core.planTextMove(id, sources, targets, languages);
-  for (const lang of languages) {
-    // `!`: the texts of every language were read above
-    const own = sources[lang]!;
-    const keys = free.filter((key) => own[key] !== undefined);
-    if (!keys.length) continue;
-    const targetFile = ui(to, UI_LAYOUT.i18n, `${lang}.json`);
-    const target = targets[lang]!;
-    for (const key of keys) {
-      target[key] = own[key]!;
-      delete own[key];
-    }
-    count += keys.length;
-    await files.makeFolder(parentOf(targetFile));
-    await writeJson(files, targetFile, sortedKeys(target));
-    await writeJson(files, ui(from, UI_LAYOUT.i18n, `${lang}.json`), sortedKeys(own));
-  }
-  return { moved: count, kept };
-}
-
 /**
  * Moves a page or a component into another space: its folder, its registration (a component), its texts (when the old space is
  * not above the new one; a key the new space has already is kept there: `kept`), its screenshots (deleted) and its comments.
@@ -330,6 +286,9 @@ export class MoveSpaceEntryUseCase {
     const destination = ui(target, kind, id);
     if (await exists(files, destination)) throw core.moveTakenError(target, kind, id);
     const registries = kind === 'components' ? { left: await readRegistry(files, from), joined: await readRegistry(files, target) } : null;
+    // the texts of a page or a component are the keys that start with its id: they go with it when the old space's texts would
+    // not be seen from the new one. Read and planned before the move (CR-72)
+    const texts = core.textsFollowEntry(from, target) ? await planTextsMove(files, { id, from, to: target, languages: design.languages }) : null;
     await files.makeFolder(parentOf(destination));
     await files.move(ui(from, kind, id), destination);
     await fillFolder(files, ui(target));
@@ -337,7 +296,7 @@ export class MoveSpaceEntryUseCase {
       await unregister(files, from, id, registries.left);
       await register(files, target, id, registries.joined);
     }
-    const { moved: texts, kept } = await moveTexts(files, id, from, target, design.languages);
+    if (texts) await moveTexts(files, texts);
     const shots = ui(UI_LAYOUT.screenshots, from, kind, id);
     if (await exists(files, shots)) await files.removeFolder(shots);
     core.placeEntry(entry, target);
@@ -350,6 +309,6 @@ export class MoveSpaceEntryUseCase {
       (path) => (path.startsWith(oldPath) ? newPath + path.slice(oldPath.length) : path),
       (ref) => (kind === 'pages' && ref === `${dirOf(from)}${id}` ? `${dirOf(target)}${id}` : ref),
     );
-    return { id, space: target, texts, kept };
+    return { id, space: target, texts: texts?.moved ?? 0, kept: texts?.kept ?? [] };
   }
 }

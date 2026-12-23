@@ -16,11 +16,12 @@ import { REQUIRED_FILES, blockedFileErrors, changeSectionWarnings, checkReport, 
 import { fileMissingError } from '../../core/errors.mjs';
 import { exists, filesAmong, reachable, readDesign, readExisting, walk } from '../shared/files.mjs';
 import { byName } from '../shared/names.mjs';
+import { readSpaceTexts } from '../shared/texts.mjs';
 import { filesWith, lenient, unreachablePaths } from './reads.mjs';
 import type { Reads } from './reads.mjs';
 import type { Problems, SpaceRef, ThemeFile } from '../../core/check-design.mjs';
 import type { Read, Times } from '../../core/check-canvases.mjs';
-import type { KeyUse } from '../../core/check-texts.mjs';
+import type { KeyUse, SpaceTexts } from '../../core/check-texts.mjs';
 import type { ScreenshotInput } from '../../core/check-upkeep.mjs';
 import type { Change } from '../../core/journal.mjs';
 import type { FolderPart } from '../../core/layout.mjs';
@@ -283,11 +284,9 @@ async function registrationChecks({ files, config, spaces }: Run) {
 }
 
 async function textChecks({ files, config, spaces }: Run) {
-  const texts = new Map<string, Map<string, string | null>>();
+  const texts = new Map<string, SpaceTexts>();
   for (const space of spaces) {
-    const own = new Map<string, string | null>();
-    for (const code of config.languages) own.set(code, await files.read(uiPath(space.id, UI_LAYOUT.i18n, `${code}.json`)));
-    texts.set(space.id, own);
+    texts.set(space.id, await readSpaceTexts(files, space.id, config.languages));
   }
   const sources: (KeyUse & { text: string })[] = [];
   for (const { space, folders } of inSpaces(spaces, [UI_LAYOUT.pages, UI_LAYOUT.components])) {

@@ -2,6 +2,7 @@
 // into the one of another tool. No I/O (app/setup does the files and the questions).
 import { DesignError } from './errors.mjs';
 import { ARCHITECTURE_LAYOUT, LAYOUT, SHOT_FOLDERS, UI_LAYOUT, cleanSegments, uiPath } from './layout.mjs';
+import { keysFile, languageOf, textsFile } from './text-files.mjs';
 import type { RawDesign } from '../../lib/core/design-config.js';
 
 /** The agent tools the toolkit installs its agent for. */
@@ -87,6 +88,14 @@ export const EXAMPLE_FOLDERS = Object.freeze([uiPath(UI_LAYOUT.pages), uiPath(UI
 export const EMPTY_COMPONENTS_INDEX = '// Registers every component. A new component adds its import here and its stylesheet in components.css.\n';
 /** The components stylesheet of an empty design. */
 export const EMPTY_COMPONENTS_CSS = '/* Every component stylesheet. A new component adds its line here and its import in index.js. */\n';
+
+/** The empty text of a text file of `i18n/` (keys.ts, <lang>.ts or a .json file), null for another file. */
+export function emptiedTextFile(name: string) {
+  if (name.endsWith('.json')) return '{}\n';
+  if (name === UI_LAYOUT.textKeys) return keysFile([], '\n');
+  const lang = languageOf(name, 'typed');
+  return lang === null ? null : textsFile(lang, {}, [], '\n');
+}
 
 /** design.json of a new design: the name of the application and the design owner (when git knows one) over the example's. */
 export const describedDesign = (design: RawDesign, projectName: string | undefined, folderName: string, owner: string | undefined): RawDesign => ({ ...design, name: projectName ?? folderName, ...(owner ? { owner } : {}) });

@@ -1,24 +1,27 @@
-// The use cases of the texts of the design (ui/i18n/<lang>.json, and a space's own: ui/<space>/i18n/<lang>.json), read and
+// The use cases of the texts of the design (ui/i18n/<lang>.json, or keys.ts and <lang>.ts; a space has its own under
+// ui/<space>/i18n/), read and
 // written by the Edit mode (lib/editor.js, through serve.mts). A text is a key: changing it changes every page and component that
 // sees the key, in that language only. A page sees the texts of its chain (lib/core/spaces.ts): a key of a lower space wins.
 // The rules are in core/texts.mts; the files are reached through the DesignFiles port.
-import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, serializeDictionary, usePattern } from '../../core/texts.mjs';
+import { checkKey, checkPlaceholders, checkValue, formsOf, mayUseTexts, usePattern } from '../../core/texts.mjs';
 import { chainOf } from '../../../lib/core/spaces.js';
-import { checkedSpaceId } from '../../core/spaces-config.mjs';
-import { LAYOUT, UI_LAYOUT, uiPath } from '../../core/layout.mjs';
-import { newlineOf } from '../../core/tree.mjs';
-import { filesAmong, filesUnder, parentOf, readDesign, readExisting } from '../shared/files.mjs';
+import { checkedSpaceId, spaceFolder } from '../../core/spaces-config.mjs';
+import { isLanguageCode } from '../../core/text-files.mjs';
+import { LAYOUT, UI_LAYOUT, isReadablePath, textFile, uiPath } from '../../core/layout.mjs';
+import { filesAmong, filesUnder, readDesign, readExisting } from '../shared/files.mjs';
+import { formatOf, planTextWrite, readDictionary, writeTexts } from '../shared/texts.mjs';
 import { textLanguageError, textNewKeyError } from './errors.mjs';
 import type { Dictionary } from '../../core/tree.mjs';
 import type { DesignFiles, FilesPorts } from '../ports.mjs';
+
+export type { Dictionary };
 
 const UI = LAYOUT.ui; // the UI design's own files
 
 /** The space cleaned ('' for the shared one): never a path out of ui/. */
 const cleanSpace = (space: string) => (space ? checkedSpaceId(space) : '');
 
-const fileOf = (lang: string, level = '') => uiPath(level, UI_LAYOUT.i18n, `${lang}.json`);
-const readLevel = async (files: DesignFiles, lang: string, level = ''): Promise<Dictionary> => JSON.parse((await files.read(fileOf(lang, level))) ?? '{}');
+const readLevel = async (files: DesignFiles, lang: string, level = ''): Promise<Dictionary> => (await readDictionary(files, level, lang)) ?? {};
 // the texts a page of the space sees in that language: every level of its chain merged
 const readLanguage = async (files: DesignFiles, lang: string, space = ''): Promise<Dictionary> => Object.assign({}, ...(await Promise.all(chainOf(space).map((level) => readLevel(files, lang, level)))));
 
@@ -117,13 +120,39 @@ export class SetTextUseCase {
     const seen = await readLanguage(this.files, lang, space);
     if (reference === undefined && seen[key] === undefined) throw textNewKeyError(key);
     const level = (await levelOf(this.files, key, space, config.languages)) ?? '';
-    const own = await readLevel(this.files, lang, level);
     checkPlaceholders(key, text, reference ?? seen[key]);
-    const path = fileOf(lang, level);
-    await this.files.makeFolder(parentOf(path));
-    const raw = (await this.files.read(path)) ?? '{}\n';
-    const before = own[key] ?? null;
-    await this.files.write(path, serializeDictionary(own, key, text, newlineOf(raw)));
+    const { path, before, text: written } = await planTextWrite(this.files, { level, lang, key, text });
+    await writeTexts(this.files, [{ path, text: written }]);
     return { lang, key, value: text, before, level };
+  }
+}
+
+export interface ReadDictionaryInput {
+  /** '' for the shared space */
+  space?: string;
+  lang: string;
+}
+
+/** `typed`: the space has typed texts; then its dictionary, null when it has no file for that language. */
+export type DictionaryReading = { typed: false } | { typed: true; dictionary: Dictionary | null };
+
+/**
+ * The dictionary of one level of a typed space, for the page that asks for its <lang>.json. Anything that is not a space and a
+ * language is not a typed one: the server then looks for a file, as in 0.1.x.
+ */
+export class ReadDictionaryUseCase {
+  readonly files: DesignFiles;
+
+  constructor({ files }: FilesPorts) {
+    this.files = files;
+  }
+
+  async execute({ space = '', lang }: ReadDictionaryInput): Promise<DictionaryReading> {
+    const level = spaceFolder(space);
+    if (level === null || !isLanguageCode(lang)) return { typed: false };
+    // the space may be short enough and the files below it too long for the port
+    const paths = [UI_LAYOUT.textKeys, textFile(lang, 'typed')].map((name) => uiPath(level, UI_LAYOUT.i18n, name));
+    if (!paths.every(isReadablePath) || (await formatOf(this.files, level)) !== 'typed') return { typed: false };
+    return { typed: true, dictionary: await readDictionary(this.files, level, lang) };
   }
 }
