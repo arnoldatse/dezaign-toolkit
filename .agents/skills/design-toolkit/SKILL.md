@@ -268,6 +268,7 @@ Scenarios (`screens.json`): `{ "name", "state", "viewports", "fullPage", "measur
 
 ## When something is missing
 
+- **A design file that is not UTF-8** (Latin-1, Windows-1252): JSON files (`design.json`, `comments.json`, JSON texts, wireframes, diagrams), Markdown documents and stylesheets still show, with `�` in place of the characters that cannot be read, but they are not rewritten: the action is refused with `<path> is not UTF-8 text: save it as UTF-8 first`. Save it as UTF-8, reload the page (a screen that was given the old text is refused), then edit; `check` does not report these files. A UTF-16 JSON file cannot be read. Typed texts (`i18n/*.ts`) and `.ts` scripts that are not UTF-8 are not served (the page falls back to the default language; a script shows why), and `check` reports them as errors.
 - **No Chrome or Edge, no `DESIGN_BROWSER`**: everything but the screenshots works; say so. Do not download a browser unasked.
 - **No Node**: a design in JavaScript and JSON opens through any static server (TypeScript scripts and typed texts need `serve`), but the check, the shots, the comments and the board's comment counts need Node 26+.
 - **The server is not running**: start `npm run serve`; opened from the file system, a page has no runtime, texts nor scripts.

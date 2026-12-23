@@ -1,8 +1,10 @@
 // The spec page of a space (spec/index.html and spec/screens.json): what a space gets when its own specification is created. No I/O.
+import { cut } from '../../lib/core/cut.js';
 
 /** The spec page of a space: the generated parts of the shared spec (its tokens and its components), and room for its own rules. */
 export function specPage(space: string, entryTitle: unknown) {
-  const title = String(entryTitle).replace(/[<>&"]/g, '');
+  // design.json may hold a title cut in the middle of an emoji
+  const title = cut(String(entryTitle).replace(/[<>&"]/g, ''));
   return `<!doctype html>
 <html lang="en">
   <head>

@@ -175,3 +175,13 @@ test('a closed stroke is a box when more than 80 % of its points are near the ed
   assert.deepEqual(strokeToElement(over, { recognise: true }), {"type":"box","x":0,"y":0,"w":400,"h":104});
   assert.deepEqual(strokeToElement(far, { recognise: true }), {"type":"sketch","x":0,"y":0,"w":404,"h":104,"points":[[0,481],[495,0],[495,173],[495,481],[619,481],[495,0],[990,481],[743,481],[495,962],[495,962],[0,481]]});
 });
+
+// an emoji is two units of UTF-16: a cut never keeps the first one alone, which UTF-8 would write as U+FFFD (DT-72)
+test('a text cut by the limits of a wireframe keeps whole characters: the letters of an icon, a title, the text quoted in the legend', () => {
+  assert.equal(renderElement({ type: 'icon', x: 0, y: 0, w: 24, h: 24, text: 'A\u{1F600}b' }).includes('<tspan x="12" dy="0">A\u{1F600}</tspan>'), true);
+  // the limit of a title is 120 units: the pair that straddles it goes, the pair that ends on it stays
+  assert.equal(normalize({ id: 'a', title: `${'x'.repeat(119)}\u{1F600}` }, TODAY).title, 'x'.repeat(119));
+  assert.equal(normalize({ id: 'a', title: `${'x'.repeat(118)}\u{1F600}y` }, TODAY).title, `${'x'.repeat(118)}\u{1F600}`);
+  const image = renderSvg(normalize({ id: 'a', elements: [{ type: 'box', x: 0, y: 0, w: 100, h: 40, text: `${'x'.repeat(39)}\u{1F600}`, note: 'n' }] }, TODAY));
+  assert.deepEqual([image.includes(`“${'x'.repeat(39)}”`), image.isWellFormed()], [true, true]);
+});

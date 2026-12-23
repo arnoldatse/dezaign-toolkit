@@ -2,7 +2,7 @@
 // of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase, WriteDiagramSvgUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
+import { DeleteDiagramUseCase, ListDiagramsUseCase, ListShapesUseCase, MoveDiagramUseCase, ReadDiagramUseCase, RedrawDiagramsUseCase, SaveDiagramUseCase } from '../../dist/toolkit/tools/app/diagrams/use-cases.mjs';
 import { RelinkEmbedsUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles, MemoryToolkitFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -147,11 +147,12 @@ test('deleting a diagram whose JSON path is a folder (o.json holds a.json) is re
 
 test('the image is made again from the JSON as it is on disk; the JSON is not written', async () => {
   const files = new MemoryDesignFiles({ 'architecture/diagrams/b/p.json': '{"id":"b/p","title":"Hand"}' });
-  assert.deepEqual(await new WriteDiagramSvgUseCase({ files, toolkit: toolkit(), clock }).execute({ id: 'b/p' }), { ...SAVED, title: 'Hand' });
+  const redraw = (design) => new RedrawDiagramsUseCase({ files: design, toolkit: toolkit(), clock, listDiagrams: new ListDiagramsUseCase({ files: design, toolkit: toolkit(), clock }) }).execute();
+  assert.equal(await redraw(files), 1);
   assert.equal(files.files.get('architecture/diagrams/b/p.json'), '{"id":"b/p","title":"Hand"}');
   assert.deepEqual(linesOf(files.files.get('architecture/diagrams/b/p.svg')), svgLines('Hand'));
   const mine = new MemoryDesignFiles({ 'architecture/shapes/rect.svg': MY_RECT, 'architecture/diagrams/b/p.json': JSON.stringify({ id: 'b/p', title: 'Hand', nodes: [NODE] }) });
-  await new WriteDiagramSvgUseCase({ files: mine, toolkit: toolkit(), clock }).execute({ id: 'b/p' });
+  await redraw(mine);
   assert.deepEqual(linesOf(mine.files.get('architecture/diagrams/b/p.svg')), WITH_NODE('Hand'));
 });
 
@@ -178,21 +179,21 @@ test('a moved diagram is drawn again with the shape of the project; a move from 
 test('a move checks the new id first, then refuses a taken one, then needs the old one; the documents follow only a done move', async () => {
   const files = new MemoryDesignFiles({ 'architecture/diagrams/a.json': json({ ...SAVED, id: 'a' }), 'architecture/diagrams/b.json': '{}' });
   const calls = [];
-  const move = new MoveDiagramUseCase({ files, toolkit: toolkit(), clock, relinkEmbeds: { execute: async (input) => calls.push(input) } });
+  const move = new MoveDiagramUseCase({ files, toolkit: toolkit(), clock, relinkEmbeds: { plan: async (input) => input, execute: async ({ writes }) => calls.push(writes) } });
   await refusedLater(() => move.execute({ from: 'X', to: 'Y' }), 'diagram-id', 'Not a diagram id: Y', { id: 'Y' });
   await refusedLater(() => move.execute({ from: 'X', to: 'b' }), 'diagram-exists', 'b already exists', { id: 'b' });
   await refusedLater(() => move.execute({ from: 'X', to: 'c' }), 'diagram-id', 'Not a diagram id: X', { id: 'X' });
   await refusedLater(() => move.execute({ from: 'x', to: 'c' }), 'file-missing', 'No such file: architecture/diagrams/x.json', { path: 'architecture/diagrams/x.json' });
   assert.deepEqual(calls, []);
   await move.execute({ from: 'a', to: 'c' });
-  assert.deepEqual(calls, [{ kind: 'diagram', from: 'a', to: 'c' }]);
+  assert.deepEqual(calls, [{ kind: 'diagram', moves: [{ from: 'a', to: 'c' }] }]);
   assert.deepEqual(pathsOf(files), ['architecture/diagrams/b.json', 'architecture/diagrams/c.json', 'architecture/diagrams/c.svg']);
 });
 
 test('every image of the diagrams is made again, and counted', async () => {
   const files = new MemoryDesignFiles({ 'architecture/diagrams/a.json': JSON.stringify({ id: 'a', title: 'A' }), 'architecture/diagrams/a.svg': 'stale' });
   const toolkit = new MemoryToolkitFiles({});
-  const redraw = new RedrawDiagramsUseCase({ listDiagrams: new ListDiagramsUseCase({ files, toolkit, clock }), writeDiagramSvg: new WriteDiagramSvgUseCase({ files, toolkit, clock }) });
+  const redraw = new RedrawDiagramsUseCase({ files, toolkit, clock, listDiagrams: new ListDiagramsUseCase({ files, toolkit, clock }) });
   assert.equal(await redraw.execute(), 1);
   assert.equal(files.files.get('architecture/diagrams/a.svg').startsWith('<svg'), true);
 });

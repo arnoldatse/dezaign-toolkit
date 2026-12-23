@@ -579,7 +579,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a use case that writes back the text of a file, or copies it into a file it writes, reads it with `readToEdit` (or `readExistingToEdit`), never with `read`; every file of one operation is read before its first write, folder or move. A file only checked or shown keeps `read`.
 - **Risk**: `read` replaces the bytes that are not UTF-8, so the write destroys them; a refusal that comes after a move leaves half the work done.
-- **Scope**: `toolkit/tools/app`. Known exceptions, ticketed (DT-72, "Bug : un fichier non UTF-8 (textes, design.json, comments.json, .gitignore) est abîmé quand il est réécrit"): the JSON files, the Markdown documents and the files of `ProjectFiles`, which has no strict read.
+- **Scope**: `toolkit/tools/app`, the files of `DesignFiles` and of `ProjectFiles`.
 - **Check**: review of every `.write(` and `writeJson(` whose text was read; a test with a Latin-1 file per use case that asserts the files and folders unchanged.
 - **Source**: the reliability, conformity and clean architecture guardians' round 1 on DT-66 units U2 and U3 (decision proxy D2).
 
@@ -593,11 +593,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-74 — Every read method of a file port is in the link and git-folder suites
 
-- **Rule**: each method of a file adapter that reads is tried on the links (outside, broken, loop, to git's folder) and on git's own folder, besides the refused paths of CR-27.
-- **Risk**: a new method can follow a link out of the design with every test green.
+- **Rule**: each method of a file adapter that reads is tried on the links (outside, broken, loop, to git's folder) and on git's own folder, besides the refused paths of CR-27; and with `followLinks: true` (a link that leads outside, git's folder), where it must follow them.
+- **Risk**: a new method can follow a link out of the design with every test green, or a linked file of the user's repository, read as missing, is written over without its content.
 - **Scope**: `tests/details/links.test.mjs`, `tests/details/file-ports.test.mjs`, `toolkit/tools/details/fs/`.
 - **Check**: review; each read method of the port appears in both suites.
-- **Source**: the test guardian's round 1 on DT-66 unit U3 (completes CR-27).
+- **Source**: the test guardian's round 1 on DT-66 unit U3 (completes CR-27); `followLinks` from its round 1 on DT-72 unit 3.
 
 ### CR-75 — A recursive removal is decided on the state read again, never on a forecast
 
@@ -644,7 +644,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: the check reads a file with the decoding of whoever serves or rewrites it: a file the server refuses as not UTF-8 is read with `readToEdit` and reported.
 - **Risk**: a design said "OK" whose page does not show.
 - **Scope**: `toolkit/tools/app/check`.
-- **Check**: review and a test (`tests/app/check.test.mjs`, typed texts). JSON texts keep the reading of 0.1.x (DT-72).
+- **Check**: review and a test (`tests/app/check.test.mjs`, typed texts). A file `check` only reads and the server shows despite wrong bytes (a JSON file, a Markdown document) keeps `read` and gets no message; a warning for it is a Debt ticket (https://app.notion.com/p/43f81c63584b81c2a7f8ed1023ee181e).
 - **Source**: the feature guardian's end-of-side review of DT-42c part 1 (2026-12-22).
 
 ### CR-81 — A fake of the DOM finds an element by the argument it receives
@@ -774,3 +774,35 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `.agents/`.
 - **Check**: `tests/tooling/shipped-headers.test.mjs`.
 - **Source**: the conformity guardian's round 1 on DT-42d-2 (2026-12-23).
+
+### CR-97 — What a long plan went through is read again when it is written
+
+- **Rule**: a use case that plans and then applies reads again, when it writes them, the files the long plan went through (the documents, comments.json): the plan refuses before the first move and never carries their content. The files of the element moved (design.json, texts, registries, the JSON of a canvas) are read after that plan, just before the first move, and may be written from that read.
+- **Risk**: what another program or screen wrote while the documents were being read is erased without a word.
+- **Scope**: `toolkit/tools/app`.
+- **Check**: review of each `plan` / `execute`: the order of the reads; a test with a port that changes a document or comments.json during `move`, and one that changes the element's files during the plan.
+- **Source**: the reliability guardian's round 1 and the round 2 on DT-72 (2026-12-23).
+
+### CR-98 — A check made before a repeated step is tested with a fault in the second element
+
+- **Rule**: an operation that repeats a step over several elements has, for each check it makes before the first step, a test whose fault only touches the second element.
+- **Risk**: a fault in the first element is refused by the step itself, so the check before the steps can disappear with every test green (completes CR-72).
+- **Scope**: `toolkit/tools/app`, `tests/app`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-72 (2026-12-23).
+
+### CR-99 — A change of an injected use case updates the comments of those that receive it
+
+- **Rule**: the unit that changes the input or the methods of an injected use case updates, in the same work, the comments that describe it where it is received.
+- **Risk**: a wrong contract misleads the next caller (CR-51 covers renames only, CR-90 ports only).
+- **Scope**: `toolkit/tools/app`.
+- **Check**: `git grep` of the class and instance names, then reading.
+- **Source**: the conformity guardian's round 1 on DT-72 (2026-12-23).
+
+### CR-100 — A damaged text from a screen never replaces a sound one
+
+- **Rule**: a use case that saves a text a screen was shown refuses one that holds U+FFFD when the value it replaces does not (`core/damaged.mts`); it never strips the character.
+- **Risk**: the screen may have been given the file before it was saved as UTF-8, and saving again would destroy what the conversion rescued.
+- **Scope**: the use cases that save a text shown on a screen.
+- **Check**: a test: refused on the file, converted, the same save refused.
+- **Source**: the reliability guardian's round 1 on DT-72 (2026-12-23), decision of the decision proxy.

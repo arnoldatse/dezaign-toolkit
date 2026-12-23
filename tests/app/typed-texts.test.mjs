@@ -177,7 +177,7 @@ function failAfterWrite(files, failing, first = true) {
 
 // -- moving
 
-const relinkPages = { execute: async () => {} };
+const relinkPages = { plan: async () => [], execute: async () => {} };
 const move = (files, to) => new MoveSpaceEntryUseCase({ files, relinkPages }).execute({ kind: 'pages', id: 'login', from: 'client', to });
 const source = {
   'ui/client/pages/login/index.html': '<p>login</p>',

@@ -13,11 +13,14 @@ export type { Comment };
 
 const FILE = LAYOUT.commentsFile;
 
+// what the file holds is not checked
+const commentsIn = (text: string | null): Comment[] => (JSON.parse(text ?? '{"comments":[]}') as CommentsFile).comments ?? [];
+
 /** The comments of the design, [] when there is no comments.json. */
-async function readComments(files: DesignFiles): Promise<Comment[]> {
-  // what the file holds is not checked
-  return (JSON.parse((await files.read(FILE)) ?? '{"comments":[]}') as CommentsFile).comments ?? [];
-}
+const readComments = async (files: DesignFiles) => commentsIn(await files.read(FILE));
+
+/** `readComments` for a use case that saves them: the file must be UTF-8 (`readToEdit`). */
+const readCommentsToEdit = async (files: DesignFiles) => commentsIn(await files.readToEdit(FILE));
 
 const save = (files: DesignFiles, comments: Comment[]) => files.write(FILE, jsonText({ comments }));
 
@@ -101,7 +104,7 @@ export class AddCommentUseCase {
   async execute(input: CommentInput): Promise<Comment> {
     core.checkCommentText(input.body);
     core.checkCommentPage(input.page);
-    const comments = await readComments(this.files);
+    const comments = await readCommentsToEdit(this.files);
     const comment = core.newComment(comments, input, { today: this.clock.today(), owner: this.owner });
     comments.push(comment);
     await save(this.files, comments);
@@ -122,7 +125,7 @@ export class SetCommentStatusUseCase {
 
   async execute({ id, status, by, note = '' }: SetStatusInput): Promise<Comment> {
     core.checkStatus(status);
-    const comments = await readComments(this.files);
+    const comments = await readCommentsToEdit(this.files);
     const comment = core.applyStatus(comments, id, status, { by: by === undefined ? this.owner : by, note }, this.clock.today());
     await save(this.files, comments);
     return comment;
@@ -140,7 +143,7 @@ export class MoveCommentAnchorUseCase {
   }
 
   async execute({ id, anchor, note = '' }: MoveAnchorInput): Promise<Comment> {
-    const comments = await readComments(this.files);
+    const comments = await readCommentsToEdit(this.files);
     const comment = core.applyAnchor(comments, id, anchor, note, this.clock.today());
     await save(this.files, comments);
     return comment;
@@ -161,7 +164,7 @@ export class EditCommentUseCase {
 
   async execute({ id, body }: EditCommentInput): Promise<Comment> {
     core.checkCommentText(body);
-    const comments = await readComments(this.files);
+    const comments = await readCommentsToEdit(this.files);
     const comment = core.applyEdit(comments, id, body, { today: this.clock.today(), owner: this.owner });
     await save(this.files, comments);
     return comment;
@@ -178,7 +181,7 @@ export class DeleteCommentUseCase {
 
   /** Gives the comment removed. */
   async execute({ id }: CommentIdInput): Promise<Comment> {
-    const comments = await readComments(this.files);
+    const comments = await readCommentsToEdit(this.files);
     const removed = core.removeComment(comments, id);
     await save(this.files, comments);
     return removed;
@@ -197,7 +200,7 @@ export class DeleteOldDoneCommentsUseCase {
 
   /** Gives the comments removed. */
   async execute({ days = core.CLEAN_AFTER_DAYS }: OldDoneInput = {}): Promise<Comment[]> {
-    const comments = await readComments(this.files);
+    const comments = await readCommentsToEdit(this.files);
     const removed = core.oldDone(comments, days, this.clock.now());
     await save(this.files, comments.filter((comment) => !removed.includes(comment)));
     return removed;

@@ -4,7 +4,9 @@
 //
 // A comment: { id: "C-001", status: "open" | "resolved" | "done", page: "/pages/dashboard/", state: "default", lang: "en",
 //   anchor: { selector, marker, component, i18n, text, tag }, body, createdOn, history: [{ on, by, status, note }] }
+import { checkNotDamaged, isDamaged } from './damaged.mjs';
 import { DesignError } from './errors.mjs';
+import { LAYOUT } from './layout.mjs';
 import { staysOnSite } from './page-url.mjs';
 
 export const STATUSES = Object.freeze(['open', 'resolved', 'done'] as const);
@@ -147,6 +149,7 @@ export function applyEdit(comments: Comment[], id: string, body: unknown, { toda
   const text = checkCommentText(body);
   const comment = find(comments, id);
   if (comment.status !== 'open') throw new DesignError('comment-not-open', 'Only an open comment can be changed: reopen it first');
+  checkNotDamaged(LAYOUT.commentsFile, text, comment.body);
   comment.body = text;
   comment.history.push({ on: today, by: owner, status: 'open', note: 'text changed' });
   return comment;
@@ -177,13 +180,15 @@ export function cleaningAdvice(comments: Comment[], now: number) {
 
 /**
  * The owner of the design from the text of design.json: its "owner" trimmed, at most 80 characters, else "owner"; "owner" too when
- * there is no design.json (null). Anything else that goes wrong is thrown, as in 0.1.x: a design.json that is not JSON (SyntaxError)
+ * there is no design.json (null) and when the name is damaged (it holds U+FFFD: design.json is not UTF-8 there), so that no
+ * comment is ever signed with it. Anything else that goes wrong is thrown, as in 0.1.x: a design.json that is not JSON (SyntaxError)
  * or is `null` (TypeError) stops the server and the comments command at start, only a file that cannot be read gives "owner".
  */
 export function ownerOf(configText: string | null) {
   if (configText === null) return 'owner';
   // `as`: design.json is not checked here; the owner is read as any value
-  return String((JSON.parse(configText) as { owner?: unknown }).owner ?? '').trim().slice(0, 80) || 'owner';
+  const name = String((JSON.parse(configText) as { owner?: unknown }).owner ?? '').trim();
+  return isDamaged(name) ? 'owner' : name.slice(0, 80) || 'owner';
 }
 
 /** One line an agent can act on: where the comment is and what it says. */

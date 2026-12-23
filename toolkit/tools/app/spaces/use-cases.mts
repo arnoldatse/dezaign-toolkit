@@ -11,7 +11,7 @@ import { rewriteCommentPages } from '../../core/comments.mjs';
 import { LAYOUT, UI_LAYOUT, cleanSegments, uiPath } from '../../core/layout.mjs';
 import { moved } from '../../core/tree.mjs';
 import { fillFolder, keepFolder } from '../shared/folders.mjs';
-import { countFiles, exists, namesIn, parentOf, reachable, readDesign, readScriptRegistry, SCRIPT_REGISTRIES, writeJson } from '../shared/files.mjs';
+import { countFiles, exists, isNotUtf8, namesIn, parentOf, reachable, readDesign, readDesignToEdit, readScriptRegistry, SCRIPT_REGISTRIES, writeJson } from '../shared/files.mjs';
 import { moveTexts, planTextsMove, textLanguages } from '../shared/texts.mjs';
 import type { CommentsFile } from '../../core/comments.mjs';
 import type { DesignConfig, Space } from '../../../lib/core/design-config.js';
@@ -21,8 +21,8 @@ import type { RelinkPagesUseCase } from '../documents/use-cases.mjs';
 const DESIGN = LAYOUT.designFile;
 const COMMENTS = LAYOUT.commentsFile;
 
-/** The documents feature's use case that gives every embedded page its new reference (its own `execute({ rename })`). */
-export type RelinkPages = Pick<RelinkPagesUseCase, 'execute'>;
+/** The documents feature's use case that gives every embedded page its new reference: `plan({ rename })` gives the rewrites, `execute({ writes })` makes them. */
+export type RelinkPages = Pick<RelinkPagesUseCase, 'plan' | 'execute'>;
 
 export interface RelinkPorts extends FilesPorts {
   relinkPages: RelinkPages;
@@ -77,12 +77,29 @@ function writeDesign(files: DesignFiles, design: DesignConfig) {
   return writeJson(files, DESIGN, design);
 }
 
-/** A page's URL and its reference in documents carry its space: they follow a renamed space or a moved page. */
-async function followPaths(files: DesignFiles, relinkPages: RelinkPages, rewritePath: (path: string) => string, rewriteRef: (ref: string) => string) {
-  // what the file holds is not checked
-  const comments: CommentsFile = JSON.parse((await files.read(COMMENTS)) ?? '{"comments":[]}');
-  if (rewriteCommentPages(comments, rewritePath)) await writeJson(files, COMMENTS, comments);
-  await relinkPages.execute({ rename: rewriteRef });
+// what the file holds is not checked
+const readCommentsToEdit = async (files: DesignFiles): Promise<CommentsFile> => JSON.parse((await files.readToEdit(COMMENTS)) ?? '{"comments":[]}');
+
+// A page's URL and its reference in documents carry its space: they follow a renamed space or a moved page. `planFollow` refuses
+// what cannot follow, before the first move, and gives the documents to rewrite; `applyFollow` reads comments.json and those
+// documents again, so that what changed meanwhile is kept. A file that is not UTF-8 any more is then left as it is, the other
+// writes are made, and it is refused.
+async function planFollow(files: DesignFiles, relinkPages: RelinkPages, rewriteRef: (ref: string) => string) {
+  await readCommentsToEdit(files);
+  return relinkPages.plan({ rename: rewriteRef });
+}
+
+async function applyFollow(files: DesignFiles, relinkPages: RelinkPages, rewritePath: (path: string) => string, writes: Awaited<ReturnType<RelinkPages['plan']>>) {
+  const refused: unknown[] = [];
+  try {
+    const comments = await readCommentsToEdit(files);
+    if (rewriteCommentPages(comments, rewritePath)) await writeJson(files, COMMENTS, comments);
+  } catch (error) {
+    if (!isNotUtf8(error)) throw error;
+    refused.push(error);
+  }
+  await relinkPages.execute({ writes });
+  if (refused.length) throw refused[0];
 }
 
 /** Every space, the shared one first, with the files it has (the runtime loads them). */
@@ -124,7 +141,7 @@ export class CreateSpaceUseCase {
   async execute({ id, title, platform }: SpaceChangeInput): Promise<SpaceId> {
     const { files } = this;
     const space = core.checkedSpaceId(id);
-    const design = await readDesign(files);
+    const design = await readDesignToEdit(files);
     core.checkNewSpace(design, space);
     if (await exists(files, ui(space, UI_LAYOUT.pages)) || await exists(files, ui(space, UI_LAYOUT.components))) throw core.spaceHoldsDesignError(space);
     if (platform !== undefined) core.checkPlatform(platform);
@@ -145,7 +162,7 @@ export class UpdateSpaceUseCase {
   }
 
   async execute({ id, title, platform }: SpaceChangeInput): Promise<Space> {
-    const design = await readDesign(this.files);
+    const design = await readDesignToEdit(this.files);
     const space = core.changeSpace(design, id, { title, platform });
     await writeDesign(this.files, design);
     return space;
@@ -167,9 +184,10 @@ export class RenameSpaceUseCase {
     const [source, target] = [core.checkedSpaceId(id), core.checkedSpaceId(to)];
     if (source === target) return { id: target };
     core.checkNotInside(source, target);
-    const design = await readDesign(files);
-    core.checkKnownSource(design, source);
-    if (core.knownSpace(design, target) || await exists(files, ui(target))) throw core.spaceTakenError(target);
+    await this.#checked(source, target);
+    const writes = await planFollow(files, this.relinkPages, (ref) => moved(ref, source, target));
+    // read again: what changed while the documents were read is kept
+    const design = await this.#checked(source, target);
     await files.makeFolder(parentOf(ui(target)));
     await files.move(ui(source), ui(target));
     const shots = ui(UI_LAYOUT.screenshots, source);
@@ -179,13 +197,16 @@ export class RenameSpaceUseCase {
     }
     core.renameInDesign(design, source, target);
     await writeDesign(files, design);
-    await followPaths(
-      files,
-      this.relinkPages,
-      (path) => (path.startsWith(`/${source}/`) ? `/${target}/${path.slice(source.length + 2)}` : path),
-      (ref) => moved(ref, source, target),
-    );
+    await applyFollow(files, this.relinkPages, (path) => (path.startsWith(`/${source}/`) ? `/${target}/${path.slice(source.length + 2)}` : path), writes);
     return { id: target };
+  }
+
+  // design.json, once the source is a space of it and the target is free
+  async #checked(source: string, target: string) {
+    const design = await readDesignToEdit(this.files);
+    core.checkKnownSource(design, source);
+    if (core.knownSpace(design, target) || await exists(this.files, ui(target))) throw core.spaceTakenError(target);
+    return design;
   }
 }
 
@@ -200,7 +221,7 @@ export class DeleteSpaceUseCase {
   async execute({ id }: SpaceId): Promise<SpaceId> {
     const { files } = this;
     const space = core.checkedSpaceId(id);
-    const design = await readDesign(files);
+    const design = await readDesignToEdit(files);
     core.checkDelete(design, space);
     const count = await countFiles(files, ui(space));
     if (count) throw core.spaceHoldsFilesError(space, count);
@@ -223,7 +244,7 @@ export class CreateSpaceSpecUseCase {
   async execute({ id }: SpaceId): Promise<SpaceId> {
     const { files } = this;
     const space = core.checkedSpaceId(id);
-    const design = await readDesign(files);
+    const design = await readDesignToEdit(files);
     const entry = core.specSpace(design, space);
     const folder = ui(space, UI_LAYOUT.spec);
     if (await exists(files, `${folder}/${UI_LAYOUT.indexPage}`)) throw core.specExistsError(space);
@@ -279,13 +300,12 @@ export class MoveSpaceEntryUseCase {
   async execute({ kind, id, from = '', to = '' }: MoveEntryInput): Promise<MovedEntry> {
     const { files } = this;
     core.checkMoveKind(kind);
-    const design = await readDesign(files);
-    const target = to === '' ? '' : core.checkedSpaceId(to);
-    const entry = core.checkMove(design, { kind, id, from, target });
+    const { target } = await this.#checked(kind, id, from, to);
     if (from === target) return { id, space: target };
-    if (kind === 'pages') core.checkPageFree(design, id, target);
+    const writes = await planFollow(files, this.relinkPages, (ref) => (kind === 'pages' && ref === `${dirOf(from)}${id}` ? `${dirOf(target)}${id}` : ref));
+    // read again: what changed while the documents were read is kept
+    const { design, entry } = await this.#checked(kind, id, from, to);
     const destination = ui(target, kind, id);
-    if (await exists(files, destination)) throw core.moveTakenError(target, kind, id);
     const registries = kind === 'components' ? { left: await readRegistry(files, from), joined: await readRegistry(files, target) } : null;
     // the texts of a page or a component are the keys that start with its id: they go with it when the old space's texts would
     // not be seen from the new one. Read and planned before the move (CR-72)
@@ -304,12 +324,19 @@ export class MoveSpaceEntryUseCase {
     await writeDesign(files, design);
     const oldPath = `/${dirOf(from)}${kind}/${id}/`;
     const newPath = `/${dirOf(target)}${kind}/${id}/`;
-    await followPaths(
-      files,
-      this.relinkPages,
-      (path) => (path.startsWith(oldPath) ? newPath + path.slice(oldPath.length) : path),
-      (ref) => (kind === 'pages' && ref === `${dirOf(from)}${id}` ? `${dirOf(target)}${id}` : ref),
-    );
+    await applyFollow(files, this.relinkPages, (path) => (path.startsWith(oldPath) ? newPath + path.slice(oldPath.length) : path), writes);
     return { id, space: target, texts: texts?.moved ?? 0, kept: texts?.kept ?? [] };
+  }
+
+  // design.json, the target space and the entry, once the entry is there and its new place is free
+  async #checked(kind: string, id: string, from: string, to: string) {
+    const design = await readDesignToEdit(this.files);
+    const target = to === '' ? '' : core.checkedSpaceId(to);
+    const entry = core.checkMove(design, { kind, id, from, target });
+    if (from !== target) {
+      if (kind === 'pages') core.checkPageFree(design, id, target);
+      if (await exists(this.files, ui(target, kind, id))) throw core.moveTakenError(target, kind, id);
+    }
+    return { design, target, entry };
   }
 }

@@ -13,6 +13,7 @@
 // (where the label goes), data-fit="stretch | contain" (stretched to the element's box, or kept in proportion), data-zone
 // (drawn under the others, holds them), data-note (a sticky note). Strokes keep their width however the shape is stretched.
 
+import { cut } from './cut.js';
 import { checkShapeContent, withoutComments } from './shape-content.js';
 
 export interface Diagram {
@@ -125,7 +126,7 @@ export const COLORS = {
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/; // a shape's id
 const DIAGRAM_ID = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // folders allowed: backend/payments
 const clamp = (value: unknown, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
-const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
+const clean = (value: unknown, max: number) => cut(String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ''), max);
 const xml = (value: unknown) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 

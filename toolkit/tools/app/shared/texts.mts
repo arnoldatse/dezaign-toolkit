@@ -1,6 +1,7 @@
 // The texts of a space on disk, for the use cases of every feature: the only place of the app that knows both formats (JSON,
-// and typed: i18n/keys.ts and one <lang>.ts per language). A space is typed when its keys.ts is there. JSON is read as in 0.1.x;
-// a typed file is read with `readToEdit`. A change is planned (everything read, nothing written) and then applied, so that a use
+// and typed: i18n/keys.ts and one <lang>.ts per language). A space is typed when its keys.ts
+// is there. A typed file is read with `readToEdit`, and so is a JSON file that is written back;
+// a JSON file only shown or checked is read as in 0.1.x. A change is planned (everything read, nothing written) and then applied, so that a use
 // case refuses before its first write or move.
 import { UI_LAYOUT, cleanSegments, textFile, uiPath } from '../../core/layout.mjs';
 import { dictionaryOf, languageOf, readKeysFile, readTextsFile, textChangedError, textFileTakenError, textFileUnreadableError, textsFile, withText } from '../../core/text-files.mjs';
@@ -107,7 +108,7 @@ export async function planTextWrite(files: DesignFiles, { level, lang, key, text
   const format = await formatOf(files, level);
   const path = textPath(level, textFile(lang, format));
   if (format === 'json') {
-    const raw = (await files.read(path)) ?? '{}\n';
+    const raw = (await files.readToEdit(path)) ?? '{}\n';
     const own: Dictionary = JSON.parse(raw);
     return { path, before: own[key] ?? null, text: serializeDictionary(own, key, text, newlineOf(raw)) };
   }
@@ -179,7 +180,7 @@ export async function takenTexts(files: Pick<DesignFiles, 'read' | 'list'>, writ
 // -- the texts that go with a moved page or component
 
 async function jsonFile(files: DesignFiles, path: string): Promise<SourceFile> {
-  const source = await files.read(path);
+  const source = await files.readToEdit(path);
   return { path, source, dictionary: JSON.parse(source ?? '{}'), entries: [] };
 }
 

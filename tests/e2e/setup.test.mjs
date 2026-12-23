@@ -3,7 +3,7 @@
 // checkout has more than the package): the tests fix the report lines that do not, and the shipped files.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { EXAMPLE, ROOT, listFiles, makeTempFolder, runCli } from './helpers/design-fixture.mjs';
 
@@ -157,8 +157,16 @@ describe('init', () => {
       [['init', '--agents', 'x', '--dir', 'other', ...ARGS], 'dezaign: unknown agent tool: x (claude, codex)\n'],
     ];
     for (const [args, stderr] of cases) assert.deepEqual([args, runCli(args, { cwd: dir })], [args, { status: 1, stdout: '', stderr }]);
-    // known limit: the agent tools are checked after the design folder was written, so a refused --agents leaves it behind
-    assert.deepEqual(listFiles(join(dir, 'other')).filter((path) => path === 'design.json'), ['design.json']);
+    // a refused --agents leaves nothing behind: the tools are checked before anything is written
+    assert.equal(existsSync(join(dir, 'other')), false);
+  }));
+
+  test('a .gitignore that is not UTF-8 stops it before the design folder is made, and keeps its bytes', () => withTemp((dir) => {
+    const bytes = Buffer.from('# café\n', 'latin1');
+    writeFileSync(join(dir, '.gitignore'), bytes);
+    assert.deepEqual(runCli(['init', ...ARGS], { cwd: dir }), { status: 1, stdout: '', stderr: 'dezaign: .gitignore is not UTF-8 text: save it as UTF-8 first\n' });
+    assert.deepEqual(listFiles(dir), ['.gitignore']);
+    assert.deepEqual(readFileSync(join(dir, '.gitignore')), bytes);
   }));
 
   test('in a repository with a tsconfig.json it says to exclude the design folder, and leaves the file as it was', () => withTemp((dir) => {

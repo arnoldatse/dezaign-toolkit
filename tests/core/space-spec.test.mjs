@@ -54,3 +54,9 @@ test('the page names the space, and the title loses < > & "', () => {
 test('its screens file', () => {
   assert.equal(SPEC_SCREENS, '[{ "name": "spec", "viewports": ["desktop"] }]\n');
 });
+
+test('a title that design.json holds half cut (the first half of an emoji alone) is written without it; a whole emoji stays', () => {
+  const page = specPage('web', 'Shop \uD83D');
+  assert.deepEqual([page.includes('<h1>Design specification: Shop </h1>'), page.isWellFormed()], [true, true]);
+  assert.equal(specPage('web', 'Shop \u{1F600}').includes('<h1>Design specification: Shop \u{1F600}</h1>'), true);
+});

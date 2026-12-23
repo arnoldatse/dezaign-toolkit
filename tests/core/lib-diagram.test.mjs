@@ -326,3 +326,8 @@ test('a shape using xlink:href declares the prefix in the saved picture, the oth
   assert.ok(renderNode(node, shapeOf('<use xlink:href="#a"/>')).includes(declaration));
   assert.ok(!renderNode(node, shapeOf('<rect/>')).includes('xmlns:xlink'));
 });
+
+// DT-72: written in UTF-8, the first half of a pair alone would be U+FFFD
+test('a text cut by a limit of a diagram keeps whole characters', () => {
+  assert.equal(normalize({ id: 'a', title: `${'x'.repeat(119)}\u{1F600}` }, null, TODAY).title, 'x'.repeat(119));
+});

@@ -90,7 +90,7 @@ export interface ClockPorts extends FilesPorts {
  * no `.`, no `..`, no backslash; the root is '') and the answers are the same (a missing file is null, `list` of a missing folder or
  * of a file is [], `write` and `writeBytes` do not make the folder above, `removeFile` of a folder rejects, `kind` tells what is
  * there). Files may be binary: the `Bytes` methods do not touch the content, the text ones read and write UTF-8 (a byte order mark
- * stays in the text, nothing is converted).
+ * stays in the text, nothing is converted; only `readToEdit` refuses a file that is not UTF-8).
  *
  * Symbolic links: those of DesignFiles (`readBytes` and `writeBytes` as `read` and `write`), except for the repository `init`,
  * `adopt` and `skills` set up, which is the user's own: its links are followed wherever they lead, and git's folder is reached
@@ -103,6 +103,8 @@ export interface ClockPorts extends FilesPorts {
 export interface ProjectFiles {
   /** the text of a file, or null when there is no such file (a folder gives null) */
   read: (path: string) => Promise<string | null>;
+  /** the text of a file that is written back or copied into a written file: as `DesignFiles.readToEdit` (UTF-8 only) */
+  readToEdit: (path: string) => Promise<string | null>;
   /** the bytes of a file, or null when there is no such file (a folder gives null) */
   readBytes: (path: string) => Promise<Uint8Array | null>;
   /** writes a text (its folder must exist, else it rejects) */

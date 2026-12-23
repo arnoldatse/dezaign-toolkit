@@ -7,7 +7,7 @@
 // id, their image is made again, the documents that show them follow.
 import { FOLDER, areaOf, checkFolder, designText, entriesOf, holderOf, inside, pruneEmptyFolders, targetId, withParents } from '../../core/folders.mjs';
 import { moved as movedPath } from '../../core/tree.mjs';
-import { countFiles, filesAmong, foldersUnder, filesUnder, parentOf, pathIn, readDesign } from '../shared/files.mjs';
+import { countFiles, filesAmong, foldersUnder, filesUnder, parentOf, pathIn, readDesign, readDesignToEdit } from '../shared/files.mjs';
 import { keepFolder } from '../shared/folders.mjs';
 import { LAYOUT, isReadablePath } from '../../core/layout.mjs';
 import { folderExistsError, folderInUseError, folderIntoItselfError, folderItemMissingError, folderMissingError, folderNotAFolderError, folderNotEmptyError, folderUnreadableNameError } from './errors.mjs';
@@ -19,7 +19,7 @@ import type { ImageKind } from '../../core/shots.mjs';
 // The use cases injected here are typed by their real classes (type-only imports: no feature imports another at runtime).
 import type { MoveWireframeUseCase } from '../wireframes/use-cases.mjs';
 import type { MoveDiagramUseCase } from '../diagrams/use-cases.mjs';
-import type { FixEmbedPathsUseCase, MoveDocumentUseCase } from '../documents/use-cases.mjs';
+import type { FixEmbedPathsUseCase, MoveDocumentUseCase, RelinkEmbedsUseCase } from '../documents/use-cases.mjs';
 
 export interface ListFoldersInput {
   area: string;
@@ -52,6 +52,7 @@ export interface RenameFolderPorts extends FilesPorts {
   moveWireframe: MoveWireframeUseCase;
   moveDiagram: MoveDiagramUseCase;
   fixEmbedPaths: FixEmbedPathsUseCase;
+  relinkEmbeds: RelinkEmbedsUseCase;
 }
 
 export interface MoveItemPorts extends FilesPorts {
@@ -67,11 +68,14 @@ function writeDesign(files: DesignFiles, design: DesignConfig) {
   return files.write(DESIGN, designText(design));
 }
 
-/** The folders of a part (of a space, for the pages and the components), with their parents, in alphabetical order. */
-async function listFolders(files: DesignFiles, name: string, space: string): Promise<string[]> {
+/**
+ * The folders of a part (of a space, for the pages and the components), with their parents, in alphabetical order. A use case that
+ * writes design.json after it gives the strict read as `load`: it then refuses the file before it parses it.
+ */
+async function listFolders(files: DesignFiles, name: string, space: string, load: (files: DesignFiles) => Promise<DesignConfig> = readDesign): Promise<string[]> {
   const area = areaOf(name);
   if (area.design) {
-    const design = await readDesign(files);
+    const design = await load(files);
     return withParents([...(holderOf(design, space).folders?.[area.design] ?? []), ...entriesOf(design, area.design, space).map((item) => item.folder ?? '')]);
   }
   return (await foldersUnder(files, area.dir)).filter((path) => FOLDER.test(path));
@@ -100,9 +104,9 @@ export class CreateFolderUseCase {
   async execute({ area: name, path, space = '' }: FolderInput): Promise<FolderResult> {
     const area = areaOf(name);
     const folder = checkFolder(path);
-    if ((await listFolders(this.files, name, space)).includes(folder)) throw folderExistsError(folder);
+    if ((await listFolders(this.files, name, space, readDesignToEdit)).includes(folder)) throw folderExistsError(folder);
     if (area.design) {
-      const design = await readDesign(this.files);
+      const design = await readDesignToEdit(this.files);
       const holder = holderOf(design, space);
       holder.folders = { ...holder.folders, [area.design]: [...new Set([...(holder.folders?.[area.design] ?? []), folder])].sort() };
       await writeDesign(this.files, design);
@@ -120,12 +124,14 @@ export class RenameFolderUseCase {
   readonly moveWireframe: MoveWireframeUseCase;
   readonly moveDiagram: MoveDiagramUseCase;
   readonly fixEmbedPaths: FixEmbedPathsUseCase;
+  readonly relinkEmbeds: RelinkEmbedsUseCase;
 
-  constructor({ files, moveWireframe, moveDiagram, fixEmbedPaths }: RenameFolderPorts) {
+  constructor({ files, moveWireframe, moveDiagram, fixEmbedPaths, relinkEmbeds }: RenameFolderPorts) {
     this.files = files;
     this.moveWireframe = moveWireframe;
     this.moveDiagram = moveDiagram;
     this.fixEmbedPaths = fixEmbedPaths;
+    this.relinkEmbeds = relinkEmbeds;
   }
 
   async execute({ area: name, path, to, space = '' }: RenameFolderInput): Promise<FolderResult> {
@@ -133,12 +139,12 @@ export class RenameFolderUseCase {
     const [source, target] = [checkFolder(path), checkFolder(to)];
     if (source === target) return { folder: target };
     if (inside(target, source)) throw folderIntoItselfError(source, target);
-    const folders = await listFolders(this.files, name, space);
+    const folders = await listFolders(this.files, name, space, readDesignToEdit);
     if (!folders.includes(source)) throw folderMissingError(source);
     if (folders.includes(target)) throw folderExistsError(target);
     const moved = (item: string) => movedPath(item, source, target);
     if (area.design) {
-      const design = await readDesign(this.files);
+      const design = await readDesignToEdit(this.files);
       const holder = holderOf(design, space);
       for (const item of entriesOf(design, area.design, space)) if (item.folder && inside(item.folder, source)) item.folder = moved(item.folder);
       holder.folders = { ...holder.folders, [area.design]: [...new Set((holder.folders?.[area.design] ?? []).map(moved))].sort() };
@@ -170,10 +176,14 @@ export class RenameFolderUseCase {
   async #moveCanvases(name: ImageKind, base: string, folders: string[], source: string, moved: (item: string) => string) {
     await this.#refuseUnreadableNames(`${base}/${source}`);
     const moveOne = name === 'wireframes' ? this.moveWireframe : this.moveDiagram;
-    for (const file of await this.#filesOfKind(`${base}/${source}`, '.json')) {
+    const moves = (await this.#filesOfKind(`${base}/${source}`, '.json')).map((file) => {
       const id = file.slice(base.length + 1, -5);
-      await moveOne.execute({ from: id, to: moved(id) });
-    }
+      return { from: id, to: moved(id) };
+    });
+    // every canvas and every document is checked before the first move
+    for (const move of moves) await moveOne.check(move);
+    await this.relinkEmbeds.plan({ kind: name === 'wireframes' ? 'wireframe' : 'diagram', moves });
+    for (const move of moves) await moveOne.execute(move);
     for (const folder of folders.filter((item) => inside(item, source))) {
       await this.files.makeFolder(`${base}/${moved(folder)}`);
       await keepFolder(this.files, `${base}/${moved(folder)}`);
@@ -183,11 +193,12 @@ export class RenameFolderUseCase {
 
   // the documents of the folder may be deeper or higher now: their links to their canvases follow
   async #moveDocuments(base: string, source: string, target: string) {
-    await this.files.makeFolder(parentOf(`${base}/${target}`));
-    await this.files.move(`${base}/${source}`, `${base}/${target}`);
-    for (const file of await this.#filesOfKind(`${base}/${target}`, '.md')) {
-      await this.fixEmbedPaths.execute({ path: file });
-    }
+    const [from, to] = [`${base}/${source}`, `${base}/${target}`];
+    const moves = (await this.#filesOfKind(from, '.md')).map((file) => ({ from: file, to: `${to}${file.slice(from.length)}` }));
+    const writes = await this.fixEmbedPaths.plan({ moves });
+    await this.files.makeFolder(parentOf(to));
+    await this.files.move(from, to);
+    await this.fixEmbedPaths.execute({ writes });
   }
 }
 
@@ -203,7 +214,7 @@ export class DeleteFolderUseCase {
     const area = areaOf(name);
     const folder = checkFolder(path);
     if (area.design) {
-      const design = await readDesign(this.files);
+      const design = await readDesignToEdit(this.files);
       const holder = holderOf(design, space);
       const used = entriesOf(design, area.design, space).filter((item) => item.folder && inside(item.folder, folder)).map((item) => item.id);
       if (used.length) throw folderInUseError(folder, used);
@@ -254,7 +265,7 @@ export class MoveItemUseCase {
   }
 
   async #moveEntry(kind: FolderPart, id: string, folder: string, space: string) {
-    const design = await readDesign(this.files);
+    const design = await readDesignToEdit(this.files);
     const holder = holderOf(design, space);
     const item = entriesOf(design, kind, space).find((entry) => entry.id === id);
     if (!item) throw folderItemMissingError(kind.slice(0, -1), id);

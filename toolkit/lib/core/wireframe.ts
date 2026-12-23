@@ -6,6 +6,8 @@
 //
 // A wireframe is the interface Wireframe below, its elements WireframeElement.
 
+import { cut } from './cut.js';
+
 export const TYPES = Object.freeze(['box', 'heading', 'text', 'button', 'input', 'image', 'list', 'icon', 'line', 'note', 'sketch'] as const);
 export type ElementType = (typeof TYPES)[number];
 /** [x, y] */
@@ -77,7 +79,7 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // folders all
 const MAX_ELEMENTS = 400;
 
 const clamp = (value: unknown, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
-const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
+const clean = (value: unknown, max: number) => cut(String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ''), max);
 
 // The assertions (`as`) on the raw values change nothing at run time: they say what the code assumes, as 0.1.x did.
 // `today` (YYYY-MM-DD) is the date given to a wireframe whose own `updated` is missing or not a date: the caller knows the clock, this
@@ -199,7 +201,7 @@ export function renderElement(element: WireframeElement): string {
       }).join('');
     }
     case 'icon':
-      return `<circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.min(w, h) / 2 - 1}" fill="none" stroke="${LINE}" stroke-width="1.5"/>${text ? textBlock(text.slice(0, 2), x + w / 2, y + h / 2 - 7, w, 11, MUTED, { maxLines: 1, anchor: 'middle' }) : ''}`;
+      return `<circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.min(w, h) / 2 - 1}" fill="none" stroke="${LINE}" stroke-width="1.5"/>${text ? textBlock([...text].slice(0, 2).join(''), x + w / 2, y + h / 2 - 7, w, 11, MUTED, { maxLines: 1, anchor: 'middle' }) : ''}`;
     case 'line':
       return w >= h ? `<line x1="${x}" y1="${y + h / 2}" x2="${x + w}" y2="${y + h / 2}" stroke="${LINE}" stroke-width="1.5"/>` : `<line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y + h}" stroke="${LINE}" stroke-width="1.5"/>`;
     case 'sketch':
@@ -224,7 +226,7 @@ export function renderSvg(wireframe: Wireframe): string {
     { text: `${wireframe.title}${wireframe.page ? ` · page: ${wireframe.page}` : ''} · ${width} × ${height}`, size: 15, weight: 700, color: INK },
     ...(wireframe.note ? [{ text: wireframe.note, size: 13, color: INK }] : []),
     // `!`: split always gives at least one part
-    ...notes.map(({ number, element }) => ({ text: `${number}. [${element.type}${element.text && element.type !== 'note' ? ` “${element.text.split('\n')[0]!.slice(0, 40)}”` : ''}] ${element.type === 'note' ? element.text : element.note}`, size: 13, color: INK })),
+    ...notes.map(({ number, element }) => ({ text: `${number}. [${element.type}${element.text && element.type !== 'note' ? ` “${cut(element.text.split('\n')[0]!, 40)}”` : ''}] ${element.type === 'note' ? element.text : element.note}`, size: 13, color: INK })),
   ];
   let cursor = height + pad;
   const legend = entries.map((entry) => {

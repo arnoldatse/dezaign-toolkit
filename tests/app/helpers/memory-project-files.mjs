@@ -3,13 +3,22 @@
 // needs its source, the folder of its target and no target, a file is not removed as a folder nor a folder as a file, a list has no
 // order (insertion order here, never sorted), a path the port does not allow (helpers/confined.mjs) is refused, and a temporary folder
 // that was removed (MemoryTempFolders) refuses every later call. Files are kept as bytes: the text methods decode and encode UTF-8 and
-// keep a byte order mark. Records the paths given to `read`/`readBytes` (`reads`) and to `write`/`writeBytes` (`writes`), in call order,
+// keep a byte order mark. Records the paths given to `read`/`readToEdit`/`readBytes` (`reads`) and to `write`/`writeBytes` (`writes`), in call order,
 // so that a test can prove what a use case read or wrote, and in which order (CR-17).
+import { fileNotUtf8Error } from '../../../dist/toolkit/tools/core/errors.mjs';
 import { confined, inGit, pathNotAllowed } from './confined.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const toBytes = (content) => (typeof content === 'string' ? encoder.encode(content) : Uint8Array.from(content));
+const isUtf8 = (bytes) => {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** The fake folder tree: `files` is { 'a/b.txt': 'text' | Uint8Array }, the folders above the files exist; `root` is what `locate('')` gives. */
 export class MemoryProjectFiles {
@@ -20,7 +29,7 @@ export class MemoryProjectFiles {
     /** @type {Map<string, Uint8Array>} */
     this.files = new Map();
     this.folders = new Set(['']);
-    /** @type {string[]} the paths given to `read` and `readBytes`, in call order */
+    /** @type {string[]} the paths given to `read`, `readToEdit` and `readBytes`, in call order */
     this.reads = [];
     /** @type {string[]} the paths given to `write` and `writeBytes`, in call order (refused writes included) */
     this.writes = [];
@@ -68,6 +77,13 @@ export class MemoryProjectFiles {
     this.reads.push(path);
     if (this.#hidden(path)) return null;
     return this.text(path) ?? null;
+  }
+
+  async readToEdit(path) {
+    const text = await this.read(path);
+    const bytes = this.#hidden(path) ? undefined : this.files.get(path);
+    if (bytes && (!isUtf8(bytes) || text.includes('\0'))) throw fileNotUtf8Error(path);
+    return text;
   }
 
   async readBytes(path) {

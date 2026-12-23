@@ -1,7 +1,7 @@
 // The use cases of the wireframes, on the in-memory design (behavior of the wireframes store of 0.1.x).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase, WriteWireframeSvgUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
+import { DeleteWireframeUseCase, ListWireframesUseCase, MoveWireframeUseCase, ReadWireframeUseCase, RedrawWireframesUseCase, SaveWireframeUseCase } from '../../dist/toolkit/tools/app/wireframes/use-cases.mjs';
 import { RelinkEmbedsUseCase } from '../../dist/toolkit/tools/app/documents/use-cases.mjs';
 import { FixedClock, MemoryDesignFiles } from './helpers/memory-design-files.mjs';
 import { refusedLater } from './helpers/refused.mjs';
@@ -106,10 +106,9 @@ test('deleting a wireframe whose JSON path is a folder (x.json holds a.json) is 
 
 test('the image is made again from the JSON as it is on disk; the JSON is not written', async () => {
   const files = new MemoryDesignFiles({ 'ui/wireframes/m/a.json': '{"id":"m/a","title":"Hand"}' });
-  const wireframe = await new WriteWireframeSvgUseCase({ files, clock }).execute({ id: 'm/a' });
-  assert.deepEqual(wireframe, { ...SAVED, title: 'Hand' });
+  const listWireframes = new ListWireframesUseCase({ files, clock });
+  assert.equal(await new RedrawWireframesUseCase({ files, clock, listWireframes }).execute(), 1);
   assert.deepEqual(contents(files), { 'ui/wireframes/m/a.json': '{"id":"m/a","title":"Hand"}', 'ui/wireframes/m/a.svg': svgOf('Hand') });
-  await refusedLater(() => new WriteWireframeSvgUseCase({ files, clock }).execute({ id: 'x' }), 'file-missing', 'No such file: ui/wireframes/x.json', { path: 'ui/wireframes/x.json' });
 });
 
 test('a move takes the JSON and the image to the new id, keeps the folder it leaves and relinks the documents', async () => {
@@ -138,20 +137,20 @@ test('a move from the wireframes folder itself into a sub-folder of it leaves on
 test('a move checks the new id first, then refuses a taken one, then needs the old one; the documents follow only a done move', async () => {
   const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': json({ ...SAVED, id: 'a' }), 'ui/wireframes/b.json': json({ ...SAVED, id: 'b' }) });
   const calls = [];
-  const move = new MoveWireframeUseCase({ files, clock, relinkEmbeds: { execute: async (input) => calls.push(input) } });
+  const move = new MoveWireframeUseCase({ files, clock, relinkEmbeds: { plan: async (input) => input, execute: async ({ writes }) => calls.push(writes) } });
   await refusedLater(() => move.execute({ from: 'Bad', to: 'Nope' }), 'wireframe-id', 'Not a wireframe id: Nope', { id: 'Nope' });
   await refusedLater(() => move.execute({ from: 'Bad', to: 'b' }), 'wireframe-exists', 'b already exists', { id: 'b' });
   await refusedLater(() => move.execute({ from: 'Bad', to: 'c' }), 'wireframe-id', 'Not a wireframe id: Bad', { id: 'Bad' });
   await refusedLater(() => move.execute({ from: 'x', to: 'c' }), 'file-missing', 'No such file: ui/wireframes/x.json', { path: 'ui/wireframes/x.json' });
   assert.deepEqual(calls, []);
   await move.execute({ from: 'a', to: 'c' });
-  assert.deepEqual(calls, [{ kind: 'wireframe', from: 'a', to: 'c' }]);
+  assert.deepEqual(calls, [{ kind: 'wireframe', moves: [{ from: 'a', to: 'c' }] }]);
   assert.deepEqual(Object.keys(contents(files)), ['ui/wireframes/b.json', 'ui/wireframes/c.json', 'ui/wireframes/c.svg']);
 });
 
 test('every image of the wireframes is made again, and counted', async () => {
   const files = new MemoryDesignFiles({ 'ui/wireframes/a.json': JSON.stringify({ id: 'a', title: 'A' }), 'ui/wireframes/m/b.json': JSON.stringify({ id: 'm/b', title: 'B' }), 'ui/wireframes/a.svg': 'stale' });
-  const redraw = new RedrawWireframesUseCase({ listWireframes: new ListWireframesUseCase({ files, clock }), writeWireframeSvg: new WriteWireframeSvgUseCase({ files, clock }) });
+  const redraw = new RedrawWireframesUseCase({ files, clock, listWireframes: new ListWireframesUseCase({ files, clock }) });
   assert.equal(await redraw.execute(), 2);
   assert.equal(files.files.get('ui/wireframes/a.svg').startsWith('<svg'), true);
   assert.equal(files.files.has('ui/wireframes/m/b.svg'), true);

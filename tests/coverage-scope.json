@@ -1,6 +1,7 @@
 {
   "include": [
     "dist/toolkit/lib/core/spaces.js",
+    "dist/toolkit/lib/core/cut.js",
     "dist/toolkit/lib/core/diagram.js",
     "dist/toolkit/lib/core/shape-content.js",
     "dist/toolkit/lib/core/markdown.js",
@@ -14,6 +15,7 @@
     "dist/toolkit/tools/core/component-registry.mjs",
     "dist/toolkit/tools/core/styles.mjs",
     "dist/toolkit/tools/core/errors.mjs",
+    "dist/toolkit/tools/core/damaged.mjs",
     "dist/toolkit/tools/core/page-url.mjs",
     "dist/toolkit/tools/core/comments.mjs",
     "dist/toolkit/tools/core/texts.mjs",
