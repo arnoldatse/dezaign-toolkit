@@ -490,5 +490,8 @@ export function isDeliverable(path: string) {
 /** Of the files of a folder that a pull must replace with a file, the ones it does not delete (the names compared as Windows and macOS open them). */
 export const keptUnder = (files: string[], deleted: string[]) => files.filter((file) => !deleted.some((gone) => mayBeSameName(gone, file)));
 
-/** Whether two names may be one for a file system that takes no account of letter case nor of how an accent is written (Windows, macOS). */
-export const mayBeSameName = (first: string, second: string) => first.normalize('NFC').toLowerCase() === second.normalize('NFC').toLowerCase();
+/** A name (or a path) as a file system that takes no account of letter case nor of how an accent is written compares it (Windows, macOS). */
+export const nameKey = (name: string) => name.normalize('NFC').toLowerCase();
+
+/** Whether two names may be one for such a file system. */
+export const mayBeSameName = (first: string, second: string) => nameKey(first) === nameKey(second);

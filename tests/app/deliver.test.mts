@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
 import { BINARY, REMOTE, deliverWorld, designFiles, designJson, type DeliverWorld, type DeliverWorldOptions } from './helpers/deliver-world.mts';
-import { notInstalled } from './helpers/fake-process-runner.mts';
+import { notInstalled, type Answer } from './helpers/fake-process-runner.mts';
 import { refusedLater, refusedNotJson } from './helpers/refused.mts';
 import { sha1 } from './helpers/sha1.mts';
 import { ReadChangesUseCase } from '../../dist/toolkit/tools/app/journal/use-cases.mjs';
@@ -169,6 +169,10 @@ test('a delivery makes the branch, copies the part over the developers\' copy, c
   assert.deepEqual(w.runner.calls.map(({ command, args, cwd }) => [command, args, cwd]), [
     ['git', ['clone', '--quiet', '--depth', '1', '--branch', 'main', '--', REMOTE, clone], 'T:/tmp/dezaign-deliver-1'],
     ['git', ['checkout', '--quiet', '-b', `design/ui-${STAMP}`], clone],
+    // the removal of old.md, staged before the first write
+    ['git', ['add', '--all'], clone],
+    // what their .gitignore covers, among what was written again
+    ['git', ['ls-files', '-z', '--others', '--ignored', '--exclude-standard'], clone],
     ['git', ['add', '--all'], clone],
     ['git', ['commit', '--quiet', '-m', 'design: deliver ui', '-m', body], clone],
     ['git', ['push', '--quiet', '-u', 'origin', `design/ui-${STAMP}`], clone],
@@ -1471,4 +1475,101 @@ test('a folder, a path or a branch that holds a credential stops deliver and pul
       assert.deepEqual(untouched(w), NOTHING_DONE, `${key} ${args.join(' ')}`);
     }
   }
+});
+
+// an answer of `git ls-files -z`
+const listed = (...files: string[]) => ({ status: 0, stdout: files.map((file) => `design/content/${file}\0`).join('') });
+
+// the documents (or other parts) delivered over `theirs`, git ignoring `ignored`: what the clone held at each `add --all`, and the
+// paths forced back
+async function staging(theirs: string[], ignored: string[] = [], parts = ['documents'], design = designFiles()) {
+  const staged: string[][] = [];
+  const forced: string[][] = [];
+  const w: DeliverWorld = deliverWorld({
+    design,
+    remotes: { [REMOTE]: Object.fromEntries(theirs.map((file) => [`design/content/${file}`, 'theirs\n'])) },
+    git: (call) => {
+      if (call.args[0] === 'add') staged.push(w.tempFolders.made.at(-1)!.files.paths().sort());
+      if (call.args[0] === '--literal-pathspecs') forced.push(call.args);
+      return call.args[0] === 'ls-files' ? listed(...ignored) : undefined;
+    },
+  });
+  await deliver(w, ...parts, '--yes', '--no-pr');
+  return { staged, forced };
+}
+const FORCE = ['--literal-pathspecs', 'add', '--force', '--'];
+
+// git keeps the name its index holds where letter case does not count: the old name must be gone from it before the new one is written
+test('the removals are staged before the first write, and only what is removed, written again and ignored is forced back', async () => {
+  const doc = 'design/content/documents/readme.md';
+  assert.deepEqual(await staging(['documents/Readme.md'], ['documents/readme.md']), { staged: [[], [doc]], forced: [[...FORCE, doc]] });
+  // git may list a path in another letter case than the one written
+  assert.deepEqual(await staging(['documents/Readme.md'], ['documents/README.md']), { staged: [[], [doc]], forced: [[...FORCE, doc]] });
+  assert.deepEqual(await staging(['documents/Readme.md']), { staged: [[], [doc]], forced: [] });
+  assert.deepEqual(await staging(['documents/readme.md'], ['documents/readme.md']), { staged: [[doc]], forced: [] });
+  assert.deepEqual(await staging(['documents/old.md'], ['documents/readme.md', 'documents/old.md']), { staged: [[], [doc]], forced: [] });
+});
+
+test('every part\'s removals are staged before the first part is written', async () => {
+  const { staged, forced } = await staging(['ui/old.md', 'documents/Readme.md'], ['documents/readme.md', 'ui/pages/home/page.md'], ['ui', 'documents']);
+  assert.deepEqual(staged, [[], [
+    'design/content/comments.json',
+    'design/content/design.json',
+    'design/content/documents/readme.md',
+    'design/content/ui/pages/home/page.md',
+    'design/content/ui/screenshots/home.png',
+    'design/content/ui/tokens/tokens.css',
+  ]]);
+  assert.deepEqual(forced, [[...FORCE, 'design/content/documents/readme.md']]);
+});
+
+test('the paths forced back go in batches of 50', async () => {
+  const names = Array.from({ length: 51 }, (_, index) => `d${String(index).padStart(2, '0')}.md`);
+  const design = { ...designFiles(), ...Object.fromEntries(names.map((name) => [`documents/${name}`, 'ours\n'])) };
+  const { forced } = await staging(names.map((name) => `documents/${name.toUpperCase()}`), names.map((name) => `documents/${name}`), ['documents'], design);
+  const paths = names.map((name) => `design/content/documents/${name}`);
+  assert.deepEqual(forced, [[...FORCE, ...paths.slice(0, 50)], [...FORCE, paths[50]]]);
+});
+
+test('a removal git cannot stage stops the delivery before anything is written', async () => {
+  const w = deliverWorld({
+    remotes: { [REMOTE]: { 'design/content/documents/old.md': 'theirs\n' } },
+    git: (call) => (call.args[0] === 'add' ? { status: 128, stderr: 'fatal: index is locked\n' } : undefined),
+  });
+  await refusedLater(() => deliver(w, 'documents', '--yes', '--no-pr'), 'delivery-git-failed', 'git add --all failed:\nfatal: index is locked\n', { command: ['add', '--all'], output: 'fatal: index is locked\n' });
+  assert.deepEqual(gitCalls(w).map((call) => call.split(' ')[0]), ['clone', 'checkout', 'add']);
+  assert.deepEqual(w.tempFolders.made.map((made) => [made.files.paths(), made.removed]), [[[], true]]);
+  assert.deepEqual(w.design.writes, []);
+});
+
+test('a path git cannot force back stops the delivery before the commit', async () => {
+  const w = deliverWorld({
+    remotes: { [REMOTE]: { 'design/content/documents/Readme.md': 'theirs\n' } },
+    git: (call) => {
+      if (call.args[0] === 'ls-files') return listed('documents/readme.md');
+      return call.args[0] === '--literal-pathspecs' ? { status: 128, stderr: 'fatal: index is locked\n' } : undefined;
+    },
+  });
+  const command = ['--literal-pathspecs', 'add', '--force', '--', 'design/content/documents/readme.md'];
+  await refusedLater(() => deliver(w, 'documents', '--yes', '--no-pr'), 'delivery-git-failed', `git ${command.join(' ')} failed:\nfatal: index is locked\n`, { command, output: 'fatal: index is locked\n' });
+  assert.deepEqual(gitCalls(w).map((call) => call.split(' ')[0]), ['clone', 'checkout', 'add', 'ls-files', '--literal-pathspecs']);
+  assert.deepEqual(w.tempFolders.made.map((made) => made.removed), [true]);
+  assert.deepEqual(w.design.writes, []);
+});
+
+test('a list of the ignored files that fails, or is cut short, stops the delivery before the commit', async () => {
+  const command = ['ls-files', '-z', '--others', '--ignored', '--exclude-standard'];
+  const refused = async (answer: Answer, code: string, message: string, params: Record<string, unknown>) => {
+    const w = deliverWorld({
+      remotes: { [REMOTE]: { 'design/content/documents/Readme.md': 'theirs\n' } },
+      git: (call) => (call.args[0] === 'ls-files' ? answer : undefined),
+    });
+    await refusedLater(() => deliver(w, 'documents', '--yes', '--no-pr'), code, message, params);
+    assert.deepEqual(gitCalls(w).map((call) => call.split(' ')[0]), ['clone', 'checkout', 'add', 'ls-files']);
+    assert.deepEqual(w.tempFolders.made.map((made) => made.removed), [true]);
+    assert.deepEqual(w.design.writes, []);
+  };
+  await refused({ status: 128, stderr: 'fatal: bad index\n' }, 'delivery-git-failed', `git ${command.join(' ')} failed:\nfatal: bad index\n`, { command, output: 'fatal: bad index\n' });
+  const reason = 'stdout overflowed: more than 1048576 bytes';
+  await refused({ status: null, stdout: 'design/content/documents/readme.md\0', error: reason }, 'delivery-git-missing', `git is needed (${reason})`, { reason });
 });

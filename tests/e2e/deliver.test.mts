@@ -3,7 +3,7 @@
 // not installed. The repository, its clone and the design copy are in a throw-away folder.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Delivery, DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
@@ -552,5 +552,163 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
       assert.match(result.stderr, /^Error: .*design\/content\/ui\/evil\.md/m);
       assert.equal(existsSync(join(dir, 'ui', 'evil.md')), false);
     });
+  });
+});
+
+// where letter case does not count (Windows, macOS), git's index keeps the old name unless the removal is staged first (DT-109)
+describe('deliver a rename by letter case only', { skip: hasGit ? false : 'git is not installed' }, () => {
+  test('a renamed file and a renamed folder are sent under their new names', () => {
+    const work = makeTempFolder();
+    const copy = makeDesignCopy();
+    try {
+      const env = {
+        GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+        GIT_CONFIG_GLOBAL: join(work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+      };
+      const git = makeGit(env);
+      const bare = join(work.dir, 'remote.git');
+      const seed = join(work.dir, 'seed');
+      mkdirSync(bare);
+      mkdirSync(seed);
+      git(bare, 'init', '--bare', '--quiet', '-b', 'main');
+      git(seed, 'init', '--quiet', '-b', 'main');
+      writeFileSync(join(seed, 'README.md'), 'devs\n');
+      git(seed, 'add', '-A');
+      git(seed, 'commit', '--quiet', '-m', 'first');
+      git(seed, 'push', '--quiet', bare, 'main');
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: bare, base: 'main', folder: 'design' };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      const documents = join(copy.dir, 'documents');
+      mkdirSync(join(documents, 'feat'));
+      writeFileSync(join(documents, 'feat', 'x.md'), 'x\n');
+      writeFileSync(join(documents, 'page.md'), '# Page\n');
+      // sends the documents, merges the branch into main and removes it: gives the files of main
+      const delivered = () => {
+        const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env });
+        assert.deepEqual([result.status, result.stderr], [0, '']);
+        const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
+        git(bare, 'update-ref', 'refs/heads/main', branch);
+        git(bare, 'branch', '--quiet', '-D', branch);
+        return git(bare, 'ls-tree', '-r', '--name-only', 'main').split('\n').sort();
+      };
+      const sent = 'design/content/documents';
+      assert.deepEqual(delivered(), ['README.md', `${sent}/feat/x.md`, `${sent}/features/home.md`, `${sent}/page.md`]);
+      // in two steps: one name for the system where letter case does not count
+      renameSync(join(documents, 'page.md'), join(documents, 'renamed'));
+      renameSync(join(documents, 'renamed'), join(documents, 'Page.md'));
+      assert.deepEqual(delivered(), ['README.md', `${sent}/Page.md`, `${sent}/feat/x.md`, `${sent}/features/home.md`]);
+      renameSync(join(documents, 'feat'), join(documents, 'renamed'));
+      renameSync(join(documents, 'renamed'), join(documents, 'Feat'));
+      assert.deepEqual(delivered(), ['README.md', `${sent}/Feat/x.md`, `${sent}/Page.md`, `${sent}/features/home.md`]);
+      assert.deepEqual(runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env }), {
+        status: 0,
+        stdout: `Reading ${bare} (main) for documents…\ndocuments: 0 added, 0 changed, 0 removed\nNothing to deliver: the developers already have this version.\n`,
+        stderr: '',
+      });
+      assert.equal(git(bare, 'branch', '--list', 'design/*'), '');
+    } finally {
+      copy.cleanup();
+      work.cleanup();
+    }
+  });
+});
+
+// whether this system lets the tests make a symbolic link (Windows asks for a right)
+const canLink = (() => {
+  const temp = makeTempFolder();
+  try {
+    symlinkSync('there', join(temp.dir, 'link'), 'dir');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    temp.cleanup();
+  }
+})();
+
+// `git add` refuses a path named through a link, which `add --all` takes
+describe('deliver to a part folder that is a link in their repository', { skip: !hasGit ? 'git is not installed' : !canLink && 'no symbolic link can be made here' }, () => {
+  test('a file renamed by its letter case is sent to the folder the link leads to', () => {
+    const work = makeTempFolder();
+    const copy = makeDesignCopy();
+    try {
+      const env = {
+        GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+        GIT_CONFIG_GLOBAL: join(work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+      };
+      const git = makeGit(env);
+      git(work.dir, 'config', '--file', env.GIT_CONFIG_GLOBAL, 'core.symlinks', 'true');
+      const bare = join(work.dir, 'remote.git');
+      const seed = join(work.dir, 'seed');
+      mkdirSync(bare);
+      mkdirSync(join(seed, 'docs'), { recursive: true });
+      mkdirSync(join(seed, 'design', 'content'), { recursive: true });
+      git(bare, 'init', '--bare', '--quiet', '-b', 'main');
+      git(seed, 'init', '--quiet', '-b', 'main');
+      writeFileSync(join(seed, 'docs', 'readme.md'), 'theirs\n');
+      symlinkSync(join('..', '..', 'docs'), join(seed, 'design', 'content', 'documents'), 'dir');
+      git(seed, 'add', '-A');
+      git(seed, 'commit', '--quiet', '-m', 'first');
+      git(seed, 'push', '--quiet', bare, 'main');
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: bare, base: 'main', folder: 'design' };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      writeFileSync(join(copy.dir, 'documents', 'Readme.md'), 'ours\n');
+      const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env });
+      assert.deepEqual([result.status, result.stderr], [0, '']);
+      const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
+      assert.deepEqual(git(bare, 'ls-tree', '-r', '--name-only', branch).split('\n').sort(), ['design/content/documents', 'docs/Readme.md', 'docs/features/home.md']);
+    } finally {
+      copy.cleanup();
+      work.cleanup();
+    }
+  });
+});
+
+describe('deliver over files the developers track though their .gitignore covers them', { skip: hasGit ? false : 'git is not installed' }, () => {
+  // their repository holds `tracked` (added by force) and ignores *.log; the design gets `ours`: gives the files of the branch sent
+  const sent = (tracked: string, ours: string[], delivery: Partial<Delivery>, parts: string[]) => {
+    const work = makeTempFolder();
+    const copy = makeDesignCopy();
+    try {
+      const env = {
+        GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.test', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.test',
+        GIT_CONFIG_GLOBAL: join(work.dir, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+      };
+      const git = makeGit(env);
+      const bare = join(work.dir, 'remote.git');
+      const seed = join(work.dir, 'seed');
+      mkdirSync(bare);
+      mkdirSync(join(seed, tracked, '..'), { recursive: true });
+      git(bare, 'init', '--bare', '--quiet', '-b', 'main');
+      git(seed, 'init', '--quiet', '-b', 'main');
+      writeFileSync(join(seed, '.gitignore'), '*.log\n');
+      writeFileSync(join(seed, tracked), 'theirs\n');
+      git(seed, 'add', '-A');
+      git(seed, 'add', '--force', tracked);
+      git(seed, 'commit', '--quiet', '-m', 'first');
+      git(seed, 'push', '--quiet', bare, 'main');
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      config.delivery = { repository: bare, base: 'main', folder: 'design', ...delivery };
+      writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
+      for (const name of ours) writeFileSync(join(copy.dir, 'documents', name), 'ours\n');
+      const result = runCli(['deliver', ...parts, '--no-pr', '--yes'], { content: copy.dir, env });
+      assert.deepEqual([result.status, result.stderr], [0, '']);
+      const branch = git(bare, 'branch', '--list', 'design/*').replace(/^[ *]+/, '');
+      return git(bare, 'ls-tree', '-r', '--name-only', branch).split('\n').filter((file) => file.endsWith('.log'));
+    } finally {
+      copy.cleanup();
+      work.cleanup();
+    }
+  };
+
+  test('a renamed one is sent under its new name, and a new ignored file stays unsent', () => {
+    assert.deepEqual(sent('design/content/documents/run.log', ['Run.log', 'new.log'], {}, ['documents']), ['design/content/documents/Run.log']);
+  });
+
+  test('one removed by a part and written again by another stays', () => {
+    const delivery = { parts: { documents: { path: 'design/content/ui/docs' } } };
+    assert.deepEqual(sent('design/content/ui/docs/a.log', ['a.log'], delivery, ['ui', 'documents']), ['design/content/ui/docs/a.log']);
   });
 });

@@ -12,7 +12,7 @@ import { LAYOUT, joinPath, isReadablePath } from '../../core/layout.mjs';
 import {
   NOTHING_TO_DELIVER_LINE, OTHER_TOOLKIT_LINE, PARTS, TOOLKIT_FOLDERS, alreadyDeliveredLine, alreadySameLine,
   baselineText, baselineUnreadLine, branchName, branchSentLine, candidateParts, changedSinceBaseline, checkRequest, cleanedBaseline, confirmPrompt, copyChanged, countLine, credentialsKeptLine, credentialsRemovedLine, deliverDryRunLine, deliveryBody, deliveryTitle,
-  designFolder, differLines, differing, dryRunLines, emptiedLine, errorLinesOf, groupParts, hashInput, heldInDesign, hidesCredential, isEmptySummary, isDeliverable, isEmptiedByPull, isOwned, keptUnder, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf,
+  designFolder, differLines, differing, dryRunLines, emptiedLine, errorLinesOf, groupParts, hashInput, heldInDesign, hidesCredential, isEmptySummary, isDeliverable, isEmptiedByPull, isOwned, keptUnder, mayBeSameName, isToolkitRootFile, isYesAnswer, isoOf, nameKey,
   openNotes, ownedAndAbsent, parseArguments, pullDryRunLine, pullQuestion, pullRequestOpenedLine, pullStoppedLine, pulledLine, readingLine, replaceQuestion, same, sendingLine, sentNoPullRequestLine, skippedPart,
   stampOf, stillOpenQuestion, summaryOf, targetOf as coreTargetOf, waitingForMerge,
 } from '../../core/delivery.mjs';
@@ -144,6 +144,8 @@ interface Difference {
 }
 
 const WORK_PREFIX = 'dezaign-deliver-';
+// how many paths one git command is given: Windows limits the length of a command line
+const PATHS_PER_COMMAND = 50;
 
 /**
  * The command that opens the pull request: gh for GitHub, glab for GitLab, else null (the person opens it). The program and its array
@@ -544,14 +546,37 @@ export class DeliverDesignUseCase {
     return { branch, title, body };
   }
 
+  // every removal, staged, before the first write: where letter case does not count (core.ignorecase), git keeps the name its index
+  // already holds, so a file renamed by its case only would be sent under its old name, or not at all (a folder too, unless it keeps
+  // something the delivery does not remove: docs/ARCHITECTURE.md)
   async #writeInClone(clone: Clone, plan: PlanItem[]) {
-    for (const { files, owned, remote, local } of plan) {
-      for (const targetPath of ownedAndAbsent(Object.keys(remote), local, owned)) await this.work.removeAndPrune(clone.files, targetPath, owned);
+    const removed = new Set<string>();
+    for (const { owned, remote, local } of plan) {
+      for (const targetPath of ownedAndAbsent(Object.keys(remote), local, owned)) {
+        await this.work.removeAndPrune(clone.files, targetPath, owned);
+        removed.add(nameKey(targetPath));
+      }
+    }
+    if (removed.size) await this.work.gitOk(clone, 'add', '--all');
+    for (const { files } of plan) {
       for (const [targetPath, source] of files) {
         await clone.files.makeFolder(parentOf(targetPath));
         await clone.files.writeBytes(targetPath, await readExistingBytes(source.store, source.path));
       }
     }
+    if (!removed.size) return;
+    const again = await this.#removedAndIgnored(clone, plan, removed);
+    for (let at = 0; at < again.length; at += PATHS_PER_COMMAND) await this.work.gitOk(clone, '--literal-pathspecs', 'add', '--force', '--', ...again.slice(at, at + PATHS_PER_COMMAND));
+  }
+
+  // The paths written again that left the index and that their .gitignore covers: only `add --force` puts them back. Nothing else is
+  // forced: what they ignore stays unsent, and `add` refuses a path named through a link, which `add --all` takes. A list too long
+  // for the runner is an error of the run, never read cut short
+  async #removedAndIgnored(clone: Clone, plan: PlanItem[], removed: ReadonlySet<string>) {
+    const listed = await this.work.gitOk(clone, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard');
+    const ignored = new Set(listed.split('\0').map(nameKey));
+    const written = new Set(plan.flatMap(({ files }) => [...files.keys()]));
+    return [...written].filter((path) => removed.has(nameKey(path)) && ignored.has(nameKey(path)));
   }
 
   // 5. the pull request: gh (GitHub) or glab (GitLab) when installed, else the way to open it
