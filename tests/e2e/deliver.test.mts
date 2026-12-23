@@ -6,15 +6,16 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { childEnvironment, hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES } from './helpers/design-fixture.mts';
+import type { Delivery, DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
+import { childEnvironment, hasGit, makeDesignCopy, makeGit, makeTempFolder, runCli, FIXTURES, type CliResult } from './helpers/design-fixture.mts';
 
-const designFiles = (dir) => readdirSync(join(dir, 'ui'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+const designFiles = (dir: string) => readdirSync(join(dir, 'ui'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
   .map((entry) => `design/content/ui/${join(entry.parentPath, entry.name).slice(join(dir, 'ui').length + 1).split('\\').join('/')}`)
   .concat(['design/content/design.json', 'design/content/comments.json']).sort();
 
 // sets variables in this process for the time of `work` (git started the tests: a hook, a rebase), then puts them back
-function inherited(variables, work) {
-  const before = Object.keys(variables).map((name) => [name, process.env[name]]);
+function inherited<T>(variables: Record<string, string>, work: () => T) {
+  const before = Object.keys(variables).map((name): [string, string | undefined] => [name, process.env[name]]);
   Object.assign(process.env, variables);
   try {
     return work();
@@ -48,8 +49,9 @@ test('the git of the tests works on the repository it is run in, whatever GIT_DI
 });
 
 describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
-  const state = {};
-  const deliver = (...args) => runCli(['deliver', ...args], { content: state.design.dir, env: state.env });
+  // filled by before(); branch by the test of the real delivery
+  const state = {} as { work: ReturnType<typeof makeTempFolder>; design: ReturnType<typeof makeDesignCopy>; tmp: string; env: Record<string, string>; git: ReturnType<typeof makeGit>; bare: string; seed: string; files: string[]; reading: string; branch: string };
+  const deliver = (...args: string[]) => runCli(['deliver', ...args], { content: state.design.dir, env: state.env });
 
   before(() => {
     state.work = makeTempFolder();
@@ -74,7 +76,7 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
     state.git(state.seed, 'commit', '--quiet', '-m', 'initial commit');
     state.git(state.seed, 'remote', 'add', 'origin', state.bare);
     state.git(state.seed, 'push', '--quiet', 'origin', 'main');
-    const config = JSON.parse(readFileSync(join(state.design.dir, 'design.json'), 'utf8'));
+    const config: DesignConfig = JSON.parse(readFileSync(join(state.design.dir, 'design.json'), 'utf8'));
     config.delivery = { repository: state.bare, base: 'main', folder: 'design' };
     writeFileSync(join(state.design.dir, 'design.json'), `${JSON.stringify(config, null, 2)}\n`);
     state.files = designFiles(state.design.dir);
@@ -107,7 +109,7 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
   test('a design that does not pass the check is not delivered', () => {
     const copy = makeDesignCopy(join(FIXTURES, 'broken'));
     try {
-      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
       config.delivery = { repository: state.bare };
       writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
       const result = runCli(['deliver', 'ui'], { content: copy.dir, env: state.env });
@@ -148,7 +150,8 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
 
   test('a real delivery without pull request sends a branch with one commit', () => {
     const result = deliver('ui', '--no-pr', '--yes', '--message', 'design: test');
-    const branch = /^design\/ui-\d{12}$/m.exec(state.git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/gm, ''))[0];
+    // the command has just sent a branch
+    const branch = /^design\/ui-\d{12}$/m.exec(state.git(state.bare, 'branch', '--list', 'design/*').replace(/^[ *]+/gm, ''))![0];
     state.branch = branch;
     assert.deepEqual(result, {
       status: 0,
@@ -161,7 +164,7 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
   });
 
   test('the delivery is recorded in content/.delivery/ui.json', () => {
-    const record = JSON.parse(readFileSync(join(state.design.dir, '.delivery', 'ui.json'), 'utf8'));
+    const record: { repository: string; base: string; branch: string; before: Record<string, string>; delivered: Record<string, string> } = JSON.parse(readFileSync(join(state.design.dir, '.delivery', 'ui.json'), 'utf8'));
     assert.deepEqual({ repository: record.repository, base: record.base, branch: record.branch, before: record.before, delivered: Object.keys(record.delivered).sort() }, {
       repository: state.bare,
       base: 'main',
@@ -271,7 +274,8 @@ describe('deliver', { skip: hasGit ? false : 'git is not installed' }, () => {
     writeFileSync(join(documents, 'Page.md'), '# Page, ours\n');
     const result = deliver('pull', 'documents', '--yes');
     assert.deepEqual([result.status, result.stderr, result.stdout.split('\n').slice(-2)], [0, '', ['documents: pulled. Look at the change (git diff), run npm run check, and commit it here.', '']]);
-    assert.deepEqual(readdirSync(documents, { recursive: true }).map((path) => path.split('\\').join('/')).sort(), ['Feat', 'Feat/x.md', 'Page.md', 'notes']);
+    // read with no encoding asked, the names are texts
+    assert.deepEqual(readdirSync(documents, { recursive: true }).map((path) => (path as string).split('\\').join('/')).sort(), ['Feat', 'Feat/x.md', 'Page.md', 'notes']);
     assert.equal(readFileSync(join(documents, 'notes'), 'utf8'), 'a file\n');
     assert.deepEqual(deliver('pull', 'documents', '--yes'), { status: 0, stdout: `Reading ${state.bare} (main) for documents…\ndocuments: already the same as the developers' version.\n`, stderr: '' });
   });
@@ -300,7 +304,7 @@ describe('deliver to an address that holds a user name and a token', { skip: has
       // git reads the address with the credentials as the folder of the bare repository: no network
       const address = 'https://ana:s3cr3t@git.example.test/';
       git(work.dir, 'config', '--file', env.GIT_CONFIG_GLOBAL, `url.${work.dir.split('\\').join('/')}/.insteadOf`, address);
-      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
       config.delivery = { repository: `${address}remote.git`, base: 'main', folder: 'design' };
       writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
       const clean = 'https://git.example.test/remote.git';
@@ -318,7 +322,7 @@ describe('deliver to an address that holds a user name and a token', { skip: has
       assert.equal(result.stdout.match(/s3cr3t|\bana\b/g), null);
       const file = join(copy.dir, '.delivery', 'documents.json');
       const kept = readFileSync(file, 'utf8');
-      assert.deepEqual([JSON.parse(kept).repository, kept.match(/s3cr3t|\bana\b/g)], [clean, null]);
+      assert.deepEqual([(JSON.parse(kept) as { repository: string }).repository, kept.match(/s3cr3t|\bana\b/g)], [clean, null]);
       // the record as 0.1.x wrote it
       writeFileSync(file, kept.replace(clean, `${address}remote.git`));
       const again = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: copy.dir, env });
@@ -360,7 +364,7 @@ describe('deliver with npm\'s own --no-pr', { skip: hasGit ? false : 'git is not
       git(seed, 'add', '-A');
       git(seed, 'commit', '--quiet', '-m', 'first');
       git(seed, 'push', '--quiet', bare, 'main');
-      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
       config.delivery = { repository: bare, base: 'main', folder: 'design' };
       writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
       const result = runCli(['deliver', 'ui', '--yes'], { content: copy.dir, env: { ...env, npm_config_pr: '' } });
@@ -374,7 +378,8 @@ describe('deliver with npm\'s own --no-pr', { skip: hasGit ? false : 'git is not
 });
 
 describe('deliver to the root of the developers\' repository', { skip: hasGit ? false : 'git is not installed' }, () => {
-  const state = {};
+  // filled by before()
+  const state = {} as { work: ReturnType<typeof makeTempFolder>; env: Record<string, string>; git: ReturnType<typeof makeGit>; bare: string };
   before(() => {
     state.work = makeTempFolder();
     state.env = {
@@ -395,10 +400,10 @@ describe('deliver to the root of the developers\' repository', { skip: hasGit ? 
   });
   after(() => state.work.cleanup());
 
-  const withDelivery = (delivery, work) => {
+  const withDelivery = <T,>(delivery: Delivery, work: (dir: string) => T) => {
     const copy = makeDesignCopy();
     try {
-      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
       config.delivery = { repository: state.bare, base: 'main', ...delivery };
       writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
       return work(copy.dir);
@@ -428,7 +433,8 @@ describe('deliver to the root of the developers\' repository', { skip: hasGit ? 
 });
 
 describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false : 'git is not installed' }, () => {
-  const state = {};
+  // filled by before()
+  const state = {} as { work: ReturnType<typeof makeTempFolder>; outside: string; env: Record<string, string>; git: ReturnType<typeof makeGit> };
   before(() => {
     state.work = makeTempFolder();
     state.outside = join(state.work.dir, 'outside');
@@ -443,7 +449,7 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
   after(() => state.work.cleanup());
 
   // a bare repository of the developers, filled by `fill` in a working copy
-  const developers = (name, fill) => {
+  const developers = (name: string, fill: (seed: string) => unknown) => {
     const bare = join(state.work.dir, `${name}.git`);
     const seed = join(state.work.dir, `${name}-seed`);
     mkdirSync(bare);
@@ -457,10 +463,10 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
     state.git(seed, 'push', '--quiet', bare, 'main');
     return bare;
   };
-  const delivering = (repository, work) => {
+  const delivering = <T,>(repository: string, work: (dir: string) => T) => {
     const copy = makeDesignCopy();
     try {
-      const config = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
+      const config: DesignConfig = JSON.parse(readFileSync(join(copy.dir, 'design.json'), 'utf8'));
       config.delivery = { repository, base: 'main', folder: 'design' };
       writeFileSync(join(copy.dir, 'design.json'), `${JSON.stringify(config)}\n`);
       return work(copy.dir);
@@ -470,7 +476,7 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
   };
 
   // nothing of the repository is changed, and the file behind the link is in no line
-  const nothingSent = (bare, result) => {
+  const nothingSent = (bare: string, result: CliResult) => {
     assert.equal(state.git(bare, 'branch', '--list', 'design/*'), '');
     assert.equal(`${result.stdout}${result.stderr}`.includes('secret'), false);
   };
@@ -492,7 +498,7 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
       try {
         symlinkSync(join(state.outside, 'secret.md'), join(dir, 'documents', 'linked.md'), 'file');
       } catch (error) {
-        if (error.code === 'EPERM') return context.skip('the system refuses to make a link to a file');
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') return context.skip('the system refuses to make a link to a file');
         throw error;
       }
       const result = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: dir, env: state.env });
@@ -525,7 +531,7 @@ describe('deliver and links that lead outside (DT-39)', { skip: hasGit ? false :
       try {
         symlinkSync(join(dir, '.dezaign-credentials'), join(dir, 'documents', 'pub.md'), 'file');
       } catch (error) {
-        if (error.code === 'EPERM') return context.skip('the system refuses to make a link to a file: that case is not run');
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') return context.skip('the system refuses to make a link to a file: that case is not run');
         throw error;
       }
       const linked = runCli(['deliver', 'documents', '--no-pr', '--yes'], { content: dir, env: state.env });

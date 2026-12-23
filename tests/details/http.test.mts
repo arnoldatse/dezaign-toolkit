@@ -1,4 +1,4 @@
-// The composition root and the routes in the process: what tests/e2e/http-api.test.mjs does not reach (the system texts of the
+// The composition root and the routes in the process: what tests/e2e/http-api.test.mts does not reach (the system texts of the
 // files that are not there, the owner read once, the start-up failures, the bounds of the static files, the links of a folder).
 // Every test works on a copy of the example design.
 import test, { describe, before, after, beforeEach, afterEach } from 'node:test';

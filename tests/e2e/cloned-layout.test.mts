@@ -7,13 +7,15 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
 import { DIST, EXAMPLE, childEnvironment, freePort, hasGit, makeGit, makeTempFolder, send } from './helpers/design-fixture.mts';
 
 const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
 const NO_SHOTS = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design\n';
 
 describe('the cloned layout', () => {
-  const state = {};
+  // filled by before()
+  const state = {} as { temp: ReturnType<typeof makeTempFolder>; dir: string; designFile: string };
 
   before(() => {
     state.temp = makeTempFolder();
@@ -23,13 +25,13 @@ describe('the cloned layout', () => {
     }
     cpSync(EXAMPLE, join(state.dir, 'content'), { recursive: true });
     state.designFile = join(state.dir, 'content', 'design.json');
-    const config = JSON.parse(readFileSync(state.designFile, 'utf8'));
+    const config: DesignConfig = JSON.parse(readFileSync(state.designFile, 'utf8'));
     config.name = 'The design of the clone';
     writeFileSync(state.designFile, `${JSON.stringify(config, null, 2)}\n`);
   });
   after(() => state.temp.cleanup());
 
-  const dezaign = (args, env = {}) => {
+  const dezaign = (args: string[], env: Record<string, string> = {}) => {
     const result = spawnSync(process.execPath, [join(state.dir, 'bin', 'dezaign.mjs'), ...args], { cwd: state.dir, env: childEnvironment(env), encoding: 'utf8', timeout: 120000 });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
@@ -58,7 +60,7 @@ describe('the cloned layout', () => {
       });
       const answer = await send(port, 'GET', '/design.json');
       assert.equal(answer.status, 200);
-      assert.equal(answer.data.name, 'The design of the clone');
+      assert.equal((answer.data as DesignConfig).name, 'The design of the clone');
       assert.equal(answer.text, readFileSync(state.designFile, 'utf8'));
     } finally {
       child.kill();
@@ -84,7 +86,7 @@ describe('the cloned layout', () => {
     git(seed, 'add', '-A');
     git(seed, 'commit', '--quiet', '-m', 'initial commit');
     git(seed, 'push', '--quiet', bare, 'main');
-    const config = JSON.parse(readFileSync(state.designFile, 'utf8'));
+    const config: DesignConfig = JSON.parse(readFileSync(state.designFile, 'utf8'));
     config.delivery = { repository: bare, base: 'main', folder: 'design' };
     writeFileSync(state.designFile, `${JSON.stringify(config, null, 2)}\n`);
 
@@ -98,11 +100,11 @@ describe('the cloned layout', () => {
 
   test('with the engine built in dist/ beside the sources, deliver toolkit is refused: it counts as a package', () => {
     const dir = join(state.temp.dir, 'built');
-    for (const [from, to] of [['bin', 'dist/bin'], ['toolkit', 'dist/toolkit'], ['package.json', 'dist/package.json'], ['toolkit', 'toolkit'], ['content', 'content']]) {
+    for (const [from, to] of [['bin', 'dist/bin'], ['toolkit', 'dist/toolkit'], ['package.json', 'dist/package.json'], ['toolkit', 'toolkit'], ['content', 'content']] satisfies [string, string][]) {
       cpSync(join(DIST, from), join(dir, to), { recursive: true });
     }
     const designFile = join(dir, 'content', 'design.json');
-    const config = JSON.parse(readFileSync(designFile, 'utf8'));
+    const config: DesignConfig = JSON.parse(readFileSync(designFile, 'utf8'));
     config.delivery = { repository: join(dir, 'nowhere.git'), base: 'main', folder: 'design' };
     writeFileSync(designFile, `${JSON.stringify(config, null, 2)}\n`);
     const result = spawnSync(process.execPath, [join(dir, 'dist', 'bin', 'dezaign.mjs'), 'deliver', 'toolkit', '--dry-run'], { cwd: dir, env: childEnvironment(), encoding: 'utf8', timeout: 120000 });

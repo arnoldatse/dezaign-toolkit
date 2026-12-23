@@ -1,16 +1,15 @@
-// The build (scripts/dev/build.mts, its rules in scripts/dev/lib/build.mts) and the emit comparison (compare-emit.mts), run as
-// real processes on small repositories in temporary folders, with the real tsconfig files.
+// The build (scripts/dev/build.mts, its rules in scripts/dev/lib/build.mts), run as real
+// processes on small repositories in temporary folders, with the real tsconfig files.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { ATTEMPTS, BUSY, STALE_AFTER, TSC_TIMEOUT, compilationFailure, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, isTypeSource, javaScriptPath, leftOver, publishedManifest, isStaleTempFolder, removeStaleTempFolders, syncPlan, unwantedFolders, whenFree, writtenTwice } from '../../scripts/dev/lib/build.mts';
-import { childEnvironment, hasGit, makeGit, makeTempFolder } from '../e2e/helpers/design-fixture.mts';
+import { ATTEMPTS, BUSY, STALE_AFTER, TSC_TIMEOUT, compilationFailure, dictionaryJson, dictionaryJsonPath, differences, isCompiled, isPureSource, isStaged, isTypeSource, leftOver, publishedManifest, isStaleTempFolder, removeStaleTempFolders, syncPlan, unwantedFolders, whenFree, writtenTwice } from '../../scripts/dev/lib/build.mts';
+import { makeTempFolder } from '../e2e/helpers/design-fixture.mts';
 import { ROOT, repository, runScript, scriptEnvironment, write } from './helpers/repository.mts';
 
 const BUILD = join(ROOT, 'scripts', 'dev', 'build.mts');
-const COMPARE = join(ROOT, 'scripts', 'dev', 'compare-emit.mts');
 const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 /** The files of the smallest repository with no TypeScript. */
 const PLAIN: Record<string, string> = {
@@ -458,7 +457,7 @@ describe('the rules of the build', () => {
     assert.equal(TSC_TIMEOUT, 120_000);
     assert.equal(compilationFailure('Build', { status: 0, stdout: 'x', stderr: '' }), null);
     assert.equal(compilationFailure('Build', { status: 2, stdout: 'out\n', stderr: 'err\n' }), 'Build: the compilation failed\nout\nerr\n');
-    assert.equal(compilationFailure('compare-emit', { status: null, error: Object.assign(new Error('spawn'), { code: 'ETIMEDOUT' }) }), 'compare-emit: the compilation took more than 120 s');
+    assert.equal(compilationFailure('Types', { status: null, error: Object.assign(new Error('spawn'), { code: 'ETIMEDOUT' }) }), 'Types: the compilation took more than 120 s');
     assert.equal(compilationFailure('Build', { status: null, error: new Error('spawn failed') }), 'Build: the compilation failed\nspawn failed');
   });
 
@@ -485,85 +484,4 @@ describe('the rules of the build', () => {
   test('the folders with no wanted file, the deepest first', () => {
     assert.deepEqual(unwantedFolders(['a', 'a/b', 'c', 'c/d', 'c/d/e'], ['a/b/f']), ['c/d/e', 'c/d', 'c']);
   });
-
-  test('the JavaScript file a TypeScript file replaces', () => {
-    assert.deepEqual(['x/a.ts', 'x/a.mts'].map(javaScriptPath), ['x/a.js', 'x/a.mjs']);
-  });
-});
-
-describe('the emit comparison', { skip: hasGit ? false : 'git is not installed' }, () => {
-  const OLD = '/** @param {number} value */\nexport const double = (value) => value * 2;\n';
-  const compare = (root: string, ...args: string[]) => {
-    const result = spawnSync(process.execPath, [COMPARE, ...args, root], { encoding: 'utf8', env: childEnvironment() });
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-  };
-  const converted = <T,>(typed: string, work: (root: string) => T) => repository({ 'toolkit/lib/core/a.js': OLD }, (root) => {
-    const git = makeGit({ GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test' });
-    git(root, 'init', '--quiet');
-    git(root, 'add', 'toolkit');
-    git(root, 'commit', '--quiet', '-m', 'before');
-    rmSync(join(root, 'toolkit', 'lib', 'core', 'a.js'));
-    write(root, { 'toolkit/lib/core/a.ts': typed, 'toolkit/lib/core/new.ts': 'export type New = string;\n' });
-    return work(root);
-  });
-
-  test('types alone change nothing; a new file is said and left out', () => converted('export const double = (value: number): number => value * 2;\n', (root) => {
-    assert.deepEqual(compare(root, 'HEAD'), {
-      status: 0, stderr: '',
-      stdout: 'toolkit/lib/core/new.ts: no toolkit/lib/core/new.js at HEAD, not compared\ncompare-emit: 1 file(s) compared, 0 differ\n',
-    });
-  }));
-
-  test('a change of behavior is shown and fails', () => converted('export const double = (value: number): number => value * 3;\n', (root) => {
-    const result = compare(root, 'HEAD');
-    assert.equal(result.status, 1);
-    assert.match(result.stdout, /toolkit\/lib\/core\/a\.ts: the output differs from toolkit\/lib\/core\/a\.js\n/);
-    assert.match(result.stdout, /\n-export const double = \(value\) => value \* 2;\n\+export const double = \(value\) => value \* 3;\n/);
-    assert.match(result.stdout, /compare-emit: 1 file\(s\) compared, 1 differ\n$/);
-  }));
-
-  test('nothing converted is said as such; a .mts file is compared with its .mjs', () => repository({ 'toolkit/tools/core/b.mjs': OLD }, (root) => {
-    const git = makeGit({ GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test' });
-    git(root, 'init', '--quiet');
-    git(root, 'add', 'toolkit');
-    git(root, 'commit', '--quiet', '-m', 'before');
-    assert.deepEqual(compare(root, 'HEAD'), { status: 0, stdout: 'compare-emit: no converted file since HEAD\n', stderr: '' });
-    rmSync(join(root, 'toolkit', 'tools', 'core', 'b.mjs'));
-    write(root, { 'toolkit/tools/core/b.mts': 'export const double = (value: number): number => value * 2;\n' });
-    assert.deepEqual(compare(root, 'HEAD'), { status: 0, stderr: '', stdout: 'compare-emit: 1 file(s) compared, 0 differ\n' });
-  }));
-
-  test('the scripts and the tests are compared too, an import of a .mts as one of its .mjs; the fixtures are left out', () => repository({
-    'scripts/a.mjs': OLD, 'tests/core/b.test.mjs': "import { double } from '../../scripts/a.mjs';\nexport const four = double(2);\n",
-  }, (root) => {
-    const git = makeGit({ GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test' });
-    git(root, 'init', '--quiet');
-    git(root, 'add', 'scripts', 'tests');
-    git(root, 'commit', '--quiet', '-m', 'before');
-    for (const path of ['scripts/a.mjs', 'tests/core/b.test.mjs']) rmSync(join(root, path));
-    write(root, {
-      'scripts/a.mts': 'export const double = (value: number): number => value * 2;\n',
-      'tests/core/b.test.mts': "import { double } from '../../scripts/a.mts';\nexport const four: number = double(2);\n",
-      'tests/fixtures/c.mts': 'export const c: number = 1;\n',
-    });
-    assert.deepEqual(compare(root, 'HEAD'), { status: 0, stderr: '', stdout: 'compare-emit: 2 file(s) compared, 0 differ\n' });
-  }));
-
-  test('the base must be named', () => {
-    const result = spawnSync(process.execPath, [COMPARE], { encoding: 'utf8', env: childEnvironment() });
-    assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', 'Usage: node scripts/dev/compare-emit.mts <base-ref> [root]\n']);
-  });
-
-  test('a git that does not answer stops the comparison: a file is never taken for a new one', () => repository({}, (root) => {
-    const env = childEnvironment();
-    for (const name of Object.keys(env)) if (name.toUpperCase() === 'PATH') delete env[name];
-    env.PATH = join(root, 'no-program-here');
-    const result = spawnSync(process.execPath, [COMPARE, 'HEAD', root], { encoding: 'utf8', env });
-    assert.deepEqual([result.status, result.stdout], [1, '']);
-    assert.match(result.stderr, /^compare-emit: git rev-parse did not answer: /);
-  }));
-
-  test('the base must be known', () => repository({}, (root) => {
-    assert.deepEqual(compare(root, 'nothing'), { status: 1, stdout: '', stderr: 'compare-emit: unknown base: nothing\n' });
-  }));
 });

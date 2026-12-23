@@ -163,6 +163,3 @@ export function removeStaleTempFolders(files: RootFolders, now: number): void {
     }
   });
 }
-
-/** The JavaScript file a TypeScript file replaces (`x.mts` -> `x.mjs`, `x.ts` -> `x.js`), which is also its compiled name. */
-export const javaScriptPath = (path: string): string => path.replace(/\.(m?)ts$/, '.$1js');

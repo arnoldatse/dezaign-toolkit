@@ -4,14 +4,14 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIXTURES, listFiles, makeDesignCopy, runCli, startToolkit } from './helpers/design-fixture.mts';
+import { FIXTURES, listFiles, makeDesignCopy, runCli, startToolkit, type HttpAnswer, type Toolkit } from './helpers/design-fixture.mts';
 
-const answer = ({ status, type, cache, data }) => ({ status, type, cache, data });
-const found = (data) => ({ status: 200, type: 'application/json; charset=utf-8', cache: 'no-store', data });
+const answer = ({ status, type, cache, data }: HttpAnswer) => ({ status, type, cache, data });
+const found = (data: unknown) => ({ status: 200, type: 'application/json; charset=utf-8', cache: 'no-store', data });
 
 describe('a design with typed texts', () => {
-  let copy;
-  let toolkit;
+  let copy: ReturnType<typeof makeDesignCopy>;
+  let toolkit: Toolkit;
   before(async () => {
     copy = makeDesignCopy(join(FIXTURES, 'typed'));
     toolkit = await startToolkit(copy.dir);
@@ -24,7 +24,7 @@ describe('a design with typed texts', () => {
     }
   });
 
-  const files = () => listFiles(copy.dir).map((path) => [path, readFileSync(join(copy.dir, path), 'utf8')]);
+  const files = () => listFiles(copy.dir).map((path): [string, string] => [path, readFileSync(join(copy.dir, path), 'utf8')]);
   const texts = () => toolkit.send('GET', '/i18n/fr.json');
 
   test('the page gets its dictionary at the address of a JSON file', async () => {
@@ -47,7 +47,7 @@ describe('a design with typed texts', () => {
     const before = files();
     const written = await toolkit.send('PATCH', '/__texts', { body: { lang: 'fr', key: 'home.title', value: "L'accueil" } });
     assert.deepEqual(answer(written), found({ lang: 'fr', key: 'home.title', value: "L'accueil", before: 'Accueil', level: '' }));
-    const edited = ([path, text]) => [path, path === 'ui/i18n/fr.ts' ? text.replace("'Accueil'", "'L\\'accueil'") : text];
+    const edited = ([path, text]: [string, string]) => [path, path === 'ui/i18n/fr.ts' ? text.replace("'Accueil'", "'L\\'accueil'") : text];
     assert.deepEqual(files(), before.map(edited));
     assert.deepEqual(answer(await texts()), found({ 'home.title': "L'accueil", 'home.hello': 'Bonjour {name}' }));
   });

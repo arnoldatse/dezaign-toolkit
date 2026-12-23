@@ -5,9 +5,11 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import type { DesignConfig, DesignEntry } from '../../dist/toolkit/lib/core/design-config.js';
+import type { Comment } from '../../dist/toolkit/tools/core/comments.mjs';
 import { DIST, FIXTURES, ROOT, makeDesignCopy, runCli } from './helpers/design-fixture.mts';
 
-const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const { version }: { version: string } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const today = () => new Date().toISOString().slice(0, 10);
 const TSCONFIG_LINE = 'If this project has a tsconfig.json that covers the design folder, add that folder to its "exclude" (if it has no "exclude" yet, list its output folder there too, such as "dist"), or its own type check reads the design.';
 const JSON_TEXTS = 'warning: i18n/: texts in JSON, still read; the migrate command converts them to typed texts\n';
@@ -43,8 +45,9 @@ Work
 `;
 
 // each test works on its own copy of a design
-function design(source) {
-  const state = {};
+function design(source?: string) {
+  // filled by before()
+  const state = {} as ReturnType<typeof makeDesignCopy>;
   before(() => { Object.assign(state, makeDesignCopy(source)); });
   after(() => state.cleanup());
   return state;
@@ -171,8 +174,8 @@ describe('check', () => {
 
 describe('a damaged config or comments file is never shown (DT-113)', () => {
   const copy = design();
-  const hidden = (file) => `Error: ${file} is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.`;
-  const stopsUnquoted = (args, file) => {
+  const hidden = (file: string) => `Error: ${file} is not valid JSON: correct it, or restore it from git. Its text is not shown: it may hold private data, such as a password or a token.`;
+  const stopsUnquoted = (args: string[], file: string) => {
     const { status, stdout, stderr } = runCli(args, { content: copy.dir });
     const shown = `${stdout}${stderr}`;
     assert.deepEqual([args.join(' '), status, shown.match(/s3cr3t|ana:/g)], [args.join(' '), 1, null]);
@@ -199,7 +202,7 @@ describe('a damaged config or comments file is never shown (DT-113)', () => {
 });
 
 describe('check on a design that lacks a file it reads', () => {
-  const lacks = (...parts) => {
+  const lacks = (...parts: string[]) => {
     const copy = makeDesignCopy();
     try {
       rmSync(join(copy.dir, ...parts));
@@ -224,11 +227,11 @@ describe('check on a design that lacks a file it reads', () => {
 
 describe('check and status on malformed data (what 0.1.x did, and what changed on purpose)', () => {
   const NOT_SHOWN = 'warning: no content/ui/screenshots/ yet (not committed): npm run shoot -- <target> before looking at a design';
-  const withConfig = (change, work) => {
+  const withConfig = <T,>(change: (config: DesignConfig) => unknown, work: (dir: string) => T) => {
     const copy = makeDesignCopy();
     try {
       const file = join(copy.dir, 'design.json');
-      const config = JSON.parse(readFileSync(file, 'utf8'));
+      const config: DesignConfig = JSON.parse(readFileSync(file, 'utf8'));
       change(config);
       writeFileSync(file, JSON.stringify(config, null, 2));
       return work(copy.dir);
@@ -238,19 +241,22 @@ describe('check and status on malformed data (what 0.1.x did, and what changed o
   };
 
   test('a page with no id: 0.1.x stopped on a stack trace (TypeError, exit 1), now an error list (exit 1)', () => {
-    withConfig((config) => config.pages.push({ status: 'draft' }), (dir) => {
+    // a page with no id
+    withConfig((config) => config.pages.push({ status: 'draft' } as DesignEntry), (dir) => {
       assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${JSON_TEXTS}${NOT_SHOWN}\nerror: pages/undefined: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
     });
   });
 
   test('a page with a number as its id: the same, the id is written as it is', () => {
-    withConfig((config) => config.pages.push({ id: 5, status: 'draft' }), (dir) => {
+    // an id that is not a text
+    withConfig((config) => config.pages.push({ id: 5, status: 'draft' } as unknown as DesignEntry), (dir) => {
       assert.deepEqual(runCli(['check'], { content: dir }), { status: 1, stdout: `${JSON_TEXTS}${NOT_SHOWN}\nerror: pages/5: declared in design.json, folder missing\n\n1 error(s)\n`, stderr: '' });
     });
   });
 
   test('a component with no id: the folder error and the two registration errors, exit 1', () => {
-    withConfig((config) => config.components.push({ status: 'draft' }), (dir) => {
+    // a component with no id
+    withConfig((config) => config.components.push({ status: 'draft' } as DesignEntry), (dir) => {
       assert.deepEqual(runCli(['check'], { content: dir }), {
         status: 1,
         stdout: `${JSON_TEXTS}${NOT_SHOWN}\nerror: components/undefined: declared in design.json, folder missing\nerror: components/index.js: undefined not imported\nerror: components/components.css: undefined not imported\n\n3 error(s)\n`,
@@ -301,7 +307,8 @@ describe('migrate', () => {
         stdout: 'Moved: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages, screenshots/diagrams → architecture/screenshots/diagrams\nConverted to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\n' + `${TSCONFIG_LINE}\nThen: run the check command, and commit the change.\n`,
         stderr: '',
       });
-      assert.deepEqual(readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).filter((path) => !/^(ui|architecture|screenshots)$/.test(path)).sort(), [
+      // read with no encoding asked, the names are texts
+      assert.deepEqual(readdirSync(copy.dir, { recursive: true }).map((path) => (path as string).split(sep).join('/')).filter((path) => !/^(ui|architecture|screenshots)$/.test(path)).sort(), [
         'architecture/screenshots',
         'architecture/screenshots/diagrams',
         'architecture/screenshots/diagrams/d.png',
@@ -334,7 +341,8 @@ describe('migrate', () => {
       mkdirSync(join(copy.dir, 'screenshots', 'pages'), { recursive: true });
       writeFileSync(join(copy.dir, 'screenshots', 'pages', 'a.png'), 'x');
       writeFileSync(join(copy.dir, 'screenshots', '.gitkeep'), '');
-      const files = () => readdirSync(copy.dir, { recursive: true }).map((path) => path.split(sep).join('/')).sort();
+      // read with no encoding asked, the names are texts
+      const files = () => readdirSync(copy.dir, { recursive: true }).map((path) => (path as string).split(sep).join('/')).sort();
       const before = files();
       const would = 'Would move: pages, tokens, i18n, DECISIONS.md, screenshots/pages → ui/screenshots/pages\nWould remove: screenshots (nothing left in it)\nWould convert to typed texts (keys.ts and <lang>.ts beside them): ui/i18n/en.json\n' + `${TSCONFIG_LINE}\n`;
       const dry = { status: 0, stdout: `${would}Dry run: nothing changed.\n`, stderr: '' };
@@ -358,7 +366,7 @@ describe('migrate', () => {
   });
 
   test('a design.json that is not JSON, or is null, does not stop the moves of migrate, which ends on 1, and stays as it is', () => {
-    const damaged = [['{ bad', 'not valid JSON'], ['null', '"languages" is not a list']];
+    const damaged: [string, string][] = [['{ bad', 'not valid JSON'], ['null', '"languages" is not a list']];
     assert.equal(damaged.length, 2);
     for (const [text, why] of damaged) {
       const copy = makeDesignCopy(join(FIXTURES, 'old-layout'));
@@ -436,7 +444,7 @@ describe('migrate', () => {
 describe('status and comments', () => {
   const copy = design();
   const anchor = { selector: 'h1', marker: '', component: '', i18n: '', text: 'Home', tag: '' };
-  const comment = (id, status, page, body, on) => ({
+  const comment = (id: string, status: string, page: string, body: string, on?: string) => ({
     id, status, page, state: 'default', lang: 'en', anchor, body, createdOn: '2000-01-01',
     history: [{ on: '2000-01-01', by: 'Your name', status: 'open', note: '' }, ...(status === 'open' ? [] : [{ on, by: status === 'done' ? 'Your name' : 'agent', status, note: 'fixed' }])],
   });
@@ -521,7 +529,8 @@ describe('status and comments', () => {
   test('resolve and reopen change the status and record the note', () => {
     assert.deepEqual(runCli(['comments', 'resolve', 'C-001', 'done it'], { content: copy.dir }), { status: 0, stdout: 'C-001 is now resolved\n', stderr: '' });
     assert.deepEqual(runCli(['comments', 'reopen', 'C-001', 'no'], { content: copy.dir }), { status: 0, stdout: 'C-001 is now open\n', stderr: '' });
-    const history = JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')).comments[0].history;
+    // the file holds the three comments written above
+    const history = (JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')) as { comments: Comment[] }).comments[0]!.history;
     assert.deepEqual(history.slice(1), [
       { on: today(), by: 'agent', status: 'resolved', note: 'done it' },
       { on: today(), by: 'Your name', status: 'open', note: 'no' },
@@ -547,7 +556,7 @@ describe('status and comments', () => {
       stderr: '',
     });
     assert.deepEqual(runCli(['comments', 'clean', '--yes'], { content: copy.dir }), { status: 0, stdout: '1 comment(s) done more than 30 days ago deleted: C-003\n', stderr: '' });
-    assert.deepEqual(JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')).comments.map((item) => item.id), ['C-001', 'C-002']);
+    assert.deepEqual((JSON.parse(readFileSync(join(copy.dir, 'comments.json'), 'utf8')) as { comments: Comment[] }).comments.map((item) => item.id), ['C-001', 'C-002']);
     assert.deepEqual(runCli(['comments', 'clean'], { content: copy.dir }), { status: 0, stdout: '0 comment(s) done more than 30 days ago\n', stderr: '' });
   });
 
@@ -563,7 +572,7 @@ describe('status and comments', () => {
 describe('wireframes, diagrams and documents', () => {
   const copy = design();
   // the day `documents` shows is the time of the file, which a checkout sets: the test sets it itself, on the copy (CR-28)
-  const dateDocuments = (dir) => {
+  const dateDocuments = (dir: string) => {
     const time = new Date('2026-03-04T12:00:00.000Z');
     for (const path of [['documents', 'features', 'home.md'], ['architecture', 'docs', 'overview.md']]) utimesSync(join(dir, ...path), time, time);
   };
@@ -685,8 +694,8 @@ describe('wireframes, diagrams and documents', () => {
         [['wireframes'], WIREFRAMES], [['wireframes', 'home'], WIREFRAME_HOME], [['wireframes', 'svg'], WIREFRAMES_SVG],
         [['diagrams'], DIAGRAMS], [['diagrams', 'overview'], DIAGRAM_OVERVIEW], [['diagrams', 'shapes'], DIAGRAM_SHAPES], [['diagrams', 'svg'], DIAGRAMS_SVG],
         [['documents'], DOCUMENTS],
-      ];
-      for (const [text, reason] of [['{ bad', /\nError: design\.json is not valid JSON: correct it, or restore it from git\. Its text is not shown: it may hold private data, such as a password or a token\.\r?\n/], ['null', /\nTypeError: /]]) {
+      ] satisfies [string[], string][];
+      for (const [text, reason] of [['{ bad', /\nError: design\.json is not valid JSON: correct it, or restore it from git\. Its text is not shown: it may hold private data, such as a password or a token\.\r?\n/], ['null', /\nTypeError: /]] satisfies [string, RegExp][]) {
         writeFileSync(join(broken.dir, 'design.json'), text);
         for (const [args, stdout] of commands) {
           assert.deepEqual(runCli(args, { content: broken.dir }), { status: 0, stdout, stderr: '' }, `${args.join(' ')} ${text}`);

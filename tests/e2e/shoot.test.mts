@@ -1,22 +1,23 @@
 // Characterization of `dezaign shoot` of 0.1.x (toolkit/tools/shoot.mjs): screenshots of a wireframe, a diagram and one
 // scenario of a page, written in the design copy. Needs Chrome or Edge (or DESIGN_BROWSER); without one the tests are
 // skipped with that reason.
-import test, { describe, before, after } from 'node:test';
+import test, { describe, before, after, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { listFiles, makeDesignCopy, runCli } from './helpers/design-fixture.mts';
-import { skipWithoutBrowser } from './helpers/browser.mjs';
+import { listFiles, makeDesignCopy, runCli, type CliResult } from './helpers/design-fixture.mts';
+import { skipWithoutBrowser } from './helpers/browser.mts';
 
 const PNG = '89504e470d0a1a0a';
 const SUMMARY = '1 screenshot(s) in content/ui/screenshots/ and content/architecture/screenshots/\n';
-const signature = (path) => readFileSync(path).subarray(0, 8).toString('hex');
+const signature = (path: string) => readFileSync(path).subarray(0, 8).toString('hex');
 
 describe('shoot', () => {
-  const state = {};
+  // filled by before()
+  const state = {} as ReturnType<typeof makeDesignCopy>;
   before(() => { Object.assign(state, makeDesignCopy()); });
   after(() => state.cleanup());
-  const shoot = (...args) => runCli(['shoot', ...args], { content: state.dir });
+  const shoot = (...args: string[]) => runCli(['shoot', ...args], { content: state.dir });
 
   test('a wireframe is one picture in ui/screenshots/wireframes/', (t) => {
     const result = shoot('wireframes/home');
@@ -53,7 +54,7 @@ describe('shoot', () => {
 });
 
 describe('shoot with a screens.json that is not a list of scenarios (the 0.1.x behavior, kept)', () => {
-  const shootWith = (t, target, screens, ...args) => {
+  const shootWith = (t: TestContext, target: string, screens: string, ...args: string[]) => {
     const copy = makeDesignCopy();
     try {
       writeFileSync(join(copy.dir, 'ui', target, 'screens.json'), screens);
@@ -65,14 +66,14 @@ describe('shoot with a screens.json that is not a list of scenarios (the 0.1.x b
       copy.cleanup();
     }
   };
-  const stops = (shot, message) => {
+  const stops = (shot: { result: CliResult }, message: string) => {
     assert.equal(shot.result.status, 1);
     assert.equal(shot.result.stdout, '');
     assert.match(shot.result.stderr, new RegExp(`\\nTypeError: ${message}\\r?\\n`));
   };
 
   test('a component whose scenarios are an object, a text, a number or null stops on the assignment of its demo page, with no picture', (t) => {
-    for (const [screens, message] of [['{"name":"x"}', 'scenarios\\.forEach is not a function'], ['["abc"]', "Cannot create property 'url' on string 'abc'"], ['[5]', "Cannot create property 'url' on number '5'"], ['[null]', "Cannot read properties of null \\(reading 'url'\\)"]]) {
+    for (const [screens, message] of [['{"name":"x"}', 'scenarios\\.forEach is not a function'], ['["abc"]', "Cannot create property 'url' on string 'abc'"], ['[5]', "Cannot create property 'url' on number '5'"], ['[null]', "Cannot read properties of null \\(reading 'url'\\)"]] satisfies [string, string][]) {
       const shot = shootWith(t, 'components/button', screens);
       if (!shot) return;
       stops(shot, message);
@@ -98,14 +99,15 @@ describe('shoot with a screens.json that is not a list of scenarios (the 0.1.x b
 });
 
 describe('comments check and anchor (the pages opened in a browser)', () => {
-  const state = {};
+  // filled by before()
+  const state = {} as ReturnType<typeof makeDesignCopy>;
   before(() => {
     Object.assign(state, makeDesignCopy());
     const comment = { id: 'C-001', status: 'open', page: '/pages/home/', state: 'default', lang: 'en', anchor: { selector: 'h1', marker: '', component: '', i18n: '', text: 'Home', tag: 'h1' }, body: 'b', createdOn: '2026-01-02', history: [] };
     writeFileSync(join(state.dir, 'comments.json'), JSON.stringify({ comments: [comment] }));
   });
   after(() => state.cleanup());
-  const comments = (...args) => runCli(['comments', ...args], { content: state.dir });
+  const comments = (...args: string[]) => runCli(['comments', ...args], { content: state.dir });
 
   test('check says the comment still points at its element, then anchor moves it onto the heading', (t) => {
     const check = comments('check');

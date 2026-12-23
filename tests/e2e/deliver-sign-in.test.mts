@@ -4,45 +4,48 @@
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DIST, childEnvironment, hasGit, listFiles, makeDesignCopy, makeGit, makeTempFolder } from './helpers/design-fixture.mts';
+import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
+import { DIST, childEnvironment, hasGit, listFiles, makeDesignCopy, makeGit, makeTempFolder, type CliResult } from './helpers/design-fixture.mts';
 
 const TOKEN = 'tok-invented-e2e-7';
 const WRONG = 'tok-invented-wrong';
-const header = (token) => `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
+const header = (token: string) => `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
 const SECRETS = [TOKEN, WRONG, header(TOKEN).slice(6), header(WRONG).slice(6)];
-const assertNoSecret = (text, where) => assert.deepEqual(SECRETS.filter((secret) => text.includes(secret)), [], `a secret in ${where}`);
+const assertNoSecret = (text: string, where: string) => assert.deepEqual(SECRETS.filter((secret) => text.includes(secret)), [], `a secret in ${where}`);
 
 /** A request given to `git http-backend` as CGI, once signed in (REMOTE_USER lets it take a push). */
-function backend(root, env, request, response) {
-  const { pathname, search } = new URL(request.url, 'http://localhost');
+function backend(root: string, env: Record<string, string>, request: IncomingMessage, response: ServerResponse) {
+  // a request a server received has an address and a method
+  const { pathname, search } = new URL(request.url!, 'http://localhost');
   const git = spawn('git', ['http-backend'], {
     env: childEnvironment({
       ...env,
       GIT_PROJECT_ROOT: root,
       GIT_HTTP_EXPORT_ALL: '1',
       REMOTE_USER: 'tester',
-      REQUEST_METHOD: request.method,
+      REQUEST_METHOD: request.method!,
       PATH_INFO: pathname,
       QUERY_STRING: search.slice(1),
       CONTENT_TYPE: request.headers['content-type'] ?? '',
       ...(request.headers['content-length'] ? { CONTENT_LENGTH: request.headers['content-length'] } : {}),
       ...(request.headers['content-encoding'] ? { HTTP_CONTENT_ENCODING: request.headers['content-encoding'] } : {}),
-      ...(request.headers['git-protocol'] ? { GIT_PROTOCOL: request.headers['git-protocol'] } : {}),
+      ...(request.headers['git-protocol'] ? { GIT_PROTOCOL: request.headers['git-protocol'] as string } : {}),
     }),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
-  const failed = (reason) => {
+  const failed = (reason: string) => {
     if (!response.headersSent) response.writeHead(500, { 'content-type': 'text/plain' }).end(`git http-backend: ${reason}`);
   };
   git.on('error', (error) => failed(error.message));
   // a backend that stops before it read the request: the end of the process says it
   git.stdin.on('error', () => {});
   request.pipe(git.stdin);
-  const chunks = [];
-  const errors = [];
+  const chunks: Buffer[] = [];
+  const errors: Buffer[] = [];
   git.stdout.on('data', (chunk) => chunks.push(chunk));
   git.stderr.on('data', (chunk) => errors.push(chunk));
   git.on('close', () => {
@@ -61,11 +64,16 @@ function backend(root, env, request, response) {
 }
 
 describe('deliver to a repository that asks for a sign-in', { skip: hasGit ? false : 'git is not installed' }, () => {
-  const state = { log: [] };
+  // the rest is filled by before()
+  const state = { log: [] as { method: string | undefined; url: string | undefined; authorization: string | undefined }[] } as {
+    log: { method: string | undefined; url: string | undefined; authorization: string | undefined }[];
+    work: ReturnType<typeof makeTempFolder>; design: ReturnType<typeof makeDesignCopy>; tmp: string; env: Record<string, string>;
+    git: ReturnType<typeof makeGit>; bare: string; server: Server; origin: string; url: string;
+  };
 
   /** Runs `dezaign deliver` with no terminal, without waiting synchronously. */
-  function deliver(...args) {
-    return new Promise((done, fail) => {
+  function deliver(...args: string[]) {
+    return new Promise<CliResult>((done, fail) => {
       const child = spawn(process.execPath, [join(DIST, 'bin', 'dezaign.mjs'), 'deliver', ...args], {
         cwd: state.work.dir, env: childEnvironment({ ...state.env, DEZAIGN_CONTENT: state.design.dir }), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000,
       });
@@ -78,7 +86,7 @@ describe('deliver to a repository that asks for a sign-in', { skip: hasGit ? fal
     });
   }
   const credentials = () => join(state.design.dir, '.dezaign-credentials');
-  const save = (token) => writeFileSync(credentials(), JSON.stringify({ [state.origin]: { token } }));
+  const save = (token: string) => writeFileSync(credentials(), JSON.stringify({ [state.origin]: { token } }));
   const branches = () => state.git(state.bare, 'branch', '--list', 'design/*').split('\n').map((line) => line.replace(/^[ *]+/, '')).filter(Boolean);
 
   before(async () => {
@@ -116,10 +124,11 @@ describe('deliver to a repository that asks for a sign-in', { skip: hasGit ? fal
       }
       backend(repositories, state.env, request, response);
     });
-    await new Promise((done) => state.server.listen(0, '127.0.0.1', done));
-    state.origin = `http://127.0.0.1:${state.server.address().port}`;
+    await new Promise<void>((done) => state.server.listen(0, '127.0.0.1', done));
+    // a server that listens on a TCP port has an address object
+    state.origin = `http://127.0.0.1:${(state.server.address() as AddressInfo).port}`;
     state.url = `${state.origin}/devs.git`;
-    const config = JSON.parse(readFileSync(join(state.design.dir, 'design.json'), 'utf8'));
+    const config: DesignConfig = JSON.parse(readFileSync(join(state.design.dir, 'design.json'), 'utf8'));
     config.delivery = { repository: state.url, base: 'main', folder: 'design' };
     writeFileSync(join(state.design.dir, 'design.json'), `${JSON.stringify(config, null, 2)}\n`);
     // a private file among those of the part, which must stay here
@@ -165,14 +174,16 @@ describe('deliver to a repository that asks for a sign-in', { skip: hasGit ? fal
     assertNoSecret(state.log.map((entry) => entry.url).join('\n'), 'an address asked of the server');
     assertNoSecret(result.stdout + result.stderr, 'what is said');
 
-    const pushed = state.git(state.bare, 'ls-tree', '-r', '--name-only', branch).split('\n');
+    // the run said the branch it sent, asserted above
+    const pushed = state.git(state.bare, 'ls-tree', '-r', '--name-only', branch!).split('\n');
     assert.equal(pushed.includes('design/content/design.json'), true);
     assert.deepEqual(pushed.filter((path) => path.split('/').some((name) => name.startsWith('.dezaign-'))), []);
     assertNoSecret(state.git(state.bare, 'log', '--all', '-p'), 'what was pushed');
 
     assert.deepEqual(readdirSync(state.tmp), []);
     for (const path of listFiles(state.design.dir)) {
-      if (path.split('/').at(-1).startsWith('.dezaign-')) continue;
+      // splitting a text gives at least one part
+      if (path.split('/').at(-1)!.startsWith('.dezaign-')) continue;
       assertNoSecret(readFileSync(join(state.design.dir, path), 'utf8'), path);
     }
     assert.equal(readFileSync(credentials(), 'utf8'), JSON.stringify({ [state.origin]: { token: TOKEN } }));

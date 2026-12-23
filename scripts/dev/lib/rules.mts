@@ -47,7 +47,7 @@ export function formatProblems(path: string, text: string): string[] {
   return problems;
 }
 
-// What the package is made of is written once, here (CR-42): the build and the emit comparison read it too.
+// What the package is made of is written once, here (CR-42): the build reads it too.
 /** The folders of code: what is compiled, and where only the listed extensions are published. */
 export const CODE_FOLDERS = Object.freeze(['bin', 'toolkit']);
 const SHIPPED_FOLDERS = [...CODE_FOLDERS, 'content'];

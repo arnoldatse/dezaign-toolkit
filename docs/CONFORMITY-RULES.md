@@ -283,7 +283,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a script of `scripts/dev/`, or a command of `toolkit/tools/`, that prints a report sets `process.exitCode` and ends by itself; it never calls `process.exit` right after writing. A remaining `process.exit` follows one short line at most, or passes on the status of a child process that wrote to the terminal itself.
 - **Risk**: on a pipe the end of the report is lost, so the CI hides what failed.
 - **Scope**: `scripts/dev/*.mts`, `toolkit/tools/*.mts`. Still to change, in a Debt ticket (check first that nothing is left open): `toolkit/tools/check.mts`, `toolkit/tools/deliver.mts`.
-- **Check**: `grep -n "process.exit(" scripts/dev/*.mts toolkit/tools/*.mts`; `tests/tooling/layers.test.mts` and `tests/e2e/cli.test.mjs` (`migrate`) pin a report over 64 KB.
+- **Check**: `grep -n "process.exit(" scripts/dev/*.mts toolkit/tools/*.mts`; `tests/tooling/layers.test.mts` and `tests/e2e/cli.test.mts` (`migrate`) pin a report over 64 KB.
 - **Source**: the reliability and conformity guardians' round 2 on DT-19a unit 0 (2026-12-22).
 
 ### CR-36 — A test that starts a program removes the inherited `GIT_*` variables
@@ -291,7 +291,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a test or a test helper that starts a program (the toolkit, git), or gives an environment to a command that starts one, removes the inherited variables whose name starts with `GIT_`, in any case, then adds the ones the test gives (`childEnvironment` of `tests/e2e/helpers/design-fixture.mts`).
 - **Risk**: a test started by git (a hook, `rebase --exec`) has `GIT_DIR` set to the real repository, and its `git init`, `add` and `commit` work there instead of on the throw-away copy.
 - **Scope**: `tests/**`.
-- **Check**: review; `tests/e2e/deliver.test.mjs` pins the helper.
+- **Check**: review; `tests/e2e/deliver.test.mts` pins the helper.
 - **Source**: the reliability guardian's round 2 on DT-19a unit 0 (2026-12-22).
 
 ### CR-37 — A command prints through the `Output` port, whose adapter ignores a closed reader
@@ -307,7 +307,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a conversion to TypeScript adds no `?.`, `??`, guard or default: the type is corrected, not the code.
 - **Risk**: malformed data of an existing design would give another error or none, a change of behavior nobody asked for.
 - **Scope**: every converted file of `bin/`, `toolkit/`, `scripts/` and `tests/`.
-- **Check**: `node scripts/dev/compare-emit.mts <base-ref>` shows no difference but the parentheses of a removed cast; review.
+- **Check**: review of the diff of a conversion (it changes types only); `npm run check:dev` with unchanged expectations.
 - **Source**: the plan DT-42 (2026-12-22), section 2.8.
 
 ### CR-39 — JSON gets its type once, where it is parsed
@@ -363,7 +363,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a `/lib/<name>.js` address that re-exports a module of `lib/core` has a test that loads the façade itself and compares its exports with the core's, and one that asks the server for both addresses.
 - **Risk**: the screens import these addresses in a way no build checks, so a lost or partial façade leaves every test green.
 - **Scope**: the files of `toolkit/lib/` that re-export a module of `toolkit/lib/core/`.
-- **Check**: `tests/core/lib-facades.test.mts`, `tests/e2e/http-api.test.mjs`; a new façade is added to both.
+- **Check**: `tests/core/lib-facades.test.mts`, `tests/e2e/http-api.test.mts`; a new façade is added to both.
 - **Source**: the test guardian, 2026-12-22, DT-42a U1.
 
 ### CR-46 — A `Raw*` type never gives an unchecked value the type of the checked one
@@ -424,8 +424,8 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: an ambient module declared by a pattern writes the whole public address and puts the star at the end (`'/lib/x.js*'`), never at the start.
 - **Risk**: a wide pattern lets an import of a wrong path compile.
-- **Scope**: `types/`.
-- **Check**: `grep -rn "declare module '\*" types` finds nothing.
+- **Scope**: `types/`, `tests/types/`.
+- **Check**: `grep -rn "declare module '\*" types tests/types` finds nothing.
 - **Source**: the conformity guardian, 2026-12-22, DT-42b U4.
 
 ### CR-53 — A use case's result type is exported by its app feature
@@ -762,7 +762,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a test that skips when a tool is not there (a browser, git) fails instead when the `CI` variable is set.
 - **Risk**: the CI stays green having verified nothing.
 - **Scope**: `tests/`.
-- **Check**: review; `grep -rn "skip" tests` (a browser test skips through `tests/e2e/helpers/browser.mjs`).
+- **Check**: review; `grep -rn "skip" tests` (a browser test skips through `tests/e2e/helpers/browser.mts`).
 - **Source**: the test guardian's round 1 on DT-42d F2 (2026-12-23).
 
 ### CR-95 — The browser tests of a file share one browser context
@@ -932,3 +932,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/tools/`.
 - **Check**: tests with a link of another name (file and folder) on each read and write method, and on each route, with sources that exist (CR-26).
 - **Source**: the reliability, conformity and test guardians' end-of-side round 1 on DT-116 (2026-12-23).
+
+### CR-116 — A test types the answer of a route with the contract type
+
+- **Rule**: a test that reads the answer of a route types it with the contract type (table "The contract types" of `docs/ARCHITECTURE.md`), never with a shape written by hand.
+- **Risk**: the contract changes and the test still compiles.
+- **Scope**: `tests/e2e/`, `tests/details/`.
+- **Check**: review.
+- **Source**: the conformity guardian's round 1 on DT-42e-6 unit U8 (2026-12-23).

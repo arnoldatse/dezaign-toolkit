@@ -1,16 +1,18 @@
 // A name every object has (constructor) in the browser scripts: it is not a text key, not a value of a placeholder, not a
 // language of the toolkit, not a device of the frame, not a mode of the toolbar, not a slot of a component and not a tone of
 // a badge; the known values are still taken.
-// The tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mjs.
+// The tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mts.
 import test, { describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mjs';
-import { makeDesignCopy, startToolkit } from './helpers/design-fixture.mts';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import { launchBrowser, skipWithoutBrowser } from './helpers/browser.mts';
+import { makeDesignCopy, startToolkit, type Toolkit } from './helpers/design-fixture.mts';
 
 describe('a name every object has, in the browser', () => {
-  const state = { errors: [] };
+  // the rest is filled by before(); browser is null when the machine has none, and each test is then skipped
+  const state = { errors: [] as string[] } as { errors: string[]; browser: Browser | null; context: BrowserContext; design: ReturnType<typeof makeDesignCopy>; toolkit: Toolkit };
 
   before(async () => {
     state.browser = await launchBrowser();
@@ -36,7 +38,7 @@ describe('a name every object has, in the browser', () => {
   });
 
   // a page of the toolkit, once the selector is there; what its scripts throw is kept
-  const open = async (address, selector, prepare) => {
+  const open = async (address: string, selector: string, prepare?: (page: Page) => Promise<unknown>) => {
     const page = await state.context.newPage();
     page.on('pageerror', (error) => state.errors.push(`${address}: ${error.message}`));
     await prepare?.(page);
@@ -66,11 +68,11 @@ describe('a name every object has, in the browser', () => {
   test('the toolkit takes a saved or a browser language it has, never "constructor"', async (t) => {
     if (!state.browser) return skipWithoutBrowser(t);
     // [saved in this browser, the browser's language, the language of the toolkit]
-    for (const [saved, browser, expected] of [['constructor', 'fr-FR', 'fr'], ['de', 'fr-FR', 'de'], ['constructor', 'xx', 'en']]) {
-      const page = await open('/preferences/', 'html[data-toolkit-lang]', (opened) => opened.addInitScript(([language, navigatorLanguage]) => {
+    for (const [saved, browser, expected] of [['constructor', 'fr-FR', 'fr'], ['de', 'fr-FR', 'de'], ['constructor', 'xx', 'en']] satisfies [string, string, string][]) {
+      const page = await open('/preferences/', 'html[data-toolkit-lang]', (opened) => opened.addInitScript(([language, navigatorLanguage]: [string, string]) => {
         localStorage.setItem('design.toolkit-lang', language);
         Object.defineProperty(navigator, 'language', { value: navigatorLanguage });
-      }, [saved, browser]));
+      }, [saved, browser] satisfies [string, string]));
       assert.equal(await page.evaluate(() => document.documentElement.dataset.toolkitLang), expected, `${saved}, ${browser}`);
       // the context is shared: the next pages start without it
       await page.evaluate(() => localStorage.removeItem('design.toolkit-lang'));
@@ -81,7 +83,7 @@ describe('a name every object has, in the browser', () => {
 
   test('the frame shows the device asked, and the browser for "constructor"', async (t) => {
     if (!state.browser) return skipWithoutBrowser(t);
-    for (const [asked, shown, size] of [['constructor', 'browser', ['1440px', '900px']], ['phone', 'phone', ['390px', '844px']]]) {
+    for (const [asked, shown, size] of [['constructor', 'browser', ['1440px', '900px']], ['phone', 'phone', ['390px', '844px']]] satisfies [string, string, string[]][]) {
       const page = await open(`/frame/?device=${asked}`, '.tk-frame__caption:not(:empty)');
       // set by the same rendering as the caption: read at once
       assert.deepEqual(await page.locator('[data-devices] [aria-pressed="true"]').evaluateAll((options) => options.map((option) => option.dataset.value)), [shown], asked);
