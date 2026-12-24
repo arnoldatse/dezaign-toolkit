@@ -75,4 +75,4 @@ A new design has a static `tsconfig.json` at its root, never in `ui/`, which is 
 - `scripts/` and `tests/` are written in `.mts` and run directly by Node 26, which removes their types: nothing compiles them to a file, so the build needs no build. Between them, an import names the source (`./x.mts`). The alternative set aside above concerned the toolkit's own code: the tests still import `dist/`, so they still test what ships.
 - Node checks no type, so L1 has a `types` step after the build (`scripts/dev/check-types.mts`, `tsconfig.dev.json`; `npm run check:types`): the types of the toolkit that the scripts and tests use come from `dist/`.
 - `tsconfig.dev.json` sets `useDefineForClassFields`, as Node treats a class field.
-- The scripts and the tests are all converted, and the comparison of the compiled outputs that proved each conversion is removed. The runner still runs a `.test.mjs` file (today one local, git-ignored test), which is not type-checked.
+- The scripts and the tests are all converted, and the comparison of the compiled outputs that proved each conversion is removed. The runner runs `.test.mts` files only.

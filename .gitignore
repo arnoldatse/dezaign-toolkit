@@ -20,6 +20,6 @@ CLAUDE.md
 .claude/
 pnpm-lock.yaml
 # Local test of the agent-tier hook (the hook is in .dev-agents/, never pushed).
-tests/tooling/agent-tier.test.mjs
+tests/tooling/agent-tier.test.mts
 # The private files of a design: the credentials a delivery may save (.dezaign-credentials), never committed.
 .dezaign-*
