@@ -23,12 +23,23 @@ export function walk(dir: string, out: string[] = []): string[] {
 }
 
 /**
- * The test files (tests/<folder>/**.test.mjs and .test.mts) of the given folders, relative to the root.
+ * The test files (tests/<folder>/**.test.mts) of the given folders, relative to the root.
  */
 export function testFiles(root: string, folders: readonly string[]): string[] {
   return folders.flatMap((name) => {
     const dir = join(root, 'tests', name);
     if (!existsSync(dir)) return [];
-    return walk(dir).filter((file) => /\.test\.m[jt]s$/.test(file)).map((file) => slashed(root, file));
+    return walk(dir).filter((file) => /\.test\.mts$/.test(file)).map((file) => slashed(root, file));
   });
+}
+
+/**
+ * The test files under tests/ (fixtures excluded) that testFiles never lists, so that they would not run silently.
+ */
+export function unrunTestFiles(root: string, folders: readonly string[]): string[] {
+  const run = new Set(testFiles(root, folders));
+  const dir = join(root, 'tests');
+  if (!existsSync(dir)) return [];
+  return walk(dir).map((file) => slashed(root, file))
+    .filter((file) => !file.startsWith('tests/fixtures/') && /\.test\.[cm]?[jt]sx?$/.test(file) && !run.has(file));
 }

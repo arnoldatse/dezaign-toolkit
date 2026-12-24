@@ -9,6 +9,6 @@
     "types": ["node"],
     "paths": { "/lib/*": ["./dist/toolkit/lib/*"] }
   },
-  "include": ["scripts", "tests"],
+  "include": ["scripts", "tests", ".dev-agents/hooks"],
   "exclude": ["tests/fixtures"]
 }

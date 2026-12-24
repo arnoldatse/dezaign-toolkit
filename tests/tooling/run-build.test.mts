@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ROOT, repository, runScript, scriptEnvironment, write } from './helpers/repository.mts';
+import { unrunTestFiles } from '../../scripts/dev/lib/files.mts';
 
 const TEST = "import test from 'node:test';\nimport { writeFileSync } from 'node:fs';\n\ntest('x', () => writeFileSync(new URL('../../ran', import.meta.url), 'ran'));\n";
 const FILES = {
@@ -95,12 +96,22 @@ describe('a failed build stops what follows', () => {
 });
 
 describe('the type check of the scripts and tests', () => {
-  test('a .test.mjs and a .test.mts both run', () => scripted({
+  test('a .test.mts runs, a .test.mjs does not', () => scripted({
     'tests/core/y.test.mjs': TEST.replaceAll("'../../ran'", "'../../ran-mjs'").replaceAll("'ran')", "'ran-mjs')"),
   }, (root, script) => {
     const result = script('test.mts', 'core');
     assert.equal(result.status, 0, result.output);
-    assert.deepEqual([ran(root), existsSync(join(root, 'ran-mjs'))], [true, true]);
+    assert.deepEqual([ran(root), existsSync(join(root, 'ran-mjs'))], [true, false]);
+  }));
+
+  test('the test files that would never run are listed, fixtures excluded', () => repository({
+    'tests/a.test.mts': '', 'tests/other/e.test.mts': '', 'tests/core/ok.test.mts': '', 'tests/core/b.test.mjs': '', 'tests/core/c.test.ts': '', 'tests/core/helper.mjs': '', 'tests/fixtures/d.test.mjs': '',
+  }, (root) => assert.deepEqual(unrunTestFiles(root, ['core']).sort(), ['tests/a.test.mts', 'tests/core/b.test.mjs', 'tests/core/c.test.ts', 'tests/other/e.test.mts']), { modules: false }));
+
+  test('check-dev.mts reports a test file that would never run', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'tests/core/y.test.mjs': TEST }, (root, script) => {
+    const result = script('check-dev.mts');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /tests: tests\/core\/y\.test\.mjs never runs/);
   }));
 
   test('check-types.mts passes on sound types', () => scripted({}, (root, script) => {
