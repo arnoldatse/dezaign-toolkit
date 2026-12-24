@@ -10,32 +10,24 @@
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { applyAppearance, appearance, esc, icon } from '/lib/ui.js';
 import { folderTreeHtml, startFolders } from '/lib/folders.js';
-import { componentPath, pagePath, parentOf, spaceOf, spacesOf, specPath } from '/lib/spaces.js';
+import { parentOf, spacesOf, specPath } from '/lib/spaces.js';
+import { itemsOf, pickDesignLanguage, specsOf } from '/lib/core/design-items.js';
+import { PARTS, enabledParts as enabledPartsOf, homeRedirect, shownParts as shownPartsOf, visibleNav as visibleNavOf } from '/lib/core/design-parts.js';
+import { isOpen, openCount as openCountOf } from '/lib/core/review-comment.js';
+import { cleanFolder, joinFolder, nameOf } from '/lib/core/folder-tree.js';
+import { slug as slugOf } from '/lib/core/slug.js';
+import type { DesignItem, SpecItem } from '/lib/core/design-items.js';
+import type { Part } from '/lib/core/design-parts.js';
 import { confirmDialog, promptDialog, toast } from '/lib/ui.js';
-import type { DesignConfig, DesignEntry, Space } from '/lib/core/design-config.js';
+import type { DesignConfig, Space } from '/lib/core/design-config.js';
 import type { Comment } from '../tools/core/comments.mjs';
 import type { DescribedSpace, MovedEntry, MoveEntryInput, RenameSpaceInput, SpaceChangeInput, SpaceFiles, SpaceId } from '../tools/app/spaces/use-cases.mjs';
 
-export type Part = keyof NonNullable<DesignConfig['features']>;
+export type { DesignItem, Part, SpecItem };
+export { PARTS };
 
 /** A space of the tree; the files of a space /__spaces does not know are missing. */
 export type ShellSpace = Space & { files: Partial<SpaceFiles> };
-
-export interface DesignItem {
-  kind: 'page' | 'component';
-  id: string;
-  title: string;
-  status: DesignEntry['status'];
-  folder: string;
-  space: string;
-  path: string;
-}
-
-export interface SpecItem {
-  space: string;
-  title: string;
-  path: string;
-}
 
 /** The body of a POST to /__spaces, by action. */
 type SpaceRequest =
@@ -47,27 +39,12 @@ type SpaceRequest =
 /** What /__spaces answers to an action. */
 type SpaceAnswer<Action> = Action extends 'move' ? MovedEntry : Action extends 'update' ? Space : SpaceId;
 
-// Each screen belongs to a part of the toolkit; a part not shown leaves the navigation (its screens still open from a link)
-// the UI design first (board, frame, themes, spec), then the other drawings and writings, then the comments
-const NAV: { id: string; href: string; icon: string; label: string; part: Part }[] = [
-  { id: 'board', href: '/', icon: 'board', label: 'nav.board', part: 'ui' },
-  { id: 'frame', href: '/frame/', icon: 'frame', label: 'nav.frame', part: 'ui' },
-  { id: 'themes', href: '/themes/', icon: 'themes', label: 'nav.themes', part: 'ui' },
-  { id: 'spec', href: '/spec/', icon: 'spec', label: 'nav.spec', part: 'ui' },
-  { id: 'wireframes', href: '/wireframes/', icon: 'wireframe', label: 'nav.wireframes', part: 'wireframes' },
-  { id: 'architecture', href: '/architecture/', icon: 'diagram', label: 'nav.architecture', part: 'architecture' },
-  { id: 'documents', href: '/documents/', icon: 'document', label: 'nav.documents', part: 'documents' },
-  { id: 'comments', href: '/comments/', icon: 'comment', label: 'nav.comments', part: 'ui' },
-];
-
 // parsed, not checked: design.json is served as written (npm run check says what is wrong in it)
 export const config: DesignConfig = await fetch('/design.json').then((response) => response.json());
 
-// The parts of the toolkit: design.json "features" turns one off for the whole project ({ "architecture": false }); each
-// person hides more for their role in the preferences (kept in this browser). Hiding is about what the screens show, not
-// about the files: an agent still reads and writes every part.
-export const PARTS: Part[] = ['ui', 'wireframes', 'architecture', 'documents'];
-export const enabledParts = () => PARTS.filter((part) => config.features?.[part] !== false);
+// Each person hides parts for their role in the preferences (kept in this browser). Hiding is about what the screens
+// show, not about the files: an agent still reads and writes every part.
+export const enabledParts = () => enabledPartsOf(config);
 // parsed, not checked: what this browser kept
 export const hiddenParts = (): string[] => {
   try {
@@ -76,33 +53,25 @@ export const hiddenParts = (): string[] => {
     return [];
   }
 };
-export const shownParts = () => {
-  const shown = enabledParts().filter((part) => !hiddenParts().includes(part));
-  return shown.length ? shown : enabledParts();
-};
-const visibleNav = () => NAV.filter((item) => shownParts().includes(item.part));
+// read at each question: kept hidden parts that are no list fail there, under this name (DT-132)
+const hidden = { includes: (part: string) => hiddenParts().includes(part) };
+export const shownParts = () => shownPartsOf(config, hidden);
+const visibleNav = () => visibleNavOf(config, hidden);
 // the board is the home of the UI design: without it, the home is the first screen shown (before the board draws itself)
-if (location.pathname === '/' && !shownParts().includes('ui') && visibleNav().length) location.replace(visibleNav()[0]!.href);
+const home = homeRedirect(config, hidden, location.pathname);
+if (home !== null) location.replace(home);
 export const comments: Comment[] = await fetch('/__comments').then((response) => (response.ok ? response.json() : []), () => []);
-export const openCount = (path: string) => comments.filter((comment) => comment.page === path && comment.status === 'open').length;
-export const designLanguage = () => {
-  const asked = new URLSearchParams(location.search).get('lang') ?? localStorage.getItem('design.lang');
-  // as: null is not in the list, includes answers false; !: a value in the list is not null
-  return config.languages.includes(asked as string) ? asked! : config.defaultLanguage;
-};
+export const openCount = (path: string) => openCountOf(comments, path);
+export const designLanguage = () => pickDesignLanguage(config, new URLSearchParams(location.search).get('lang') ?? localStorage.getItem('design.lang'));
 
 // The spaces of the UI design (lib/spaces.js), the shared one first, each with the files it has (/__spaces)
 const described: DescribedSpace[] = await fetch('/__spaces').then((response) => (response.ok ? response.json() : []), () => []);
 export const spaces: ShellSpace[] = spacesOf(config, tt('spaces.shared')).map((space) => ({ ...space, files: described.find((item) => item.id === space.id)?.files ?? {} }));
 export const spaceTitle = (id: string) => spaces.find((space) => space.id === id)?.title ?? id;
 // Every page and component of the design, with its space and its path (the sidebar, the board, the frame use the same list)
-export const items: DesignItem[] = [
-  // !: a page of a valid design has a title (not checked here)
-  ...config.pages.map((page): DesignItem => ({ kind: 'page', id: page.id, title: page.title!, status: page.status, folder: page.folder ?? '', space: spaceOf(page), path: pagePath(page) })),
-  ...config.components.map((component): DesignItem => ({ kind: 'component', id: component.id, title: component.id, status: component.status, folder: component.folder ?? '', space: spaceOf(component), path: componentPath(component) })),
-];
+export const items: DesignItem[] = itemsOf(config);
 // the specs: the shared one, and each space's own
-export const specs: SpecItem[] = spaces.filter((space) => !space.id || space.files.spec).map((space) => ({ space: space.id, title: space.id ? tt('spaces.spec-of', { space: space.title }) : tt('board.spec-card'), path: specPath(space.id) }));
+export const specs: SpecItem[] = specsOf(spaces, (space) => (space.id ? tt('spaces.spec-of', { space: space.title }) : tt('board.spec-card')));
 
 export function startShell({ onFilter }: { onFilter?: (query: string) => unknown } = {}) {
   applyAppearance();
@@ -113,7 +82,7 @@ export function startShell({ onFilter }: { onFilter?: (query: string) => unknown
   shell.classList.toggle('tk-tool-shell--sidebar', hasSidebar);
   shell.classList.toggle('tk-tool-shell--inspector', Boolean(shell.querySelector('.tk-tool-shell__inspector')));
   shell.dataset.drawer = 'closed';
-  const open = comments.filter((comment) => comment.status === 'open').length;
+  const open = comments.filter(isOpen).length;
   const nav = visibleNav();
   const links = nav.map((item) => `<a class="tk-tool-shell__link" href="${item.href}"${item.id === current ? ' aria-current="page"' : ''}>${icon(item.icon)}<span class="tk-tool-shell__link-label">${esc(tt(item.label))}</span>${item.id === 'comments' && open ? `<span class="tk-tool-shell__count" aria-label="${esc(tt('shell.open-comments', { n: open }))}">${open}</span>` : ''}</a>`).join('');
   shell.insertAdjacentHTML('afterbegin', `
@@ -228,7 +197,6 @@ const closedSpaces = (): Set<string> => {
     return new Set();
   }
 };
-const slugOf = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 async function spaceRequest<Body extends SpaceRequest>(body: Body): Promise<SpaceAnswer<Body['action']>> {
   const response = await fetch('/__spaces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!response.ok) throw new Error(await response.text());
@@ -263,16 +231,16 @@ function startSpaces(tree: HTMLElement | null) {
       if (target.matches('[data-space-create]')) {
         const parent = target.dataset.spaceCreate;
         const name = await promptDialog({ heading: parent ? tt('spaces.new-in', { space: spaceTitle(parent) }) : tt('spaces.new'), body: `<p class="tk-text-secondary">${esc(tt('spaces.new-body'))}</p>`, label: tt('spaces.name'), action: tt('folders.create'), hint: tt('spaces.name-hint') });
-        const slug = name && slugOf(name.split('/').pop()!);
+        const slug = name && slugOf(nameOf(name));
         if (!slug) return;
-        await spaceRequest({ action: 'create', id: parent ? `${parent}/${slug}` : slug, title: name.split('/').pop()!.trim() });
+        await spaceRequest({ action: 'create', id: joinFolder(parent ?? '', slug), title: nameOf(name).trim() });
       } else if (target.matches('[data-space-rename]')) {
         const id = target.dataset.spaceRename!;
         const space = spaces.find((item) => item.id === id)!;
         const title = await promptDialog({ heading: tt('spaces.rename'), label: tt('spaces.title'), value: space.title, action: tt('folders.rename-action') });
         if (!title) return;
         const path = await promptDialog({ heading: tt('spaces.rename'), body: `<p class="tk-text-secondary">${esc(tt('spaces.path-body'))}</p>`, label: tt('spaces.path'), value: id, action: tt('folders.rename-action'), hint: tt('spaces.name-hint') });
-        const to = path?.split('/').map(slugOf).filter(Boolean).join('/');
+        const to = path && cleanFolder(path);
         if (!to) return;
         if (title !== space.title) await spaceRequest({ action: 'update', id, title });
         if (to !== id) await spaceRequest({ action: 'rename', id, to });

@@ -21,7 +21,7 @@ The D numbers are those of the plan DT-19 (`docs/plans/2026-12-18-dt-19-clean-ar
 
 **D2. Layout.**
 
-- `toolkit/lib/core/`: the shared pure core (spaces, wireframe, diagram, markdown). Relative imports only; no DOM, no `node:`. `toolkit/lib/app/` and `toolkit/lib/details/` are for the front-end refactor (DT-19b).
+- `toolkit/lib/core/`: the shared pure core (spaces, wireframe, diagram, markdown; with DT-19b: slug, folder-tree, design-parts, design-items, review-comment, token-levels). Relative imports only; no DOM, no `node:`. `toolkit/lib/app/` and `toolkit/lib/details/` are for the front-end refactor (DT-19b).
 - `toolkit/tools/core/`: the pure rules of the back-end (errors, comments, folders, styles, themes, texts, documents, spaces, canvases, journal, delivery, server arguments, setup, with the shared helpers `tree` and `css`; the design folder layout (`layout`) and the rules of the commands (`check-*`, `status`, `shots`, `migration`, `anchors`, `browser`, `design-location`) since DT-19a unit 2b). A core never reads the clock or randomness: the date comes in as a parameter (`Clock` port, D6), enforced by `scripts/dev/check-layers.mts`.
 - `toolkit/tools/app/`: the ports (JSDoc), the errors and the use cases, one folder per feature; the helpers several features share in `toolkit/tools/app/shared/`.
 - `toolkit/tools/details/`: the adapters (file system, child processes, Playwright, console, prompt), `http/` (server and routes), `cli/` (one module per command), `config/` (design discovery) and the composition root.

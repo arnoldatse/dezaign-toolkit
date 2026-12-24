@@ -133,6 +133,14 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Dev | Front-end | Details | 2026-12-23 19:14 | 2026-12-23 19:45 | 85.6 | 1319004 | somme de 5 agents en parallèle (outil commun et quatre groupes) |
 | Vérification | Front-end | Details | 2026-12-23 19:46 | 2026-12-23 20:29 | 23.3 | 3285017 | 3 tours, 12 passages de gardiens ; somme des durées |
 | Correction | Front-end | Details | 2026-12-23 19:50 | 2026-12-23 20:12 | 60.2 | 1397010 | somme de 5 agents ; les derniers correctifs de la session ne sont pas mesurés |
+### DT-19b-1
+
+| Étape | Côté | Couche | Début | Fin | Durée (min) | Tokens | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dev | Front-end | Core | 2026-12-23 | 2026-12-23 | 12.1 | 226964 | un agent |
+| Vérification | Front-end | Core | 2026-12-23 | 2026-12-23 | - | - | 2 tours, 7 passages ; mesures dans Tours des gardiens |
+| Correction | Front-end | Core | 2026-12-23 | 2026-12-23 | 13.3 | 298686 | le même agent |
+
 ```
 
 Étape: Plan, Dev, Vérification, Correction, Tests, Autre. Dates: `AAAA-MM-JJ HH:mm`.
@@ -323,10 +331,10 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 | File | Main exports |
 |---|---|
 | `slug.ts` | `slug(text): string`, may be empty. Replaces the copies of `folders`, `shell` and `themes`; those of the two canvases are unused and go. `askTitleAndFolder` keeps its `\|\| 'item'`. `markdown.slugOf` is **another rule** and stays |
-| `folder-tree.ts` | `folderOf`, `nameOf`, `cleanId`, `allFolders`, `isIgnoredDrop(to, folder)`, `followedId(openId, change)`, `freeId(base, taken)` |
+| `folder-tree.ts` | `folderOf`, `nameOf`, `cleanId`, `cleanFolder`, `joinFolder`, `allFolders`, `isIgnoredDrop(to, folder)`, `followedId(openId, change)`, `freeId(base, taken)` |
 | `design-parts.ts` | `PARTS`, `NAV`, `enabledParts(config)`, `shownParts(config, hidden)`, `homeRedirect(config, hidden, path): string \| null` |
 | `design-items.ts` | `DesignItem`, `SpecItem`, `itemsOf(config)`, `specsOf(spaces, titleOf)`, `pickDesignLanguage(config, asked)` |
-| `review-comment.ts` | `ReviewComment`, `Anchor`, `CommentStatus`, `numberOf`, `whereOf`, `openCount(comments, path)` |
+| `review-comment.ts` | `ReviewComment`, `Anchor`, `CommentStatus`, `numberOf`, `whereOf`, `isOpen`, `openCount(comments, path)` |
 | `token-levels.ts` | `ReadToken`, `ReadTokenGroup`, `mergeTokenLevels(levels: { space: string; groups: TokenGroup[] }[])` |
 
 **P2-A, `lib/app`, with its rules and its texts first**

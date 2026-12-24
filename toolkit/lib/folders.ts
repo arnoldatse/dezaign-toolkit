@@ -14,6 +14,9 @@
 // dataTransfer; a drop zone is found only while something is dragged, and what is dragged and is no item is a folder.
 import { tt } from '/lib/toolkit-i18n.js';
 import { confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
+import { allFolders, cleanFolder, cleanId, folderOf, isIgnoredDrop, joinFolder, nameOf } from '/lib/core/folder-tree.js';
+import { slug as slugOf } from '/lib/core/slug.js';
+import type { FolderChange } from '/lib/core/folder-tree.js';
 import type { FolderInput, FolderResult, MovedItem, MoveItemInput, RenameFolderInput } from '../tools/app/folders/use-cases.mjs';
 
 /** The body of a POST to /__folders, by action. */
@@ -46,12 +49,8 @@ export interface FolderTreeOptions<Item> {
   newItem?: string;
 }
 
-/** What moved: an item, or a folder. Empty when something was made or deleted. */
-export interface FolderChange {
-  from?: string;
-  to?: string;
-  folder?: boolean;
-}
+export type { FolderChange };
+export { cleanId, folderOf, nameOf };
 
 export interface StartFoldersOptions {
   area: string;
@@ -60,10 +59,6 @@ export interface StartFoldersOptions {
   onChanged?: (change: FolderChange) => unknown;
   beforeMove?: (id: string) => unknown;
 }
-
-export const folderOf = (id: string) => id.split('/').slice(0, -1).join('/');
-export const nameOf = (id: string) => id.split('/').pop()!;
-const slugOf = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const listFolders = (area: string, space = ''): Promise<string[]> => fetch(`/__folders?area=${encodeURIComponent(area)}&space=${encodeURIComponent(space)}`).then((response) => (response.ok ? response.json() : []), () => []);
 async function folderRequest<Body extends FolderRequest>(body: Body): Promise<FolderAnswer<Body['action']>> {
@@ -94,18 +89,17 @@ export function folderHeadHtml({ area, title, newItem = '' }: FolderHeadOptions)
 // folder, and the root, takes what is dropped on it
 export function folderTreeHtml<Item>({ area, items, folders = [], folderOf: folderOfItem, idOf, row, listClass, folderClass = '', newItem = '' }: FolderTreeOptions<Item>) {
   const itemFolder = folderOfItem ?? ((item: Item) => folderOf(idOf(item)));
-  const all = new Set<string>();
-  for (const path of [...folders, ...items.map(itemFolder)].filter(Boolean)) path.split('/').forEach((_, index, parts) => all.add(parts.slice(0, index + 1).join('/')));
+  const all = allFolders([...folders, ...items.map(itemFolder)]);
   const closed = closedOf(area);
   const draggable = (item: Item) => row(item).replace(/^\s*<li/, `<li draggable="true" data-folder-item="${esc(idOf(item))}"`);
   const countIn = (path: string) => items.filter((item) => itemFolder(item) === path || itemFolder(item).startsWith(`${path}/`)).length;
   const level = (prefix: string): string => {
-    const subfolders = [...all].filter((path) => folderOf(path) === prefix).sort();
+    const subfolders = all.filter((path) => folderOf(path) === prefix).sort();
     const own = items.filter((item) => itemFolder(item) === prefix);
     const folderHtml = subfolders.map((path) => `<details class="tk-folder ${folderClass}" data-folder="${esc(path)}"${closed.has(path) ? '' : ' open'}>
       <summary class="tk-folder__head" data-drop="${esc(path)}" draggable="true" data-folder-drag="${esc(path)}">${icon('chevron-right', 'sm')}${icon('folder', 'sm')}<span class="tk-folder__name">${esc(nameOf(path))}</span><span class="tk-folder__count">${countIn(path)}</span>
         <span class="tk-folder__tools">${newItem ? toolButton(newItem, 'plus', `data-folder-new-item="${esc(path)}"`) : ''}${toolButton(tt('folders.new-inside'), 'folder', `data-folder-create="${esc(path)}"`)}${toolButton(tt('folders.rename'), 'edit', `data-folder-rename="${esc(path)}"`)}${toolButton(tt('folders.delete'), 'trash', `data-folder-delete="${esc(path)}"`)}</span></summary>
-      <div class="tk-folder__body">${level(path)}${countIn(path) || [...all].some((other) => other.startsWith(`${path}/`)) ? '' : `<p class="tk-folder__empty" data-drop="${esc(path)}">${esc(tt('folders.empty'))}</p>`}</div></details>`).join('');
+      <div class="tk-folder__body">${level(path)}${countIn(path) || all.some((other) => other.startsWith(`${path}/`)) ? '' : `<p class="tk-folder__empty" data-drop="${esc(path)}">${esc(tt('folders.empty'))}</p>`}</div></details>`).join('');
     return `${folderHtml}${own.length ? `<ul class="${listClass}${prefix ? ' tk-folder__list' : ''}">${own.map(draggable).join('')}</ul>` : ''}`;
   };
   return `<div class="tk-folders" data-drop="" data-folder-area="${esc(area)}">${level('')}</div>`;
@@ -140,16 +134,16 @@ export function startFolders(container: HTMLElement, { area, space = '', onNew, 
       if (target.matches('[data-folder-create]')) {
         const parent = target.dataset.folderCreate ?? '';
         const name = await promptDialog({ heading: parent ? tt('folders.new-in', { folder: parent }) : tt('folders.new'), label: tt('folders.name'), action: tt('folders.create'), hint: tt('folders.name-hint') });
-        const slug = name?.split('/').map(slugOf).filter(Boolean).join('/');
+        const slug = name && cleanFolder(name);
         if (!slug) return;
-        const { folder } = await folderRequestIn({ area, action: 'create', path: parent ? `${parent}/${slug}` : slug });
+        const { folder } = await folderRequestIn({ area, action: 'create', path: joinFolder(parent, slug) });
         toast(tt('folders.created', { folder }));
         return void onChanged({});
       }
       if (target.matches('[data-folder-rename]')) {
         const from = target.dataset.folderRename!;
         const typed = await promptDialog({ heading: tt('folders.rename'), label: tt('folders.path'), value: from, action: tt('folders.rename-action'), hint: tt('folders.path-hint') });
-        const to = typed?.split('/').map(slugOf).filter(Boolean).join('/');
+        const to = typed && cleanFolder(typed);
         if (!to || to === from) return;
         await folderRequestIn({ area, action: 'rename', path: from, to });
         return void onChanged({ from, to, folder: true });
@@ -212,8 +206,8 @@ export function startFolders(container: HTMLElement, { area, space = '', onNew, 
       }
       // `!`: with no item, what is dragged is a folder
       const from = moving.folder!;
-      const to = `${into ? `${into}/` : ''}${nameOf(from)}`;
-      if (to === from || to.startsWith(`${from}/`)) return;
+      const to = joinFolder(into, nameOf(from));
+      if (isIgnoredDrop(to, from)) return;
       await folderRequestIn({ area, action: 'rename', path: from, to });
       return void onChanged({ from, to, folder: true });
     } catch (error) {
@@ -236,12 +230,5 @@ export async function askTitleAndFolder({ heading, action, folders = [], folder 
   const sure = await confirmDialog({ heading, body, action, tone: 'default' });
   document.removeEventListener('input', track, true);
   if (!sure || !title) return null;
-  const cleanFolder = chosen.split('/').map(slugOf).filter(Boolean).join('/');
-  return { title, folder: cleanFolder, slug: slugOf(title) || 'item' };
-}
-
-// The id typed in a "Folder and name" field, cleaned (kebab-case segments); null when it is not a valid id
-export function cleanId(value: unknown) {
-  const parts = String(value).trim().replace(/^\/+|\/+$/g, '').split('/').map(slugOf);
-  return parts.length && parts.every(Boolean) ? parts.join('/') : null;
+  return { title, folder: cleanFolder(chosen), slug: slugOf(title) || 'item' };
 }

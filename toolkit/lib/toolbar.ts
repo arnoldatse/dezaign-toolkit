@@ -15,6 +15,7 @@ import { esc, icon } from '/lib/ui.js';
 import { stylesReady, ui } from '/lib/ui-host.js';
 import { shortcutsTable } from '/lib/toolbar-shortcuts.js';
 import { entryOfPath, spaceOfPath } from '/lib/spaces.js';
+import { openCount } from '/lib/core/review-comment.js';
 import type { DesignConfig, Theme } from '/lib/core/design-config.js';
 import type { Comment } from '../tools/core/comments.mjs';
 
@@ -101,7 +102,7 @@ export async function startToolbar({ config, language, states, state, themes, sh
   const shown = entryOfPath(config, pagePath);
   const name = shown ? (shown.kind === 'page' ? shown.entry.title : shown.entry.id) : spaceOfPath(pagePath) !== null && /\/spec\//.test(pagePath) ? tt('board.spec-card') : pagePath;
   const comments: Comment[] = await fetch('/__comments').then((response) => (response.ok ? response.json() : []), () => []);
-  const open = comments.filter((comment) => comment.page === pagePath && comment.status === 'open').length;
+  const open = openCount(comments, pagePath);
   const top = localStorage.getItem('design.toolbar-position') === 'top';
   const collapsed = params.get('toolbar') === 'collapsed' || localStorage.getItem('design.toolbar-collapsed') === '1';
   const element = document.createElement('div');
