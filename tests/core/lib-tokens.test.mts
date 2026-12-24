@@ -63,6 +63,12 @@ test('a name that only ends in url is no url', () => {
   for (const name of ['myurl', 'my-url', 'my_url']) assert.deepEqual(values(`--a: ${name}(/*)*/); --b: 1`), [['--a', `${name}( )`], ['--b', '1']]);
 });
 
+test('today: a name ending in url after a letter outside ASCII is read as url, and its comment mark kept (DT-126)', () => {
+  assert.deepEqual(values('--a: éurl(/*)*/); --b: 1'), [['--a', 'éurl(/*)*/)'], ['--b', '1']]);
+  // the same after an ASCII letter is a name like another: what follows the parenthesis is a comment
+  assert.deepEqual(values('--a: xurl(/*)*/); --b: 1'), [['--a', 'xurl( )'], ['--b', '1']]);
+});
+
 test('single quotes end with their line, and keep a parenthesis inside a url', () => {
   assert.deepEqual(values("--a: 'x\n; --b: 1; --c: 'z'"), [['--a', "'x"], ['--b', '1'], ['--c', "'z'"]]);
   assert.deepEqual(values("--a: url('a)b;c'); --b: 1"), [['--a', "url('a)b;c')"], ['--b', '1']]);
