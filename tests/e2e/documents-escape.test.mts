@@ -1,6 +1,7 @@
 // The links and the image of a canvas shown in a document: a value carrying quotes stays inside its attribute (DT-57).
-// The core's Markdown takes no such value in an embed (DT-39), so the browser is given a /lib/markdown.js that returns one:
-// a test at the boundary of the panel's own rendering, on the real screen.
+// The core's Markdown takes no such value in an embed (DT-39), so the browser is given a /lib/core/markdown.js that returns
+// one: a test at the boundary of the panel's own rendering, on the real screen. /lib/markdown.js goes through that module, so
+// the test holds whichever of the two addresses the panel loads (DT-19b).
 // The tests need Chrome or Edge (or DESIGN_BROWSER): see helpers/browser.mts.
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,9 +14,10 @@ import { makeDesignCopy, startToolkit, type Toolkit } from './helpers/design-fix
 const QUERY = `?a="'data-x="1`;
 const DIAGRAM = `b"'data-y="1`;
 
-// what the panel is given in the place of lib/markdown.js: a page and a diagram, in the list of embeds and in the HTML
+// what the panel is given in the place of lib/core/markdown.js: a page and a diagram, in the list of embeds and in the HTML.
+// The rest is the module itself, asked with a query that the replaced address does not match.
 const MARKDOWN = `
-export * from '/lib/core/markdown.js';
+export * from '/lib/core/markdown.js?real=1';
 const attribute = (value) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const embeds = [
   { kind: 'page', id: 'home', query: ${JSON.stringify(QUERY)}, alt: 'Page' },
@@ -54,7 +56,7 @@ describe('a canvas of a document whose value carries quotes', () => {
     const page = await state.context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.route('**/lib/markdown.js', (route) => route.fulfill({ contentType: 'text/javascript', body: MARKDOWN }));
+    await page.route('**/lib/core/markdown.js', (route) => route.fulfill({ contentType: 'text/javascript', body: MARKDOWN }));
     // an image that loads: one that fails is replaced by a message
     await page.route('**/architecture/diagrams/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' }));
     await page.goto(`http://127.0.0.1:${state.toolkit.port}/documents/?lang=en&doc=documents/quotes.md`);
