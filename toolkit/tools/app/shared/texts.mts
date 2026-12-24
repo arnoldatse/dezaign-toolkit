@@ -14,7 +14,6 @@ import { filesUnder, isNotUtf8, namesIn, parentOf, readExistingToEdit } from './
 
 import type { Dictionary } from '../../core/tree.mjs';
 import type { TextFormat } from '../../core/layout.mjs';
-import type { TextEntry } from '../../core/text-files.mjs';
 import type { TextConversion } from '../../core/migration.mjs';
 import type { SourceFile, SpaceTextFiles, TextMovePlan, TextWrite } from '../../core/text-move.mjs';
 import type { SpaceTexts } from '../../core/check-texts.mjs';

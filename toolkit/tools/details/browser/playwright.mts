@@ -85,7 +85,7 @@ export class PlaywrightShotBrowser implements ShotBrowser {
     return {
       close: () => browser.close(),
       openPage: async ({ url, viewport, language, onWarning }) => {
-        const context = await browser.newContext({ viewport, reducedMotion: 'reduce', locale: language });
+        const context = await browser.newContext({ ...(viewport !== undefined && { viewport }), reducedMotion: 'reduce', locale: language });
         try {
           const page = await context.newPage();
           page.on('console', (message) => message.type() === 'warning' && onWarning(message.text()));

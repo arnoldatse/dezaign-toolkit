@@ -90,7 +90,7 @@ test('spaces: a good design has no problem', () => {
 test('spaces: a design with no "spaces" has none to probe and nothing to say', () => {
   assert.deepEqual(spaceFolderProbes(base), []);
   assert.deepEqual(spaceProblems({ config: base, spaceFolders: new Set(), directories: [] }), { errors: [], warnings: [] });
-  assert.deepEqual(spaceProblems({ config: { ...base, spaces: undefined }, spaceFolders: new Set(), directories: [] }), { errors: [], warnings: [] });
+  assert.deepEqual(spaceProblems({ config: { ...base, spaces: [] }, spaceFolders: new Set(), directories: [] }), { errors: [], warnings: [] });
 });
 
 test('spaces: only the spaces of design.json, the shared one left out', () => {

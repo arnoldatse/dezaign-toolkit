@@ -523,7 +523,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   }
 
   function formatVisual(name: string, after: Element | null = null) {
-    if (name === 'link') return linkVisual();
+    if (name === 'link') return void linkVisual();
     ensureCaret();
     document.execCommand('defaultParagraphSeparator', false, 'p');
     const block = after ?? currentBlock();
@@ -535,7 +535,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     else if (name === 'code') document.execCommand('insertHTML', false, `<code>${esc(getSelection()!.toString() || 'code')}</code>`);
     else if (name === 'bullet') document.execCommand('insertUnorderedList');
     else if (name === 'numbered') document.execCommand('insertOrderedList');
-    else return insertVisualBlock(blockHtml(name)!, block);
+    else return void insertVisualBlock(blockHtml(name)!, block);
     visualChanged();
   }
 
@@ -599,7 +599,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   function addBlock(name: string) {
     closeAdderMenu();
     const after = adderBlock?.isConnected ? adderBlock : null;
-    if (name === 'canvas') return insertCanvas(after);
+    if (name === 'canvas') return void insertCanvas(after);
     // `!`: the menu's other names are blocks
     insertVisualBlock(blockHtml(name)!, after);
   }
@@ -661,9 +661,9 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     const item = (event.target as Element).closest<HTMLElement>('[data-doc]');
     if (item) {
       event.preventDefault();
-      return open(item.dataset.doc!);
+      return void open(item.dataset.doc!);
     }
-    if ((event.target as Element).closest('[data-doc-new]')) create();
+    if ((event.target as Element).closest('[data-doc-new]')) void create();
   });
   bar.addEventListener('click', (event) => {
     if (!doc) return;
@@ -680,7 +680,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   // the toolbar keeps the selection of the visual document (a click on a button does not take the focus)
   bar.addEventListener('mousedown', (event) => {
     if ((event.target as Element).closest('[data-format]')) event.preventDefault();
-    if ((event.target as Element).closest('[data-doc-save]')) return save();
+    if ((event.target as Element).closest('[data-doc-save]')) void save();
   });
   main.addEventListener('input', (event) => {
     if (!doc) return;

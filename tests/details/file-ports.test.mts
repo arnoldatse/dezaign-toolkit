@@ -289,7 +289,7 @@ describe('what only the file system answers', () => {
 
   test('a comment added when the read of comments.json is refused fails and writes nothing', async () => {
     class Refused extends FsDesignFiles {
-      async readToEdit(path: string) {
+      override async readToEdit(path: string) {
         if (path === 'comments.json') throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
         return super.readToEdit(path);
       }

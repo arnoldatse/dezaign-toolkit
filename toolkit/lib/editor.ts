@@ -351,7 +351,7 @@ function renderInspector() {
   if (!selected) {
     panel.innerHTML = `<section class="tk-panel" aria-label="${esc(tt('edit.inspector'))}"><header class="tk-panel__header"><div class="tk-panel__titles"><h2 class="tk-panel__heading">${esc(tt('edit.inspector'))}</h2></div><div class="tk-panel__actions"><div>${closeModeButton()}</div></div></header>
       <div class="tk-panel__body"><div class="tk-empty-state"><span class="tk-empty-state__icon">${icon('cursor', 'lg')}</span><h3>${esc(tt('edit.nothing.title'))}</h3><p class="tk-text-secondary">${esc(tt('edit.nothing.hint'))}</p></div></div></section>`;
-    return openPanel('right', panel);
+    return void openPanel('right', panel);
   }
   const classes = [...selected.classList];
   const uses = target ? document.querySelectorAll(`.${CSS.escape(target.cls)}`).length : 0;

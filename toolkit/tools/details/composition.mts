@@ -37,7 +37,7 @@ export interface DesignFolders {
 
 /** The folders, and where the command writes. */
 export interface DesignWiring extends DesignFolders {
-  output?: Output;
+  output?: Output | undefined;
 }
 
 /** The wiring of `migrate`: also where its refusal goes. */

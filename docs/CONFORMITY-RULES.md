@@ -306,7 +306,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 - **Rule**: a conversion to TypeScript adds no `?.`, `??`, guard or default: the type is corrected, not the code.
 - **Risk**: malformed data of an existing design would give another error or none, a change of behavior nobody asked for.
-- **Scope**: every converted file of `bin/`, `toolkit/`, `scripts/` and `tests/`.
+- **Scope**: every converted file of `bin/`, `toolkit/`, `scripts/` and `tests/`, and every change that turns on a stricter compiler option.
 - **Check**: review of the diff of a conversion (it changes types only); `npm run check:dev` with unchanged expectations.
 - **Source**: the plan DT-42 (2026-12-22), section 2.8.
 
@@ -988,3 +988,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: these modules.
 - **Check**: `grep -l "\.\./tools/" dist/toolkit/lib/{component,dom,runtime,interact}.d.ts` finds nothing (after `npm run build`).
 - **Source**: the reliability guardian's round 1 on DT-42f unit U1 (2026-12-23).
+
+### CR-123 — An optional field of our types that may receive `undefined` says so
+
+- **Rule**: an optional field of a type of this repository that may receive `undefined` is written `?: T | undefined`; the conditional spread `...(x && { x })` is only for the types of an external package.
+- **Risk**: guards with no use are added at every call, some of them with another meaning (a falsy value left out).
+- **Scope**: the TypeScript of `bin/`, `toolkit/`, `scripts/` and `tests/`.
+- **Check**: `git grep -nE "\.\.\.\([^)]*&& ?\{" -- bin toolkit scripts tests`, then review of each line found.
+- **Source**: the conformity guardian's round 1 on DT-145 (2026-12-23).
+
+### CR-124 — A checking option of the compiler is held by a test that reads the configuration
+
+- **Rule**: a checking option of the compiler that is added or removed changes a test that reads the `tsconfig` files.
+- **Risk**: relaxing it breaks nothing, so L1 stays green.
+- **Scope**: the `tsconfig` files of the repository.
+- **Check**: `tests/tooling/build.test.mts`, "the strict options are on".
+- **Source**: the test guardian's round 1 on DT-145 (2026-12-23).

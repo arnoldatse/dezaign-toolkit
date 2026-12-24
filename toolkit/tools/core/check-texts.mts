@@ -92,7 +92,7 @@ export type SpaceTexts =
     keys: string;
     files: ReadonlyMap<string, string | null>;
     /** the names of the .json files still beside the typed ones */
-    leftover?: readonly string[];
+    leftover?: readonly string[] | undefined;
     /** the names of the files that are not UTF-8, which the server does not serve: their text is empty */
     notUtf8?: readonly string[];
   };

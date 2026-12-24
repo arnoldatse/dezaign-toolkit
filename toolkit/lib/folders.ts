@@ -55,7 +55,7 @@ export interface FolderChange {
 
 export interface StartFoldersOptions {
   area: string;
-  space?: string;
+  space?: string | undefined;
   onNew?: (folder: string) => unknown;
   onChanged?: (change: FolderChange) => unknown;
   beforeMove?: (id: string) => unknown;
@@ -95,7 +95,7 @@ export function folderHeadHtml({ area, title, newItem = '' }: FolderHeadOptions)
 export function folderTreeHtml<Item>({ area, items, folders = [], folderOf: folderOfItem, idOf, row, listClass, folderClass = '', newItem = '' }: FolderTreeOptions<Item>) {
   const itemFolder = folderOfItem ?? ((item: Item) => folderOf(idOf(item)));
   const all = new Set<string>();
-  for (const path of [...folders, ...items.map(itemFolder)].filter(Boolean)) path.split('/').forEach((x, index, parts) => all.add(parts.slice(0, index + 1).join('/')));
+  for (const path of [...folders, ...items.map(itemFolder)].filter(Boolean)) path.split('/').forEach((_, index, parts) => all.add(parts.slice(0, index + 1).join('/')));
   const closed = closedOf(area);
   const draggable = (item: Item) => row(item).replace(/^\s*<li/, `<li draggable="true" data-folder-item="${esc(idOf(item))}"`);
   const countIn = (path: string) => items.filter((item) => itemFolder(item) === path || itemFolder(item).startsWith(`${path}/`)).length;
@@ -136,7 +136,7 @@ export function startFolders(container: HTMLElement, { area, space = '', onNew, 
     event.preventDefault();
     event.stopPropagation();
     try {
-      if (target.matches('[data-folder-new-item]')) return onNew?.(target.dataset.folderNewItem!);
+      if (target.matches('[data-folder-new-item]')) return void onNew?.(target.dataset.folderNewItem!);
       if (target.matches('[data-folder-create]')) {
         const parent = target.dataset.folderCreate ?? '';
         const name = await promptDialog({ heading: parent ? tt('folders.new-in', { folder: parent }) : tt('folders.new'), label: tt('folders.name'), action: tt('folders.create'), hint: tt('folders.name-hint') });
@@ -144,7 +144,7 @@ export function startFolders(container: HTMLElement, { area, space = '', onNew, 
         if (!slug) return;
         const { folder } = await folderRequestIn({ area, action: 'create', path: parent ? `${parent}/${slug}` : slug });
         toast(tt('folders.created', { folder }));
-        return onChanged({});
+        return void onChanged({});
       }
       if (target.matches('[data-folder-rename]')) {
         const from = target.dataset.folderRename!;
@@ -152,13 +152,13 @@ export function startFolders(container: HTMLElement, { area, space = '', onNew, 
         const to = typed?.split('/').map(slugOf).filter(Boolean).join('/');
         if (!to || to === from) return;
         await folderRequestIn({ area, action: 'rename', path: from, to });
-        return onChanged({ from, to, folder: true });
+        return void onChanged({ from, to, folder: true });
       }
       if (target.matches('[data-folder-delete]')) {
         const path = target.dataset.folderDelete!;
         if (!(await confirmDialog({ heading: tt('folders.delete.heading'), body: `<p>${esc(tt('folders.delete.body', { folder: path }))}</p>`, action: tt('folders.delete'), tone: 'danger' }))) return;
         await folderRequestIn({ area, action: 'delete', path });
-        return onChanged({});
+        return void onChanged({});
       }
     } catch (error) {
       fail(error as Error);
@@ -208,12 +208,14 @@ export function startFolders(container: HTMLElement, { area, space = '', onNew, 
         await beforeMove(moving.item);
         const { id } = await folderRequestIn({ area, action: 'move', id: moving.item, to: into });
         toast(tt('folders.moved', { folder: into || tt('folders.root') }), { tone: 'info' });
-        return onChanged({ from: moving.item, to: id });
+        return void onChanged({ from: moving.item, to: id });
       }
-      const to = `${into ? `${into}/` : ''}${nameOf(moving.folder!)}`;
-      if (to === moving.folder || to.startsWith(`${moving.folder}/`)) return;
-      await folderRequestIn({ area, action: 'rename', path: moving.folder!, to });
-      return onChanged({ from: moving.folder, to, folder: true });
+      // `!`: with no item, what is dragged is a folder
+      const from = moving.folder!;
+      const to = `${into ? `${into}/` : ''}${nameOf(from)}`;
+      if (to === from || to.startsWith(`${from}/`)) return;
+      await folderRequestIn({ area, action: 'rename', path: from, to });
+      return void onChanged({ from, to, folder: true });
     } catch (error) {
       fail(error as Error);
     }

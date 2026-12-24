@@ -55,7 +55,7 @@ describe('replacing a file', () => {
     assert.deepEqual(readdirSync(folder), ['a.txt']);
   }));
 
-  test('the temporary file has a name the delivery leaves out', using(async (folder, file) => {
+  test('the temporary file has a name the delivery leaves out', using(async (_folder, file) => {
     const { calls, renaming } = failing('EPERM');
     await replaceFile(file, 'new', { rename: renaming });
     // `!`: a replaced file was renamed once at least

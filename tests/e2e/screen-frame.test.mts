@@ -51,7 +51,10 @@ describe('the frame screen', () => {
     if (!world.browser) return skipWithoutBrowser(t);
     const seen: unknown[] = [];
     for (const platform of ['mobile', 'desktop', undefined]) {
-      const opened = await open('?lang=en', async (p) => { await changeDesign(p, (design) => (design.platform = platform as 'web' | 'mobile' | 'desktop' | undefined)); });
+      const opened = await open('?lang=en', async (p) => { await changeDesign(p, (design) => {
+        if (platform) design.platform = platform as 'web' | 'mobile' | 'desktop';
+        else delete design.platform;
+      }); });
       seen.push([await device(opened.page), ...await size(opened.page)]);
       assert.deepEqual(opened.problems, []);
       await opened.page.close();

@@ -30,51 +30,51 @@ export class LinkedDesignFiles extends MemoryDesignFiles {
     if ([...this.broken].some((link) => isOrIsIn(checked, link)) || [...this.toFolders].some((link) => checked.startsWith(`${link}/`))) throw pathNotAllowed(path);
   }
 
-  async list(path: string): Promise<ListedEntry[]> {
+  override async list(path: string): Promise<ListedEntry[]> {
     // a link is seen in the listing of its folder; the fake makes no folder for it (split() leaves a last part, hence the `!`)
     const links = this.links.filter((link) => parentOf(link) === path);
     return [...await super.list(path), ...links.map((link) => ({ name: link.split('/').pop()!, folder: false }))];
   }
 
-  async read(path: string) {
+  override async read(path: string) {
     const text = await super.read(path);
     return this.links.includes(path) ? null : text;
   }
 
-  async readToEdit(path: string) {
+  override async readToEdit(path: string) {
     const text = await super.readToEdit(path);
     return this.links.includes(path) ? null : text;
   }
 
-  async kind(path: string): Promise<PathKind> {
+  override async kind(path: string): Promise<PathKind> {
     const kind = await super.kind(path);
     if (this.broken.has(path)) return null;
     return this.toFolders.has(path) ? 'folder' : kind;
   }
 
-  async write(path: string, text: string) {
+  override async write(path: string, text: string) {
     this.#refuseThroughLink(path, path);
     if (this.toFolders.has(path)) throw new Error(`EISDIR: illegal operation on a directory, open '${path}'`);
     await super.write(path, text);
   }
 
-  async makeFolder(path: string) {
+  override async makeFolder(path: string) {
     this.#refuseThroughLink(path, path);
     if (!this.toFolders.has(path)) await super.makeFolder(path);
   }
 
-  async removeFile(path: string) {
+  override async removeFile(path: string) {
     this.#refuseThroughLink(path, parentOf(path));
     if (!this.broken.delete(path) && !this.toFolders.delete(path)) await super.removeFile(path);
   }
 
-  async removeFolder(path: string) {
+  override async removeFolder(path: string) {
     this.#refuseThroughLink(path, parentOf(path));
     for (const set of [this.broken, this.toFolders]) for (const link of [...set]) if (isOrIsIn(link, path)) set.delete(link);
     await super.removeFolder(path);
   }
 
-  async move(from: string, to: string) {
+  override async move(from: string, to: string) {
     this.#refuseThroughLink(from, parentOf(from));
     this.#refuseThroughLink(to, parentOf(to));
     const moved = (link: string) => `${to}${link.slice(from.length)}`;

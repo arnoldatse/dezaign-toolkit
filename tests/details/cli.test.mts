@@ -298,7 +298,7 @@ describe('the compiler of the commands that drive a browser', () => {
       goto: async (url: string) => asked.push(await (await fetch(new URL('/pages/home/helper.js', url))).text()),
       waitForSelector: async () => {},
       // the anchor of a selector (computeAnchor gives a text); nothing for the rest
-      evaluate: async (fn: unknown, argument: unknown) => (typeof argument === 'string' ? { selector: argument } : null),
+      evaluate: async (_fn: unknown, argument: unknown) => (typeof argument === 'string' ? { selector: argument } : null),
       screenshot: async () => Buffer.from([1]),
       close: async () => {},
     });

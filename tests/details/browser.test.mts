@@ -19,7 +19,7 @@ import type { ServerResponse } from 'node:http';
 import type { BrowserType, ConsoleMessage } from 'playwright-core';
 import type { AnchorBrowser } from '../../dist/toolkit/tools/app/anchors/ports.mjs';
 import type { CheckOutcome, DesignChecker } from '../../dist/toolkit/tools/app/deliver/ports.mjs';
-import type { Screenshots, ShotBrowser, ShotPage } from '../../dist/toolkit/tools/app/shoot/ports.mjs';
+import type { Screenshots, ShotBrowser } from '../../dist/toolkit/tools/app/shoot/ports.mjs';
 import type { PreviewServer, ProcessResult, ProcessRunner } from '../../dist/toolkit/tools/app/ports.mjs';
 import type { Answer } from '../../dist/toolkit/tools/details/http/server.mjs';
 import type { Anchor } from '../../dist/toolkit/tools/core/comments.mjs';
@@ -49,7 +49,7 @@ type ChromiumScript = {
   channels?: string[];
   failOn?: Record<string, Error>;
   globals?: Record<string, unknown>;
-  warnings?: string[];
+  warnings?: string[] | undefined;
   bytes?: boolean;
 };
 
@@ -131,6 +131,18 @@ describe('launchChromium', () => {
 
 describe('the shot browser', () => {
   const request = { url: 'http://localhost:1/pages/home/', viewport: { width: 375, height: 812 }, language: 'fr', onWarning: () => {} };
+
+  test('a page asked with no viewport opens a context with no viewport key; a null one, malformed, is passed on', async () => {
+    const contextOf = async (viewport: unknown) => {
+      const fake = fakeChromium({ globals: { document: { fonts: { ready: Promise.resolve() } } } });
+      const session = await new PlaywrightShotBrowser({ chromium: fake.chromium, environment: {} }).launch();
+      // `as`: design.json is not checked for this, so what it holds reaches the adapter
+      await session.openPage({ ...request, viewport: viewport as typeof request.viewport | undefined });
+      return fake.events[1];
+    };
+    assert.equal(await contextOf(undefined), 'newContext {"reducedMotion":"reduce","locale":"fr"}');
+    assert.equal(await contextOf(null), 'newContext {"viewport":null,"reducedMotion":"reduce","locale":"fr"}');
+  });
 
   test('a page is opened in its own context, waited for, and its warnings told', async () => {
     const fonts = { ready: Promise.resolve() };
@@ -386,7 +398,7 @@ describe('the Screenshots port', () => {
 
 describe('the PreviewServer port', () => {
   // `end` gives the response back, an `Answer` gives nothing: what is returned is not read
-  const answer = (async (request: unknown, response: ServerResponse) => response.end('hello')) as unknown as Answer;
+  const answer = (async (_request: unknown, response: ServerResponse) => response.end('hello')) as unknown as Answer;
   for (const [name, server] of [['the fake', new FakePreviewServer([])], ['the adapter', new HttpPreviewServer(() => ({ answer, close: async () => {} }))]] satisfies [string, PreviewServer][]) {
     test(`${name}: start gives an origin with no final slash, stop resolves`, async () => {
       const preview = await server.start();

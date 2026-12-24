@@ -438,7 +438,7 @@ export class AdoptUseCase {
    */
   async execute({ args, npmDryRun }: SetupInput): Promise<AdoptResult> {
     const { flags, values, agents: named, dryRunFromNpm } = setupOptions('adopt', args, npmDryRun);
-    const { project, output } = this.install;
+    const { output } = this.install;
     const dir = designDirOption(values.dir);
     const path = checkedDesignDir(dir);
     if (path === '') throw setupDirError(dir);

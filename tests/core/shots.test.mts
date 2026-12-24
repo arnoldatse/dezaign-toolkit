@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as s from '../../dist/toolkit/tools/core/shots.mjs';
 import type { Scenario, ShootOptions } from '../../dist/toolkit/tools/core/shots.mjs';
-import type { DesignConfig, DesignEntry } from '../../dist/toolkit/lib/core/design-config.js';
+import type { DesignEntry } from '../../dist/toolkit/lib/core/design-config.js';
 import { designError, refused } from './helpers/refused.mts';
 
 const config = {

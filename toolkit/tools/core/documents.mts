@@ -72,7 +72,7 @@ const EMBED_LINK = new RegExp(`(!?)\\[([^\\]]*)\\]\\(([^)\\s]+)\\s+"dezaign:(dia
 export function relink(text: string, documentPath: string, rename: (kind: EmbedKind, id: string) => string | null = () => null) {
   const folder = documentPath.split('/').slice(0, -1).join('/') || '.';
   // the groups of EMBED_LINK, its kind being one of the three it matches
-  return text.replace(EMBED_LINK, (match: string, bang: string, alt: string, path: string, kind: EmbedKind, id: string, query: string = '') => {
+  return text.replace(EMBED_LINK, (_match: string, bang: string, alt: string, _path: string, kind: EmbedKind, id: string, query: string = '') => {
     const next = rename(kind, id) ?? id;
     return `${bang}[${alt}](${relativePath(folder, EMBED_FILES[kind](next))} "dezaign:${kind}/${next}${query}")`;
   });

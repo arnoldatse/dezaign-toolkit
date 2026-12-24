@@ -53,7 +53,7 @@ describe('the output', () => {
   });
 
   test('a reader that closed early does not raise, as with console.log', async () => {
-    const closed = new Writable({ write: (chunk, encoding, done) => done(Object.assign(new Error('broken pipe'), { code: 'EPIPE' })) });
+    const closed = new Writable({ write: (_chunk, _encoding, done) => done(Object.assign(new Error('broken pipe'), { code: 'EPIPE' })) });
     const output = new ConsoleOutput(closed);
     output.write('one');
     output.write('two');

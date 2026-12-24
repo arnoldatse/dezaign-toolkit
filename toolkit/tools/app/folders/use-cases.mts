@@ -23,7 +23,7 @@ import type { FixEmbedPathsUseCase, MoveDocumentUseCase, RelinkEmbedsUseCase } f
 
 export interface ListFoldersInput {
   area: string;
-  space?: string;
+  space?: string | undefined;
 }
 
 export interface FolderInput extends ListFoldersInput {

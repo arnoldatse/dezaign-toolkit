@@ -8,7 +8,6 @@
 import { adviceLines, anchorProblemLines, cleanDaysOf, deletedLine, doneRefusedError, listLines, movedLine, oldDoneLines, statusChangeOf, statusLine } from '../../core/comments.mjs';
 import { composeDesign } from '../composition.mjs';
 import type { Output } from '../../app/ports.mjs';
-import type { Comment } from '../../core/comments.mjs';
 import type { ReviewStep } from '../../app/comments/use-cases.mjs';
 import type { AnchorUseCases } from '../composition-browser.mjs';
 import type { DesignFolders, DesignWiring, UseCases } from '../composition.mjs';

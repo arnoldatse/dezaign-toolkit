@@ -32,7 +32,7 @@ const svgLines = (title: string, { others = '', count = 0 } = {}) => [
   '</svg>',
   '',
 ];
-const linesOf = (svg: string) => svg.split('\n').filter((line, index) => index !== 2);
+const linesOf = (svg: string) => svg.split('\n').filter((_, index) => index !== 2);
 // A project shape that replaces the base "rect" (RECT: viewBox 0 0 160 80, stretched, <rect/>): its viewBox, its fit and its
 // inner drawing are the ones the image must show, so a use case that gives renderSvg the base shapes only is caught.
 const MY_RECT = '<svg viewBox="0 0 9 9" data-fit="contain"><ellipse/></svg>';

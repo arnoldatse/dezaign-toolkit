@@ -113,7 +113,7 @@ interface DialogAction extends ButtonOptions {
 export interface InfoDialogOptions {
   heading: string;
   /** HTML */
-  body?: string;
+  body?: string | undefined;
 }
 
 export interface ConfirmDialogOptions extends InfoDialogOptions {
@@ -217,7 +217,7 @@ export type ToastTone = 'success' | 'info' | 'danger';
 
 export interface ToastOptions {
   tone?: ToastTone;
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void } | undefined;
 }
 
 // -- toasts: success and info leave after 4 s, an error stays until closed

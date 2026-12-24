@@ -108,13 +108,13 @@ describe('the type check of the scripts and tests', () => {
     'tests/a.test.mts': '', 'tests/other/e.test.mts': '', 'tests/core/ok.test.mts': '', 'tests/core/b.test.mjs': '', 'tests/core/c.test.ts': '', 'tests/core/helper.mjs': '', 'tests/fixtures/d.test.mjs': '',
   }, (root) => assert.deepEqual(unrunTestFiles(root, ['core']).sort(), ['tests/a.test.mts', 'tests/core/b.test.mjs', 'tests/core/c.test.ts', 'tests/other/e.test.mts']), { modules: false }));
 
-  test('check-dev.mts reports a test file that would never run', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'tests/core/y.test.mjs': TEST }, (root, script) => {
+  test('check-dev.mts reports a test file that would never run', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'tests/core/y.test.mjs': TEST }, (_root, script) => {
     const result = script('check-dev.mts');
     assert.equal(result.status, 1);
     assert.match(result.stderr, /tests: tests\/core\/y\.test\.mjs never runs/);
   }));
 
-  test('check-types.mts passes on sound types', () => scripted({}, (root, script) => {
+  test('check-types.mts passes on sound types', () => scripted({}, (_root, script) => {
     const { status, stdout, stderr } = script('check-types.mts');
     assert.deepEqual([status, stdout, stderr], [0, 'Types: OK\n', '']);
   }));
@@ -138,7 +138,7 @@ describe('the type check of the scripts and tests', () => {
     assert.deepEqual([result.status, result.stderr], [1, `types failed\nTypes: the compilation failed\n${TYPE_ERROR}\n\n\nL1: 1 problem(s)\n`]);
   }));
 
-  test('check-dev.mts checks no type after a failed build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'tests/core/bad.test.mts': BROKEN }, (root, script) => {
+  test('check-dev.mts checks no type after a failed build', () => scripted({ 'toolkit/tools/core/a.mts': BROKEN, 'tests/core/bad.test.mts': BROKEN }, (_root, script) => {
     const result = script('check-dev.mts');
     assert.equal(result.status, 1);
     assert.deepEqual(result.stderr.match(/^(?:[a-z][a-z ]*) failed$/gm), ['build failed']);

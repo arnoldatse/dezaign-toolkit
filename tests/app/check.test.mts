@@ -29,7 +29,7 @@ const withoutNulls = (files: Record<string, string | Uint8Array | null>) => Obje
 
 /** The use case on a design: the valid one changed by `files` (null removes a file), or only the files of `only`; `times` and `shapes` as in the scenarios. */
 type SetupOptions = {
-  config?: object;
+  config?: object | undefined;
   files?: Record<string, string | Uint8Array | null>;
   only?: Record<string, string> | null;
   times?: Record<string, number>;

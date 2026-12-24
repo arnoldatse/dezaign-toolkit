@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeliverDesignUseCase, PullDesignUseCase } from '../../dist/toolkit/tools/app/deliver/use-cases.mjs';
-import { REMOTE, deliverWorld, designFiles, designJson, gitVerbOf as verbOf } from './helpers/deliver-world.mts';
+import { REMOTE, deliverWorld, designFiles, gitVerbOf as verbOf } from './helpers/deliver-world.mts';
 import { assertNoSecret } from './helpers/no-secret.mts';
 import type { DeliverWorld, DeliverWorldOptions } from './helpers/deliver-world.mts';
 import type { Answer, RunCall } from './helpers/fake-process-runner.mts';
@@ -261,7 +261,8 @@ test('saving: the file keeps its other entries and the rule already there change
 // git check-ignore answers `statuses` in turn (128: outside a repository)
 const ignoring = (...statuses: (number | null)[]) => ({ also: ([verb]: string[]) => {
   if (verb !== 'check-ignore') return undefined;
-  const status = statuses.shift();
+  // `as`: a call past the list is answered with status undefined, which the code under test takes as no status
+  const status = statuses.shift() as number | null;
   return { status, stderr: status === 128 ? NO_REPOSITORY : '' };
 } });
 const saving = async (server: ServerOptions, files: Record<string, string | Uint8Array> = {}) => {

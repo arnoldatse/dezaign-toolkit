@@ -258,7 +258,7 @@ class FailingWrites extends MemoryDesignFiles {
     this.partial = partial;
   }
 
-  async write(path: string, text: string) {
+  override async write(path: string, text: string) {
     if (path !== this.failing) return super.write(path, text);
     if (this.partial) await super.write(path, text.slice(0, 10));
     throw failure;

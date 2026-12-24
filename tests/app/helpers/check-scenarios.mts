@@ -3,7 +3,7 @@
 // the modification time of the files that have one (the screenshots against the files they show, the canvases against their
 // images), `shapes` the shapes of the toolkit. A path of the label of a stylesheet is written with `/` (0.1.x used the separator of
 // the system there).
-import { CONFIG, SECTIONS, validDesign } from './check-design.mts';
+import { CONFIG, SECTIONS } from './check-design.mts';
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const SHOT = { 'ui/screenshots/pages/home/default.png': 'png', 'ui/screenshots/components/button/default.png': 'png' };

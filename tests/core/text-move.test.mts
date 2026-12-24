@@ -17,7 +17,7 @@ const jsonSpace = (space: string, contents: Record<string, string | null>): Spac
   space,
   format: 'json',
   hasTexts: Object.values(contents).some((text) => text !== null),
-  languages: byLang(space, 'json', contents, (path, text) => ({ dictionary: JSON.parse(text ?? '{}'), entries: [] })),
+  languages: byLang(space, 'json', contents, (_, text) => ({ dictionary: JSON.parse(text ?? '{}'), entries: [] })),
 });
 const typedParse = (path: string, text: string | null) => {
   const entries = text === null ? [] : readTextsFile(path, text);

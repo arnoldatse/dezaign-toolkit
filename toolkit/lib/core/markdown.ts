@@ -85,7 +85,7 @@ interface KeptPart {
 function createKeptParts() {
   const parts: KeptPart[] = [];
   // `!`: each placeholder is one written by `keep`
-  const restore = (text: string, form: keyof KeptPart): string => text.replace(/\u0000(\d+)\u0000/g, (match: string, index: string) => restore(parts[Number(index)]![form], form));
+  const restore = (text: string, form: keyof KeptPart): string => text.replace(/\u0000(\d+)\u0000/g, (_match: string, index: string) => restore(parts[Number(index)]![form], form));
   return {
     keep: (html: string, source: string) => `\u0000${parts.push({ html, source }) - 1}\u0000`,
     htmlOf: (text: string) => restore(text, 'html'),
@@ -226,7 +226,7 @@ function renderBlocks(lines: string[], depth: number): RenderedMarkdown {
       const rows: string[][] = [];
       while (index < lines.length && lines[index]!.includes('|') && !isBlank(lines[index]!)) rows.push(tableRow(lines[index++]!));
       const cell = (tag: 'th' | 'td', text: string, column: number) => `<${tag}${align[column] ? ` style="text-align:${align[column]}"` : ''}>${inline(text, embeds)}</${tag}>`;
-      html.push(`<div class="tk-md-table"><table><thead><tr>${head.map((text, column) => cell('th', text, column)).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${head.map((x, column) => cell('td', row[column] ?? '', column)).join('')}</tr>`).join('')}</tbody></table></div>`);
+      html.push(`<div class="tk-md-table"><table><thead><tr>${head.map((text, column) => cell('th', text, column)).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${head.map((_, column) => cell('td', row[column] ?? '', column)).join('')}</tr>`).join('')}</tbody></table></div>`);
       continue;
     }
     const item = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
