@@ -5,5 +5,5 @@
     "lib": ["es2026"],
     "types": []
   },
-  "include": ["toolkit/lib/core", "toolkit/tools/core", "toolkit/tools/app", "types/pure-globals.d.ts"]
+  "include": ["toolkit/lib/core", "toolkit/lib/app", "toolkit/tools/core", "toolkit/tools/app", "types/pure-globals.d.ts"]
 }

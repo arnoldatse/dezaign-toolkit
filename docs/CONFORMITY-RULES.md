@@ -104,9 +104,9 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-13 — An app helper used by several features lives in `app/shared/`
 
-- **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mts`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
+- **Rule**: a helper of `toolkit/tools/app/` or `toolkit/lib/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in the `app/shared/` of its side, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mts`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
 - **Risk**: features that import each other become one block (a change in one breaks the other), and the copies of a helper drift (one keeps the CRLF of a file, another loses it).
-- **Scope**: `toolkit/tools/app/`.
+- **Scope**: `toolkit/tools/app/` and `toolkit/lib/app/`.
 - **Check**: `npm run check:dev` (`scripts/dev/check-layers.mts`: an app feature that imports another feature at runtime is reported; pinned in `tests/tooling/layers.test.mts`); review for the copies.
 - **Source**: the guardians' round 1 on DT-19a unit 2 (clean architecture To fix 1, conformity T3).
 
@@ -1004,3 +1004,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: the `tsconfig` files of the repository.
 - **Check**: `tests/tooling/build.test.mts`, "the strict options are on".
 - **Source**: the test guardian's round 1 on DT-145 (2026-12-23).
+
+### CR-125 — A test that says one thing is done before another proves it
+
+- **Rule**: a test that says an operation is done before another one makes the first end at least a turn later, or notes both in one journal.
+- **Risk**: a removed `await` or two swapped lines stay green.
+- **Scope**: `tests/`.
+- **Check**: review.
+- **Source**: the test guardian's round 1 on DT-19b-1 unit front-end app (2026-12-23).

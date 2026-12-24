@@ -140,6 +140,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Dev | Front-end | Core | 2026-12-23 | 2026-12-23 | 12.1 | 226964 | un agent |
 | Vérification | Front-end | Core | 2026-12-23 | 2026-12-23 | - | - | 2 tours, 7 passages ; mesures dans Tours des gardiens |
 | Correction | Front-end | Core | 2026-12-23 | 2026-12-23 | 13.3 | 298686 | le même agent |
+| Dev | Front-end | App | 2026-12-23 | 2026-12-23 | 16.6 | 292926 | un agent |
+| Correction | Front-end | App | 2026-12-23 | 2026-12-23 | 19.2 | 381104 | le même agent, 2 passes ; 3 tours de gardiens |
 
 ```
 
@@ -302,7 +304,7 @@ This table replaces any general rule. "Fallback" is the empty value the code giv
 
 | Where | Catches | Message |
 |---|---|---|
-| Folders (create, rename, delete, drop) | everything thrown by the request | `folders.failed`. What `onChanged` or `onNew` throws is **not** caught (not awaited today, DT-132) |
+| Folders (create, rename, delete, drop) | everything thrown by the request | `folders.failed`. What `onChanged` or `onNew` throws at once is caught and said; what it rejects later is **not** (not awaited today, DT-132) |
 | Spaces of the shell | everything | `spaces.failed` |
 | Editor, Save and Undo | everything | `edit.not-saved`. A refused text is prefixed `key (lang): `, an unreachable one is not |
 | Editor, texts of an element | `RefusedError`: its text; `UnreachableError`: `edit.texts.no-server` | shown in the panel. An unreadable body stays silent |
@@ -340,7 +342,7 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 **P2-A, `lib/app`, with its rules and its texts first**
 - **L1 before the code**: `toolkit/lib/app` in `tsconfig.pure.json` **and** in `PURE` of `scripts/dev/lib/build.mts:19`, with the two tests that pin these lists (`tests/tooling/build.test.mts:352`, `:467`). In `layers.mts`: CR-13 for `toolkit/lib/app/<feature>/` (`shared` is free), and no `document`, `window`, `localStorage`, `sessionStorage` nor `fetch(` in `lib/app`.
 - **Binding before the code**: the ADR-0001 amendment DT-19b and section 2 of `dezaign-toolkit-conventions` say, as differences from the front-end skill: D3 to D7, the file names `ports.ts` / `use-cases.ts` / `view-model.ts` (several use cases in one file), where composition happens, and the debt of D4. The skill is git-ignored: give the guardians its path.
-- `design/`: `DesignSource { readConfig(); readComments(); readSpaces(); readSheet(url) }`, `Navigation { replace(href) }`, `LoadDesignSessionUseCase`, `ReadTokensUseCase`.
+- `design/`: `DesignSource { readConfig(); readComments(); readSpaces(); readTokenSheet(space) }`, `Navigation { replace(href) }` (the adapter of `readTokenSheet` builds the address of the file with `dirOf`), `LoadDesignSessionUseCase`, `ReadTokensUseCase`.
 - `preferences/ports.ts`: `Preferences` and `TabMemory`, **one named method per key, all of them now**:
 
 | Storage | Keys |

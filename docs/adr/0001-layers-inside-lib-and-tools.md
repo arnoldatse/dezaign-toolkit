@@ -74,3 +74,18 @@ _Amended on DT-19a unit 3b (2026-12-22): D2 names one composition root, there ar
 ## Amendment (2026-12-23, DT-42d)
 
 `/lib/dom.js` joins the public URLs of D4. Moving its source into a layer is left to DT-19b; the URL does not change.
+
+## Amendment DT-19b (2026-12-23): the front-end layers
+
+From the plan `docs/plans/2026-12-23-dt-19b-front-end-clean-architecture.md` (its decisions D3 to D7). Where the generic skill `clean-architecture-frontend` says otherwise, these differences are accepted.
+
+- **A `ViewModel` per screen or mode, use cases as classes with one `execute`, repository ports, all without DOM** (D3). No exception types and no `ViewModelService` interface.
+- **What a ViewModel calls**: a use case for everything that goes through the server, never a repository; the local ports (`Preferences`, `TabMemory`, `Notifier`, the questions to the person and the wording of the view) directly, with no use case that would only pass the call on.
+- **Files**: a feature is a folder `toolkit/lib/app/<feature>/` with `ports.ts` (its ports and its models), `use-cases.ts` (several use cases in one file) and `view-model.ts`, only those it needs. What every feature uses is in `lib/app/shared/` (`signal.ts`, `errors.ts`, `ports.ts`, `closed.ts`, `move-note.ts`). A feature imports another one for its types only (CR-13).
+- **Composition**: classes are built only in `lib/details/screens/<screen>/<screen>-screen.ts` and in `design-session.ts`.
+- **Signals instead of a lifecycle** (D6): a ViewModel says which parts to redraw through a `Signal`; there is no performing, successfully and performed cycle. A question to the person is one small port per feature, implemented by the view; no HTML in app. The app writes no text, only keys; it may receive one the view has already translated, to put it in a model (`sharedTitle`, `specTitle`), in the parameters of a notice (`rootName`) or in the memory of the tab (`movedNote`).
+- **Views stay HTML strings and event delegation** (D5), in `lib/details/screens/`.
+- **Models** (D7): the front-end has its own, in `lib/core` or beside its ports; the contract types of `toolkit/tools/` are imported only in `lib/details/http/`.
+- **Errors**: a repository rejects with `RefusedError` (the server's text) or `UnreachableError` (the original message); a first read may give an empty value instead, as the port says. Who catches what is in section 2.4 of the plan.
+- **Debt, on purpose** (D4): no abort-and-replace, no double-submission guard and no new error message, although the skill asks for them: they change the behaviour. One Debt ticket for later.
+- **Layer rule**: `lib/app` uses no `document`, `window`, `globalThis`, `self`, `localStorage`, `sessionStorage` nor `fetch(` (L1), and `tsconfig.pure.json` compiles it without DOM nor Node types.

@@ -286,7 +286,7 @@ describe('the build', () => {
   test('a DOM or Node global in any core or in the app is refused', () => {
     const files: Record<string, string> = {};
     const expected: [path: string, code: string][] = [];
-    for (const folder of ['toolkit/lib/core', 'toolkit/tools/core', 'toolkit/tools/app']) {
+    for (const folder of ['toolkit/lib/core', 'toolkit/lib/app', 'toolkit/tools/core', 'toolkit/tools/app']) {
       for (const [name, text, code] of [
         ['env', 'export const home = (): unknown => process.env;\n', 'TS2591'],
         ['path', "import { join } from 'node:path';\nexport const joined: unknown = join;\n", 'TS2591'],
@@ -351,9 +351,9 @@ describe('the rules of the build', () => {
   });
 
   test('what is compiled, and what the pure project checks', () => {
-    const paths = ['bin/a.mts', 'toolkit/lib/core/a.ts', 'toolkit/tools/core/a.mts', 'toolkit/tools/app/x/a.mts', 'toolkit/tools/details/a.mts', 'content/a.ts', 'types/a.ts'];
-    assert.deepEqual(paths.map(isCompiled), [true, true, true, true, true, false, false]);
-    assert.deepEqual(paths.map(isPureSource), [false, true, true, true, false, false, false]);
+    const paths = ['bin/a.mts', 'toolkit/lib/core/a.ts', 'toolkit/lib/app/x/a.ts', 'toolkit/tools/core/a.mts', 'toolkit/tools/app/x/a.mts', 'toolkit/tools/details/a.mts', 'content/a.ts', 'types/a.ts'];
+    assert.deepEqual(paths.map(isCompiled), [true, true, true, true, true, true, false, false]);
+    assert.deepEqual(paths.map(isPureSource), [false, true, true, true, true, false, false, false]);
   });
 
   test('what is copied into the package', () => {
@@ -468,7 +468,7 @@ describe('the rules of the build', () => {
   test('the folders each tsconfig compiles', () => {
     const include = (name: string) => (JSON.parse(readFileSync(join(ROOT, name), 'utf8')) as { include: string[] }).include;
     assert.deepEqual(include('tsconfig.build.json'), ['bin', 'toolkit', 'types']);
-    assert.deepEqual(include('tsconfig.pure.json'), ['toolkit/lib/core', 'toolkit/tools/core', 'toolkit/tools/app', 'types/pure-globals.d.ts']);
+    assert.deepEqual(include('tsconfig.pure.json'), ['toolkit/lib/core', 'toolkit/lib/app', 'toolkit/tools/core', 'toolkit/tools/app', 'types/pure-globals.d.ts']);
   });
 
   test('the strict options are on, and no project turns one of them off or leaves the base', () => {

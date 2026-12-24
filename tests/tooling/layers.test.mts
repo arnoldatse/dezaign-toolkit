@@ -359,6 +359,24 @@ test('a slash after the non-null ! of TypeScript is a division, and does not hid
   assert.deepEqual(importsOf("const e = !/x'/.test(f); import('./g.js');"), { specifiers: ['./g.js'], computed: false });
 });
 
+test('lib/app uses no document, window, storage nor fetch(; a word in a string, a comment or a property is not one', () => {
+  const path = 'toolkit/lib/app/board/a.ts';
+  const rule = 'lib/app reaches the browser through its ports, so it uses no document, window, globalThis, self, localStorage, sessionStorage nor fetch(';
+  const source = "document.title; window.top; localStorage.clear(); sessionStorage.clear(); await fetch('/x'); globalThis.fetch('/x'); self.close();\n";
+  assert.deepEqual(layerProblems(path, source), ['document', 'window', 'localStorage', 'sessionStorage', 'fetch(', 'globalThis', 'self'].map((name) => `${path}: uses ${name}: ${rule}`));
+  assert.deepEqual(layerProblems(path, "// window\nconst a = 'document'; b.fetch(a.window); a.self;\n"), []);
+});
+
+test('a feature of lib/app imports its own folder, shared/ and lib/core; another feature for its types only (CR-13)', () => {
+  const path = 'toolkit/lib/app/folders/a.ts';
+  const allowed = "import './ports.js';\nimport '../shared/signal.js';\nimport '../../core/slug.js';\nimport type { A } from '../spaces/ports.js';\n";
+  assert.deepEqual(layerProblems(path, allowed), []);
+  const problem = (file: string, specifier: string) => `${file}: imports ${specifier}: an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature spaces): inject the use case`;
+  assert.deepEqual(layerProblems(path, "import '../spaces/use-cases.js';\n"), [problem(path, '../spaces/use-cases.js')]);
+  const shared = 'toolkit/lib/app/shared/a.ts';
+  assert.deepEqual(layerProblems(shared, "import '../spaces/ports.js';\n"), [problem(shared, '../spaces/ports.js')]);
+});
+
 test('the typescript package is imported by toolkit/tools/details/typescript/ only, in a layer or not', () => {
   const source = "const a = () => import('typescript/async');\nimport 'typescript';\nimport b from 'typescript/fs';\nimport c from 'typescript-like';\n";
   assert.deepEqual(layerProblems('toolkit/tools/details/typescript/compiler.mts', source), []);
