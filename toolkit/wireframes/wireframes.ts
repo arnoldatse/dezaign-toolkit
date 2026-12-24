@@ -12,7 +12,7 @@
 // the one just matched; a tool has its key; a gesture has its element as long as no key removes it or changes the tool
 // during the gesture, which the code does not check.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
-import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
+import { badge, button, confirmDialog, esc, icon, toast } from '/lib/ui.js';
 import { config, startShell } from '/lib/shell.js';
 import { DEFAULT_SIZE, SIZES, TYPES, normalize, numbered, renderElement, strokeToElement } from '/lib/wireframe.js';
 import { askTitleAndFolder, cleanId, folderHeadHtml, folderOf, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
@@ -108,8 +108,6 @@ function step(from: string[], to: string[]) {
   if (!current()) selected = null;
   renderAll();
 }
-
-const slug = (title: string) => title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wireframe';
 
 async function create(inFolder?: string) {
   const asked = await askTitleAndFolder({ heading: tt('wireframes.new'), action: tt('wireframes.create'), folders, folder: inFolder ?? (wireframe ? folderOf(wireframe.id) : '') });
@@ -240,7 +238,10 @@ function fitZoom() {
 // -- the inspector: the selected element, else the wireframe
 function renderInspector() {
   const panel = $('.tk-wireframes__inspector')!;
-  if (!wireframe) return (panel.innerHTML = '');
+  if (!wireframe) {
+    panel.innerHTML = '';
+    return;
+  }
   const element = current();
   const number = (name: string, value: number, label: string) => `<label class="tk-field tk-wireframes__number"><span class="tk-field__label">${esc(label)}</span><input class="tk-input tk-input--sm tk-mono" type="number" step="${GRID}" data-field="${name}" value="${value}"></label>`;
   if (element) {

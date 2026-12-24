@@ -164,7 +164,7 @@ export function canvasTools(world: ScreenWorld, canvas: Canvas) {
 
 export function canvasTests(world: ScreenWorld, canvas: Canvas) {
   const tools = canvasTools(world, canvas);
-  const { query, folders, one, open, board, element, ids, placeOf, selection, at, drag, centre, select, press, unsaved, zoom, toasts, heading, answer, param, listed, disabled, guarded, create, move, remove, write, settled } = tools;
+  const { query, folders, one, open, board, ids, placeOf, selection, at, drag, centre, select, press, unsaved, zoom, toasts, heading, answer, param, listed, disabled, guarded, create, move, remove, write, settled } = tools;
   const [x, y, w, h] = canvas.box;
   const [width, height] = canvas.size;
   const [free, newId] = [canvas.free, canvas.newIds[0]];

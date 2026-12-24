@@ -100,7 +100,9 @@ test('the check of the design runs first, for every part but the toolkit, and a 
 });
 
 test('what is still open is said and asked about: the question, the answers that go on, and refusing when nobody can answer', async () => {
-  const open = { changes: [{ id: 'DC-1', status: 'doing' }, { file: 'x.md', status: 'doing' }, { id: 'DC-2', status: 'done' }], comments: [{ status: 'open' }, { status: 'resolved' }, { status: 'open' }] } as DeliverWorldOptions;
+  // only the fields that matter here
+  const comments: Partial<Comment>[] = [{ status: 'open' }, { status: 'resolved' }, { status: 'open' }];
+  const open = { changes: [{ id: 'DC-1', status: 'doing' }, { file: 'x.md', status: 'doing' }, { id: 'DC-2', status: 'done' }], comments: comments as Comment[] } as DeliverWorldOptions;
   const QUESTION = 'Still open: changes still in progress: DC-1, x.md; open review comments: 2. Deliver anyway?';
   for (const answer of ['y', 'Y', ' yes ', 'o', 'oui']) {
     const w = deliverWorld({ ...open, interactive: true, answers: [answer] });

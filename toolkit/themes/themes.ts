@@ -43,7 +43,7 @@ else {
   for (const level of chainOf(space)) {
     const values = await readValues(`/${dirOf(level)}tokens/themes/${current}.css`);
     values.forEach((value, name) => own.set(name, value));
-    if (level && level === space) values.forEach((value, name) => mine.add(name));
+    if (level && level === space) values.forEach((_, name) => mine.add(name));
   }
 }
 const valueOf = (token: ReadToken) => own.get(token.name) ?? token.value;

@@ -21,7 +21,7 @@ const BIN = join(DIST, 'bin', 'dezaign.mjs');
 const SERVE = join(DIST, 'toolkit', 'tools', 'serve.mjs');
 
 /** origin: the Origin header (default the server's own origin, null for none). */
-export type SendOptions = { headers?: Record<string, string>; body?: string | object; origin?: string | null };
+export type SendOptions = { headers?: Record<string, string>; body?: string | object | undefined; origin?: string | null };
 /** data: the body read as JSON, undefined when it is none. */
 export type HttpAnswer = { status: number; type: string | undefined; cache: string | undefined; text: string; data: unknown; buffer: Buffer };
 export type Toolkit = {

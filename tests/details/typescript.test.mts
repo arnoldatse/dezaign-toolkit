@@ -335,7 +335,7 @@ describe('the typescript compiler', () => {
 
   test('errors are the diagnostics of the error category, on line 1 when they have no position; the options are those of a module', async () => {
     const asked: unknown[] = [];
-    const load = standIn(async (text, options) => {
+    const load = standIn(async (_text, options) => {
       asked.push(options);
       return { outputText: 'out', diagnostics: [{ category: 0, text: 'a warning' }, { category: 1, text: 'no place' }] };
     });
@@ -416,7 +416,7 @@ describe("a design's TypeScript served", () => {
     let url: string;
     // `end` and `push` give a value back, an answer and a close give nothing: what is returned is not read
     const release = (async () => events.push(await fetch(url).then(() => 'served', () => 'refused'))) as unknown as () => Promise<void>;
-    const preview = await new HttpPreviewServer(() => ({ answer: (async (request: unknown, response: ServerResponse) => response.end()) as unknown as Answer, close: release })).start();
+    const preview = await new HttpPreviewServer(() => ({ answer: (async (_request: unknown, response: ServerResponse) => response.end()) as unknown as Answer, close: release })).start();
     url = preview.url;
     assert.deepEqual(events, []);
     await preview.stop();

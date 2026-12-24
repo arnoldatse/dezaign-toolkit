@@ -37,7 +37,7 @@ export interface SetStatusInput {
   id: string;
   status: string;
   /** the owner when not given (undefined only, as 0.1.x) */
-  by?: string;
+  by?: string | undefined;
   note?: unknown;
 }
 

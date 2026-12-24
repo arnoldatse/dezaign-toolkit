@@ -56,17 +56,14 @@ export interface Comment {
 }
 const LIMITS = { body: 4000, note: 1000, field: 500 };
 const ANCHOR_KEYS = ['selector', 'marker', 'component', 'i18n', 'text', 'tag'] as const satisfies readonly (keyof Anchor)[];
-// a key of Anchor missing from ANCHOR_KEYS does not compile (not exported: a check of the build, no part of the contract)
-type NoneLeft<Left extends never> = Left;
-type AnchorKeysAreComplete = NoneLeft<Exclude<keyof Anchor, (typeof ANCHOR_KEYS)[number]>>;
 /** Days after which a done comment is old. */
 export const CLEAN_AFTER_DAYS = 30;
 /** From this many done comments an agent advises cleaning. */
 export const DONE_MANY = 20;
 
 const clip = (value: unknown, max: number) => String(value ?? '').slice(0, max);
-// `as`: ANCHOR_KEYS are all the keys of an anchor
-const cleanAnchor = (anchor: Partial<Record<keyof Anchor, unknown>> | null | undefined) => Object.fromEntries(ANCHOR_KEYS.map((key) => [key, clip(anchor?.[key], LIMITS.field)])) as Anchor;
+// `as`: the object has the keys of ANCHOR_KEYS; a key of Anchor missing from it does not compile (the return type)
+const cleanAnchor = (anchor: Partial<Record<keyof Anchor, unknown>> | null | undefined): Anchor => Object.fromEntries(ANCHOR_KEYS.map((key) => [key, clip(anchor?.[key], LIMITS.field)])) as Record<(typeof ANCHOR_KEYS)[number], string>;
 /** The error of a comment that is not there. */
 export const commentMissingError = (id: string) => new DesignError('comment-missing', `No comment ${id}`, { id });
 const find = (comments: Comment[], id: string) => {
@@ -99,7 +96,7 @@ export interface CommentInput {
   page?: unknown;
   state?: unknown;
   lang?: unknown;
-  anchor?: Partial<Record<keyof Anchor, unknown>> | null;
+  anchor?: Partial<Record<keyof Anchor, unknown>> | null | undefined;
 }
 
 /**

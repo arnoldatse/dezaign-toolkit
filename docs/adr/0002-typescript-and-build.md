@@ -76,3 +76,10 @@ A new design has a static `tsconfig.json` at its root, never in `ui/`, which is 
 - Node checks no type, so L1 has a `types` step after the build (`scripts/dev/check-types.mts`, `tsconfig.dev.json`; `npm run check:types`): the types of the toolkit that the scripts and tests use come from `dist/`.
 - `tsconfig.dev.json` sets `useDefineForClassFields`, as Node treats a class field.
 - The scripts and the tests are all converted, and the comparison of the compiled outputs that proved each conversion is removed. The runner runs `.test.mts` files only.
+
+## Amendment (2026-12-23, DT-145): stricter options, editor projects
+
+- `tsconfig.base.json` also sets `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns`, `noImplicitOverride` and `noFallthroughCasesInSwitch`, asked by Arnold: `strict` alone let through an `undefined` written where a property is meant to be absent, dead code, forgotten returns and silent overrides. A property of our own types that may receive `undefined` says so (CR-123). `noPropertyAccessFromIndexSignature` is not set. Every project inherits them; a test holds them (`tests/tooling/build.test.mts`).
+- Three projects are for the editor only, which finds no `tsconfig.<name>.json`: `tsconfig.json` (extends the build project), `scripts/tsconfig.json` and `tests/tsconfig.json` (extend `tsconfig.dev.json`). They add no rule, neither the build nor L1 compiles with them, and they are not published. Limit: the editor does not flag a DOM or Node global in a core or in the app (`tsconfig.pure.json` does, at the build).
+- The options of a design are unchanged: neither its `tsconfig.json` nor those of the `check` command take these.
+- The change is one unit for core, app, details and the screens, on purpose: a compiler option applies to every layer at once and cannot be enabled per layer.

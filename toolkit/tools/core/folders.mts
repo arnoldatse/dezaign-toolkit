@@ -43,7 +43,7 @@ export function checkFolder(path: unknown, { root = false } = {}) {
 }
 
 /** The paths with every parent folder added, sorted, without duplicates. */
-export const withParents = (paths: string[]) => [...new Set(paths.filter(Boolean).flatMap((path) => path.split('/').map((x, index, parts) => parts.slice(0, index + 1).join('/'))))].sort();
+export const withParents = (paths: string[]) => [...new Set(paths.filter(Boolean).flatMap((path) => path.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/'))))].sort();
 
 /** The object of design.json that keeps the folders of a space (the design itself for the shared space). */
 export function holderOf(design: Pick<DesignConfig, 'spaces' | 'folders'>, space: string): { folders?: Folders } {

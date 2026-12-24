@@ -60,7 +60,7 @@ export function parseArguments(args: string[], npm: NpmDeliveryOptions = {}) {
 }
 
 /** Checks the request against the configuration; throws the first problem, with the text the command prints. */
-export function checkRequest({ delivery, asked, pulling, packaged }: { delivery?: Delivery; asked: string[]; pulling: boolean; packaged: boolean }) {
+export function checkRequest({ delivery, asked, pulling, packaged }: { delivery?: Delivery | undefined; asked: string[]; pulling: boolean; packaged: boolean }) {
   const word = pulling ? 'pull' : 'deliver';
   if (!delivery?.repository && !Object.values(delivery?.parts ?? {}).some((part) => part?.repository)) {
     throw new DesignError('delivery-config', 'no "delivery" in design.json: set { "repository": "<git URL or local path>", "base": "main", "folder": "design" } (skill design-toolkit, "Delivering the design")');

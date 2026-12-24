@@ -205,7 +205,9 @@ test('the branch: the parts, the stamp of the minute, the single change done', (
 test('the commit title and body', () => {
   assert.equal(d.deliveryTitle('my title', ['ui'], [{ id: 'DC-1' }] as Change[]), 'my title');
   assert.equal(d.deliveryTitle(null, ['ui', 'documents'], []), 'design: deliver ui, documents');
-  assert.equal(d.deliveryTitle(null, ['ui'], [{ id: 'DC-1' }, { title: 'no id' }, { id: 'DC-3' }] as Change[]), 'design: deliver ui (DC-1, DC-3)');
+  // only the fields that matter here
+  const changes: Partial<Change>[] = [{ id: 'DC-1' }, { title: 'no id' }, { id: 'DC-3' }];
+  assert.equal(d.deliveryTitle(null, ['ui'], changes as Change[]), 'design: deliver ui (DC-1, DC-3)');
   assert.equal(d.deliveryTitle('', ['ui'], []), '');
   const summaries = [{ part: 'ui', added: ['a'], changed: [], removed: [] }, { part: 'documents', added: [], changed: ['b', 'c'], removed: ['d'] }];
   assert.equal(d.deliveryBody(['ui', 'documents'], summaries, []), 'Delivered from the design repository with npm run deliver -- ui documents.\n\n- ui: 1 added, 0 changed, 0 removed\n- documents: 0 added, 2 changed, 1 removed');
@@ -315,7 +317,8 @@ test('what the delivery says and asks, word for word', () => {
 
 test('the `.` and empty segments of a folder or a path are dropped, as the join of 0.1.x did', () => {
   const at = (extra: Partial<Delivery>, part = 'ui', own: Partial<Delivery> = {}) => d.targetOf({ repository: 'r', ...extra, ...own }, part);
-  for (const [folder, content, path] of [['.', 'content', 'content/ui'], ['', 'content', 'content/ui'], ['./design', 'design/content', 'design/content/ui'], ['design//x', 'design/x/content', 'design/x/content/ui']]) {
+  const cases: [string, string, string][] = [['.', 'content', 'content/ui'], ['', 'content', 'content/ui'], ['./design', 'design/content', 'design/content/ui'], ['design//x', 'design/x/content', 'design/x/content/ui']];
+  for (const [folder, content, path] of cases) {
     assert.equal(d.designFolder({ folder }), content, folder);
     assert.equal(at({ folder }).path, path, folder);
   }

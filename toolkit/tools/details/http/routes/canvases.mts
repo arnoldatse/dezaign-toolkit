@@ -37,6 +37,6 @@ export function canvasRoutes(useCases: UseCases, kinds: RouteKinds) {
     '/__wireframes': canvasRoute({ list: useCases.listWireframes, readOne: useCases.readWireframe, save: useCases.saveWireframe, move: useCases.moveWireframe, remove: useCases.deleteWireframe, key: 'wireframe' }, kinds),
     '/__diagrams': canvasRoute({ list: useCases.listDiagrams, readOne: useCases.readDiagram, save: useCases.saveDiagram, move: useCases.moveDiagram, remove: useCases.deleteDiagram, key: 'diagram' }, kinds),
     // any method, no guard, and a failure is 500
-    '/__shapes': async (request: IncomingMessage, response: ServerResponse) => json(response, 200, [...(await useCases.listShapes.execute()).shapes.values()]),
+    '/__shapes': async (_request: IncomingMessage, response: ServerResponse) => json(response, 200, [...(await useCases.listShapes.execute()).shapes.values()]),
   };
 }

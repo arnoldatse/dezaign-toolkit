@@ -60,7 +60,7 @@ export interface DeliveryInput {
   args: string[];
   /** the toolkit is installed as a package here */
   packaged: boolean;
-  npm?: NpmDeliveryOptions;
+  npm?: NpmDeliveryOptions | undefined;
 }
 
 export interface DeliveryResult {
@@ -111,7 +111,7 @@ interface Run {
 }
 
 /** A run whose "delivery" is not checked yet. */
-type UncheckedRun = Omit<Run, 'delivery'> & Pick<DesignConfig, 'delivery'>;
+type UncheckedRun = Omit<Run, 'delivery'> & { delivery: DesignConfig['delivery'] | undefined };
 
 /** The files of a part here (target path -> where it is) and the folders it owns in the developers' repository. */
 interface PartFiles {

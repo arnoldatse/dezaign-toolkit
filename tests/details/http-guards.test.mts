@@ -50,7 +50,7 @@ describe('the Host of a request', () => {
 
   test('a request with no Host is 403, and no route is reached', async () => {
     let reached = 0;
-    const server = await listen(async (request, response) => {
+    const server = await listen(async (_request, response) => {
       reached += 1;
       response.end('ok');
     }, 0);
@@ -332,7 +332,7 @@ describe('a clone whose documents folder is a link', () => {
       writeFileSync(join(content, 'design.json'), JSON.stringify(design));
       const clones: string[] = [];
       // stands for git: the clone holds a private file in its .git, and its documents folder is the link
-      const runner = { run: async (command: string, args: string[]) => {
+      const runner = { run: async (_command: string, args: string[]) => {
         if (args[0] !== 'clone') return { status: 0, stdout: '', stderr: '' };
         // `!`: a clone command ends with the folder to make
         const folder = args.at(-1)!;
@@ -372,7 +372,7 @@ describe('a clone whose documents folder is a link', () => {
   const summary = ({ result, private: found, left }: Awaited<ReturnType<typeof pulled>>) => ({ result, private: found, left });
 
   test('to the clone of another repository: nothing of it comes', async () => {
-    const pull = await pulled((folder, other) => other);
+    const pull = await pulled((_folder, other) => other);
     assert.deepEqual(summary(pull), NOTHING_OF_IT);
     assert.equal(pull.text.includes(OTHER_TEXT), false);
     // each clone is a temporary folder itself, not a folder of one they would share
@@ -385,7 +385,7 @@ describe('a clone whose documents folder is a link', () => {
 
   test('named in another letter case: refused too, where the system takes the two for one', async (context) => {
     if (!ignoresCase()) return context.skip('this file system tells letter cases apart');
-    assert.deepEqual(summary(await pulled((folder, other) => other, 'Documents')), NOTHING_OF_IT);
+    assert.deepEqual(summary(await pulled((_folder, other) => other, 'Documents')), NOTHING_OF_IT);
   });
 
   test('that stays inside the clone is their documents folder', async () => {

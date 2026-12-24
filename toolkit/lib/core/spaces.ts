@@ -51,7 +51,7 @@ export function checkSpaceId(id: unknown): string {
   return cleanSpaceId(id);
 }
 
-export const chainOf = (space = ''): string[] => ['', ...(space ? space.split('/').map((x, index, parts) => parts.slice(0, index + 1).join('/')) : [])];
+export const chainOf = (space = ''): string[] => ['', ...(space ? space.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/')) : [])];
 export const dirOf = (space = ''): string => (space ? `${space}/` : '');
 export const spaceOf = (entry?: Pick<DesignEntry, 'space'> | null): string => entry?.space ?? '';
 export const parentOf = (space: string): string => space.split('/').slice(0, -1).join('/');

@@ -182,7 +182,7 @@ describe('the routes in the process', () => {
 
   test('a route that fails after its answer started closes the connection, and the server goes on', async () => {
     let calls = 0;
-    const server = await listen(async (request, response) => {
+    const server = await listen(async (_request, response) => {
       calls += 1;
       if (calls > 1) return json(response, 200, { calls });
       response.writeHead(200, { 'content-type': 'text/plain' });

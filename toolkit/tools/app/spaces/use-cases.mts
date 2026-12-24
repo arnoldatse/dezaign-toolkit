@@ -61,9 +61,9 @@ export interface MoveEntryInput {
   kind: string;
   id: string;
   /** '' for the shared space */
-  from?: string;
+  from?: string | undefined;
   /** '' for the shared space */
-  to?: string;
+  to?: string | undefined;
 }
 
 /** The entry that moved; `texts` and `kept` only when it changed space. */

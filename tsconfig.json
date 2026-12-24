@@ -1,0 +1,4 @@
+{
+  // for the editor (and `tsc -p .`): bin/, toolkit/ and types/, as the build compiles them; nothing is written
+  "extends": "./tsconfig.build.json"
+}

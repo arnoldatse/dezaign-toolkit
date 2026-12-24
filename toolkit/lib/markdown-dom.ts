@@ -67,7 +67,7 @@ function table(node: Element) {
   const rows = [...node.querySelectorAll('tr')].map((row) => [...row.children].map((cell) => inlineOf(cell).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/')));
   if (!rows.length) return '';
   const width = Math.max(...rows.map((row) => row.length));
-  const line = (cells: string[]) => `| ${Array.from({ length: width }, (x, index) => cells[index] ?? '').join(' | ')} |`;
+  const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, index) => cells[index] ?? '').join(' | ')} |`;
   return [line(rows[0]!), line(Array<string>(width).fill('---')), ...rows.slice(1).map(line)].join('\n');
 }
 

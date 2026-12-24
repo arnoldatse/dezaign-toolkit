@@ -271,13 +271,17 @@ describe('the build', () => {
     assert.deepEqual(leftovers(root), ['.dist-tmp-recent']);
   }));
 
-  test('a run of tsc by hand with the build project writes nothing beside the sources', () => repository({ ...PLAIN, ...TYPED }, (root) => {
+  const EDITOR_PROJECTS = ['tsconfig.json', 'scripts/tsconfig.json', 'tests/tsconfig.json'];
+
+  test('a run of tsc by hand with the build project or an editor project writes nothing beside the sources', () => repository({ ...PLAIN, ...TYPED, 'scripts/a.mts': 'export {};\n', 'tests/a.mts': 'export {};\n' }, (root) => {
     const entries = () => (readdirSync(root, { recursive: true }) as string[]).filter((path) => !path.startsWith('node_modules')).sort();
     const before = entries();
-    const result = spawnSync(process.execPath, [TSC, '-p', 'tsconfig.build.json'], { cwd: root, encoding: 'utf8', env: scriptEnvironment() });
-    assert.deepEqual([result.status, result.stdout], [0, '']);
+    for (const project of ['tsconfig.build.json', ...EDITOR_PROJECTS]) {
+      const result = spawnSync(process.execPath, [TSC, '-p', project], { cwd: root, encoding: 'utf8', env: scriptEnvironment() });
+      assert.deepEqual([project, result.status, result.stdout], [project, 0, '']);
+    }
     assert.deepEqual(entries(), before);
-  }));
+  }, { copied: EDITOR_PROJECTS }));
 
   test('a DOM or Node global in any core or in the app is refused', () => {
     const files: Record<string, string> = {};
@@ -465,6 +469,22 @@ describe('the rules of the build', () => {
     const include = (name: string) => (JSON.parse(readFileSync(join(ROOT, name), 'utf8')) as { include: string[] }).include;
     assert.deepEqual(include('tsconfig.build.json'), ['bin', 'toolkit', 'types']);
     assert.deepEqual(include('tsconfig.pure.json'), ['toolkit/lib/core', 'toolkit/tools/core', 'toolkit/tools/app', 'types/pure-globals.d.ts']);
+  });
+
+  test('the strict options are on, and no project turns one of them off or leaves the base', () => {
+    const STRICT = ['strict', 'noUncheckedIndexedAccess', 'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters', 'noImplicitReturns', 'noImplicitOverride', 'noFallthroughCasesInSwitch'];
+    // the only comments of these files are whole lines
+    const config = (name: string) => JSON.parse(readFileSync(join(ROOT, name), 'utf8').replace(/^\s*\/\/.*$/gm, '')) as { extends?: string; compilerOptions?: Record<string, unknown> };
+    const base = config('tsconfig.base.json').compilerOptions ?? {};
+    assert.deepEqual(STRICT.map((option) => [option, base[option]]), STRICT.map((option) => [option, true]));
+    const projects: [string, string][] = [
+      ['tsconfig.build.json', './tsconfig.base.json'], ['tsconfig.pure.json', './tsconfig.base.json'], ['tsconfig.dev.json', './tsconfig.base.json'],
+      ['tsconfig.json', './tsconfig.build.json'], ['scripts/tsconfig.json', '../tsconfig.dev.json'], ['tests/tsconfig.json', '../tsconfig.dev.json'],
+    ];
+    for (const [name, parent] of projects) {
+      const { extends: extended, compilerOptions = {} } = config(name);
+      assert.deepEqual([name, extended, STRICT.filter((option) => option in compilerOptions)], [name, parent, []]);
+    }
   });
 
   test('the published manifest', () => {

@@ -307,7 +307,7 @@ test('a `..` in an id stays refused', async () => {
 });
 
 test('a page that cannot be closed after a failed step does not hide the failure of the step', async () => {
-  const { run, events } = setup(withHome(), { pages: {} });
+  const { events } = setup(withHome(), { pages: {} });
   const browser = new FakeShotBrowser(events);
   const launch = browser.launch.bind(browser);
   browser.launch = async () => {

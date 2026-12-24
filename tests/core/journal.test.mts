@@ -80,13 +80,14 @@ test('the decisions still to carry to the memory: not synced, not marked not use
 });
 
 test('the changes still to carry to the backlog: done and not synced (both sides of each condition)', () => {
-  const changes = [
+  // only the fields that matter here
+  const changes: Partial<Change>[] = [
     { id: 'a', status: 'in-progress', backlog: 'not-synced' },
     { id: 'b', status: 'done', backlog: 'not-synced' },
     { id: 'c', status: 'done', backlog: 'synced' },
     { id: 'd', status: 'in-progress', backlog: 'synced' },
     { id: 'e', invalid: 'no front matter' },
     { id: 'f', status: 'done' },
-  ] as Change[];
-  assert.deepEqual(changesToBacklog(changes).map((change) => change.id), ['b', 'f']);
+  ];
+  assert.deepEqual(changesToBacklog(changes as Change[]).map((change) => change.id), ['b', 'f']);
 });

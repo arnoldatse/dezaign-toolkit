@@ -84,7 +84,7 @@ export function addSpace(design: Pick<DesignConfig, 'spaces'>, space: string, ti
 }
 
 /** Changes the title or the platform of a listed space (an empty platform removes it); returns the space. */
-export function changeSpace(design: Pick<DesignConfig, 'spaces'>, id: string, { title, platform }: { title?: unknown; platform?: string }) {
+export function changeSpace(design: Pick<DesignConfig, 'spaces'>, id: string, { title, platform }: { title?: unknown; platform?: string | undefined }) {
   const space = (design.spaces ?? []).find((item) => item.id === id);
   if (!space) throw unknownSpaceError(id);
   if (title !== undefined) {

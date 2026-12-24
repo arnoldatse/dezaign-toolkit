@@ -257,7 +257,7 @@ function textBlock(text: string, x: number, y: number, width: number, size: numb
 
 export function renderNode(node: DiagramNode, shape: Shape | undefined): string {
   if (!shape) return `<rect x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" fill="#fff" stroke="#b91c1c" stroke-dasharray="4 3"/>${textBlock(`? ${node.shape}`, node.x + node.w / 2, node.y + node.h / 2, node.w - 8, 12, '#b91c1c', { middle: true })}`;
-  const [ink, fill, soft] = COLORS[node.color] ?? COLORS.default;
+  const [ink] = COLORS[node.color] ?? COLORS.default;
   const below = shape.text === 'below';
   const labelSpace = below && node.label ? Math.min(node.h * 0.4, 34) : 0;
   const box = { x: node.x, y: node.y, w: node.w, h: node.h - labelSpace };

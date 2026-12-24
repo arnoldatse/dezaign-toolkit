@@ -10,7 +10,7 @@
 // read is the one just matched; a shape of the palette is in the catalog (an element of a read diagram may name one that
 // is not); a gesture has its element or link as long as no key removes it during the gesture, which the code does not check.
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
-import { badge, button, confirmDialog, esc, icon, promptDialog, toast } from '/lib/ui.js';
+import { badge, button, confirmDialog, esc, icon, toast } from '/lib/ui.js';
 import { startShell } from '/lib/shell.js';
 import { COLORS, DEFS, STYLE, layers, markerPlace, normalize, numbered, renderLink, renderNode } from '/lib/diagram.js';
 import { startDocuments } from '/lib/documents-panel.js';
@@ -118,8 +118,6 @@ function step(from: string[], to: string[]) {
   renderAll();
 }
 
-const slug = (title: string) => title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'diagram';
-
 async function create(inFolder?: string) {
   const asked = await askTitleAndFolder({ heading: tt('arch.new'), action: tt('wireframes.create'), folders, folder: inFolder ?? (diagram ? folderOf(diagram.id) : '') });
   if (!asked) return;
@@ -178,7 +176,10 @@ const shapeIcon = (shape: Shape) => `<svg class="tk-arch__shape-icon" viewBox="$
 function renderBar() {
   if (documents?.isOpen()) return;
   const bar = $('.tk-arch__bar')!;
-  if (!diagram) return (bar.innerHTML = '');
+  if (!diagram) {
+    bar.innerHTML = '';
+    return;
+  }
   bar.innerHTML = `
     <div class="tk-arch__tools" role="toolbar" aria-label="${esc(tt('wireframes.tools'))}">
       <button type="button" class="tk-arch__tool" data-tool="select" aria-pressed="${tool === 'select'}" title="${esc(tt('wireframes.tool.select'))} (V)" aria-label="${esc(tt('wireframes.tool.select'))}">${icon('cursor')}</button>
@@ -250,7 +251,10 @@ function renderCanvas() {
 function renderInspector() {
   const panel = $('.tk-arch__inspector')!;
   if (documents?.isOpen()) return;
-  if (!diagram) return (panel.innerHTML = '');
+  if (!diagram) {
+    panel.innerHTML = '';
+    return;
+  }
   // each branch below reads the fields of what the selection's kind says it is
   const item = current() as (DiagramNode & DiagramLink) | null;
   const number = (name: string, value: number, label: string, attr = 'field') => `<label class="tk-field tk-arch__number"><span class="tk-field__label">${esc(label)}</span><input class="tk-input tk-input--sm tk-mono" type="number" step="${GRID}" data-${attr}="${name}" value="${value}"></label>`;
