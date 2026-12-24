@@ -10,6 +10,8 @@ export interface CommentWorld {
   refused: CommentRepository;
   unreachable: CommentRepository;
   unreadable: CommentRepository;
+  /** how many comments are held behind `refused`, read without the refusal */
+  kept(): Promise<number>;
 }
 
 export const DRAFT: CommentDraft = { page: '/pages/home/', state: 'default', lang: 'en', anchor: { selector: '#a', marker: '', component: '', i18n: '', text: 'Buy', tag: 'button' }, body: 'Bigger' };
@@ -24,6 +26,7 @@ export function commentRepositoryContract(name: string, setup: () => Promise<Com
     assert.equal((await repository.editText(id, 'Smaller')).body, 'Smaller');
     const done = await repository.setStatus(id, 'done', 'ok');
     assert.deepEqual([done.status, done.body, done.history.at(-1)?.status, done.history.at(-1)?.note], ['done', 'Smaller', 'done', 'ok']);
+    await assert.rejects(repository.editText(id, 'Again'), refused);
     await repository.remove(id);
     assert.deepEqual(await repository.list(), []);
   });
@@ -35,10 +38,11 @@ export function commentRepositoryContract(name: string, setup: () => Promise<Com
     await assert.rejects(repository.remove('C-999'), refused);
   });
 
-  test(`${name}: a refusal lists no comment`, async () => {
+  test(`${name}: a refusal lists no comment, even when there is one`, async () => {
     const world = await setup();
-    assert.deepEqual(await world.refused.list(), []);
     await assert.rejects(world.refused.add(DRAFT), refused);
+    assert.equal(await world.kept(), 1);
+    assert.deepEqual(await world.refused.list(), []);
   });
 
   test(`${name}: out of reach, no comment is listed and every write is rejected as unreachable`, async () => {

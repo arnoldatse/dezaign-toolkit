@@ -6,7 +6,19 @@ import { commentRepositoryContract, DRAFT } from './helpers/comment-repository-c
 import { FakeCommentRepository } from './helpers/front-fakes.mts';
 
 const commentsOf = (server: 'up' | 'refusing' | 'down' | 'unreadable') => Object.assign(new FakeCommentRepository(), { server });
-commentRepositoryContract('the fake comments', async () => ({ repository: commentsOf('up'), refused: commentsOf('refusing'), unreachable: commentsOf('down'), unreadable: commentsOf('unreadable') }));
+commentRepositoryContract('the fake comments', async () => {
+  // the refusing one holds a comment already: a refused write keeps nothing
+  const refused = commentsOf('up');
+  await refused.add(DRAFT);
+  refused.server = 'refusing';
+  const kept = async () => {
+    refused.server = 'up';
+    const comments = await refused.list();
+    refused.server = 'refusing';
+    return comments.length;
+  };
+  return { repository: commentsOf('up'), refused, unreachable: commentsOf('down'), unreadable: commentsOf('unreadable'), kept };
+});
 
 test('each use case does its one operation and gives what the repository gives', async () => {
   const comments = new FakeCommentRepository();

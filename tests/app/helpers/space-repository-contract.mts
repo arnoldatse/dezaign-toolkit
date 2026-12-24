@@ -52,6 +52,8 @@ export function spaceRepositoryContract(name: string, setup: () => Promise<Space
   test(`${name}: an empty space is removed, and only one that is there`, async () => {
     const { repository, spaces } = await setup();
     await repository.create('client', 'Client');
+    await repository.rename('client', 'client');
+    await repository.rename('absent', 'absent');
     await repository.remove('client');
     assert.deepEqual(await spaces(), []);
     await assert.rejects(repository.remove('client'), refused);
@@ -65,6 +67,14 @@ export function spaceRepositoryContract(name: string, setup: () => Promise<Space
     await assert.rejects(repository.remove('client'), refused);
     await assert.rejects(repository.moveEntry({ kind: 'pages', id: 'absent', from: '', to: 'client' }), refused);
     await assert.rejects(repository.moveEntry({ kind: 'pages', id: page, from: 'client', to: 'absent' }), refused);
+  });
+
+  test(`${name}: a page moved to its own space says nothing of its texts and stays there`, async () => {
+    const { repository, page } = await setup();
+    const same = await repository.moveEntry({ kind: 'pages', id: page, from: '', to: '' });
+    assert.deepEqual({ texts: same.texts, kept: same.kept }, { texts: undefined, kept: undefined });
+    await repository.create('client', 'Client');
+    await repository.moveEntry({ kind: 'pages', id: page, from: '', to: 'client' });
   });
 
   test(`${name}: out of reach, every write is rejected as unreachable`, async () => {

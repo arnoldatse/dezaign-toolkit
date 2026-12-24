@@ -25,7 +25,7 @@ export interface SpaceRepository {
   create(id: string, title: string): Promise<void>;
   /** Refused when the space is not there. */
   setTitle(id: string, title: string): Promise<void>;
-  /** Moves a space, with the spaces inside it: its new id is its new path; refused when the space is not there, or the path is taken or inside itself. */
+  /** Moves a space, with the spaces inside it: its new id is its new path; refused when the space is not there, or the path is taken or inside itself. A space renamed to its own id changes nothing and is accepted. */
   rename(id: string, to: string): Promise<void>;
   /** Removes an empty space: no space, page, component nor file (its spec) in it; refused otherwise, or when it is not there. */
   remove(id: string): Promise<void>;

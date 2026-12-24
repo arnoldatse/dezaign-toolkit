@@ -2,6 +2,8 @@
   "include": [
     "dist/toolkit/lib/core/*.js",
     "dist/toolkit/lib/app/**/*.js",
+    "dist/toolkit/lib/details/http/*.js",
+    "dist/toolkit/lib/details/storage/*.js",
     "dist/toolkit/lib/dom.js",
     "dist/toolkit/tools/core/tree.mjs",
     "dist/toolkit/tools/core/css.mjs",

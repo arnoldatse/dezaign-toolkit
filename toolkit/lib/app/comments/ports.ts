@@ -15,6 +15,7 @@ export interface CommentRepository {
   list(): Promise<ReviewComment[]>;
   /** Gives the new comment, open. This and the three below reject with RefusedError or UnreachableError; those three refuse an unknown id. */
   add(draft: CommentDraft): Promise<ReviewComment>;
+  /** Refused too when the comment is not open. */
   editText(id: string, text: string): Promise<ReviewComment>;
   /** Writes the change in the history of the comment, with the note. */
   setStatus(id: string, status: CommentStatus, note: string): Promise<ReviewComment>;

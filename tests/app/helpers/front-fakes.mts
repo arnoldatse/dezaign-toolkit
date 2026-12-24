@@ -166,6 +166,8 @@ export class FakeFolderRepository implements FolderRepository {
   // by "area|space"
   readonly #folders = new Map<string, Set<string>>();
   readonly #items = new Map<string, Set<string>>();
+  // the folder of a page or a component, whose id does not hold it: by "area|space|id"
+  readonly #placed = new Map<string, string>();
 
   addItem(area: string, space: string, id: string) {
     this.#of(this.#items, area, space).add(id);
@@ -195,11 +197,16 @@ export class FakeFolderRepository implements FolderRepository {
   async rename(area: string, space: string, path: string, to: string) {
     this.writes.push(['rename', area, space, path, to]);
     answer(this.server);
+    if (to === path) return;
     const folders = this.#of(this.#folders, area, space);
     if (inside(to, path) && to !== path) refuse(`A folder cannot go into itself: ${path}`);
     if (!folders.has(path)) refuse(`No folder: ${path}`);
     if (folders.has(to)) refuse(`The folder exists: ${to}`);
-    for (const set of [folders, this.#of(this.#items, area, space)]) {
+    const entry = area === 'pages' || area === 'components';
+    if (entry) {
+      for (const [key, folder] of this.#placed) if (key.startsWith(`${area}|${space}|`)) this.#placed.set(key, movedPath(folder, path, to));
+    }
+    for (const set of entry ? [folders] : [folders, this.#of(this.#items, area, space)]) {
       const next = [...set].map((id) => movedPath(id, path, to));
       set.clear();
       for (const id of next) set.add(id);
@@ -211,8 +218,10 @@ export class FakeFolderRepository implements FolderRepository {
     this.writes.push(['remove', area, space, path]);
     answer(this.server);
     const folders = this.#of(this.#folders, area, space);
-    if (!folders.has(path)) refuse(`No folder: ${path}`);
-    if ([...this.#of(this.#items, area, space)].some((id) => id.startsWith(`${path}/`))) refuse(`The folder is not empty: ${path}`);
+    if (!folders.has(path) && area !== 'pages' && area !== 'components') refuse(`No folder: ${path}`);
+    const entry = area === 'pages' || area === 'components';
+    const holds = (id: string) => (entry ? inside(this.#placed.get(`${area}|${space}|${id}`) ?? '', path) : id.startsWith(`${path}/`));
+    if ([...this.#of(this.#items, area, space)].some(holds)) refuse(`The folder is not empty: ${path}`);
     for (const folder of [...folders]) if (folder === path || folder.startsWith(`${path}/`)) folders.delete(folder);
   }
 
@@ -220,11 +229,17 @@ export class FakeFolderRepository implements FolderRepository {
     this.writes.push(['move', area, space, id, to]);
     answer(this.server);
     const items = this.#of(this.#items, area, space);
-    if (!items.has(id)) refuse(`No item: ${id}`);
     const name = id.split('/').pop() as string;
-    const moved = to ? `${to}/${name}` : name;
+    // a page or a component keeps its id
+    const entry = area === 'pages' || area === 'components';
+    const moved = entry ? id : to ? `${to}/${name}` : name;
+    if (!items.has(id)) {
+      if (!entry && moved === id) return id;
+      refuse(`No item: ${id}`);
+    }
     items.delete(id);
     items.add(moved);
+    if (entry) this.#placed.set(`${area}|${space}|${id}`, to);
     if (to) for (const folder of withParents(to)) this.#of(this.#folders, area, space).add(folder);
     return moved;
   }
@@ -259,6 +274,7 @@ export class FakeSpaceRepository implements SpaceRepository {
   async rename(id: string, to: string) {
     this.writes.push(['rename', id, to]);
     answer(this.server);
+    if (to === id) return;
     if (inside(to, id) && to !== id) refuse(`A space cannot go into itself: ${id}`);
     this.#known(id);
     if (this.spaces.has(to)) refuse(`The space exists: ${to}`);
@@ -290,6 +306,7 @@ export class FakeSpaceRepository implements SpaceRepository {
     this.writes.push(['moveEntry', move]);
     answer(this.server);
     if (this.entries.get(`${move.kind}/${move.id}`) !== move.from) refuse(`No entry: ${move.id}`);
+    if (move.from === move.to) return {};
     if (move.to) this.#known(move.to);
     this.entries.set(`${move.kind}/${move.id}`, move.to);
     return this.moved;
@@ -321,6 +338,7 @@ export class FakeCommentRepository implements CommentRepository {
   async editText(id: string, text: string) {
     answer(this.server);
     const comment = this.#known(id);
+    if (comment.status !== 'open') refuse(`Not open: ${id}`);
     comment.body = text;
     return structuredClone(comment);
   }

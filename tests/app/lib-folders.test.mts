@@ -5,15 +5,33 @@ import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemU
 import { FoldersViewModel } from '../../dist/toolkit/lib/app/folders/view-model.js';
 import type { FoldersContext } from '../../dist/toolkit/lib/app/folders/view-model.js';
 import type { FolderQuestions } from '../../dist/toolkit/lib/app/folders/ports.js';
-import { folderRepositoryContract } from './helpers/folder-repository-contract.mts';
+import { entryFolderRepositoryContract, folderRepositoryContract } from './helpers/folder-repository-contract.mts';
 import { FakeFolderRepository, FakeNotifier, FakePreferences } from './helpers/front-fakes.mts';
 
 folderRepositoryContract('the fake folders', async () => {
   const foldersOf = (server: 'up' | 'refusing' | 'down' | 'unreadable') => Object.assign(new FakeFolderRepository(), { server });
   const repository = foldersOf('up');
   repository.addItem('wireframes', '', 'login');
-  return { repository, refused: foldersOf('refusing'), unreachable: foldersOf('down'), unreadable: foldersOf('unreadable'), area: 'wireframes', item: 'login' };
+  // the refusing one holds a folder already: a refused write keeps nothing
+  const refused = foldersOf('up');
+  await refused.create('wireframes', '', 'a');
+  refused.server = 'refusing';
+  const kept = async () => {
+    refused.server = 'up';
+    const folders = await refused.list('wireframes', '');
+    refused.server = 'refusing';
+    return folders;
+  };
+  return { repository, refused, unreachable: foldersOf('down'), unreadable: foldersOf('unreadable'), area: 'wireframes', item: 'login', kept };
 });
+
+for (const [area, item] of [['pages', 'home'], ['components', 'button']] as const) {
+  entryFolderRepositoryContract(`the fake folders of the ${area}`, async () => {
+    const repository = new FakeFolderRepository();
+    repository.addItem(area, '', item);
+    return { repository, area, item };
+  });
+}
 
 test('the list of folders is the repository\'s', async () => {
   const repository = new FakeFolderRepository();

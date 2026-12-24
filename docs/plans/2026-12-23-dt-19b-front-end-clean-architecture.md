@@ -51,6 +51,13 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 **Paused worktree** `.claude/worktrees/agent-a28dd9fc55480dd0c` (DT-121): do not delete it, do not merge it.
 
+## 1.1b Where this stands (2026-12-23, stopped at Arnold's request)
+
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47).
+- DT-19b-1, branch `refactor/DT-19b-1-foundation` (pushed, no pull request): units P2-C, P2-A and P2-D1 committed, every guardian CLEAN. No screen is wired to the new code yet.
+- To do next: unit **P2-D2** (DOM, section 2.5, browser tests before round 1), then the close of DT-19b-1 (squash, end-of-side review, pull request into `release/0.2.0`), then DT-19b-2 to DT-19b-6.
+- To refresh then: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-128) and of the conventions skill.
+
 ## 1.2 Decisions
 
 | # | Decision | Reason, and what was set aside |
@@ -142,6 +149,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | Core | 2026-12-23 | 2026-12-23 | 13.3 | 298686 | le même agent |
 | Dev | Front-end | App | 2026-12-23 | 2026-12-23 | 16.6 | 292926 | un agent |
 | Correction | Front-end | App | 2026-12-23 | 2026-12-23 | 19.2 | 381104 | le même agent, 2 passes ; 3 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-23 | 2026-12-23 | 12.7 | 319596 | HTTP et stockage, un agent |
+| Correction | Front-end | Details | 2026-12-23 | 2026-12-23 | 11.2 | 361498 | le même agent ; 3 tours de gardiens |
 
 ```
 

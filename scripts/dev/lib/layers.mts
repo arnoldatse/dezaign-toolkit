@@ -11,6 +11,9 @@
 //   lib/core       imports lib/core, by relative paths only; uses no document, window, globalThis, self nor fetch(
 //   lib/app        imports lib/app, lib/core; uses no document, window, globalThis, self, localStorage, sessionStorage nor fetch(
 //   lib/details    imports lib/details, lib/app, lib/core, and files in no layer of toolkit/
+// lib/core and lib/app import nothing of toolkit/tools/; in lib/details only lib/details/http/ does, for the types only of
+// tools/app and tools/core (the contract of the local API; never tools/details).
+// lib/app and lib/details import by relative paths, never from the server's root (`/lib/…`): Node loads them for the tests.
 // And in every core and app: no `node:` module, no package, no import whose specifier is computed, and no read of the clock or
 // of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
 // And in tools/app and lib/app, a feature (a folder <side>/app/<feature>/) imports no other feature: only its own folder,
@@ -41,6 +44,11 @@ const ALLOWED: Record<Layer, readonly Layer[]> = {
   'lib/app': ['lib/app', 'lib/core'],
   'lib/details': ['lib/details', 'lib/app', 'lib/core'],
 };
+/** The one folder that reads the types of the server's contract, and the layers it reads them from. */
+const CONTRACT_FOLDER = 'toolkit/lib/details/http/';
+const CONTRACT_LAYERS = new Set<Layer>(['tools/app', 'tools/core']);
+/** The layers whose files import by relative paths. */
+const RELATIVE_ONLY = new Set<Layer>(['lib/app', 'lib/details']);
 /** The one folder that imports the typescript package. */
 const TYPESCRIPT_FOLDER = 'toolkit/tools/details/typescript/';
 const TYPESCRIPT = /^typescript(\/|$)/;
@@ -270,7 +278,8 @@ export function layerProblems(path: string, source: string): string[] {
       const target = resolveRelative(path, specifier);
       const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target, path, typeOnly);
       if (problem) report(`imports ${specifier}: ${problem}`);
-    } else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
+    } else if (specifier.startsWith('/') && RELATIVE_ONLY.has(layer)) report(`imports "${specifier}": ${layer} imports by relative paths, never from the server's root`);
+    else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
     else if (specifier.startsWith('node:')) {
       if (pure) report(`imports ${specifier}: no node: module in core or app (${layer})`);
     } else if (pure) report(`imports "${specifier}": no package in core or app (${layer})`);
@@ -297,10 +306,17 @@ const appFeatureOf = (path: string) => /^toolkit\/(?:tools|lib)\/app\/([^/]+)\//
 // why a relative import of `target` from the file `path` in `layer` is not allowed (null when it is)
 function relativeProblem(layer: Layer, target: string, path: string, typeOnly: boolean) {
   const targetLayer = layerOf(target);
+  if (layer === 'lib/details' && target.startsWith('toolkit/tools/')) return contractProblem(targetLayer, path, typeOnly);
   if (targetLayer === layer && layer.endsWith('/app')) return typeOnly ? null : featureProblem(appFeatureOf(path), appFeatureOf(target));
   if (targetLayer) return ALLOWED[layer].includes(targetLayer) ? null : `${layer} imports only ${ALLOWED[layer].join(', ')} (this is ${targetLayer})`;
   if (!target.startsWith('toolkit/')) return `${layer} imports files of toolkit/ only`;
   return MAY_IMPORT_UNLAYERED.has(layer) ? null : `${layer} imports layers only (this is in no layer)`;
+}
+
+// why a lib/details file may not import this file of toolkit/tools/ (null when it may)
+function contractProblem(targetLayer: Layer | null, path: string, typeOnly: boolean) {
+  if (path.startsWith(CONTRACT_FOLDER) && typeOnly && targetLayer && CONTRACT_LAYERS.has(targetLayer)) return null;
+  return `lib/details imports no file of toolkit/tools/: only ${CONTRACT_FOLDER} does, for the types of tools/app and tools/core (this is ${targetLayer ?? 'in no layer'})`;
 }
 
 // why a file of the app feature `from` may not import the app feature `to` (null when it may; null stands for the top of app/,

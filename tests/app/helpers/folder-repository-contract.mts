@@ -12,6 +12,8 @@ export interface FolderWorld {
   unreadable: FolderRepository;
   area: string;
   item: string;
+  /** the folders held behind `refused`, read without the refusal */
+  kept(): Promise<string[]>;
 }
 
 export function folderRepositoryContract(name: string, setup: () => Promise<FolderWorld>): void {
@@ -57,13 +59,22 @@ export function folderRepositoryContract(name: string, setup: () => Promise<Fold
     await repository.remove(area, '', 'mobile');
     assert.deepEqual(await listed(world), []);
     await assert.rejects(repository.remove(area, '', 'mobile'), refused);
-    await assert.rejects(repository.moveItem(area, '', 'absent', ''), refused);
+    await assert.rejects(repository.moveItem(area, '', 'absent', 'mobile'), refused);
   });
 
-  test(`${name}: a refusal lists no folder`, async () => {
+  test(`${name}: a folder renamed to itself and an absent item asked where its id says change nothing`, async () => {
     const world = await setup();
-    assert.deepEqual(await world.refused.list(world.area, ''), []);
+    const { repository, area } = world;
+    await repository.rename(area, '', 'absent', 'absent');
+    assert.equal(await repository.moveItem(area, '', 'absent', ''), 'absent');
+    assert.deepEqual(await listed(world), []);
+  });
+
+  test(`${name}: a refusal lists no folder, even when there is one`, async () => {
+    const world = await setup();
     await assert.rejects(world.refused.create(world.area, '', 'a'), refused);
+    assert.deepEqual(await world.kept(), ['a']);
+    assert.deepEqual(await world.refused.list(world.area, ''), []);
   });
 
   test(`${name}: out of reach, no folder is listed and every write is rejected as unreachable`, async () => {
@@ -82,5 +93,49 @@ export function folderRepositoryContract(name: string, setup: () => Promise<Fold
     await assert.rejects(repository.rename(area, '', 'a', 'b'), unreadable);
     await assert.rejects(repository.remove(area, '', 'a'), unreadable);
     await assert.rejects(repository.moveItem(area, '', item, 'a'), unreadable);
+  });
+}
+
+export interface EntryFolderWorld {
+  /** of a design with no folder and one shared entry of the part */
+  repository: FolderRepository;
+  area: 'pages' | 'components';
+  item: string;
+}
+
+/** What is proper to the folders of the pages and the components, whose ids do not hold their folder. */
+export function entryFolderRepositoryContract(name: string, setup: () => Promise<EntryFolderWorld>): void {
+  const listed = async ({ repository, area }: EntryFolderWorld) => [...await repository.list(area, '')].sort();
+
+  test(`${name}: an absent folder is removed without a refusal`, async () => {
+    const world = await setup();
+    await world.repository.remove(world.area, '', 'absent');
+    assert.deepEqual(await listed(world), []);
+  });
+
+  test(`${name}: a moved entry keeps its id and makes the folder, which is removed only once it is empty`, async () => {
+    const world = await setup();
+    const { repository, area, item } = world;
+    assert.equal(await repository.moveItem(area, '', item, 'mobile'), item);
+    assert.deepEqual(await listed(world), ['mobile']);
+    await assert.rejects(repository.remove(area, '', 'mobile'), refused);
+    assert.equal(await repository.moveItem(area, '', item, ''), item);
+    await repository.remove(area, '', 'mobile');
+    assert.deepEqual(await listed(world), []);
+  });
+
+  test(`${name}: an entry that is not there is refused, even asked to the root`, async () => {
+    const { repository, area } = await setup();
+    await assert.rejects(repository.moveItem(area, '', 'absent', ''), refused);
+    await assert.rejects(repository.moveItem(area, '', 'absent', 'mobile'), refused);
+  });
+
+  test(`${name}: an entry follows its renamed folder`, async () => {
+    const world = await setup();
+    const { repository, area, item } = world;
+    await repository.moveItem(area, '', item, 'mobile');
+    await repository.rename(area, '', 'mobile', 'phone');
+    assert.deepEqual(await listed(world), ['phone']);
+    await assert.rejects(repository.remove(area, '', 'phone'), refused);
   });
 }

@@ -1012,3 +1012,27 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/`.
 - **Check**: review.
 - **Source**: the test guardian's round 1 on DT-19b-1 unit front-end app (2026-12-23).
+
+### CR-126 — Moved code that calls `fetch` keeps the same result on each failure
+
+- **Rule**: code that calls `fetch` keeps, when moved, the same result on a refusal, on a rejection and on a body that cannot be read, and each of the three is tested with the exact request.
+- **Risk**: one client replaces many calls, so a message appears or disappears, or an empty list takes the place of an error.
+- **Scope**: `toolkit/lib/details/`.
+- **Check**: review against section 2.4 of the plan DT-19b; `tests/details/lib-http-client.test.mts`.
+- **Source**: the plan DT-19b, section 2.11 (unit P2-D1).
+
+### CR-127 — A native browser function given to a class is wrapped in an arrow function
+
+- **Rule**: a native function of the browser (`fetch`, `setTimeout`…) is given to a class as an arrow function around it, never itself.
+- **Risk**: called as a method it throws `Illegal invocation`, which a read with a fallback turns into an empty list; Node does not show it.
+- **Scope**: the compositions of `toolkit/lib/details/`.
+- **Check**: review.
+- **Source**: the plan DT-19b, section 2.11 (unit P2-D1).
+
+### CR-128 — A request body of the front-end is checked against the contract input type
+
+- **Rule**: the body of each request `toolkit/lib/details/http/` writes is checked at compile time against the input type of the contract (table "The contract types" of `docs/ARCHITECTURE.md`).
+- **Risk**: a field renamed on the server side still compiles on the front-end, and only an end-to-end test sees it.
+- **Scope**: `toolkit/lib/details/http/`, except `http-client.ts`, which does not know the contract.
+- **Check**: review.
+- **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details (2026-12-23).
