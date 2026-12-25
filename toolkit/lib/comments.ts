@@ -11,6 +11,7 @@ import { tt } from '/lib/toolkit-i18n.js';
 import { badge, button, closeModeButton, confirmDialog, esc, formatDate, icon, segmented, toast, TONE } from '/lib/ui.js';
 import { closePanel, isTool, openPanel, panelOf, ui } from '/lib/ui-host.js';
 import { anchorOf, elementOf } from '/lib/anchor.js';
+import { numberOf, whereOf } from '/lib/core/review-comment.js';
 import type { Comment, CommentInput } from '../tools/core/comments.mjs';
 import type { EditCommentInput, SetStatusInput } from '../tools/app/comments/use-cases.mjs';
 
@@ -53,7 +54,6 @@ new ResizeObserver(() => active && drawPins()).observe(document.body);
 const visible = (element: Element | null) => element && element.getClientRects().length > 0 && !element.closest('[hidden]');
 const here = () => comments.filter((comment) => comment.page === page && (comment.state || 'default') === state);
 const onThisPage = () => comments.filter((comment) => comment.page === page);
-const number = (comment: Comment) => comment.id.slice(2).replace(/^0+/, '');
 const label = (status: string) => tt(`comment.status.${status}`);
 
 // -- pins: next to the element's start, vertically centred; a comment whose element is hidden in this state is listed at the right
@@ -65,7 +65,7 @@ function drawPins() {
     const pin = document.createElement('button');
     pin.type = 'button';
     pin.className = `tk-comment-pin tk-comment-pin--${esc(comment.status)}`;
-    pin.innerHTML = `<span aria-hidden="true">${esc(number(comment))}</span><span class="tk-visually-hidden">${esc(tt(`comment.pin.${comment.status}`, { n: number(comment) }))}</span>`;
+    pin.innerHTML = `<span aria-hidden="true">${esc(numberOf(comment))}</span><span class="tk-visually-hidden">${esc(tt(`comment.pin.${comment.status}`, { n: numberOf(comment) }))}</span>`;
     pin.title = `${comment.id}: ${comment.body}`;
     pin.dataset.id = comment.id;
     if (visible(element)) {
@@ -164,7 +164,7 @@ export function showPageComments() {
         { value: 'all', label: tt('comments.filter.all') },
       ] })}</div>` : ''}
       ${shown.length ? `<ul class="tk-comment-mode__list">${shown.map((comment) => `<li><a class="tk-comment-mode__link" href="#" data-open="${esc(comment.id)}">
-        <span class="tk-comment-pin tk-comment-pin--${esc(comment.status)}" aria-hidden="true">${esc(number(comment))}</span>
+        <span class="tk-comment-pin tk-comment-pin--${esc(comment.status)}" aria-hidden="true">${esc(numberOf(comment))}</span>
         <span class="tk-comment-mode__summary"><span class="tk-comment-mode__body">${esc(comment.body)}</span>
           <span class="tk-comment-mode__where tk-mono">${esc(comment.anchor.marker ? `[${comment.anchor.marker}]` : comment.anchor.component || comment.anchor.tag)}</span>
           <span class="tk-comment-mode__meta tk-text-muted">${esc(comment.state)} · ${esc(comment.lang)} · ${esc(formatDate(comment.createdOn))}</span></span>
@@ -219,10 +219,10 @@ function openThread(id: string, scroll = false) {
         ? `<label class="tk-comment-mode__edit"><span class="tk-field__label">${esc(tt('comment.text'))}</span><textarea class="tk-input tk-comment-mode__textarea" rows="3" data-body>${esc(comment.body)}</textarea></label>`
         : `<p class="tk-comment-mode__quote">${esc(comment.body)}</p>`}
       <dl class="tk-comment-mode__anchor">
-        <dt>${esc(tt('comment.element'))}</dt><dd class="tk-mono" title="${esc(comment.anchor.selector)}">${esc([comment.anchor.marker && `[${comment.anchor.marker}]`, comment.anchor.component, comment.anchor.tag].filter(Boolean).join(' · '))}</dd>
+        <dt>${esc(tt('comment.element'))}</dt><dd class="tk-mono" title="${esc(comment.anchor.selector)}">${esc(whereOf(comment.anchor))}</dd>
         ${comment.anchor.text ? `<dt>${esc(tt('comment.text-shown'))}</dt><dd>“${esc(comment.anchor.text.slice(0, 80))}”</dd>` : ''}
         <dt>${esc(tt('comment.where'))}</dt><dd>${esc(comment.state)} · ${esc(comment.lang)}</dd>
-        ${comment.origin ? `<dt>${esc(tt('comment.origin'))}</dt><dd class="tk-mono" title="${esc(comment.origin.selector)}">${esc([comment.origin.marker && `[${comment.origin.marker}]`, comment.origin.component, comment.origin.tag].filter(Boolean).join(' · '))}${comment.origin.text ? ` “${esc(comment.origin.text.slice(0, 40))}”` : ''}</dd>` : ''}
+        ${comment.origin ? `<dt>${esc(tt('comment.origin'))}</dt><dd class="tk-mono" title="${esc(comment.origin.selector)}">${esc(whereOf(comment.origin))}${comment.origin.text ? ` “${esc(comment.origin.text.slice(0, 40))}”` : ''}</dd>` : ''}
       </dl>
       <h3 class="tk-eyebrow">${esc(tt('comment.history'))}</h3>
       <ol class="tk-comment-mode__history">${history}</ol>

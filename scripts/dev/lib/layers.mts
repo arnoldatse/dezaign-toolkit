@@ -9,12 +9,15 @@
 //   tools/app      imports tools/app, tools/core, lib/core
 //   tools/details  imports tools/details, tools/app, tools/core, lib/core, and files in no layer of toolkit/
 //   lib/core       imports lib/core, by relative paths only; uses no document, window, globalThis, self nor fetch(
-//   lib/app        imports lib/app, lib/core
+//   lib/app        imports lib/app, lib/core; uses no document, window, globalThis, self, localStorage, sessionStorage nor fetch(
 //   lib/details    imports lib/details, lib/app, lib/core, and files in no layer of toolkit/
+// lib/core and lib/app import nothing of toolkit/tools/; in lib/details only lib/details/http/ does, for the types only of
+// tools/app and tools/core (the contract of the local API; never tools/details).
+// lib/app and lib/details import by relative paths, never from the server's root (`/lib/…`): Node loads them for the tests.
 // And in every core and app: no `node:` module, no package, no import whose specifier is computed, and no read of the clock or
 // of randomness (`new Date()` without argument, `Date.now(`, `Math.random(`).
-// And in tools/app, a feature (a folder toolkit/tools/app/<feature>/) imports no other feature: only its own folder, app/shared/
-// and the files at the top of app/ (ports.mts); app/shared/ imports no feature (CR-13; a use case of another feature is injected).
+// And in tools/app and lib/app, a feature (a folder <side>/app/<feature>/) imports no other feature: only its own folder,
+// app/shared/ and the files at the top of app/; app/shared/ imports no feature (CR-13; a use case of another feature is injected).
 // The `typescript` package (which drives a program of its own, the written exception to CR-25) is imported by
 // toolkit/tools/details/typescript/ only, in any file the check reads, in a layer or not.
 // A type-only import (`import type`, `export type … from`, `import('…').Name` in a type) is erased by the compiler: it may
@@ -41,6 +44,11 @@ const ALLOWED: Record<Layer, readonly Layer[]> = {
   'lib/app': ['lib/app', 'lib/core'],
   'lib/details': ['lib/details', 'lib/app', 'lib/core'],
 };
+/** The one folder that reads the types of the server's contract, and the layers it reads them from. */
+const CONTRACT_FOLDER = 'toolkit/lib/details/http/';
+const CONTRACT_LAYERS = new Set<Layer>(['tools/app', 'tools/core']);
+/** The layers whose files import by relative paths. */
+const RELATIVE_ONLY = new Set<Layer>(['lib/app', 'lib/details']);
 /** The one folder that imports the typescript package. */
 const TYPESCRIPT_FOLDER = 'toolkit/tools/details/typescript/';
 const TYPESCRIPT = /^typescript(\/|$)/;
@@ -51,6 +59,8 @@ const CLOCK = /(?<![.\w$])(new\s+Date(?:\s*\(\s*\)|(?![\w$])(?!\s*[(.]))|Date\s*
 const CLOCK_NAMES = { n: 'new Date()', D: 'Date.now(', M: 'Math.random(' };
 /** The browser globals that lib/core never touches (it also runs in Node). */
 const BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self)\b|(?<![.\w$])fetch\s*\(/g;
+/** What lib/app never touches: it is tested in Node, and reaches the browser through its ports. */
+const APP_BROWSER_ONLY = /(?<![.\w$])(document|window|globalThis|self|localStorage|sessionStorage)\b|(?<![.\w$])fetch\s*\(/g;
 
 /** Whether a file is code the layer rules read: JavaScript or TypeScript, not a declaration file. */
 export const isLayerSource = (path: string): boolean => /\.m?[jt]s$/.test(path) && !DECLARATION.test(path);
@@ -268,7 +278,8 @@ export function layerProblems(path: string, source: string): string[] {
       const target = resolveRelative(path, specifier);
       const problem = target === null ? 'leaves the repository' : relativeProblem(layer, target, path, typeOnly);
       if (problem) report(`imports ${specifier}: ${problem}`);
-    } else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
+    } else if (specifier.startsWith('/') && RELATIVE_ONLY.has(layer)) report(`imports "${specifier}": ${layer} imports by relative paths, never from the server's root`);
+    else if (layer === 'lib/core') report(`imports "${specifier}": lib/core imports relative files of lib/core only`);
     else if (specifier.startsWith('node:')) {
       if (pure) report(`imports ${specifier}: no node: module in core or app (${layer})`);
     } else if (pure) report(`imports "${specifier}": no package in core or app (${layer})`);
@@ -282,19 +293,30 @@ export function layerProblems(path: string, source: string): string[] {
     const { blank } = scan(source);
     for (const match of blank.matchAll(BROWSER_ONLY)) report(`uses ${match[1] ?? 'fetch('}: lib/core runs in Node and in the browser, so it uses no document, window, globalThis, self nor fetch(`);
   }
+  if (layer === 'lib/app') {
+    const { blank } = scan(source);
+    for (const match of blank.matchAll(APP_BROWSER_ONLY)) report(`uses ${match[1] ?? 'fetch('}: lib/app reaches the browser through its ports, so it uses no document, window, globalThis, self, localStorage, sessionStorage nor fetch(`);
+  }
   return problems;
 }
 
-/** The feature folder of a file of tools/app (`comments`, `shared`), or null for a file at the top of app/ or outside it. */
-const appFeatureOf = (path: string) => /^toolkit\/tools\/app\/([^/]+)\//.exec(path)?.[1] ?? null;
+/** The feature folder of a file of an app layer (`comments`, `shared`), or null for a file at the top of app/ or outside it. */
+const appFeatureOf = (path: string) => /^toolkit\/(?:tools|lib)\/app\/([^/]+)\//.exec(path)?.[1] ?? null;
 
 // why a relative import of `target` from the file `path` in `layer` is not allowed (null when it is)
 function relativeProblem(layer: Layer, target: string, path: string, typeOnly: boolean) {
   const targetLayer = layerOf(target);
-  if (targetLayer === 'tools/app' && layer === 'tools/app') return typeOnly ? null : featureProblem(appFeatureOf(path), appFeatureOf(target));
+  if (layer === 'lib/details' && target.startsWith('toolkit/tools/')) return contractProblem(targetLayer, path, typeOnly);
+  if (targetLayer === layer && layer.endsWith('/app')) return typeOnly ? null : featureProblem(appFeatureOf(path), appFeatureOf(target));
   if (targetLayer) return ALLOWED[layer].includes(targetLayer) ? null : `${layer} imports only ${ALLOWED[layer].join(', ')} (this is ${targetLayer})`;
   if (!target.startsWith('toolkit/')) return `${layer} imports files of toolkit/ only`;
   return MAY_IMPORT_UNLAYERED.has(layer) ? null : `${layer} imports layers only (this is in no layer)`;
+}
+
+// why a lib/details file may not import this file of toolkit/tools/ (null when it may)
+function contractProblem(targetLayer: Layer | null, path: string, typeOnly: boolean) {
+  if (path.startsWith(CONTRACT_FOLDER) && typeOnly && targetLayer && CONTRACT_LAYERS.has(targetLayer)) return null;
+  return `lib/details imports no file of toolkit/tools/: only ${CONTRACT_FOLDER} does, for the types of tools/app and tools/core (this is ${targetLayer ?? 'in no layer'})`;
 }
 
 // why a file of the app feature `from` may not import the app feature `to` (null when it may; null stands for the top of app/,

@@ -11,9 +11,9 @@ export interface FoundElement {
 
 /** A page of the design opened in the browser, with its comments anchors to look at. */
 export interface AnchorPage {
-  /** the element the anchor of a comment finds on the page (`elementOf` of lib/anchor.ts), or null when it finds none */
+  /** the element the anchor of a comment finds on the page (`elementOf` of lib/details/dom/anchor.ts), or null when it finds none */
   elementAt: (anchor: Anchor) => Promise<FoundElement | null>;
-  /** the full anchor of the first element the CSS selector matches (`anchorOf` of lib/anchor.ts), or null when it matches none */
+  /** the full anchor of the first element the CSS selector matches (`anchorOf` of lib/details/dom/anchor.ts), or null when it matches none */
   anchorOf: (selector: string) => Promise<Anchor | null>;
   close: () => Promise<void>;
 }

@@ -7,8 +7,8 @@ dist/
 content/*/screenshots/*
 
 # The toolkit's own interface, designed with the toolkit (installed in design/): its source of truth is the repository
-# dezaign-toolkit-designing, so it is never committed here.
-design/
+# dezaign-toolkit-designing, so it is never committed here. The leading slash keeps folders of that name in the code.
+/design/
 
 # The development of the toolkit itself (never pushed, never in the npm package): the instructions for the coding agents
 # (AGENTS.md) and everything they use to develop it (skills, agents, model tiers, hooks) in .dev-agents/. .agents/ holds

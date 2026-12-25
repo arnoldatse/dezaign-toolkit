@@ -15,6 +15,7 @@ import { startShell } from '/lib/shell.js';
 import { COLORS, DEFS, STYLE, layers, markerPlace, normalize, numbered, renderLink, renderNode } from '/lib/diagram.js';
 import { startDocuments } from '/lib/documents-panel.js';
 import { askTitleAndFolder, cleanId, folderHeadHtml, folderOf, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
+import { followedId, freeId, joinFolder } from '/lib/core/folder-tree.js';
 import type { Color, Diagram, DiagramLink, DiagramNode, Position, RawDiagram, Shape } from '/lib/core/diagram.js';
 import type { DiagramId, DiagramRow, ListedShape, MoveDiagramInput } from '../tools/app/diagrams/use-cases.mjs';
 
@@ -122,9 +123,8 @@ async function create(inFolder?: string) {
   const asked = await askTitleAndFolder({ heading: tt('arch.new'), action: tt('wireframes.create'), folders, folder: inFolder ?? (diagram ? folderOf(diagram.id) : '') });
   if (!asked) return;
   const { title } = asked;
-  const base = `${asked.folder ? `${asked.folder}/` : ''}${asked.slug}`;
-  let id = base;
-  for (let n = 2; list.some((item) => item.id === id); n += 1) id = `${base}-${n}`;
+  const base = joinFolder(asked.folder, asked.slug);
+  const id = freeId(base, list.map((item) => item.id));
   const response = await fetch('/__diagrams', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ diagram: { id, title, width: 1280, height: 800, note: '', nodes: [], links: [] } } satisfies { diagram: RawDiagram }) });
   if (!response.ok) return toast(tt('arch.not-saved', { error: await response.text() }), { tone: 'danger' });
   list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
@@ -612,16 +612,15 @@ new ResizeObserver(([entry]) => {
 
 // The sidebar holds two lists: the diagrams, then the architecture documents (opened in the same main area)
 $('.tk-arch__side')!.innerHTML = '<div class="tk-arch__diagrams"></div><div class="tk-arch__documents"></div>';
-// The folders of the list: New folder, rename, delete, drag a diagram or a folder onto a folder (lib/folders.ts)
+// The folders of the list: New folder, rename, delete, drag a diagram or a folder onto a folder (lib/details/dom/folders.ts)
 startFolders($('.tk-arch__diagrams')!, {
   area: 'diagrams',
   onNew: (folder) => create(folder),
   beforeMove: async (id) => id === diagram?.id && dirty() && save(),
-  onChanged: async ({ from, to, folder }) => {
+  onChanged: async (change) => {
     list = await fetch('/__diagrams').then((answer): Promise<DiagramRow[]> => answer.json());
     folders = await listFolders('diagrams');
-    const openId = diagram?.id;
-    const followed = openId && from && (folder ? openId.startsWith(`${from}/`) : openId === from) ? (folder ? to + openId.slice(from.length) : to) : null;
+    const followed = followedId(diagram?.id, change);
     if (!followed) return renderSide();
     saved = JSON.stringify(diagram);
     await open(followed);

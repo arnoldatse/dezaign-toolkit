@@ -16,6 +16,7 @@ import { badge, button, confirmDialog, esc, icon, toast } from '/lib/ui.js';
 import { config, startShell } from '/lib/shell.js';
 import { DEFAULT_SIZE, SIZES, TYPES, normalize, numbered, renderElement, strokeToElement } from '/lib/wireframe.js';
 import { askTitleAndFolder, cleanId, folderHeadHtml, folderOf, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
+import { followedId, freeId, joinFolder } from '/lib/core/folder-tree.js';
 import type { ElementType, Point, RawWireframe, Wireframe, WireframeElement } from '/lib/core/wireframe.js';
 import type { MoveWireframeInput, WireframeId, WireframeRow } from '../tools/app/wireframes/use-cases.mjs';
 
@@ -113,9 +114,8 @@ async function create(inFolder?: string) {
   const asked = await askTitleAndFolder({ heading: tt('wireframes.new'), action: tt('wireframes.create'), folders, folder: inFolder ?? (wireframe ? folderOf(wireframe.id) : '') });
   if (!asked) return;
   const { title } = asked;
-  const base = `${asked.folder ? `${asked.folder}/` : ''}${asked.slug}`;
-  let id = base;
-  for (let n = 2; list.some((item) => item.id === id); n += 1) id = `${base}-${n}`;
+  const base = joinFolder(asked.folder, asked.slug);
+  const id = freeId(base, list.map((item) => item.id));
   const [width, height] = SIZES[config.platform === 'mobile' ? 'phone' : 'desktop'];
   const page = config.pages.find((item) => item.id === asked.slug)?.id ?? null;
   const response = await fetch('/__wireframes', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wireframe: { id, title, page, width, height, note: '', elements: [] } } satisfies { wireframe: RawWireframe }) });
@@ -163,16 +163,15 @@ function renderSide() {
   });
 }
 
-// The folders of the list: New folder, rename, delete, drag a wireframe or a folder onto a folder (lib/folders.ts)
+// The folders of the list: New folder, rename, delete, drag a wireframe or a folder onto a folder (lib/details/dom/folders.ts)
 startFolders($('.tk-wireframes__side')!, {
   area: 'wireframes',
   onNew: (folder) => create(folder),
   beforeMove: async (id) => id === wireframe?.id && dirty() && save(),
-  onChanged: async ({ from, to, folder }) => {
+  onChanged: async (change) => {
     list = await fetch('/__wireframes').then((answer): Promise<WireframeRow[]> => answer.json());
     folders = await listFolders('wireframes');
-    const openId = wireframe?.id;
-    const followed = openId && from && (folder ? openId.startsWith(`${from}/`) : openId === from) ? (folder ? to + openId.slice(from.length) : to) : null;
+    const followed = followedId(wireframe?.id, change);
     if (!followed) return renderSide();
     saved = JSON.stringify(wireframe);
     await open(followed);

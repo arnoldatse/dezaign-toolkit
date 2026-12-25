@@ -104,9 +104,9 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-13 — An app helper used by several features lives in `app/shared/`
 
-- **Rule**: a helper of `toolkit/tools/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in `toolkit/tools/app/shared/`, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mts`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
+- **Rule**: a helper of `toolkit/tools/app/` or `toolkit/lib/app/` that more than one feature uses (a path helper, the walk of a folder, the read of design.json, the JSON written with its line endings, the `.gitkeep` of a folder) lives in the `app/shared/` of its side, once; a feature folder imports only its own files, `app/shared/`, the files at the top of `app/` (`ports.mts`), the cores; never another feature's folder at runtime. A use case of another feature is injected by the constructor.
 - **Risk**: features that import each other become one block (a change in one breaks the other), and the copies of a helper drift (one keeps the CRLF of a file, another loses it).
-- **Scope**: `toolkit/tools/app/`.
+- **Scope**: `toolkit/tools/app/` and `toolkit/lib/app/`.
 - **Check**: `npm run check:dev` (`scripts/dev/check-layers.mts`: an app feature that imports another feature at runtime is reported; pinned in `tests/tooling/layers.test.mts`); review for the copies.
 - **Source**: the guardians' round 1 on DT-19a unit 2 (clean architecture To fix 1, conformity T3).
 
@@ -360,10 +360,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-45 — A public address kept by a façade has a test that aims at the façade
 
-- **Rule**: a `/lib/<name>.js` address that re-exports a module of `lib/core` has a test that loads the façade itself and compares its exports with the core's, and one that asks the server for both addresses.
+- **Rule**: a `/lib/<name>.js` address that re-exports a module of a layer (a façade) has a test that loads the façade itself and compares its exports with the module's, and one that asks the server for both addresses.
 - **Risk**: the screens import these addresses in a way no build checks, so a lost or partial façade leaves every test green.
-- **Scope**: the files of `toolkit/lib/` that re-export a module of `toolkit/lib/core/`.
-- **Check**: `tests/core/lib-facades.test.mts`, `tests/e2e/http-api.test.mts`; a new façade is added to both.
+- **Scope**: every façade of `toolkit/lib/`.
+- **Check**: `tests/core/lib-facades.test.mts` (those that load in Node), `tests/e2e/public-addresses.test.mts` (all, in the browser), `tests/e2e/http-api.test.mts` (the core ones); a new façade is added to them.
 - **Source**: the test guardian, 2026-12-22, DT-42a U1.
 
 ### CR-46 — A `Raw*` type never gives an unchecked value the type of the checked one
@@ -553,7 +553,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: a text that comes from a request, a file or an option is put into a string with `replace(pattern, () => …)`, never as a replacement string.
 - **Risk**: `$&`, `$'`, `$1` or `$$` in the text is expanded and corrupts what is written, possibly after its check.
 - **Scope**: `toolkit/`.
-- **Check**: review of every `.replace(` whose second argument is not a literal or a function. Two known exceptions have tickets: `withAgentNote` in `toolkit/tools/core/setup.mts` and the draggable row of `toolkit/lib/folders.ts`.
+- **Check**: review of every `.replace(` whose second argument is not a literal or a function. Two known exceptions have tickets: `withAgentNote` in `toolkit/tools/core/setup.mts` and the draggable row of `toolkit/lib/details/dom/folders.ts`.
 - **Source**: the plan of DT-30 (2026-12-22).
 
 ### CR-69 — CSS text is read, cut and edited only by the reader and the writer
@@ -983,10 +983,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-122 — The declaration of a public module of `toolkit/lib` imports no type from `toolkit/tools`
 
-- **Rule**: the generated declaration of `component`, `dom`, `runtime` or `interact` (the modules a design imports by their public address) imports no type from `toolkit/tools/`.
+- **Rule**: the generated declaration of `component`, `dom`, `runtime` or `interact` (the modules a design imports by their public address), and every declaration it re-exports or imports, imports no type from `toolkit/tools/`.
 - **Risk**: the `check` command of a design is given `toolkit/lib` only, so such a type becomes `any` there without any message.
 - **Scope**: these modules.
-- **Check**: `grep -l "\.\./tools/" dist/toolkit/lib/{component,dom,runtime,interact}.d.ts` finds nothing (after `npm run build`).
+- **Check**: `tests/tooling/public-declarations.test.mts` follows the built declarations.
 - **Source**: the reliability guardian's round 1 on DT-42f unit U1 (2026-12-23).
 
 ### CR-123 — An optional field of our types that may receive `undefined` says so
@@ -1004,3 +1004,59 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: the `tsconfig` files of the repository.
 - **Check**: `tests/tooling/build.test.mts`, "the strict options are on".
 - **Source**: the test guardian's round 1 on DT-145 (2026-12-23).
+
+### CR-125 — A test that says one thing is done before another proves it
+
+- **Rule**: a test that says an operation is done before another one makes the first end at least a turn later, or notes both in one journal.
+- **Risk**: a removed `await` or two swapped lines stay green.
+- **Scope**: `tests/`.
+- **Check**: review.
+- **Source**: the test guardian's round 1 on DT-19b-1 unit front-end app (2026-12-23).
+
+### CR-126 — Moved code that calls `fetch` keeps the same result on each failure
+
+- **Rule**: code that calls `fetch` keeps, when moved, the same result on a refusal, on a rejection and on a body that cannot be read, and each of the three is tested with the exact request.
+- **Risk**: one client replaces many calls, so a message appears or disappears, or an empty list takes the place of an error.
+- **Scope**: `toolkit/lib/details/`.
+- **Check**: review against section 2.4 of the plan DT-19b; `tests/details/lib-http-client.test.mts`.
+- **Source**: the plan DT-19b, section 2.11 (unit P2-D1).
+
+### CR-127 — A native browser function given to a class is wrapped in an arrow function
+
+- **Rule**: a native function of the browser (`fetch`, `setTimeout`…) is given to a class as an arrow function around it, never itself.
+- **Risk**: called as a method it throws `Illegal invocation`, which a read with a fallback turns into an empty list; Node does not show it.
+- **Scope**: the compositions of `toolkit/lib/details/`.
+- **Check**: review.
+- **Source**: the plan DT-19b, section 2.11 (unit P2-D1).
+
+### CR-128 — A request body of the front-end is checked against the contract input type
+
+- **Rule**: the body of each request `toolkit/lib/details/http/` writes is checked at compile time against the input type of the contract (table "The contract types" of `docs/ARCHITECTURE.md`).
+- **Risk**: a field renamed on the server side still compiles on the front-end, and only an end-to-end test sees it.
+- **Scope**: `toolkit/lib/details/http/`, except `http-client.ts`, which does not know the contract.
+- **Check**: review.
+- **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details (2026-12-23).
+
+### CR-129 — A module loaded on a page of a design never reaches the composition of the screens
+
+- **Rule**: a module loaded on a page of a design never reaches `lib/details/screens/design-session`, directly or through other modules.
+- **Risk**: more reads, and a redirection, on the pages of a design.
+- **Scope**: `runtime`, `interact`, the toolbar, the modes, the spec page.
+- **Check**: `tests/tooling/design-session-reach.test.mts`.
+- **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details DOM (2026-12-24).
+
+### CR-130 — A key of the browser's storage is written once
+
+- **Rule**: a key of `localStorage` or `sessionStorage` is written once, in `lib/details/storage/`; an exception is named in ADR-0001 and commented where it is.
+- **Risk**: a key renamed on one side only loses a setting without any error.
+- **Scope**: `toolkit/lib/details/`.
+- **Check**: `grep -rnE "'design\." toolkit/lib/details`.
+- **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details DOM (2026-12-24).
+
+### CR-131 — No source is hidden by a git ignore pattern
+
+- **Rule**: a `.gitignore` pattern meant for a root folder starts with `/`; no source under `bin/`, `toolkit/`, `types/`, `scripts/` or `tests/` is ignored without a named exception.
+- **Risk**: the working folder builds while a fresh clone does not, and `git clean -fdX` deletes the files.
+- **Scope**: `.gitignore`.
+- **Check**: `tests/tooling/ignored-sources.test.mts`.
+- **Source**: the test guardian's end-of-side review of DT-19b-1 (2026-12-24).

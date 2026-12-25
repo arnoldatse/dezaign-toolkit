@@ -51,6 +51,13 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 **Paused worktree** `.claude/worktrees/agent-a28dd9fc55480dd0c` (DT-121): do not delete it, do not merge it.
 
+## 1.1b Where this stands (2026-12-23, stopped at Arnold's request)
+
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47).
+- DT-19b-1, branch `refactor/DT-19b-1-foundation` (pushed, no pull request): units P2-C, P2-A and P2-D1 committed, every guardian CLEAN. 
+- Unit P2-D2 committed on 2026-12-24. To do next: the close of DT-19b-1 (squash, end-of-side review, pull request into `release/0.2.0`), then DT-19b-2 to DT-19b-6.
+- To refresh then: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-131) and of the conventions skill.
+
 ## 1.2 Decisions
 
 | # | Decision | Reason, and what was set aside |
@@ -133,6 +140,21 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Dev | Front-end | Details | 2026-12-23 19:14 | 2026-12-23 19:45 | 85.6 | 1319004 | somme de 5 agents en parallèle (outil commun et quatre groupes) |
 | Vérification | Front-end | Details | 2026-12-23 19:46 | 2026-12-23 20:29 | 23.3 | 3285017 | 3 tours, 12 passages de gardiens ; somme des durées |
 | Correction | Front-end | Details | 2026-12-23 19:50 | 2026-12-23 20:12 | 60.2 | 1397010 | somme de 5 agents ; les derniers correctifs de la session ne sont pas mesurés |
+### DT-19b-1
+
+| Étape | Côté | Couche | Début | Fin | Durée (min) | Tokens | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dev | Front-end | Core | 2026-12-23 | 2026-12-23 | 12.1 | 226964 | un agent |
+| Vérification | Front-end | Core | 2026-12-23 | 2026-12-23 | - | - | 2 tours, 7 passages ; mesures dans Tours des gardiens |
+| Correction | Front-end | Core | 2026-12-23 | 2026-12-23 | 13.3 | 298686 | le même agent |
+| Dev | Front-end | App | 2026-12-23 | 2026-12-23 | 16.6 | 292926 | un agent |
+| Correction | Front-end | App | 2026-12-23 | 2026-12-23 | 19.2 | 381104 | le même agent, 2 passes ; 3 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-23 | 2026-12-23 | 12.7 | 319596 | HTTP et stockage, un agent |
+| Correction | Front-end | Details | 2026-12-23 | 2026-12-23 | 11.2 | 361498 | le même agent ; 3 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-24 | 2026-12-24 | 24.9 | 302455 | DOM, un agent |
+| Correction | Front-end | Details | 2026-12-24 | 2026-12-24 | 34.6 | 355588 | DOM, chargement puis retours ; 2 tours de gardiens |
+| Vérification | Front-end | - | 2026-12-24 | 2026-12-24 | 24.2 | 320273 | revue de fin, gardien des tests (2 tours, suite complète incluse) |
+
 ```
 
 Étape: Plan, Dev, Vérification, Correction, Tests, Autre. Dates: `AAAA-MM-JJ HH:mm`.
@@ -294,7 +316,7 @@ This table replaces any general rule. "Fallback" is the empty value the code giv
 
 | Where | Catches | Message |
 |---|---|---|
-| Folders (create, rename, delete, drop) | everything thrown by the request | `folders.failed`. What `onChanged` or `onNew` throws is **not** caught (not awaited today, DT-132) |
+| Folders (create, rename, delete, drop) | everything thrown by the request | `folders.failed`. What `onChanged` or `onNew` throws at once is caught and said; what it rejects later is **not** (not awaited today, DT-132) |
 | Spaces of the shell | everything | `spaces.failed` |
 | Editor, Save and Undo | everything | `edit.not-saved`. A refused text is prefixed `key (lang): `, an unreachable one is not |
 | Editor, texts of an element | `RefusedError`: its text; `UnreachableError`: `edit.texts.no-server` | shown in the panel. An unreadable body stays silent |
@@ -323,16 +345,16 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 | File | Main exports |
 |---|---|
 | `slug.ts` | `slug(text): string`, may be empty. Replaces the copies of `folders`, `shell` and `themes`; those of the two canvases are unused and go. `askTitleAndFolder` keeps its `\|\| 'item'`. `markdown.slugOf` is **another rule** and stays |
-| `folder-tree.ts` | `folderOf`, `nameOf`, `cleanId`, `allFolders`, `isIgnoredDrop(to, folder)`, `followedId(openId, change)`, `freeId(base, taken)` |
+| `folder-tree.ts` | `folderOf`, `nameOf`, `cleanId`, `cleanFolder`, `joinFolder`, `allFolders`, `isIgnoredDrop(to, folder)`, `followedId(openId, change)`, `freeId(base, taken)` |
 | `design-parts.ts` | `PARTS`, `NAV`, `enabledParts(config)`, `shownParts(config, hidden)`, `homeRedirect(config, hidden, path): string \| null` |
 | `design-items.ts` | `DesignItem`, `SpecItem`, `itemsOf(config)`, `specsOf(spaces, titleOf)`, `pickDesignLanguage(config, asked)` |
-| `review-comment.ts` | `ReviewComment`, `Anchor`, `CommentStatus`, `numberOf`, `whereOf`, `openCount(comments, path)` |
+| `review-comment.ts` | `ReviewComment`, `Anchor`, `CommentStatus`, `numberOf`, `whereOf`, `isOpen`, `openCount(comments, path)` |
 | `token-levels.ts` | `ReadToken`, `ReadTokenGroup`, `mergeTokenLevels(levels: { space: string; groups: TokenGroup[] }[])` |
 
 **P2-A, `lib/app`, with its rules and its texts first**
 - **L1 before the code**: `toolkit/lib/app` in `tsconfig.pure.json` **and** in `PURE` of `scripts/dev/lib/build.mts:19`, with the two tests that pin these lists (`tests/tooling/build.test.mts:352`, `:467`). In `layers.mts`: CR-13 for `toolkit/lib/app/<feature>/` (`shared` is free), and no `document`, `window`, `localStorage`, `sessionStorage` nor `fetch(` in `lib/app`.
 - **Binding before the code**: the ADR-0001 amendment DT-19b and section 2 of `dezaign-toolkit-conventions` say, as differences from the front-end skill: D3 to D7, the file names `ports.ts` / `use-cases.ts` / `view-model.ts` (several use cases in one file), where composition happens, and the debt of D4. The skill is git-ignored: give the guardians its path.
-- `design/`: `DesignSource { readConfig(); readComments(); readSpaces(); readSheet(url) }`, `Navigation { replace(href) }`, `LoadDesignSessionUseCase`, `ReadTokensUseCase`.
+- `design/`: `DesignSource { readConfig(); readComments(); readSpaces(); readTokenSheet(space) }`, `Navigation { replace(href) }` (the adapter of `readTokenSheet` builds the address of the file with `dirOf`), `LoadDesignSessionUseCase`, `ReadTokensUseCase`.
 - `preferences/ports.ts`: `Preferences` and `TabMemory`, **one named method per key, all of them now**:
 
 | Storage | Keys |
@@ -367,6 +389,18 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 - **CR-122 made useful again**: a façade never contains `../tools/`, so the search on four files would always pass. New `tests/tooling/public-declarations.test.mts` follows every declaration re-exported or imported from `component`, `dom`, `runtime` and `interact`, and refuses one that reaches `tools/`; a fixture proves it fails.
 - CR-45 is widened to every façade, CR-122 to followed declarations.
 - `tests/coverage-scope.json`: `dist/toolkit/lib/dom.js` becomes `dist/toolkit/lib/details/dom/dom.js`.
+
+**Left by P2 to a later unit** (guardian round 1 on P2-D2; each is an exception of ADR-0001, amendment DT-19b, until then)
+
+| What | Unit |
+|---|---|
+| The spec page reads its tokens through `ReadTokensUseCase` | P3-D2 |
+| The themes screen reads them through `ReadTokensUseCase` | P6-D2b |
+| `details/dom/tokens.ts` goes through `ReadTokensUseCase` and `HttpDesignSource` and loses its loop, for Edit and Measure too: same `cache: 'no-store'`, order of reads and fallbacks (CR-126), `/lib/tokens.js` kept, never through `design-session`; measured with P4's load measure | P4-D2b |
+| `ui-root.ts` and `toolkit-i18n.ts` take their `localStorage` keys from the storage adapter, if the load measure allows the module | P4-D2a |
+| `shell.ts` and `folders.ts` receive what they take from `design-session` instead of importing it | P7 |
+| The `Today` port gets its adapter and a fake with its first caller (the canvases) | P5 |
+| Measure the duration of `check` before and after the refactor (section 2.10; not taken after P2) | P7 |
 
 ## 2.6 P3: board, frame, preferences, spec
 
@@ -459,6 +493,19 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 | A moved regex loses its range | Three copies hold literal combining characters | Write `\u0300-\u036f` once, in `slug.ts` | `É`, `ç`, a decomposed text |
 
 **Load measure**: before P2, then after P2, P4 and P7, on the same machine, median of five runs: number of requests and time to `data-ready` of a `?shot=1` page; time until the example board has its previews; duration of `shoot` on the example design. **Over 10 %** more than before P2: group the small modules of the `?shot=1` path in the same unit and measure again. Still over: `decision-proxy`. No cache and no bundler here.
+
+**Figures after P2** (P2-D2, against `a1f468c`, same machine)
+
+| Measure | Before P2 | After P2 |
+|---|---|---|
+| `?shot=1` page, requests (of which `/lib/`) | 20 (6) | 21 (7), +5 % |
+| `?shot=1` page, `data-ready`, median of 40 runs alternated before and after | 115 ms | 116 ms, +1 % |
+| Example board (5 previews), requests | 147 | 188, +28 % |
+| Example board, time to previews (medians of 5, three rounds) | 272 to 273 ms | 282 to 293 ms, about +7 % |
+| `shoot` of the example design (36 shots), median of 5, alternated | 9.26 s | 9.34 s, +1 % |
+
+- The time to `data-ready` has two modes (about 75 ms and 115 ms) on both sides, so a median of 5 lands on either one (rounds from 74 to 123 ms). The fast mode came 17 times in 40 before, 7 times after.
+- The first measure of the unit gave 24 requests. `decision-proxy` then decided: `parentOf` is written in `core/spaces`, `folder-tree` takes it from there, and the runtime imports `./core/spaces.js`.
 
 ## 2.11 Tests, guardians, end
 

@@ -54,6 +54,7 @@ export function checkSpaceId(id: unknown): string {
 export const chainOf = (space = ''): string[] => ['', ...(space ? space.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/')) : [])];
 export const dirOf = (space = ''): string => (space ? `${space}/` : '');
 export const spaceOf = (entry?: Pick<DesignEntry, 'space'> | null): string => entry?.space ?? '';
+// a space's id holds the ones above it, as an item's id holds its folders
 export const parentOf = (space: string): string => space.split('/').slice(0, -1).join('/');
 export const pagePath = (entry: EntryRef): string => `/${dirOf(spaceOf(entry))}pages/${entry.id}/`;
 export const componentPath = (entry: EntryRef): string => `/${dirOf(spaceOf(entry))}components/${entry.id}/demo.html`;

@@ -16,7 +16,7 @@ const TYPE_SOURCE = /\.m?ts$/;
 /** The files of the folders that are compiled. */
 const COMPILED = new RegExp(`^(${CODE_FOLDERS.join('|')})/`);
 /** The folders the pure project compiles: no DOM and no Node global may appear there. */
-const PURE = /^toolkit\/(lib\/core|tools\/core|tools\/app)\//;
+const PURE = /^toolkit\/(lib\/core|lib\/app|tools\/core|tools\/app)\//;
 
 /** How long a compilation may take, in milliseconds. */
 export const TSC_TIMEOUT = 120_000;

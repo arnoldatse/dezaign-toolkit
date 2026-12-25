@@ -1,5 +1,5 @@
 /*
- * The toolkit on a page of the design, inside its shadow root (lib/ui-host.ts): the floating toolbar, the docked panels
+ * The toolkit on a page of the design, inside its shadow root (lib/details/dom/ui-host.ts): the floating toolbar, the docked panels
  * (layers, inspector, comments), the layer drawn over the page (outlines, pins, measure boxes, composer).
  * From design/ (floating-toolbar, panel, edit-mode, measure-mode, comment-mode; DC-001).
  */

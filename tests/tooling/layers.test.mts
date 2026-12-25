@@ -209,6 +209,39 @@ test('lib/app and lib/details import the layers below them', () => {
   assert.deepEqual(layerProblems('toolkit/lib/details/shell.js', "import { a } from '../app/board.js';\nimport { b } from '../core/spaces.js';\nimport { c } from '../runtime.js';\nimport { d } from 'node:fs';\n"), []);
 });
 
+test('lib/details/http imports the types of tools/app and tools/core, and nothing else of toolkit/tools', () => {
+  const path = 'toolkit/lib/details/http/a.ts';
+  const types = "import type { A } from '../../../tools/app/comments/use-cases.mjs';\nimport type { B } from '../../../tools/core/comments.mjs';\nlet c: import('../../../tools/core/errors.mjs').C;\n";
+  assert.deepEqual(layerProblems(path, types), []);
+  const refused = (file: string, specifier: string, target: string) => `${file}: imports ${specifier}: lib/details imports no file of toolkit/tools/: only toolkit/lib/details/http/ does, for the types of tools/app and tools/core (this is ${target})`;
+  for (const [statement, specifier, target] of [
+    ["import { a } from '../../../tools/app/comments/use-cases.mjs';", '../../../tools/app/comments/use-cases.mjs', 'tools/app'],
+    ["import { type A } from '../../../tools/core/comments.mjs';", '../../../tools/core/comments.mjs', 'tools/core'],
+    ["export * from '../../../tools/core/comments.mjs';", '../../../tools/core/comments.mjs', 'tools/core'],
+    ["import type { D } from '../../../tools/details/composition.mjs';", '../../../tools/details/composition.mjs', 'tools/details'],
+    ["import type { E } from '../../../tools/paths.mjs';", '../../../tools/paths.mjs', 'in no layer'],
+  ] as const) assert.deepEqual(layerProblems(path, statement), [refused(path, specifier, target)], statement);
+});
+
+test('any other lib/details file imports nothing of toolkit/tools, types included, nor does lib/app', () => {
+  for (const path of ['toolkit/lib/details/storage/a.ts', 'toolkit/lib/details/http-other/a.ts']) {
+    assert.deepEqual(layerProblems(path, "import type { A } from '../../../tools/app/comments/use-cases.mjs';"), [
+      `${path}: imports ../../../tools/app/comments/use-cases.mjs: lib/details imports no file of toolkit/tools/: only toolkit/lib/details/http/ does, for the types of tools/app and tools/core (this is tools/app)`,
+    ], path);
+  }
+  assert.deepEqual(layerProblems('toolkit/lib/app/board/a.ts', "import type { A } from '../../../tools/core/comments.mjs';"), [
+    'toolkit/lib/app/board/a.ts: imports ../../../tools/core/comments.mjs: lib/app imports only lib/app, lib/core (this is tools/core)',
+  ]);
+});
+
+test('lib/app and lib/details import nothing from the root of the server, types included', () => {
+  const source = "import { a } from '/lib/core/slug.js';\nimport type { B } from '/lib/core/spaces.js';\nconst c = () => import('/lib/ui.js');\n";
+  const problems = (path: string, layer: string) => ['/lib/core/slug.js', '/lib/core/spaces.js', '/lib/ui.js'].map((specifier) => `${path}: imports "${specifier}": ${layer} imports by relative paths, never from the server's root`);
+  assert.deepEqual(layerProblems('toolkit/lib/app/board/a.ts', source), problems('toolkit/lib/app/board/a.ts', 'lib/app'));
+  assert.deepEqual(layerProblems('toolkit/lib/details/dom/a.ts', source), problems('toolkit/lib/details/dom/a.ts', 'lib/details'));
+  assert.deepEqual(layerProblems('toolkit/lib/runtime.ts', source), []);
+});
+
 test('checkLayers judges a set of files and counts those that are in a layer', () => {
   const files = [
     { path: 'toolkit/tools/core/a.mjs', source: "import 'node:fs';\n" },
@@ -357,6 +390,24 @@ test('a slash after the non-null ! of TypeScript is a division, and does not hid
     assert.deepEqual(importsOf(`const a = ${division}; const c = '/'; const d = await import('node:fs');`), { specifiers: ['node:fs'], computed: false }, division);
   }
   assert.deepEqual(importsOf("const e = !/x'/.test(f); import('./g.js');"), { specifiers: ['./g.js'], computed: false });
+});
+
+test('lib/app uses no document, window, storage nor fetch(; a word in a string, a comment or a property is not one', () => {
+  const path = 'toolkit/lib/app/board/a.ts';
+  const rule = 'lib/app reaches the browser through its ports, so it uses no document, window, globalThis, self, localStorage, sessionStorage nor fetch(';
+  const source = "document.title; window.top; localStorage.clear(); sessionStorage.clear(); await fetch('/x'); globalThis.fetch('/x'); self.close();\n";
+  assert.deepEqual(layerProblems(path, source), ['document', 'window', 'localStorage', 'sessionStorage', 'fetch(', 'globalThis', 'self'].map((name) => `${path}: uses ${name}: ${rule}`));
+  assert.deepEqual(layerProblems(path, "// window\nconst a = 'document'; b.fetch(a.window); a.self;\n"), []);
+});
+
+test('a feature of lib/app imports its own folder, shared/ and lib/core; another feature for its types only (CR-13)', () => {
+  const path = 'toolkit/lib/app/folders/a.ts';
+  const allowed = "import './ports.js';\nimport '../shared/signal.js';\nimport '../../core/slug.js';\nimport type { A } from '../spaces/ports.js';\n";
+  assert.deepEqual(layerProblems(path, allowed), []);
+  const problem = (file: string, specifier: string) => `${file}: imports ${specifier}: an app feature imports only its own folder, app/shared/ and the top of app/ (this is the feature spaces): inject the use case`;
+  assert.deepEqual(layerProblems(path, "import '../spaces/use-cases.js';\n"), [problem(path, '../spaces/use-cases.js')]);
+  const shared = 'toolkit/lib/app/shared/a.ts';
+  assert.deepEqual(layerProblems(shared, "import '../spaces/ports.js';\n"), [problem(shared, '../spaces/ports.js')]);
 });
 
 test('the typescript package is imported by toolkit/tools/details/typescript/ only, in a layer or not', () => {

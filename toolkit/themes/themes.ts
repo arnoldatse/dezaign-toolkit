@@ -7,6 +7,7 @@
 // `saved` holds a value for every field of a token, and a name saved is one of them; the dialog's field is in its .tk-dialog.
 import { readSheet, readTokens } from '/lib/tokens.js';
 import { parseTokens } from '/lib/core/tokens.js';
+import { slug } from '/lib/core/slug.js';
 import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, dialogField, esc, icon, promptDialog, toast } from '/lib/ui.js';
 import { config, designLanguage, spaces, startShell } from '/lib/shell.js';
@@ -227,7 +228,6 @@ document.addEventListener('click', async (event) => {
     location.search = `?theme=${current}${spaceQuery}`;
   }
   if ((event.target as Element).closest('[data-new]')) {
-    const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const asking = promptDialog({ heading: tt('themes.new-heading'), body: `<p class="tk-text-secondary">${esc(tt('themes.new-body', { id: title }))}</p>`, label: tt('themes.new-name'), action: tt('themes.new-create'), hint: tt('themes.new-file', { file: 'tokens/themes/….css' }) });
     const field = dialogField();
     field?.addEventListener('input', () => (field.closest('.tk-dialog')!.querySelector('[data-dialog-hint]')!.textContent = tt('themes.new-file', { file: `tokens/themes/${slug(field.value) || '…'}.css` })));

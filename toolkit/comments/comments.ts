@@ -6,6 +6,7 @@ import { tt, translateTooling } from '/lib/toolkit-i18n.js';
 import { badge, button, confirmDialog, esc, formatDate, icon, onSegmented, segmented, toast, TONE } from '/lib/ui.js';
 import { comments as loaded, config, specs, spaceTitle, startShell } from '/lib/shell.js';
 import { entryOfPath } from '/lib/spaces.js';
+import { numberOf, whereOf } from '/lib/core/review-comment.js';
 import type { Comment } from '../tools/core/comments.mjs';
 import type { EditCommentInput, SetStatusInput } from '../tools/app/comments/use-cases.mjs';
 
@@ -24,9 +25,7 @@ const titleOf = (path: string) => {
   const name = shown ? (shown.kind === 'page' ? shown.entry.title : shown.entry.id) : specs.find((spec) => spec.path === path)?.title ?? path;
   return shown?.entry.space ? `${name} · ${spaceTitle(shown.entry.space)}` : name;
 };
-const number = (comment: Comment) => comment.id.slice(2).replace(/^0+/, '');
 const link = (comment: Comment) => `${comment.page}?state=${encodeURIComponent(comment.state)}&lang=${encodeURIComponent(comment.lang)}&comment=${comment.id}&mode=comment`;
-const where = (comment: Comment) => [comment.anchor.marker && `[${comment.anchor.marker}]`, comment.anchor.component, comment.anchor.tag].filter(Boolean).join(' · ');
 
 function renderBar() {
   const by = (value: Comment['status']) => comments.filter((comment) => comment.status === value).length;
@@ -44,7 +43,7 @@ function renderBar() {
 
 function renderList() {
   const shown = comments
-    .filter((comment) => (status === 'all' || comment.status === status) && `${comment.id} ${comment.body} ${where(comment)} ${titleOf(comment.page)}`.toLowerCase().includes(query))
+    .filter((comment) => (status === 'all' || comment.status === status) && `${comment.id} ${comment.body} ${whereOf(comment.anchor)} ${titleOf(comment.page)}`.toLowerCase().includes(query))
     .sort((a, b) => b.id.localeCompare(a.id));
   if (selected && !shown.includes(selected)) selected = null;
   selected ??= shown[0] ?? null;
@@ -54,8 +53,8 @@ function renderList() {
       const list = shown.filter((comment) => comment.page === page);
       return `<section class="tk-comments__group"><h2 class="tk-comments__page">${icon(/(^|\/)components\//.test(page) ? 'component' : 'page', 'sm')}<span>${esc(titleOf(page))}</span><span class="tk-text-muted tk-comments__count">${list.length}</span></h2>
         <ul class="tk-comments__list">${list.map((comment) => `<li class="tk-comments__item"><a class="tk-comments__link" href="#${esc(comment.id)}" data-id="${esc(comment.id)}"${comment === selected ? ' aria-current="true"' : ''}>
-          <span class="tk-comment-pin tk-comment-pin--${esc(comment.status)}" aria-hidden="true">${esc(number(comment))}</span>
-          <span class="tk-comments__summary"><span>${esc(comment.body)}</span><span class="tk-comments__where"><span class="tk-mono">${esc(where(comment))}</span><span class="tk-text-muted">${esc(comment.state)} · ${esc(comment.lang)} · ${esc(formatDate(comment.createdOn))}</span></span></span>
+          <span class="tk-comment-pin tk-comment-pin--${esc(comment.status)}" aria-hidden="true">${esc(numberOf(comment))}</span>
+          <span class="tk-comments__summary"><span>${esc(comment.body)}</span><span class="tk-comments__where"><span class="tk-mono">${esc(whereOf(comment.anchor))}</span><span class="tk-text-muted">${esc(comment.state)} · ${esc(comment.lang)} · ${esc(formatDate(comment.createdOn))}</span></span></span>
           <span class="tk-comments__id tk-mono tk-text-muted">${esc(comment.id)}</span></a></li>`).join('')}</ul></section>`;
     }).join('')
     : `<div class="tk-empty-state"><span class="tk-empty-state__icon">${icon(status === 'resolved' ? 'check' : 'comment', 'lg')}</span><h2>${esc(tt(status === 'resolved' ? 'comments.clear.title' : 'comments.none'))}</h2><p class="tk-text-secondary">${esc(tt(status === 'resolved' ? 'comments.clear.hint' : 'comments.lead'))}</p></div>`;
@@ -80,11 +79,11 @@ function renderDetail() {
         : `<p class="tk-comments__quote">${esc(comment.body)}</p>`}
       <dl class="tk-comments__anchor">
         <dt>${esc(tt('comment.page'))}</dt><dd>${esc(titleOf(comment.page))}</dd>
-        <dt>${esc(tt('comment.element'))}</dt><dd class="tk-mono" title="${esc(comment.anchor.selector)}">${esc(where(comment))}</dd>
+        <dt>${esc(tt('comment.element'))}</dt><dd class="tk-mono" title="${esc(comment.anchor.selector)}">${esc(whereOf(comment.anchor))}</dd>
         ${comment.anchor.i18n ? `<dt>${esc(tt('comment.key'))}</dt><dd class="tk-mono">${esc(comment.anchor.i18n)}</dd>` : ''}
         ${comment.anchor.text ? `<dt>${esc(tt('comment.text-shown'))}</dt><dd>“${esc(comment.anchor.text.slice(0, 80))}”</dd>` : ''}
         <dt>${esc(tt('comment.where'))}</dt><dd>${esc(comment.state)} · ${esc(comment.lang)}</dd>
-        ${comment.origin ? `<dt>${esc(tt('comment.origin'))}</dt><dd class="tk-mono" title="${esc(comment.origin.selector)}">${esc([comment.origin.marker && `[${comment.origin.marker}]`, comment.origin.component, comment.origin.tag].filter(Boolean).join(' · '))}${comment.origin.text ? ` “${esc(comment.origin.text.slice(0, 40))}”` : ''}</dd>` : ''}
+        ${comment.origin ? `<dt>${esc(tt('comment.origin'))}</dt><dd class="tk-mono" title="${esc(comment.origin.selector)}">${esc(whereOf(comment.origin))}${comment.origin.text ? ` “${esc(comment.origin.text.slice(0, 40))}”` : ''}</dd>` : ''}
       </dl>
       <h3 class="tk-eyebrow">${esc(tt('comment.history'))}</h3>
       <ol class="tk-comments__history">${history}</ol>

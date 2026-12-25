@@ -1,4 +1,4 @@
-/* The frame of the toolkit's screens (lib/shell.ts): top bar, sidebar (design tree), main, inspector. From design/ (DC-001). */
+/* The frame of the toolkit's screens (lib/details/dom/shell.ts): top bar, sidebar (design tree), main, inspector. From design/ (DC-001). */
 @import url('/lib/toolkit.css');
 
 body.tk-page {
@@ -440,7 +440,7 @@ body.tk-page {
 }
 
 
-/* Folders in the toolkit's lists (lib/folders.ts) */
+/* Folders in the toolkit's lists (lib/details/dom/folders.ts) */
 .tk-folder__head {
   display: flex;
   gap: var(--tk-space-xs);
@@ -481,7 +481,7 @@ body.tk-page {
   padding-left: var(--tk-space-md);
 }
 
-/* Folder management (lib/folders.ts): the list's head with New folder, the tools of a folder shown on hover or focus,
+/* Folder management (lib/details/dom/folders.ts): the list's head with New folder, the tools of a folder shown on hover or focus,
    the folder an item is dragged over */
 .tk-folders__head {
   display: flex;
@@ -574,7 +574,7 @@ body.tk-page {
   margin-left: var(--tk-space-2xs);
 }
 
-/* The spaces of the design tree (lib/shell.ts, lib/spaces.js): the shared one, then each space under the one above it,
+/* The spaces of the design tree (lib/details/dom/shell.ts, lib/spaces.js): the shared one, then each space under the one above it,
    each with its pages, its components and its spec; drop a page or a component on a space to move it there */
 .tk-space__head {
   display: flex;
