@@ -22,7 +22,7 @@ if (!include.length) {
 }
 // an old dist/ is never measured: a failed build stops here
 if (!process.argv.includes('--no-build') && !runBuild()) process.exit(1);
-// One test file at a time on a developer's machine (see test.mts).
-const args = ['--test', '--test-timeout=60000', ...(process.env.CI ? [] : ['--test-concurrency=1']), '--experimental-test-coverage', '--test-coverage-lines=90', '--test-coverage-functions=90',
+// One test file at a time on a developer's machine, two in CI (see test.mts).
+const args = ['--test', '--test-timeout=60000', `--test-concurrency=${process.env.CI ? 2 : 1}`, '--experimental-test-coverage', '--test-coverage-lines=90', '--test-coverage-functions=90',
   '--test-coverage-branches=90', ...include.map((glob) => `--test-coverage-include=${glob}`), ...testFiles(ROOT, layersFor('all'))];
 process.exit(spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' }).status ?? 1);
