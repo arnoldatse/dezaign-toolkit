@@ -56,7 +56,7 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47).
 - DT-19b-1, branch `refactor/DT-19b-1-foundation` (pushed, no pull request): units P2-C, P2-A and P2-D1 committed, every guardian CLEAN. 
 - Unit P2-D2 committed on 2026-12-24. To do next: the close of DT-19b-1 (squash, end-of-side review, pull request into `release/0.2.0`), then DT-19b-2 to DT-19b-6.
-- To refresh then: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-128) and of the conventions skill.
+- To refresh then: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-131) and of the conventions skill.
 
 ## 1.2 Decisions
 
@@ -153,6 +153,7 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | Details | 2026-12-23 | 2026-12-23 | 11.2 | 361498 | le même agent ; 3 tours de gardiens |
 | Dev | Front-end | Details | 2026-12-24 | 2026-12-24 | 24.9 | 302455 | DOM, un agent |
 | Correction | Front-end | Details | 2026-12-24 | 2026-12-24 | 34.6 | 355588 | DOM, chargement puis retours ; 2 tours de gardiens |
+| Vérification | Front-end | - | 2026-12-24 | 2026-12-24 | 24.2 | 320273 | revue de fin, gardien des tests (2 tours, suite complète incluse) |
 
 ```
 
@@ -398,6 +399,8 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 | `details/dom/tokens.ts` goes through `ReadTokensUseCase` and `HttpDesignSource` and loses its loop, for Edit and Measure too: same `cache: 'no-store'`, order of reads and fallbacks (CR-126), `/lib/tokens.js` kept, never through `design-session`; measured with P4's load measure | P4-D2b |
 | `ui-root.ts` and `toolkit-i18n.ts` take their `localStorage` keys from the storage adapter, if the load measure allows the module | P4-D2a |
 | `shell.ts` and `folders.ts` receive what they take from `design-session` instead of importing it | P7 |
+| The `Today` port gets its adapter and a fake with its first caller (the canvases) | P5 |
+| Measure the duration of `check` before and after the refactor (section 2.10; not taken after P2) | P7 |
 
 ## 2.6 P3: board, frame, preferences, spec
 

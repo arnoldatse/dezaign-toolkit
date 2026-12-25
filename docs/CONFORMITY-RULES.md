@@ -1052,3 +1052,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/details/`.
 - **Check**: `grep -rnE "'design\." toolkit/lib/details`.
 - **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details DOM (2026-12-24).
+
+### CR-131 — No source is hidden by a git ignore pattern
+
+- **Rule**: a `.gitignore` pattern meant for a root folder starts with `/`; no source under `bin/`, `toolkit/`, `types/`, `scripts/` or `tests/` is ignored without a named exception.
+- **Risk**: the working folder builds while a fresh clone does not, and `git clean -fdX` deletes the files.
+- **Scope**: `.gitignore`.
+- **Check**: `tests/tooling/ignored-sources.test.mts`.
+- **Source**: the test guardian's end-of-side review of DT-19b-1 (2026-12-24).
