@@ -1,0 +1,61 @@
+// What the toolkit's screens share, composed once: the adapters of this browser and of the local server, the design read
+// before a screen draws, and the view models of the tree (folders, spaces). Loading it reads the design, then the comments,
+// then the spaces, and on the home page may send the person to another screen. Only the toolkit's screens reach it, through
+// dom/shell.ts and dom/folders.ts until each screen has its own folder: never the runtime, the toolbar, a mode, interact nor
+// the spec page, which run on the pages of a design or read it themselves (tests/tooling/design-session-reach.test.mts).
+import { LoadDesignSessionUseCase } from '../../app/design/use-cases.js';
+import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../../app/folders/use-cases.js';
+import { FoldersViewModel } from '../../app/folders/view-model.js';
+import type { FoldersContext, FoldersDependencies } from '../../app/folders/view-model.js';
+import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, MoveEntryUseCase, RenameSpaceUseCase } from '../../app/spaces/use-cases.js';
+import { SpacesViewModel } from '../../app/spaces/view-model.js';
+import type { SpacesDependencies } from '../../app/spaces/view-model.js';
+import { notifier } from '../dom/notifier.js';
+import { tt } from '../dom/toolkit-i18n.js';
+import { HttpClient } from '../http/http-client.js';
+import { HttpDesignSource } from '../http/http-design-source.js';
+import { HttpFolderRepository } from '../http/http-folders.js';
+import { HttpSpaceRepository } from '../http/http-spaces.js';
+import { BrowserPreferences } from '../storage/browser-preferences.js';
+import { BrowserTabMemory } from '../storage/tab-memory.js';
+
+export const preferences = new BrowserPreferences(localStorage);
+const tab = new BrowserTabMemory(sessionStorage);
+const http = new HttpClient((url, init) => fetch(url, init));
+const folderRepository = new HttpFolderRepository(http);
+const spaceRepository = new HttpSpaceRepository(http);
+
+export const session = await new LoadDesignSessionUseCase(new HttpDesignSource(http), preferences, { replace: (href) => location.replace(href) }).execute({
+  path: location.pathname,
+  sharedTitle: tt('spaces.shared'),
+  specTitle: (space) => (space.id ? tt('spaces.spec-of', { space: space.title }) : tt('board.spec-card')),
+});
+
+const listFoldersUseCase = new ListFoldersUseCase(folderRepository);
+export const listFolders = (area: string, space = ''): Promise<string[]> => listFoldersUseCase.execute(area, space);
+
+export function createFoldersViewModel(context: FoldersContext, view: Pick<FoldersDependencies, 'questions' | 'wording'>) {
+  return new FoldersViewModel(context, {
+    createFolder: new CreateFolderUseCase(folderRepository),
+    renameFolder: new RenameFolderUseCase(folderRepository),
+    deleteFolder: new DeleteFolderUseCase(folderRepository),
+    moveItem: new MoveItemUseCase(folderRepository),
+    preferences,
+    notifier,
+    ...view,
+  });
+}
+
+export function createSpacesViewModel(view: Pick<SpacesDependencies, 'questions' | 'wording'>) {
+  return new SpacesViewModel({
+    createSpace: new CreateSpaceUseCase(spaceRepository),
+    renameSpace: new RenameSpaceUseCase(spaceRepository),
+    deleteSpace: new DeleteSpaceUseCase(spaceRepository),
+    createSpec: new CreateSpaceSpecUseCase(spaceRepository),
+    moveEntry: new MoveEntryUseCase(spaceRepository),
+    preferences,
+    tab,
+    notifier,
+    ...view,
+  });
+}

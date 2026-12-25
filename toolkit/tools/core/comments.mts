@@ -13,7 +13,7 @@ import { parsedJson } from './tree.mjs';
 export const STATUSES = Object.freeze(['open', 'resolved', 'done'] as const);
 export type Status = (typeof STATUSES)[number];
 
-/** The anchor of a review comment (`anchorOf` of lib/anchor.ts): what finds its element again on a page. */
+/** The anchor of a review comment (`anchorOf` of lib/details/dom/anchor.ts): what finds its element again on a page. */
 export type Anchor = {
   /** the CSS path from the nearest id */
   selector: string;

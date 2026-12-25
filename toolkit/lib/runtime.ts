@@ -5,7 +5,7 @@
 // that is not there, so a language it accepts is one; body data-state is set above (a page that declares no state has none,
 // which no list holds).
 
-import { chainOf, dirOf, spaceOfPath } from '/lib/spaces.js';
+import { chainOf, dirOf, spaceOfPath } from './core/spaces.js';
 import type { DesignConfig } from '/lib/core/design-config.js';
 import type { Dictionary } from '../tools/core/tree.mjs';
 import type { DescribedSpace } from '../tools/app/spaces/use-cases.mjs';

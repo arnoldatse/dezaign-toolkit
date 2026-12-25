@@ -510,7 +510,9 @@ describe('the check command on a design with TypeScript', () => {
 });
 
 test('component.d.ts declares what component.js exports', async () => {
-  const declared = [...readFileSync(join(TOOLKIT, 'lib', 'component.d.ts'), 'utf8').matchAll(/^export declare (?:function|const|class) (\w+)/gm)].map(([, name]) => name);
+  // the public address is a façade of the module: its declaration re-exports that of the module
+  assert.equal(readFileSync(join(TOOLKIT, 'lib', 'component.d.ts'), 'utf8').replaceAll('\r\n', '\n'), "export * from './details/dom/component.js';\n");
+  const declared = [...readFileSync(join(TOOLKIT, 'lib', 'details', 'dom', 'component.d.ts'), 'utf8').matchAll(/^export declare (?:function|const|class) (\w+)/gm)].map(([, name]) => name);
   assert.deepEqual(declared.toSorted(), Object.keys(await import('../../dist/toolkit/lib/component.js')).toSorted());
   assert.deepEqual(declared, ['defineComponent']);
 });

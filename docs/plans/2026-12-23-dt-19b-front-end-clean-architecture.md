@@ -54,8 +54,8 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 ## 1.1b Where this stands (2026-12-23, stopped at Arnold's request)
 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47).
-- DT-19b-1, branch `refactor/DT-19b-1-foundation` (pushed, no pull request): units P2-C, P2-A and P2-D1 committed, every guardian CLEAN. No screen is wired to the new code yet.
-- To do next: unit **P2-D2** (DOM, section 2.5, browser tests before round 1), then the close of DT-19b-1 (squash, end-of-side review, pull request into `release/0.2.0`), then DT-19b-2 to DT-19b-6.
+- DT-19b-1, branch `refactor/DT-19b-1-foundation` (pushed, no pull request): units P2-C, P2-A and P2-D1 committed, every guardian CLEAN. 
+- Unit P2-D2 committed on 2026-12-24. To do next: the close of DT-19b-1 (squash, end-of-side review, pull request into `release/0.2.0`), then DT-19b-2 to DT-19b-6.
 - To refresh then: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-128) and of the conventions skill.
 
 ## 1.2 Decisions
@@ -151,6 +151,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | App | 2026-12-23 | 2026-12-23 | 19.2 | 381104 | le même agent, 2 passes ; 3 tours de gardiens |
 | Dev | Front-end | Details | 2026-12-23 | 2026-12-23 | 12.7 | 319596 | HTTP et stockage, un agent |
 | Correction | Front-end | Details | 2026-12-23 | 2026-12-23 | 11.2 | 361498 | le même agent ; 3 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-24 | 2026-12-24 | 24.9 | 302455 | DOM, un agent |
+| Correction | Front-end | Details | 2026-12-24 | 2026-12-24 | 34.6 | 355588 | DOM, chargement puis retours ; 2 tours de gardiens |
 
 ```
 
@@ -387,6 +389,16 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 - CR-45 is widened to every façade, CR-122 to followed declarations.
 - `tests/coverage-scope.json`: `dist/toolkit/lib/dom.js` becomes `dist/toolkit/lib/details/dom/dom.js`.
 
+**Left by P2 to a later unit** (guardian round 1 on P2-D2; each is an exception of ADR-0001, amendment DT-19b, until then)
+
+| What | Unit |
+|---|---|
+| The spec page reads its tokens through `ReadTokensUseCase` | P3-D2 |
+| The themes screen reads them through `ReadTokensUseCase` | P6-D2b |
+| `details/dom/tokens.ts` goes through `ReadTokensUseCase` and `HttpDesignSource` and loses its loop, for Edit and Measure too: same `cache: 'no-store'`, order of reads and fallbacks (CR-126), `/lib/tokens.js` kept, never through `design-session`; measured with P4's load measure | P4-D2b |
+| `ui-root.ts` and `toolkit-i18n.ts` take their `localStorage` keys from the storage adapter, if the load measure allows the module | P4-D2a |
+| `shell.ts` and `folders.ts` receive what they take from `design-session` instead of importing it | P7 |
+
 ## 2.6 P3: board, frame, preferences, spec
 
 - **Core**: `view-zoom.ts` (`zoomAround(view, next, cx, cy, limits)`, `nextStep(steps, zoom, direction)`), `board-filter.ts` (`isShown(card, filter, query)`, `boardSections(items, space)`), `frame-size.ts` (`DEVICES`, `BREAKPOINTS`, `breakpointOf`, `clampSize`, `fitScale`), `token-preview.ts`.
@@ -478,6 +490,19 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 | A moved regex loses its range | Three copies hold literal combining characters | Write `\u0300-\u036f` once, in `slug.ts` | `É`, `ç`, a decomposed text |
 
 **Load measure**: before P2, then after P2, P4 and P7, on the same machine, median of five runs: number of requests and time to `data-ready` of a `?shot=1` page; time until the example board has its previews; duration of `shoot` on the example design. **Over 10 %** more than before P2: group the small modules of the `?shot=1` path in the same unit and measure again. Still over: `decision-proxy`. No cache and no bundler here.
+
+**Figures after P2** (P2-D2, against `a1f468c`, same machine)
+
+| Measure | Before P2 | After P2 |
+|---|---|---|
+| `?shot=1` page, requests (of which `/lib/`) | 20 (6) | 21 (7), +5 % |
+| `?shot=1` page, `data-ready`, median of 40 runs alternated before and after | 115 ms | 116 ms, +1 % |
+| Example board (5 previews), requests | 147 | 188, +28 % |
+| Example board, time to previews (medians of 5, three rounds) | 272 to 273 ms | 282 to 293 ms, about +7 % |
+| `shoot` of the example design (36 shots), median of 5, alternated | 9.26 s | 9.34 s, +1 % |
+
+- The time to `data-ready` has two modes (about 75 ms and 115 ms) on both sides, so a median of 5 lands on either one (rounds from 74 to 123 ms). The fast mode came 17 times in 40 before, 7 times after.
+- The first measure of the unit gave 24 requests. `decision-proxy` then decided: `parentOf` is written in `core/spaces`, `folder-tree` takes it from there, and the runtime imports `./core/spaces.js`.
 
 ## 2.11 Tests, guardians, end
 

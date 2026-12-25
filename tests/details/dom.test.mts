@@ -1,4 +1,4 @@
-// The DOM helpers a design imports (toolkit/lib/dom.ts, served as /lib/dom.js), on a fake document (Node has none): it finds
+// The DOM helpers a design imports (toolkit/lib/details/dom/dom.ts, served as /lib/dom.js), on a fake document (Node has none): it finds
 // an element by the selector it receives (CR-81).
 import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';

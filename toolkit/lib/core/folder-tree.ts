@@ -1,5 +1,6 @@
 // The folders of the toolkit's lists: an item's id or path holds them ("mobile/onboarding/sign-in").
 import { slug } from './slug.js';
+import { parentOf } from './spaces.js';
 
 /** What moved: an item, or a folder. Empty when something was made or deleted. */
 export interface FolderChange {
@@ -8,7 +9,9 @@ export interface FolderChange {
   folder?: boolean;
 }
 
-export const folderOf = (id: string): string => id.split('/').slice(0, -1).join('/');
+// The rule is written in spaces.ts, not here: spaces is on the path of every page of a design, which then loads this file and
+// slug neither.
+export const folderOf: (id: string) => string = parentOf;
 // `!`: split gives at least one part
 export const nameOf = (id: string): string => id.split('/').pop()!;
 

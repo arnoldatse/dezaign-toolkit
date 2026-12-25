@@ -612,7 +612,7 @@ new ResizeObserver(([entry]) => {
 
 // The sidebar holds two lists: the diagrams, then the architecture documents (opened in the same main area)
 $('.tk-arch__side')!.innerHTML = '<div class="tk-arch__diagrams"></div><div class="tk-arch__documents"></div>';
-// The folders of the list: New folder, rename, delete, drag a diagram or a folder onto a folder (lib/folders.ts)
+// The folders of the list: New folder, rename, delete, drag a diagram or a folder onto a folder (lib/details/dom/folders.ts)
 startFolders($('.tk-arch__diagrams')!, {
   area: 'diagrams',
   onNew: (folder) => create(folder),

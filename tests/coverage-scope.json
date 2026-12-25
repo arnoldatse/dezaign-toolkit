@@ -4,7 +4,7 @@
     "dist/toolkit/lib/app/**/*.js",
     "dist/toolkit/lib/details/http/*.js",
     "dist/toolkit/lib/details/storage/*.js",
-    "dist/toolkit/lib/dom.js",
+    "dist/toolkit/lib/details/dom/dom.js",
     "dist/toolkit/tools/core/tree.mjs",
     "dist/toolkit/tools/core/css.mjs",
     "dist/toolkit/tools/core/css-reader.mjs",

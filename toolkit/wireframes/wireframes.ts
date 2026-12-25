@@ -163,7 +163,7 @@ function renderSide() {
   });
 }
 
-// The folders of the list: New folder, rename, delete, drag a wireframe or a folder onto a folder (lib/folders.ts)
+// The folders of the list: New folder, rename, delete, drag a wireframe or a folder onto a folder (lib/details/dom/folders.ts)
 startFolders($('.tk-wireframes__side')!, {
   area: 'wireframes',
   onNew: (folder) => create(folder),
