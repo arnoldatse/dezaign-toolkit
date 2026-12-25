@@ -28,6 +28,11 @@ export function itemsOf(config: Pick<DesignConfig, 'pages' | 'components'>): Des
   ];
 }
 
+/** The components of one space ('' for the shared one), in the order of design.json. */
+export function componentsIn(config: Pick<DesignConfig, 'components'>, space: string): DesignEntry[] {
+  return config.components.filter((component) => spaceOf(component) === space);
+}
+
 /** The specs: the shared one, and each space's own when it has one. */
 export function specsOf<Space extends { id: string; files: { spec?: boolean } }>(spaces: readonly Space[], titleOf: (space: Space) => string): SpecItem[] {
   return spaces.filter((space) => !space.id || space.files.spec).map((space) => ({ space: space.id, title: titleOf(space), path: specPath(space.id) }));

@@ -51,12 +51,11 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 **Paused worktree** `.claude/worktrees/agent-a28dd9fc55480dd0c` (DT-121): do not delete it, do not merge it.
 
-## 1.1b Where this stands (2026-12-23, stopped at Arnold's request)
+## 1.1b Where this stands (2026-12-24)
 
-- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47).
-- DT-19b-1, branch `refactor/DT-19b-1-foundation` (pushed, no pull request): units P2-C, P2-A and P2-D1 committed, every guardian CLEAN. 
-- Unit P2-D2 committed on 2026-12-24. To do next: the close of DT-19b-1 (squash, end-of-side review, pull request into `release/0.2.0`), then DT-19b-2 to DT-19b-6.
-- To refresh then: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-131) and of the conventions skill.
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48).
+- DT-19b-2, branch `refactor/DT-19b-2-board-frame`: its units committed, in the end-of-side review. To do next: the close of DT-19b-2 (section 1.6), then DT-19b-3 to DT-19b-6.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-136), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
 
@@ -107,8 +106,10 @@ None for Arnold. In each refactoring ticket P0's tests pass unmodified, then the
 
 The proof, in every ticket after P0, prints nothing:
 ```
-git diff --stat <P0 merge commit> -- "tests/e2e/screen-*.test.mts" tests/e2e/helpers/screens.mts tests/e2e/documents-escape.test.mts tests/e2e/themes-screen.test.mts
+git diff --stat --diff-filter=a a1f468c -- "tests/e2e/screen-*.test.mts" tests/e2e/helpers/screens.mts tests/e2e/documents-escape.test.mts tests/e2e/themes-screen.test.mts
 ```
+The base is `a1f468c` (PR #47), not the merge of P0: #47 adapted `screen-frame.test.mts` to the stricter compiler options. `--diff-filter=a` leaves out the added files (each ticket may add its own tests) and keeps a change, a removal or a rename visible; so a file added after P0 is not watched by this command.
+
 If a P0 test has to change, the interface changed: the session stops, asks `decision-proxy`, and that step then needs Arnold's test.
 
 ## 1.6 Closing loop
@@ -154,6 +155,19 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Dev | Front-end | Details | 2026-12-24 | 2026-12-24 | 24.9 | 302455 | DOM, un agent |
 | Correction | Front-end | Details | 2026-12-24 | 2026-12-24 | 34.6 | 355588 | DOM, chargement puis retours ; 2 tours de gardiens |
 | Vérification | Front-end | - | 2026-12-24 | 2026-12-24 | 24.2 | 320273 | revue de fin, gardien des tests (2 tours, suite complète incluse) |
+
+### DT-19b-2
+
+| Étape | Côté | Couche | Début | Fin | Durée (min) | Tokens | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dev | Front-end | Core | 2026-12-24 | 2026-12-24 | 20.3 | 173475 | un agent |
+| Correction | Front-end | Core | 2026-12-24 | 2026-12-24 | 9.9 | 211555 | le même agent ; 3 tours de gardiens |
+| Dev | Front-end | App | 2026-12-24 | 2026-12-24 | 11.3 | 236654 | un agent |
+| Correction | Front-end | App | 2026-12-24 | 2026-12-24 | 11.1 | 292158 | le même agent ; 2 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-24 | 2026-12-24 | 30.3 | 391958 | deux agents (D1 : un test seul ; D2 : les écrans) |
+| Correction | Front-end | Details | 2026-12-24 | 2026-12-24 | 11.5 | 363169 | agent des écrans ; 2 tours de gardiens |
+| Vérification | Front-end | - | 2026-12-24 | 2026-12-25 | 18.4 | 301224 | revue de fin, gardien des tests (2 tours, suite complète incluse) |
+| Tests | Front-end | - | 2026-12-24 | 2026-12-25 | 10.3 | 402638 | compléments de la revue de fin |
 
 ```
 
@@ -282,6 +296,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-150 | `screen-wireframes` | Ctrl S from a number field saves, then breaks: no message |
 | DT-151 | `screen-edit` | after Discard or Undo the page keeps a text the language did not have |
 | DT-152 | `screen-edit` | a typed 0 is said raw |
+| DT-159 | `screen-spec-language` | `?lang=` is written as it is into the address of the demos: a quote cuts it |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 
@@ -390,17 +405,19 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 - CR-45 is widened to every façade, CR-122 to followed declarations.
 - `tests/coverage-scope.json`: `dist/toolkit/lib/dom.js` becomes `dist/toolkit/lib/details/dom/dom.js`.
 
-**Left by P2 to a later unit** (guardian round 1 on P2-D2; each is an exception of ADR-0001, amendment DT-19b, until then)
+**Left by P2 and P3 to a later unit** (guardian round 1 on P2-D2, each an exception of ADR-0001, amendment DT-19b, until then; guardian round 1 on P3-C)
 
 | What | Unit |
 |---|---|
-| The spec page reads its tokens through `ReadTokensUseCase` | P3-D2 |
-| The themes screen reads them through `ReadTokensUseCase` | P6-D2b |
+| The themes screen reads its tokens through `ReadTokensUseCase` | P6-D2b |
 | `details/dom/tokens.ts` goes through `ReadTokensUseCase` and `HttpDesignSource` and loses its loop, for Edit and Measure too: same `cache: 'no-store'`, order of reads and fallbacks (CR-126), `/lib/tokens.js` kept, never through `design-session`; measured with P4's load measure | P4-D2b |
 | `ui-root.ts` and `toolkit-i18n.ts` take their `localStorage` keys from the storage adapter, if the load measure allows the module | P4-D2a |
 | `shell.ts` and `folders.ts` receive what they take from `design-session` instead of importing it | P7 |
 | The `Today` port gets its adapter and a fake with its first caller (the canvases) | P5 |
 | Measure the duration of `check` before and after the refactor (section 2.10; not taken after P2) | P7 |
+| The zoom of the two canvases (`wireframes.ts`, `architecture.ts`) reuses `core/view-zoom` (`zoomAround`, `zoomLabel`), their own factors and behaviour kept | P5 |
+| The zoom of `documents-panel.ts` reuses `core/view-zoom`, its own factors and behaviour kept | P6-D2a |
+| The themes screen takes `depthOf` from `core/spaces` | P6-D2b |
 
 ## 2.6 P3: board, frame, preferences, spec
 
@@ -409,6 +426,24 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 - **D1**: the adapter of the spec page (`readUnchecked` of `/design.json`).
 - **D2**: `screens/board/`, `screens/frame/`, `screens/preferences/`, `screens/spec/`. Entry points: `lib/board.ts` and the three screen scripts.
 - **Watch**: `spec.ts` pushes to `window.designPending` before its first `await`, then reads the tokens, then `/design.json`. A static import that awaits would delay the push, so `screens/spec/` imports nothing that awaits.
+- **D2, from the guardians' round 1 on P3-A**: the frame view writes `state.address` first in its drawing, before `breakpoint()`. For a key, the view tests the core table with `Object.hasOwn` (`FIELD_KEYS`, `HANDLE_KEYS`, `PAN_KEYS`), calls `preventDefault()`, then the ViewModel (never for `ZOOM_KEYS`). The check of DT-133 is extended by a **new** e2e file (the P0 files do not change): with `"breakpoints": {}` the address is written and the key is prevented.
+
+**P3-D1 as built**: no production code. The adapter the spec page needs, `HttpDesignSource.readConfig` (`readUnchecked` of `/design.json`), is there since P2-D1. One test pins how the tokens of a space are read (`tests/details/lib-http-adapters.test.mts`), committed with P3-D2; the order of the page (its tokens, then `design.json`) is pinned by `tests/e2e/screen-spec.test.mts`.
+
+**P3-D2 as built**: `screens/board/`, `frame/`, `preferences/`, `spec/`; the four old script addresses only start them. The spec page now reads its tokens through `ReadTokensUseCase`. New e2e files `screen-frame-no-breakpoints.test.mts`, `screen-board-details.test.mts`, `screen-frame-details.test.mts` and `screen-spec-language.test.mts` (green on `fa33e27` and after the move). P3-C had added `front-spec-samples.test.mts` (`a582113`). The end-of-side review added `screen-texts.test.mts` and cases to three of these files (green on `4247939` and on the branch).
+
+**Figures of P3-D2** (against `fa33e27`, same machine, example design, before and after alternated)
+
+| Measure | Before | After |
+|---|---|---|
+| `?shot=1` page of the design, requests (of which `/lib/`); `data-ready`, median of 40 | 21 (7); 68 ms | 21 (7); 66 ms |
+| Spec `?shot=1`, requests (of which `/lib/`); `data-ready`, median of 40 | 62 (22); 161 ms | 73 (33), **+18 %**; 158 ms |
+| Example board: requests; time to previews, median of 15 | 190; 271 ms | 201, +6 %; 266 ms |
+| Frame screen: requests; time to the address, median of 15 | 98; 120 ms | 98; 108 ms |
+| Preferences screen: requests; time to the top bar, median of 15 | 55; 97 ms | 54; 85 ms |
+| `shoot` of the example design (36 shots), median of 5 | 9.96 s | 9.89 s |
+
+- The spec page's requests are over the 10 % of section 2.10: it now loads the tokens use case and the design adapter (11 more modules), with no slower `data-ready`. Against before P2 the board is at +37 % of requests (147). Decided (`decision-proxy`): accepted, no grouping. Measure again after P4 and P7, against `a1f468c`, the spec page included.
 
 ## 2.7 P4: runtime and page modes
 

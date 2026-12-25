@@ -1060,3 +1060,44 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `.gitignore`.
 - **Check**: `tests/tooling/ignored-sources.test.mts`.
 - **Source**: the test guardian's end-of-side review of DT-19b-1 (2026-12-24).
+
+### CR-132 — A test of a computation starts from a value that is not neutral
+
+- **Rule**: a test of a computation starts from a value that is not neutral (not 1 for a factor, not 0 for a term), and each term of a minimum or a maximum decides alone in at least one case.
+- **Risk**: a term can disappear with 100 % coverage and every test green.
+- **Scope**: `tests/core/`, `tests/app/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-2 unit front-end core (2026-12-24); extended to `tests/app/` by its round 1 on unit app.
+
+### CR-133 — What a ViewModel gives to draw is there before its signal
+
+- **Rule**: what the view has to draw or do is in the state of the ViewModel, or given by a signal, before the drawing signal; a method that emits a signal never returns it (a boolean that only says whether the action was done, returned without a signal, is not concerned).
+- **Risk**: a listener that throws loses the value, and the order of the effects on the screen changes.
+- **Scope**: `toolkit/lib/app/**/view-model.ts`.
+- **Check**: review; a test with a listener that throws.
+- **Source**: the conformity and reliability guardians' round 1 on DT-19b-2 unit front-end app (2026-12-24).
+
+### CR-134 — A ViewModel test reads at the signal what the view reads there
+
+- **Rule**: the listener of a ViewModel test records the state the view reads at that signal, and the test compares the whole list; a test helper never emits the signal it observes.
+- **Risk**: a signal forgotten or sent too early passes with 100 % coverage.
+- **Scope**: `tests/app/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-2 unit front-end app (2026-12-24).
+
+### CR-135 — A value of the page's address written into HTML is checked or encoded
+
+- **Rule**: a value of the page's address written into HTML is checked against a list, or encoded for the place it goes to.
+- **Risk**: a quote or a tag in the address breaks the markup, and a link from elsewhere writes into the page.
+- **Scope**: `toolkit/`, outside `toolkit/tools/`.
+- **Check**: `grep -rn URLSearchParams toolkit`, then each value is followed to where it is written.
+- **Known exception**: `?lang=` in the address of the demos of the spec page, until DT-159 (pinned by `tests/e2e/screen-spec-language.test.mts`).
+- **Source**: the reliability guardian's round 1 on DT-19b-2 unit front-end details (2026-12-24).
+
+### CR-136 — Each condition of a moved view has a test before the move
+
+- **Rule**: when a view is moved or split, each of its conditions (the guard of an event, a hidden element, an option of a markup function) has a test that names it; else a new end-to-end file adds one, green before and after.
+- **Risk**: a condition lost in the move leaves every test green.
+- **Scope**: `toolkit/lib/details/screens/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-2 unit front-end details (2026-12-24).

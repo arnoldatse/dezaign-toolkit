@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { DesignConfig, DesignEntry } from '../../dist/toolkit/lib/core/design-config.js';
-import { spaceIdProblem, checkSpaceId, chainOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../dist/toolkit/lib/core/spaces.js';
+import { spaceIdProblem, checkSpaceId, chainOf, depthOf, dirOf, parentOf, pagePath, componentPath, specPath, refOf, spaceOfPath, entryOfPath, splitRef, spacesOf } from '../../dist/toolkit/lib/core/spaces.js';
 
 // Each `!` below: the test builds or reads that element just above, so it is there.
 
@@ -20,6 +20,12 @@ test('chain, dir and parent of a space', () => {
   assert.equal(dirOf('a/b'), 'a/b/');
   assert.equal(dirOf(''), '');
   assert.equal(parentOf('a/b'), 'a');
+});
+
+test('the depth of a space, 0 for the shared one', () => {
+  assert.equal(depthOf(''), 0);
+  assert.equal(depthOf('client'), 1);
+  assert.equal(depthOf('client/web'), 2);
 });
 
 test('paths and refs of pages and components', () => {

@@ -5,6 +5,7 @@ import { chainOf, spacesOf } from '../../core/spaces.js';
 import { mergeTokenLevels } from '../../core/token-levels.js';
 import type { ReadTokenGroup } from '../../core/token-levels.js';
 import { parseTokens } from '../../core/tokens.js';
+import type { DesignConfig } from '../../core/design-config.js';
 import type { Preferences } from '../preferences/ports.js';
 import type { DesignSession, DesignSource, Navigation, ShellSpace } from './ports.js';
 
@@ -41,6 +42,19 @@ export class LoadDesignSessionUseCase {
     const described = await this.#source.readSpaces();
     const spaces: ShellSpace[] = spacesOf(config, sharedTitle).map((space) => ({ ...space, files: described.find((item) => item.id === space.id)?.files ?? {} }));
     return { config, comments, spaces, items: itemsOf(config), specs: specsOf(spaces, specTitle) };
+  }
+}
+
+/** design.json as it is served, for a page that reads it without a session. */
+export class ReadDesignConfigUseCase {
+  readonly #source: DesignSource;
+
+  constructor(source: DesignSource) {
+    this.#source = source;
+  }
+
+  execute(): Promise<DesignConfig> {
+    return this.#source.readConfig();
   }
 }
 

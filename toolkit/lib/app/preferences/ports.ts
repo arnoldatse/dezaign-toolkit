@@ -1,15 +1,10 @@
 // What this browser keeps for the person: for good (Preferences) and for the tab (TabMemory). One method per key; what was
 // kept is parsed, not checked (DT-132).
+import type { View } from '../../core/view-zoom.js';
 
 export interface ToolbarPlace {
   x: number;
   y: number;
-}
-
-export interface BoardView {
-  x: number;
-  y: number;
-  zoom: number;
 }
 
 /** A read of a text gives null when nothing is kept; a read of a list or a set gives a new one each time. */
@@ -57,8 +52,8 @@ export interface TabMemory {
   mode(): string | null;
   setMode(mode: string): void;
   /** null when nothing is kept; throws when what is kept cannot be read */
-  boardView(): BoardView | null;
-  setBoardView(view: BoardView): void;
+  boardView(): View | null;
+  setBoardView(view: View): void;
   boardSpace(): string | null;
   setBoardSpace(space: string): void;
   /** what the last move of a page to a space said, to show once the screen is drawn again */

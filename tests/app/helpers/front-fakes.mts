@@ -2,12 +2,13 @@
 import type { CommentDraft, CommentRepository } from '../../../dist/toolkit/lib/app/comments/ports.js';
 import type { DescribedSpace, DesignSource, Navigation } from '../../../dist/toolkit/lib/app/design/ports.js';
 import type { FolderRepository } from '../../../dist/toolkit/lib/app/folders/ports.js';
-import type { BoardView, Preferences, TabMemory, ToolbarPlace } from '../../../dist/toolkit/lib/app/preferences/ports.js';
+import type { Preferences, TabMemory, ToolbarPlace } from '../../../dist/toolkit/lib/app/preferences/ports.js';
 import { RefusedError, UnreachableError } from '../../../dist/toolkit/lib/app/shared/errors.js';
 import type { Notice, Notifier } from '../../../dist/toolkit/lib/app/shared/ports.js';
 import type { EntryMove, MovedEntry, SpaceRepository } from '../../../dist/toolkit/lib/app/spaces/ports.js';
 import type { DesignConfig } from '../../../dist/toolkit/lib/core/design-config.js';
 import type { CommentStatus, ReviewComment } from '../../../dist/toolkit/lib/core/review-comment.js';
+import type { View } from '../../../dist/toolkit/lib/core/view-zoom.js';
 
 /** How a fake server answers: it does, it says no, it cannot be reached, or what it says cannot be read. */
 export type Server = 'up' | 'refusing' | 'down' | 'unreadable';
@@ -146,8 +147,8 @@ export class FakeTabMemory implements TabMemory {
 
   mode() { return this.#get<string>('mode'); }
   setMode(mode: string) { this.#set('mode', mode); }
-  boardView() { return this.unreadable ? broken() : this.#get<BoardView>('board'); }
-  setBoardView(view: BoardView) { this.#set('board', view); }
+  boardView() { return this.unreadable ? broken() : this.#get<View>('board'); }
+  setBoardView(view: View) { this.#set('board', view); }
   boardSpace() { return this.#get<string>('board-space'); }
   setBoardSpace(space: string) { this.#set('board-space', space); }
   spaceNote() { return this.#get<string>('note'); }

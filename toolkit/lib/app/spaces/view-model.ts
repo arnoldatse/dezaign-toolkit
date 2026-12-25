@@ -3,7 +3,7 @@ import { cleanFolder, joinFolder, nameOf } from '../../core/folder-tree.js';
 import { slug } from '../../core/slug.js';
 import type { Preferences, TabMemory } from '../preferences/ports.js';
 import { withOpen } from '../shared/closed.js';
-import { moveNote } from '../shared/move-note.js';
+import { keepMoveNote } from '../shared/move-note.js';
 import type { Notifier } from '../shared/ports.js';
 import { Signal } from '../shared/signal.js';
 import type { EntryMove, SpaceQuestions, SpaceWording } from './ports.js';
@@ -89,8 +89,7 @@ export class SpacesViewModel {
   move(move: EntryMove): Promise<void> {
     return this.#run(async () => {
       const moved = await this.#dependencies.moveEntry.execute(move);
-      const { key, n } = moveNote(moved);
-      this.#dependencies.tab.setSpaceNote(this.#dependencies.wording.movedNote(key, move.to, n));
+      keepMoveNote(moved, move.to, this.#dependencies.tab, this.#dependencies.wording);
       this.changed.emit();
     });
   }
