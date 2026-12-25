@@ -7,6 +7,7 @@
 // order (a lower level adds tokens or gives them another value), the texts merged (a key of a lower level wins), the
 // components of every level (never those of a sibling space). Used by the toolkit's screens and by its tools (no DOM).
 //   chainOf('client/web')          ['', 'client', 'client/web']
+//   depthOf(space)                 how deep it is (0 for the shared space)
 //   dirOf(space)                   'client/web/' ('' for the shared space): the prefix of its files under content/ui/ and of its URLs
 //   spaceOf(entry)                 a page's or a component's space ('' when shared)
 //   pagePath(entry)  componentPath(entry)  specPath(space)   their URLs (/client/web/pages/home/)
@@ -52,6 +53,7 @@ export function checkSpaceId(id: unknown): string {
 }
 
 export const chainOf = (space = ''): string[] => ['', ...(space ? space.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/')) : [])];
+export const depthOf = (space: string): number => (space ? space.split('/').length : 0);
 export const dirOf = (space = ''): string => (space ? `${space}/` : '');
 export const spaceOf = (entry?: Pick<DesignEntry, 'space'> | null): string => entry?.space ?? '';
 // a space's id holds the ones above it, as an item's id holds its folders

@@ -176,7 +176,7 @@ const questions: SpaceQuestions = {
 // make its spec; drag a page or a component onto another space (its name, or anywhere in it) to move it there
 function startSpaces(tree: HTMLElement | null) {
   if (!tree) return;
-  const model = createSpacesViewModel({ questions, wording: { movedNote: (key, space, n) => tt(key, { space: spaceTitle(space), n }) } });
+  const model = createSpacesViewModel({ questions });
   model.changed.on(() => location.reload());
   // what the last move said, shown once the screen is drawn again
   const note = model.takeNote();

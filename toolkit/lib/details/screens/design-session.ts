@@ -1,7 +1,7 @@
 // What the toolkit's screens share, composed once: the adapters of this browser and of the local server, the design read
 // before a screen draws, and the view models of the tree (folders, spaces). Loading it reads the design, then the comments,
 // then the spaces, and on the home page may send the person to another screen. Only the toolkit's screens reach it, through
-// dom/shell.ts and dom/folders.ts until each screen has its own folder: never the runtime, the toolbar, a mode, interact nor
+// dom/shell.ts, dom/folders.ts and the folder of a screen: never the runtime, the toolbar, a mode, interact nor
 // the spec page, which run on the pages of a design or read it themselves (tests/tooling/design-session-reach.test.mts).
 import { LoadDesignSessionUseCase } from '../../app/design/use-cases.js';
 import { CreateFolderUseCase, DeleteFolderUseCase, ListFoldersUseCase, MoveItemUseCase, RenameFolderUseCase } from '../../app/folders/use-cases.js';
@@ -10,6 +10,7 @@ import type { FoldersContext, FoldersDependencies } from '../../app/folders/view
 import { CreateSpaceSpecUseCase, CreateSpaceUseCase, DeleteSpaceUseCase, MoveEntryUseCase, RenameSpaceUseCase } from '../../app/spaces/use-cases.js';
 import { SpacesViewModel } from '../../app/spaces/view-model.js';
 import type { SpacesDependencies } from '../../app/spaces/view-model.js';
+import type { SpaceWording } from '../../app/spaces/ports.js';
 import { notifier } from '../dom/notifier.js';
 import { tt } from '../dom/toolkit-i18n.js';
 import { HttpClient } from '../http/http-client.js';
@@ -20,7 +21,7 @@ import { BrowserPreferences } from '../storage/browser-preferences.js';
 import { BrowserTabMemory } from '../storage/tab-memory.js';
 
 export const preferences = new BrowserPreferences(localStorage);
-const tab = new BrowserTabMemory(sessionStorage);
+export const tab = new BrowserTabMemory(sessionStorage);
 const http = new HttpClient((url, init) => fetch(url, init));
 const folderRepository = new HttpFolderRepository(http);
 const spaceRepository = new HttpSpaceRepository(http);
@@ -46,13 +47,21 @@ export function createFoldersViewModel(context: FoldersContext, view: Pick<Folde
   });
 }
 
-export function createSpacesViewModel(view: Pick<SpacesDependencies, 'questions' | 'wording'>) {
+export const moveEntry = new MoveEntryUseCase(spaceRepository);
+
+/** The sentence of a move, said by the tree and by the board. */
+export const spaceWording: SpaceWording = {
+  movedNote: (key, space, n) => tt(key, { space: session.spaces.find((item) => item.id === space)?.title ?? space, n }),
+};
+
+export function createSpacesViewModel(view: Pick<SpacesDependencies, 'questions'>) {
   return new SpacesViewModel({
     createSpace: new CreateSpaceUseCase(spaceRepository),
     renameSpace: new RenameSpaceUseCase(spaceRepository),
     deleteSpace: new DeleteSpaceUseCase(spaceRepository),
     createSpec: new CreateSpaceSpecUseCase(spaceRepository),
-    moveEntry: new MoveEntryUseCase(spaceRepository),
+    moveEntry,
+    wording: spaceWording,
     preferences,
     tab,
     notifier,

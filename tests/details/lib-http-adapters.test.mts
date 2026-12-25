@@ -2,6 +2,7 @@
 // answers. Their contracts run against the real server in tests/e2e/front-http.test.mts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ReadTokensUseCase } from '../../dist/toolkit/lib/app/design/use-cases.js';
 import { HttpClient } from '../../dist/toolkit/lib/details/http/http-client.js';
 import { HttpCommentRepository } from '../../dist/toolkit/lib/details/http/http-comments.js';
 import { HttpDesignSource } from '../../dist/toolkit/lib/details/http/http-design-source.js';
@@ -26,6 +27,16 @@ test('the design: its four reads', async () => {
   await source.readTokenSheet('');
   await source.readTokenSheet('client/web');
   assert.deepEqual(lines(asked), ['GET /__spaces', 'GET /design.json', 'GET /__comments', 'GET /tokens/tokens.css', 'GET /client/web/tokens/tokens.css']);
+});
+
+test('the tokens of a space: each sheet asked without the cache, the spaces between the shared one and the others', async () => {
+  const described = '[{"id":"client","files":{"tokens":true}},{"id":"client/web","files":{"tokens":true}}]';
+  const { fetch, asked } = recordingFetch((url) => new Response(url === '/__spaces' ? described : '{}'));
+  const source = new HttpDesignSource(new HttpClient(fetch));
+  await new ReadTokensUseCase(source).execute('client/web');
+  const sheet = (url: string) => ({ url, init: { cache: 'no-store' } });
+  const plain = (url: string) => ({ url, init: undefined });
+  assert.deepEqual(asked, [sheet('/tokens/tokens.css'), plain('/__spaces'), sheet('/client/tokens/tokens.css'), sheet('/client/web/tokens/tokens.css')]);
 });
 
 test('the folders: the address of the list and the body of each write', async () => {

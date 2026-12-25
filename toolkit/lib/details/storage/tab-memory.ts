@@ -1,6 +1,7 @@
 // What this browser keeps for the tab, one key of the Storage given (`sessionStorage`) per value of the TabMemory port. What
 // was kept is parsed, not checked (DT-132).
-import type { BoardView, TabMemory } from '../../app/preferences/ports.js';
+import type { TabMemory } from '../../app/preferences/ports.js';
+import type { View } from '../../core/view-zoom.js';
 
 const KEYS = {
   mode: 'design.mode',
@@ -20,11 +21,11 @@ export class BrowserTabMemory implements TabMemory {
   mode() { return this.#storage.getItem(KEYS.mode); }
   setMode(mode: string) { this.#storage.setItem(KEYS.mode, mode); }
 
-  boardView(): BoardView | null {
+  boardView(): View | null {
     return JSON.parse(this.#storage.getItem(KEYS.boardView) ?? 'null');
   }
 
-  setBoardView(view: BoardView) { this.#storage.setItem(KEYS.boardView, JSON.stringify(view)); }
+  setBoardView(view: View) { this.#storage.setItem(KEYS.boardView, JSON.stringify(view)); }
   boardSpace() { return this.#storage.getItem(KEYS.boardSpace); }
   setBoardSpace(space: string) { this.#storage.setItem(KEYS.boardSpace, space); }
   spaceNote() { return this.#storage.getItem(KEYS.spaceNote); }

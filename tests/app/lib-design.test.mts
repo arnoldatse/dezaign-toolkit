@@ -1,7 +1,7 @@
 // What the screens read of the design before they draw: the session and the tokens of a space.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LoadDesignSessionUseCase, ReadTokensUseCase } from '../../dist/toolkit/lib/app/design/use-cases.js';
+import { LoadDesignSessionUseCase, ReadDesignConfigUseCase, ReadTokensUseCase } from '../../dist/toolkit/lib/app/design/use-cases.js';
 import { designSourceContract } from './helpers/design-source-contract.mts';
 import { FakeDesignSource, FakeNavigation, FakePreferences } from './helpers/front-fakes.mts';
 
@@ -121,4 +121,12 @@ test('a level that is not described has no tokens of its own', async () => {
   source.sheets = { '': ':root{--a:red;}', client: ':root{--a:green;}' };
   assert.deepEqual(await new ReadTokensUseCase(source).execute('client/web'), [{ name: 'Tokens', tokens: [{ name: '--a', value: 'red' }] }]);
   assert.deepEqual(source.reads, ['sheet ', '/__spaces']);
+});
+
+test('design.json read on its own, as served, and its failure left to the caller', async () => {
+  const source = new FakeDesignSource();
+  assert.equal(await new ReadDesignConfigUseCase(source).execute(), source.config);
+  assert.deepEqual(source.reads, ['/design.json']);
+  source.server = 'down';
+  await assert.rejects(new ReadDesignConfigUseCase(source).execute(), { message: 'fetch failed' });
 });
