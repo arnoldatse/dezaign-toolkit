@@ -31,8 +31,7 @@ if (!files.length) {
 }
 // an old dist/ is never tested: a failed build stops here
 if (!given.includes('--no-build') && !runBuild()) process.exit(1);
-// Each browser file starts its own server and browser: one test file at a time on a developer's machine, two in CI (with
-// more, a slowed page loses a key or a click that some screen tests send without waiting: DT-163).
-const concurrency = `--test-concurrency=${process.env.CI ? 2 : 1}`;
-const result = spawnSync(process.execPath, ['--test', '--test-timeout=60000', concurrency, ...extra, ...files], { cwd: ROOT, stdio: 'inherit' });
+// Each browser file starts its own server and browser: one test file at a time, on a developer's machine and in CI (on a
+// slowed page, a key or a click that some screen tests send without waiting is lost: DT-163).
+const result = spawnSync(process.execPath, ['--test', '--test-timeout=60000', '--test-concurrency=1', ...extra, ...files], { cwd: ROOT, stdio: 'inherit' });
 process.exit(result.status ?? 1);
