@@ -54,7 +54,7 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 ## 1.1b Where this stands (2026-12-24)
 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
-- DT-19b-4, branch `refactor/DT-19b-4-canvases`: started (2026-12-29). Then DT-19b-5 and DT-19b-6.
+- DT-19b-4, branch `refactor/DT-19b-4-canvases`: paused 2026-12-29 (the work moves to another computer). Core and app layers of P5 are committed, their four guardians CLEAN. Next: unit D1 (the HTTP adapters and `Today`; a first attempt was stopped before any check and is not committed), then D2 (the two screens), where a shared e2e test must first read the rectangle drawn during a drag (CR-136), the end-of-side review and the pull request. Then DT-19b-5 and DT-19b-6.
 - To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-144), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
