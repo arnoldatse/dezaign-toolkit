@@ -114,8 +114,9 @@ describe('the conditions of the Edit mode', () => {
     assert.deepEqual(await label(), [true, false]);
     await select(page, '.lab__end');
     assert.deepEqual(await label(), [false, true]);
+    const wide = await selectedBox(page);
     await page.setViewportSize({ width: 1100, height: 720 });
-    await settled(page);
+    await page.waitForFunction((left) => document.querySelector('.tk-host')!.shadowRoot!.querySelector<HTMLElement>('.tk-overlay-box--selected')!.style.left !== left, wide[0]!);
     assert.deepEqual(await selectedBox(page), await placeOf(page, '.lab__end'));
     await select(page, '.lab__inside');
     const before = await selectedBox(page);

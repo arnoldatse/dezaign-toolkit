@@ -110,6 +110,8 @@ git diff --stat --diff-filter=a a1f468c -- "tests/e2e/screen-*.test.mts" tests/e
 ```
 The base is `a1f468c` (PR #47), not the merge of P0: #47 adapted `screen-frame.test.mts` to the stricter compiler options. `--diff-filter=a` leaves out the added files (each ticket may add its own tests) and keeps a change, a removal or a rename visible; so a file added after P0 is not watched by this command.
 
+**Exception approved by Arnold (2026-12-29)**: `screen-edit.test.mts` gets one wait in the DT-141 test (the CI lost the `e` sent right after Escape, the race of DT-163, older than the refactor). No product code changed; the proof command now prints this one file. Arnold tests it by hand before the merge of #50.
+
 If a P0 test has to change, the interface changed: the session stops, asks `decision-proxy`, and that step then needs Arnold's test.
 
 ## 1.6 Closing loop
