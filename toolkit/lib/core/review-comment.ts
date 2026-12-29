@@ -32,6 +32,9 @@ export const numberOf = (comment: Pick<ReviewComment, 'id'>): string => comment.
 /** Where its element is: its section marker, its component and its tag, those it has. */
 export const whereOf = (anchor: Pick<Anchor, 'marker' | 'component' | 'tag'>): string => [anchor.marker && `[${anchor.marker}]`, anchor.component, anchor.tag].filter(Boolean).join(' · ');
 
+/** Whether a comment is of this state of its page; one that names none is of "default". */
+export const isInState = (comment: Pick<ReviewComment, 'state'>, state: string): boolean => (comment.state || 'default') === state;
+
 export const isOpen = (comment: Pick<ReviewComment, 'status'>): boolean => comment.status === 'open';
 
 /** The open comments of a page. */

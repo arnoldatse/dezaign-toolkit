@@ -382,10 +382,10 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/`.
 - **Check**: three searches and the review.
   - `grep -rnE " in [A-Z]" toolkit` finds no table lookup (comments, texts and types only).
-  - `grep -rnE "[(!&|?] *[A-Za-z_]+ in [a-z][A-Za-z]*\b" toolkit --include=*.js --include=*.ts --include=*.mts --exclude-dir=i18n` (the `name in args` form) finds, besides comments and message texts, only `toolkit/lib/editor.ts` `previewText` (`name in args`, a Debt ticket) and `toolkit/tools/core/delivery.mts` `target in remote` / `target in local` (their keys are file paths: no inherited name can match).
+  - `grep -rnE "[(!&|?] *[A-Za-z_]+ in [a-z][A-Za-z]*\b" toolkit --include=*.js --include=*.ts --include=*.mts --exclude-dir=i18n` (the `name in args` form) finds, besides comments and message texts, only `toolkit/lib/details/screens/modes/edit-page.ts` `previewText` (`name in args`, a Debt ticket) and `toolkit/tools/core/delivery.mts` `target in remote` / `target in local` (their keys are file paths: no inherited name can match).
   - `grep -nE "\bin (dictionaries|reference)" toolkit/tools/core/check-texts.mts` finds nothing.
   - A lookup without `in` is found by the review only.
-- **Remaining** (one Debt ticket): `previewText` of `toolkit/lib/editor.ts` (`name in args`) and the `shoot` viewports (`config.viewports[viewport]`, `toolkit/tools/app/shoot/use-cases.mts`, a name read from `screens.json`).
+- **Remaining** (one Debt ticket): `previewText` of `toolkit/lib/details/screens/modes/edit-page.ts` (`name in args`) and the `shoot` viewports (`config.viewports[viewport]`, `toolkit/tools/app/shoot/use-cases.mts`, a name read from `screens.json`).
 - **Source**: the reliability guardian, 2026-12-22, DT-42a U1.
 
 ### CR-48 — A documented update command reaches the next version from the range `init` writes
@@ -1101,3 +1101,59 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/details/screens/`.
 - **Check**: review by the test guardian.
 - **Source**: the test guardian's round 1 on DT-19b-2 unit front-end details (2026-12-24).
+
+### CR-137 — A module of `toolkit/lib/core/` is listed where the layers are described
+
+- **Rule**: a unit that adds, renames or removes a module of `toolkit/lib/core/` changes, in the same work, the list of `docs/ARCHITECTURE.md`, of decision D2 of ADR-0001 and of section 2 of the project skill.
+- **Risk**: a rule written there is written a second time by someone who does not find it.
+- **Scope**: `toolkit/lib/core/`.
+- **Check**: `tests/tooling/core-listed.test.mts` (ARCHITECTURE); review for the two others.
+- **Source**: the conformity guardian's round 1 on DT-19b-3 unit front-end core (2026-12-29).
+
+### CR-138 — A `!` that moves takes its explanation with it
+
+- **Rule**: code moved with a `!` takes the comment that justifies it, and the header it leaves loses what no longer applies there.
+- **Risk**: a header justifies assertions that are no longer there, and the moved ones are not justified.
+- **Scope**: `toolkit/`.
+- **Check**: review.
+- **Source**: the conformity guardian's round 1 on DT-19b-3 unit front-end core (2026-12-29).
+
+### CR-139 — A moved table of constants is pinned whole
+
+- **Rule**: a table of constants that is moved is compared whole to a literal, or each of its entries has a case it accepts and a case it refuses.
+- **Risk**: coverage is complete as soon as the module loads, so a lost entry is not seen.
+- **Scope**: `tests/core/`, `tests/app/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-3 unit front-end core (2026-12-29).
+
+### CR-140 — A test that says a value does not change reads it after one action
+
+- **Rule**: a test that says a value does not change reads it after a single action, from a state the defect would change.
+- **Risk**: two opposite actions hide a write too many.
+- **Scope**: `tests/core/`, `tests/app/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-3 unit front-end app (2026-12-29).
+
+### CR-141 — A test of "nothing happens" or "the event is prevented" reads what the guard protects
+
+- **Rule**: a test that says an action does nothing, or that an event is prevented, reads the state or the event that the guard protects.
+- **Risk**: the guard can be removed and no test turns red.
+- **Scope**: `tests/e2e/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-3 unit front-end details (2026-12-29).
+
+### CR-142 — A changed layer rule or a first caller is written where the layers are described
+
+- **Rule**: a unit that changes a rule of ADR-0001, or gives a first caller to something described as without one, changes in the same work `docs/ARCHITECTURE.md` and section 2 of the project skill.
+- **Risk**: the agents read the skill, not always the ADR, and code or judge by a rule that no longer holds.
+- **Scope**: `docs/adr/`, `docs/ARCHITECTURE.md`, `.dev-agents/skills/dezaign-toolkit-conventions/`.
+- **Check**: `grep -n "no caller yet\|built only"` in the three, and the review.
+- **Source**: the conformity guardian's round 1 on DT-19b-3 unit front-end details, modes (2026-12-29).
+
+### CR-143 — An old address that names its exports has a test of its names and objects
+
+- **Rule**: an old `/lib/` address that names its exports has a browser test that compares its names, and its objects, to those of its module.
+- **Risk**: the table of the façades only sees `export *`, so a lost name passes.
+- **Scope**: `toolkit/lib/*.ts`.
+- **Check**: `tests/e2e/screen-mode-addresses.test.mts`, and the review.
+- **Source**: the test and conformity guardians' round 1 on DT-19b-3 unit front-end details, modes (2026-12-29).

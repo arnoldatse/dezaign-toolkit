@@ -7,12 +7,13 @@
 //   data-tt-attr="aria-label:key; title:key"  attributes
 // The `!`: the key was just found with hasOwn, and a data-* attribute read is the one the selector matched.
 
+import { attributePairs, fillText } from '../../core/page-state.js';
+import { TOOLKIT_KEYS } from '../storage/browser-preferences.js';
+
 export const TOOLKIT_LANGUAGES = { en: 'English', fr: 'Français', es: 'Español', pt: 'Português', de: 'Deutsch', zh: '中文', ja: '日本語', ko: '한국어' };
 
 function pickLanguage(): string {
-  // the key is that of details/storage/browser-preferences.ts, written here too: this module also loads on the pages of a
-  // design (ADR-0001, amendment DT-19b)
-  const saved = localStorage.getItem('design.toolkit-lang');
+  const saved = localStorage.getItem(TOOLKIT_KEYS.language);
   if (saved !== null && Object.hasOwn(TOOLKIT_LANGUAGES, saved)) return saved;
   const browser = (navigator.language || 'en').slice(0, 2).toLowerCase();
   return Object.hasOwn(TOOLKIT_LANGUAGES, browser) ? browser : 'en';
@@ -25,14 +26,13 @@ const dictionary = toolkitLanguage === 'en' ? english : { ...english, ...(await 
 
 export function tt(key: string, args: Record<string, unknown> = {}): string {
   const text = Object.hasOwn(dictionary, key) ? dictionary[key]! : key;
-  return text.replace(/\{(\w+)\}/g, (match, name: string) => (Object.hasOwn(args, name) ? String(args[name]) : match));
+  return fillText(text, args);
 }
 
 export function translateTooling(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('[data-tt]').forEach((element) => (element.textContent = tt(element.dataset.tt!)));
   root.querySelectorAll<HTMLElement>('[data-tt-attr]').forEach((element) => {
-    element.dataset.ttAttr!.split(';').forEach((pair) => {
-      const [attribute, key] = pair.split(':').map((part) => part.trim());
+    attributePairs(element.dataset.ttAttr!).forEach(([attribute, key]) => {
       if (attribute && key) element.setAttribute(attribute, tt(key));
     });
   });

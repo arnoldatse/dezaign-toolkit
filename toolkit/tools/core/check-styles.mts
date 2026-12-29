@@ -2,6 +2,7 @@
 // the components of its chain, a page uses the components instead of rewriting their markup. A file is given as its text and
 // the name the check shows for it (`label`). No I/O.
 import { chainOf, spaceOf } from '../../lib/core/spaces.js';
+import { isRawColor } from '../../lib/core/style-target.js';
 import { UI_LAYOUT, joinPath } from './layout.mjs';
 import { withoutMarkupComments } from './tree.mjs';
 import type { DesignConfig } from '../../lib/core/design-config.js';
@@ -17,7 +18,7 @@ export function rawValueErrors({ label, text }: Source) {
   const errors: string[] = [];
   text.split('\n').forEach((line, index) => {
     const where = `${label}:${index + 1}`;
-    if (/#[0-9a-f]{3,8}\b|\b(rgb|rgba|hsl|hsla|oklch)\(/i.test(line)) errors.push(`${where}: raw color, use a token`);
+    if (isRawColor(line)) errors.push(`${where}: raw color, use a token`);
     // a breakpoint is written in its @media or @container line (custom properties cannot be used there)
     if (!/@(media|container)\b/.test(line) && /(?<![\w-])(?!1px|2px)\d+(\.\d+)?(px|rem|em)\b/.test(line)) errors.push(`${where}: raw size, use a token`);
   });

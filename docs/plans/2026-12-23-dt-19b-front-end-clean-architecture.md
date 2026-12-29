@@ -169,6 +169,21 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Vérification | Front-end | - | 2026-12-24 | 2026-12-25 | 18.4 | 301224 | revue de fin, gardien des tests (2 tours, suite complète incluse) |
 | Tests | Front-end | - | 2026-12-24 | 2026-12-25 | 10.3 | 402638 | compléments de la revue de fin |
 
+### DT-19b-3
+
+| Étape | Côté | Couche | Début | Fin | Durée (min) | Tokens | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dev | Front-end | Core | 2026-12-29 | 2026-12-29 | 19.2 | 294342 | un agent |
+| Correction | Front-end | Core | 2026-12-29 | 2026-12-29 | 9.0 | 347566 | après une pause (le temps du passage interrompu n’est pas mesuré) ; 2 tours de gardiens |
+| Dev | Front-end | App | 2026-12-29 | 2026-12-29 | 15.5 | 282669 | un agent |
+| Correction | Front-end | App | 2026-12-29 | 2026-12-29 | 11.8 | 364295 | le même agent ; 2 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-29 | 2026-12-29 | 9.2 | 190596 | D1, adaptateurs HTTP |
+| Correction | Front-end | Details | 2026-12-29 | 2026-12-29 | 10.1 | 216407 | D1 ; 2 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-29 | 2026-12-29 | 39.8 | 282916 | D2a, runtime et barre d’outils |
+| Correction | Front-end | Details | 2026-12-29 | 2026-12-29 | 16.1 | 346564 | D2a ; 3 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-29 | 2026-12-29 | 18.2 | 399790 | D2b, les trois modes ; le temps avant le crash du PC n’est pas mesuré |
+| Correction | Front-end | Details | 2026-12-29 | 2026-12-29 | 58.5 | 542018 | D2b ; 3 tours de gardiens |
+
 ```
 
 Étape: Plan, Dev, Vérification, Correction, Tests, Autre. Dates: `AAAA-MM-JJ HH:mm`.
@@ -190,7 +205,7 @@ toolkit/lib/details/screens/<s>/ <s>-screen.ts (events, composition), <s>-html.t
 toolkit/<screen>/<screen>.ts     entry point: a call to startXScreen()
 ```
 
-A feature folder holds only the files it needs. CSS, `index.html`, `i18n/` and `shapes/` do not move. Classes are built only in `<s>-screen.ts` and `design-session.ts`.
+A feature folder holds only the files it needs. CSS, `index.html`, `i18n/` and `shapes/` do not move. Classes are built only in `<s>-screen.ts`, `screens/modes/<mode>-mode.ts`, `design-session.ts`, and `dom/tokens.ts` for its public address.
 
 ## 2.2 Shared building blocks (P2)
 
@@ -297,6 +312,9 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-151 | `screen-edit` | after Discard or Undo the page keeps a text the language did not have |
 | DT-152 | `screen-edit` | a typed 0 is said raw |
 | DT-159 | `screen-spec-language` | `?lang=` is written as it is into the address of the demos: a quote cuts it |
+| DT-166 | `tests/app/lib-edit` | a change made while a save of the Edit mode is on its way is dropped, not written |
+| DT-167 | `tests/app/lib-edit`, `tests/core/lib-style-target` | on a page of a space no text is said shared, so Save does not ask |
+| DT-168 | `tests/app/lib-edit` | a second entry into the Edit mode while `design.json` loads is made without the components |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 
@@ -447,10 +465,59 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 
 ## 2.7 P4: runtime and page modes
 
-- **Core**: `page-state.ts` (`pickLanguage`, `shownTheme`, `shownState`, `pluralKey`, `fillText`, `levelStyles`), `style-target.ts` (`EDITABLE`, `localPath`, `spreads`, `targetFile(input): string` for the five rules, `GROUPS`, `KEYWORDS`, `KIND`, `isRawValue`), `measure.ts` (`tokenOf`, `hexOf`, `gapBetween(a, b)`, `cssLines`), `toolbar-mode.ts` (`MODES`, `askedMode(params, saved)`, `keyAction`), `toolbar-place.ts` (`placeInside(...)`).
+- **Core**: `page-state.ts` (`pickDesignLanguage`, moved from `design-items`, `shownTheme`, `shownState`, `pluralKey`, `fillText`, `levelStyles`), `style-target.ts` (`EDITABLE`, `localPath`, `spreads`, `targetFile(input): string` for the five rules, `GROUPS`, `KEYWORDS`, `KIND`, `isRawValue`), `measure.ts` (`tokenOf`, `hexOf`, `gapBetween(a, b)`, `cssLines`), `toolbar-mode.ts` (`MODES`, `askedMode(params, saved)`, `keyAction`), `toolbar-place.ts` (`placeInside(...)`).
 - **App**: `ToolbarViewModel`; `EditViewModel` (pending styles and texts, unsaved count, save, undo, discard) with `StyleRepository` and `TextRepository`; `CommentModeViewModel`.
+- **Size of `EditViewModel`** (P4-A round 1, decided by `decision-proxy`): it stays over about 300 lines. Only the shared-text rule, the twin of `spreads`, went to `core/style-target.ts`; `languagesOf`, `textValue` and `isMissing` stay, and no class is extracted: the styles and the texts are saved, undone and discarded together. Debt ticket DT-169, re-examined after P4-D2b.
 - **D1**: `http-styles.ts`, `http-texts.ts`.
 - **D2a**: `screens/runtime/` (dictionary, styles, translate, states), `screens/toolbar/`, `details/dom/interact.ts`. **D2b**: `screens/modes/edit-mode.ts`, `measure-mode.ts`, `comment-mode.ts`.
+
+**Load rule** (`decision-proxy`, 2026-12-29, standing for P4-D2a, P4-D2b and P7; it completes section 2.10): P4-C's extra requests are accepted, no grouping. Then: (1) first remove the avoidable requests (internal imports by their direct path, never through an old `/lib/` address); (2) if the requests are over 10 % but every time stays within 10 %, accept, write the figures and go on without asking; (3) if a time is over 10 % (screenshot page, spec page, screenshot with measures, board previews, `shoot`), group modules in the same unit and measure again, and ask only if the time stays over.
+
+**Figures of P4-C** (2026-12-29, against `a1f468c`, example design, 40 runs alternated)
+
+| `?shot=1` page | Requests (of which `/lib/`) | `data-ready`, median |
+|---|---|---|
+| `/pages/home/` | 20 (6) to 22 (8), +10 % | 140 to 136 ms |
+| `/spec/` | 58 (18) to 76 (36), +31 % | 270 to 283 ms |
+| `/pages/home/` with `measure=1` | 31 (16) to 44 (29), +42 % (mostly since P2) | 142 to 143 ms |
+
+P4-C itself adds one request to each page (`core/page-state.js`) and two with `measure=1` (`core/measure.js`). The board and `shoot` were not measured.
+
+**Left by P4-C**
+- P4-D2a: imports by their direct path (rule above); measure the board previews and `shoot` too; `details/dom/toolbar-shortcuts.ts` takes the letters of the modes from `MODES` of `core/toolbar-mode`.
+- P4-D2b: `measure-mode.ts` and `edit-mode.ts` keep using `core/measure` and `core/style-target`; measure the `measure=1` page again.
+- P6-D2b: the themes screen takes `BASE_THEME` from `core/page-state`, and `preferences-html.ts`, which writes 'base' too.
+
+**P4-D2a as built** (2026-12-29; after guardian round 1: `ToolbarViewModel.describePage`, `showInState` in `core/page-state`, the keys written by the pages named in ADR-0001 and checked by `tests/tooling/storage-keys.test.mts`; left to a Debt ticket: the visible literals `Base` (runtime) and `Overlay` (interact)): `screens/runtime/` (`dictionary`, `styles`, `states`, `translate`), `screens/toolbar/` (`toolbar-screen`, `toolbar-html`, `toolbar-moving`), `dom/interact.ts`. `lib/toolbar.ts` names its exports and `lib/interact.ts` only imports its module: neither is an `export *`, so the table of `public-addresses.test.mts` (unchanged) is still complete. `tests/tooling/public-declarations.test.mts` lists one more declaration, `details/dom/interact.d.ts` (the module moved, as `component` and `dom` did). The runtime keeps its two reads (`/design.json`, `/__spaces`) and reads the dictionaries with its own `fetch`: no adapter is added to the pages. New e2e files `screen-runtime-details.test.mts` and `screen-toolbar-details.test.mts` (green on `38ef2a0` and after the move).
+
+**Figures of P4-D2a** (against `a1f468c`, example design, runs alternated)
+
+| Measure | Requests (of which `/lib/`) | Time, median |
+|---|---|---|
+| `?shot=1` page, `data-ready`, 40 runs | 19 (5) to 24 (10), +26 % | 59 to 58 ms |
+| Spec `?shot=1`, 40 runs | 58 (18) to 88 (48), +52 % | 147 to 153 ms, +4 % |
+| `?shot=1&measure=1`, 40 runs | 30 (15) to 47 (32), +57 % | 86 to 88 ms, +2 % |
+| Page with its toolbar, 40 runs (not a listed measure) | 30 (15) to 54 (39), +80 % | 86 to 91 ms, +6 % |
+| Example board, time to previews, 9 rounds of 15 to 40 runs | 146 (52) to 235 (141), +61 % | +9 % (median of the rounds, from +6 % to +12 %; 261 to 310 ms before) |
+| `shoot` (36 shots), median of 5 | | 8.98 to 8.83 s |
+
+Against `38ef2a0` (this unit and P4-D1 alone), the time to the board previews does not change (3 rounds: -3 % to 0 %). Requests over 10 %, times within: accepted by the load rule, no grouping. The board previews are close to the limit: measure them again after P4-D2b.
+
+**P4-D2b as built** (2026-12-29): `screens/modes/` (`edit-mode`, `edit-page`, `edit-html`, `measure-mode`, `measure-html`, `comment-mode`, `comment-html`); `editor.js`, `measure.js` and `comments.js` name what they give, and the toolbar and the runtime import the modes by their direct path. `dom/tokens.ts` builds `ReadTokensUseCase` on `HttpDesignSource` (written in ADR-0001). The measure mode has no view model (none planned). New e2e files `screen-edit-details.test.mts`, `screen-measure-details.test.mts` and `screen-comment-mode-details.test.mts` with `helpers/modes-lab.mts` (29 tests, green on `38ef2a0` and after the move; 78 removals of a condition, each seen by one of them). After guardian round 1: `screens/modes/place-box.ts`, `core/style-target` `isComponentSheet` and `isSharedSheet`, `core/page-state` `attributePairs`, `EditViewModel.language`, `tests/e2e/screen-mode-addresses.test.mts`, CR-142 and CR-143 (51 tests in the four files, green on `38ef2a0` except the identity of the addresses with modules that did not exist), and five Debt tickets.
+
+**Figures of P4-D2b** (against `a1f468c`, example design, runs alternated)
+
+| Measure | Requests (of which `/lib/`) | Time, median |
+|---|---|---|
+| `?shot=1` page, `data-ready`, 40 runs | 19 (5) to 24 (10), +26 % | 72 to 71 ms |
+| Spec `?shot=1`, 40 runs | 58 (18) to 88 (48), +52 % | 170 to 179 ms, +5 % |
+| `?shot=1&measure=1`, 40 runs | 30 (15) to 55 (40), +83 % | 88 to 94 ms, +7 % |
+| Example board, time to previews, 3 rounds of 30 | 146 (52) to 235 (141), +61 % | 256 to 281, 276 to 300, 271 to 298 ms: +10 %, +9 %, +10 % |
+| `shoot` (36 shots), median of 5 | | 11.16 to 11.48 s, +3 % |
+
+No time is over 10 %: no grouping. The board previews are at the limit (median of the rounds +9.8 %); this unit adds no request to them.
+
+Board previews again after the corrections of guardian round 1 (2026-12-29, two rounds of 30): 282 to 300 ms (+6 %) and 282 to 303 ms (+7 %), requests unchanged (146 to 235). The other measures were not taken again.
 
 **`lib/runtime.ts`** stays the entry point and still declares `export function t(key: string, args: object = {})`. Its sequence does not change: config, spaces, dictionaries, theme and level links, state, observer, components, links loaded, refresh, `interact`, toolbar, `designPending`, `data-ready`.
 
@@ -546,7 +613,7 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 
 **Tests per layer**
 - Names: `tests/core/lib-*.test.mts`, `tests/app/lib-*.test.mts`, `tests/details/lib-*.test.mts`.
-- **One contract suite per port** (`tests/app/helpers/<port>-contract.mts`), run on the in-memory fake **and** on the real adapter (CR-16, CR-91, CR-108): HTTP adapters against the real server in `tests/e2e/front-http.test.mts`, storage adapters in `tests/details/`. Each repository suite has the refused and unreachable cases.
+- **One contract suite per port** (`tests/app/helpers/<port>-contract.mts`), run on the in-memory fake **and** on the real adapter (CR-16, CR-91, CR-108): HTTP adapters against the real server in `tests/e2e/front-http.test.mts` (styles and texts: `front-http-edit.test.mts`), storage adapters in `tests/details/`. Each repository suite has the refused and unreachable cases.
 - DOM: the P0 files. They are not in the coverage scope (except `dom.ts`), and ARCHITECTURE says so.
 - Commands: `npm run test:core`, `test:from-core`, `test:app`, `test:details`, `test:e2e`, `coverage`, `check:dev`.
 - Hard for mutation testing: `resizeBox` at each edge, zoom bounds, `History` at 100 and 101, `placeInside`. Pin both sides (CR-12).
