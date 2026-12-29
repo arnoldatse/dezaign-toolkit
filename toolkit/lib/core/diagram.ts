@@ -13,6 +13,7 @@
 // (where the label goes), data-fit="stretch | contain" (stretched to the element's box, or kept in proportion), data-zone
 // (drawn under the others, holds them), data-note (a sticky note). Strokes keep their width however the shape is stretched.
 
+import type { Position } from './canvas-geometry.js';
 import { cut } from './cut.js';
 import { checkShapeContent, withoutComments } from './shape-content.js';
 
@@ -70,10 +71,7 @@ export interface Shape {
 }
 
 export type Color = keyof typeof COLORS;
-export interface Position {
-  x: number;
-  y: number;
-}
+export type { Position };
 /** A node or a link. */
 export type NotedItem = { kind: 'node'; item: DiagramNode } | { kind: 'link'; item: DiagramLink };
 /** A note of the legend and what it is on. */

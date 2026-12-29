@@ -16,6 +16,9 @@ import { COLORS, DEFS, STYLE, layers, markerPlace, normalize, numbered, renderLi
 import { startDocuments } from '/lib/documents-panel.js';
 import { askTitleAndFolder, cleanId, folderHeadHtml, folderOf, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
 import { followedId, freeId, joinFolder } from '/lib/core/folder-tree.js';
+import { CORNERS, GRID, cornerPoint, drawnBox, heldBy, moveBox, resizeBox, snap, spannedBox } from '/lib/core/canvas-geometry.js';
+import { nextId } from '/lib/core/next-id.js';
+import type { Corner } from '/lib/core/canvas-geometry.js';
 import type { Color, Diagram, DiagramLink, DiagramNode, Position, RawDiagram, Shape } from '/lib/core/diagram.js';
 import type { DiagramId, DiagramRow, ListedShape, MoveDiagramInput } from '../tools/app/diagrams/use-cases.mjs';
 
@@ -24,13 +27,11 @@ type Selection = { kind: 'node' | 'link'; id: string };
 type Gesture = { moved?: boolean } & (
   | { kind: 'draw'; shape: string; from: Position; to: Position }
   | { kind: 'link'; from: string }
-  | { kind: 'resize'; corner: string; start: Position; origin: DiagramNode; before: string }
+  | { kind: 'resize'; corner: Corner; start: Position; origin: DiagramNode; before: string }
   | { kind: 'move'; start: Position; origins: { id: string; x: number; y: number }[]; before: string }
 );
 
-const GRID = 8;
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
-const snap = (value: number) => Math.round(value / GRID) * GRID;
 const params = new URLSearchParams(location.search);
 const shapes = new Map((await fetch('/__shapes').then((response): Promise<ListedShape[]> => response.json())).map((shape): [string, ListedShape] => [shape.id, shape]));
 const PALETTE = [...shapes.keys()];
@@ -51,7 +52,6 @@ const dirty = () => diagram && JSON.stringify(diagram) !== saved;
 const node = (id: string) => diagram?.nodes.find((item) => item.id === id) ?? null;
 const link = (id: string) => diagram?.links.find((item) => item.id === id) ?? null;
 const current = () => (selected?.kind === 'node' ? node(selected.id) : selected?.kind === 'link' ? link(selected.id) : null);
-const nextId = (prefix: string, items: { id: string }[]) => `${prefix}${Math.max(0, ...items.map((item) => Number(item.id.slice(1)))) + 1}`;
 const sizeOf = (shapeId: string): [number, number] => {
   const shape = shapes.get(shapeId)!;
   // parseShape checked that the viewBox has four parts, not that they are numbers nor that no space surrounds them
@@ -219,9 +219,8 @@ function renderCanvas() {
   // the handles and the frame are drawn for a node only
   const item = current() as DiagramNode | null;
   const nodeGroup = (entry: DiagramNode) => `<g class="tk-arch__node" data-node="${entry.id}">${renderNode(entry, shapes.get(entry.shape))}<rect class="tk-arch__hit" x="${entry.x}" y="${entry.y}" width="${entry.w}" height="${entry.h}"/></g>`;
-  const handles = selected?.kind === 'node' && item ? ['nw', 'ne', 'sw', 'se'].map((corner) => {
-    const x = corner.includes('w') ? item.x : item.x + item.w;
-    const y = corner.includes('n') ? item.y : item.y + item.h;
+  const handles = selected?.kind === 'node' && item ? CORNERS.map((corner) => {
+    const { x, y } = cornerPoint(item, corner);
     return `<rect class="tk-arch__handle" data-handle="${corner}" x="${x - 5 / zoom}" y="${y - 5 / zoom}" width="${10 / zoom}" height="${10 / zoom}"/>`;
   }).join('') : '';
   canvas.innerHTML = `<div class="tk-arch__stage" style="width:${Math.round(width * zoom)}px;height:${Math.round(height * zoom)}px">
@@ -352,7 +351,8 @@ $('.tk-arch__canvas')!.addEventListener('pointerdown', (event) => {
   const handle = (event.target as Element).closest<HTMLElement>('[data-handle]');
   const item = current();
   if (handle && selected?.kind === 'node') {
-    gesture = { kind: 'resize', corner: handle.dataset.handle!, start: point, origin: { ...item as DiagramNode }, before: JSON.stringify(diagram) };
+    // drawn from CORNERS
+    gesture = { kind: 'resize', corner: handle.dataset.handle as Corner, start: point, origin: { ...item as DiagramNode }, before: JSON.stringify(diagram) };
     return;
   }
   const hitLink = (event.target as Element).closest<HTMLElement>('[data-link]')?.dataset.link;
@@ -361,7 +361,7 @@ $('.tk-arch__canvas')!.addEventListener('pointerdown', (event) => {
     selected = { kind: 'node', id: hitNode };
     const moving = node(hitNode)!;
     // a zone takes along what it holds
-    const held = shapes.get(moving.shape)?.zone ? diagram!.nodes.filter((other) => other !== moving && other.x >= moving.x && other.y >= moving.y && other.x + other.w <= moving.x + moving.w && other.y + other.h <= moving.y + moving.h) : [];
+    const held = shapes.get(moving.shape)?.zone ? heldBy(moving, diagram!.nodes) : [];
     gesture = { kind: 'move', start: point, origins: [moving, ...held].map((entry) => ({ id: entry.id, x: entry.x, y: entry.y })), before: JSON.stringify(diagram) };
   } else if (hitLink) selected = { kind: 'link', id: hitLink };
   else selected = null;
@@ -376,7 +376,8 @@ $('.tk-arch__canvas')!.addEventListener('pointermove', (event) => {
     gesture.to = point;
     // an SVG element has no `hidden` property: set as before. setAttribute writes a number as its text
     const draft = $('.tk-arch__draft') as object as SVGElement & { hidden: boolean };
-    Object.entries({ x: Math.min(gesture.from.x, snap(point.x)), y: Math.min(gesture.from.y, snap(point.y)), width: Math.abs(snap(point.x) - gesture.from.x), height: Math.abs(snap(point.y) - gesture.from.y) }).forEach(([name, value]) => draft.setAttribute(name, value as unknown as string));
+    const { x, y, w: width, h: height } = spannedBox(gesture.from, point);
+    Object.entries({ x, y, width, height }).forEach(([name, value]) => draft.setAttribute(name, value as unknown as string));
     draft.hidden = false;
     return;
   }
@@ -392,17 +393,11 @@ $('.tk-arch__canvas')!.addEventListener('pointermove', (event) => {
   if (gesture.kind === 'move') {
     for (const origin of gesture.origins) {
       const entry = node(origin.id)!;
-      entry.x = Math.min(diagram!.width - entry.w, Math.max(0, snap(origin.x + dx)));
-      entry.y = Math.min(diagram!.height - entry.h, Math.max(0, snap(origin.y + dy)));
+      Object.assign(entry, moveBox({ ...origin, w: entry.w, h: entry.h }, { x: dx, y: dy }, diagram!));
     }
   } else {
     const item = current() as DiagramNode;
-    const { origin, corner } = gesture;
-    const left = corner.includes('w') ? Math.min(origin.x + origin.w - GRID, Math.max(0, snap(origin.x + dx))) : origin.x;
-    const top = corner.includes('n') ? Math.min(origin.y + origin.h - GRID, Math.max(0, snap(origin.y + dy))) : origin.y;
-    const right = corner.includes('e') ? Math.max(origin.x + GRID, Math.min(diagram!.width, snap(origin.x + origin.w + dx))) : origin.x + origin.w;
-    const bottom = corner.includes('s') ? Math.max(origin.y + GRID, Math.min(diagram!.height, snap(origin.y + origin.h + dy))) : origin.y + origin.h;
-    Object.assign(item, { x: left, y: top, w: right - left, h: bottom - top });
+    Object.assign(item, resizeBox(gesture.origin, gesture.corner, { x: dx, y: dy }, diagram!));
   }
   gesture.moved = true;
   renderCanvas();
@@ -413,11 +408,9 @@ addEventListener('pointerup', (event) => {
   const done = gesture;
   gesture = null;
   if (done.kind === 'draw') {
-    const [x1, y1, x2, y2] = [done.from.x, done.from.y, snap(done.to.x), snap(done.to.y)];
-    const small = Math.abs(x2 - x1) < GRID * 2 && Math.abs(y2 - y1) < GRID * 2;
-    const [w, h] = small ? sizeOf(done.shape) : [Math.max(GRID * 2, Math.abs(x2 - x1)), Math.max(GRID * 2, Math.abs(y2 - y1))];
+    const box = drawnBox(done.from, done.to, { minimum: GRID * 2, usual: sizeOf(done.shape) });
     const id = nextId('n', diagram!.nodes);
-    change(() => diagram!.nodes.push({ id, shape: done.shape, x: Math.min(x1, x2), y: Math.min(y1, y2), w, h, label: '', note: '', color: 'default' }));
+    change(() => diagram!.nodes.push({ id, shape: done.shape, ...box, label: '', note: '', color: 'default' }));
     selected = { kind: 'node', id };
     tool = 'select';
     renderAll();

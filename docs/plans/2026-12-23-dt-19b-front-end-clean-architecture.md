@@ -53,8 +53,8 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 ## 1.1b Where this stands (2026-12-24)
 
-- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49).
-- DT-19b-3, branch `refactor/DT-19b-3-page-modes`: its units squashed into one commit, in the end-of-side review (2026-12-29). To do next: the close of DT-19b-3 (section 1.6), then DT-19b-4 to DT-19b-6.
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
+- DT-19b-4, branch `refactor/DT-19b-4-canvases`: started (2026-12-29). Then DT-19b-5 and DT-19b-6.
 - To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-144), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
@@ -187,6 +187,13 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | Details | 2026-12-29 | 2026-12-29 | 58.5 | 542018 | D2b ; 3 tours de gardiens |
 | Tests | Front-end | Fin de côté | 2026-12-29 | 2026-12-29 | 12.2 | 335463 | DT-19b-3 ; revue de fin, L1 10 min et couverture 1 min |
 | Correction | Front-end | Fin de côté | 2026-12-29 | 2026-12-29 | 10.7 | 110715 | DT-19b-3 ; un test fragile, deux documents |
+
+### DT-19b-4
+
+| Étape | Côté | Couche | Début | Fin | Durée (min) | Tokens | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dev | Front-end | Core | 2026-12-29 | 2026-12-29 | 13.5 | 179953 | P5, règles des canevas |
+| Correction | Front-end | Core | 2026-12-29 | 2026-12-29 | 12.6 | 226957 | P5 ; 2 tours de gardiens |
 
 ```
 
@@ -546,7 +553,7 @@ Board previews again after the corrections of guardian round 1 (2026-12-29, two 
 
 ## 2.8 P5: canvases
 
-- **Core**: `canvas-geometry.ts` (`Position`, re-exported by `diagram.ts`; `GRID`, `snap`, `moveBox(origin, delta, board)`, `resizeBox(origin, corner, delta, board)`, `drawnBox(from, to, { minimum, usual })`, `heldBy(zone, nodes)`), `next-id.ts`. The signatures of `normalize` do not change (DT-38).
+- **Core**: `canvas-geometry.ts` (`Position`, re-exported by `diagram.ts`; `GRID`, `CORNERS`, `Corner`, `cornerPoint(box, corner)`, `snap`, `moveBox(origin, delta, board)`, `resizeBox(origin, corner, delta, board)`, `spannedBox(from, to)`, `drawnBox(from, to, { minimum, usual })`, `heldBy(zone, nodes)`), `next-id.ts`. The signatures of `normalize` do not change (DT-38).
 - **App**, in `lib/app/shared/canvas/` (CR-13 forbids one feature importing another):
 ```ts
 export type Part = 'side' | 'bar' | 'canvas' | 'inspector';

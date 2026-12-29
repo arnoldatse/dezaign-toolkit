@@ -17,28 +17,25 @@ import { config, startShell } from '/lib/shell.js';
 import { DEFAULT_SIZE, SIZES, TYPES, normalize, numbered, renderElement, strokeToElement } from '/lib/wireframe.js';
 import { askTitleAndFolder, cleanId, folderHeadHtml, folderOf, folderTreeHtml, listFolders, startFolders } from '/lib/folders.js';
 import { followedId, freeId, joinFolder } from '/lib/core/folder-tree.js';
+import { CORNERS, GRID, cornerPoint, drawnBox, moveBox, resizeBox, snap, spannedBox } from '/lib/core/canvas-geometry.js';
+import { nextId } from '/lib/core/next-id.js';
+import type { Corner, Position } from '/lib/core/canvas-geometry.js';
 import type { ElementType, Point, RawWireframe, Wireframe, WireframeElement } from '/lib/core/wireframe.js';
 import type { MoveWireframeInput, WireframeId, WireframeRow } from '../tools/app/wireframes/use-cases.mjs';
 
-interface Position {
-  x: number;
-  y: number;
-}
 /** What the pointer is doing on the board since it was pressed. */
 type Gesture = { moved?: boolean } & (
   | { kind: 'pen'; points: Point[] }
   | { kind: 'draw'; from: Position; to: Position }
-  | { kind: 'resize'; corner: string; start: Position; origin: WireframeElement; before: string }
+  | { kind: 'resize'; corner: Corner; start: Position; origin: WireframeElement; before: string }
   | { kind: 'move'; start: Position; origin: WireframeElement; before: string }
 );
 
-const GRID = 8;
 const KEYS: Record<string, string> = { v: 'select', p: 'pen', b: 'box', h: 'heading', t: 'text', u: 'button', i: 'input', g: 'image', l: 'list', o: 'icon', r: 'line', n: 'note' };
 const TOOL_ICONS: Record<string, string> = { select: 'cursor', pen: 'edit', box: 'frame', heading: 'page', text: 'spec', button: 'plus', input: 'search', image: 'eye', list: 'layers', icon: 'dot', line: 'minus', note: 'comment' };
 const DRAWN = TYPES.filter((type) => type !== 'sketch'); // the types drawn as a box (a sketch comes from the pen)
 let recognise = localStorage.getItem('design.wireframe-recognise') !== 'off';
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
-const snap = (value: number) => Math.round(value / GRID) * GRID;
 const params = new URLSearchParams(location.search);
 
 let list = await fetch('/__wireframes').then((response): Promise<WireframeRow[]> | WireframeRow[] => (response.ok ? response.json() : []), (): WireframeRow[] => []);
@@ -207,9 +204,8 @@ function renderCanvas() {
   const { width, height } = wireframe;
   const marks = new Map(numbered(wireframe).map(({ number, element }) => [element.id, number]));
   const element = current();
-  const handles = element ? ['nw', 'ne', 'sw', 'se'].map((corner) => {
-    const x = corner.includes('w') ? element.x : element.x + element.w;
-    const y = corner.includes('n') ? element.y : element.y + element.h;
+  const handles = element ? CORNERS.map((corner) => {
+    const { x, y } = cornerPoint(element, corner);
     return `<rect class="tk-wireframes__handle" data-handle="${corner}" x="${x - 5 / zoom}" y="${y - 5 / zoom}" width="${10 / zoom}" height="${10 / zoom}"/>`;
   }).join('') : '';
   canvas.innerHTML = `<div class="tk-wireframes__stage" style="width:${Math.round(width * zoom)}px;height:${Math.round(height * zoom)}px">
@@ -317,7 +313,8 @@ $('.tk-wireframes__canvas')!.addEventListener('pointerdown', (event) => {
   const handle = (event.target as Element).closest<HTMLElement>('[data-handle]');
   const element = current();
   if (handle && element) {
-    gesture = { kind: 'resize', corner: handle.dataset.handle!, start: point, origin: { ...element }, before: JSON.stringify(wireframe) };
+    // drawn from CORNERS
+    gesture = { kind: 'resize', corner: handle.dataset.handle as Corner, start: point, origin: { ...element }, before: JSON.stringify(wireframe) };
     return;
   }
   const hit = (event.target as Element).closest<HTMLElement>('[data-id]');
@@ -343,10 +340,10 @@ $('.tk-wireframes__canvas')!.addEventListener('pointermove', (event) => {
   }
   if (gesture.kind === 'draw') {
     gesture.to = point;
-    const [x, y] = [Math.min(gesture.from.x, snap(point.x)), Math.min(gesture.from.y, snap(point.y))];
+    const { x, y, w: width, h: height } = spannedBox(gesture.from, point);
     const draft = $('.tk-wireframes__draft') as object as SVGElement & { hidden: boolean };
     // setAttribute writes a number as its text
-    Object.entries({ x, y, width: Math.abs(snap(point.x) - gesture.from.x), height: Math.abs(snap(point.y) - gesture.from.y) }).forEach(([name, value]) => draft.setAttribute(name, value as unknown as string));
+    Object.entries({ x, y, width, height }).forEach(([name, value]) => draft.setAttribute(name, value as unknown as string));
     draft.hidden = false;
     return;
   }
@@ -354,15 +351,9 @@ $('.tk-wireframes__canvas')!.addEventListener('pointermove', (event) => {
   const dx = point.x - gesture.start.x;
   const dy = point.y - gesture.start.y;
   if (gesture.kind === 'move') {
-    element.x = Math.min(wireframe!.width - element.w, Math.max(0, snap(gesture.origin.x + dx)));
-    element.y = Math.min(wireframe!.height - element.h, Math.max(0, snap(gesture.origin.y + dy)));
+    Object.assign(element, moveBox({ ...gesture.origin, w: element.w, h: element.h }, { x: dx, y: dy }, wireframe!));
   } else {
-    const { origin, corner } = gesture;
-    const left = corner.includes('w') ? Math.min(origin.x + origin.w - GRID, Math.max(0, snap(origin.x + dx))) : origin.x;
-    const top = corner.includes('n') ? Math.min(origin.y + origin.h - GRID, Math.max(0, snap(origin.y + dy))) : origin.y;
-    const right = corner.includes('e') ? Math.max(origin.x + GRID, Math.min(wireframe!.width, snap(origin.x + origin.w + dx))) : origin.x + origin.w;
-    const bottom = corner.includes('s') ? Math.max(origin.y + GRID, Math.min(wireframe!.height, snap(origin.y + origin.h + dy))) : origin.y + origin.h;
-    Object.assign(element, { x: left, y: top, w: right - left, h: bottom - top });
+    Object.assign(element, resizeBox(gesture.origin, gesture.corner, { x: dx, y: dy }, wireframe!));
   }
   gesture.moved = true;
   renderCanvas();
@@ -372,25 +363,22 @@ addEventListener('pointerup', () => {
   if (!gesture) return;
   const done = gesture;
   gesture = null;
-  const nextId = () => `e${Math.max(0, ...wireframe!.elements.map((element) => Number(element.id.slice(1)))) + 1}`;
   if (done.kind === 'pen') {
     const xs = done.points.map(([x]) => x);
     const ys = done.points.map(([, y]) => y);
     if (done.points.length < 2 || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 4) return renderCanvas();
-    const id = nextId();
+    const id = nextId('e', wireframe!.elements);
     change(() => wireframe!.elements.push({ id, text: '', note: '', ...strokeToElement(done.points, { recognise, grid: GRID }) }));
     selected = id;
     return renderAll(); // the pen stays: the next stroke follows
   }
   if (done.kind === 'draw') {
-    const [x1, y1, x2, y2] = [done.from.x, done.from.y, snap(done.to.x), snap(done.to.y)];
-    const small = Math.abs(x2 - x1) < GRID * 2 && Math.abs(y2 - y1) < GRID * 2;
     // a drawing tool is an element type (Select and Pen have their own gestures), as long as no key changes the tool
     // during the gesture, which the code does not check
-    const [w, h] = small ? DEFAULT_SIZE[tool as ElementType] : [Math.max(GRID, Math.abs(x2 - x1)), Math.max(GRID, Math.abs(y2 - y1))];
-    const id = `e${Math.max(0, ...wireframe!.elements.map((element) => Number(element.id.slice(1)))) + 1}`;
+    const box = drawnBox(done.from, done.to, { minimum: GRID, usual: DEFAULT_SIZE[tool as ElementType] });
+    const id = nextId('e', wireframe!.elements);
     const type = tool as ElementType;
-    change(() => wireframe!.elements.push({ id, type, x: Math.min(x1, x2), y: Math.min(y1, y2), w, h, text: '', note: '' }));
+    change(() => wireframe!.elements.push({ id, type, ...box, text: '', note: '' }));
     selected = id;
     tool = 'select';
     renderAll();
@@ -458,7 +446,7 @@ function deleteSelected() {
 
 function duplicate() {
   const element = current()!;
-  const id = `e${Math.max(0, ...wireframe!.elements.map((item) => Number(item.id.slice(1)))) + 1}`;
+  const id = nextId('e', wireframe!.elements);
   change(() => wireframe!.elements.push({ ...element, id, x: element.x + GRID * 2, y: element.y + GRID * 2 }));
   selected = id;
   renderCanvas();

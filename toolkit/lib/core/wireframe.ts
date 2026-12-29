@@ -6,6 +6,7 @@
 //
 // A wireframe is the interface Wireframe below, its elements WireframeElement.
 
+import { GRID } from './canvas-geometry.js';
 import { cut } from './cut.js';
 
 export const TYPES = Object.freeze(['box', 'heading', 'text', 'button', 'input', 'image', 'list', 'icon', 'line', 'note', 'sketch'] as const);
@@ -252,7 +253,7 @@ ${legend}
 // A freehand stroke ([[x, y], …] on the board) as an element: a recognised shape when asked (a rectangle: box, a straight
 // stroke: line, a round one: icon), else a sketch that keeps the stroke. Recognition is a guess: the owner changes the type
 // in the inspector when it guessed wrong.
-export function strokeToElement(points: readonly Point[], { recognise = false, grid = 8 }: { recognise?: boolean; grid?: number } = {}): Pick<WireframeElement, 'type' | 'x' | 'y' | 'w' | 'h' | 'points'> {
+export function strokeToElement(points: readonly Point[], { recognise = false, grid = GRID }: { recognise?: boolean; grid?: number } = {}): Pick<WireframeElement, 'type' | 'x' | 'y' | 'w' | 'h' | 'points'> {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   const [left, top, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
