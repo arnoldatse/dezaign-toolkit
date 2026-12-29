@@ -1,5 +1,6 @@
 // The HTTP adapters of the front-end ports: the exact address, method and body of each request, and what they make of the
-// answers. Their contracts run against the real server in tests/e2e/front-http.test.mts.
+// answers. Their contracts run against the real server in tests/e2e/front-http.test.mts, those of the styles and the texts in
+// tests/e2e/front-http-edit.test.mts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ReadTokensUseCase } from '../../dist/toolkit/lib/app/design/use-cases.js';
@@ -8,6 +9,8 @@ import { HttpCommentRepository } from '../../dist/toolkit/lib/details/http/http-
 import { HttpDesignSource } from '../../dist/toolkit/lib/details/http/http-design-source.js';
 import { HttpFolderRepository } from '../../dist/toolkit/lib/details/http/http-folders.js';
 import { HttpSpaceRepository } from '../../dist/toolkit/lib/details/http/http-spaces.js';
+import { HttpStyleRepository } from '../../dist/toolkit/lib/details/http/http-styles.js';
+import { HttpTextRepository } from '../../dist/toolkit/lib/details/http/http-texts.js';
 import { recordingFetch, type Asked } from './helpers/recording-fetch.mts';
 
 function answering(body: string) {
@@ -90,5 +93,38 @@ test('the comments: the address, the method and the body of each request', async
     'PATCH /__comments/C-001 {"body":"Smaller"}',
     'PATCH /__comments/C-001 {"status":"done","note":"ok"}',
     'DELETE /__comments/C-001 {}',
+  ]);
+});
+
+test('the styles: the address, the method and the four fields of a declaration', async () => {
+  const { fetch, asked } = recordingFetch(() => new Response('<not read>'));
+  // an object with more than the fields of the contract, in another order: the body holds those fields only
+  const change = { before: '8px', value: '4px', property: 'gap', selector: '.card', file: 'client/web/pages/home/page.css' };
+  assert.equal(await new HttpStyleRepository(new HttpClient(fetch)).write(change), undefined);
+  assert.deepEqual(asked, [
+    { url: '/__styles', init: { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"file":"client/web/pages/home/page.css","selector":".card","property":"gap","value":"4px"}' } },
+  ]);
+});
+
+test('the texts: the key and the space of a read, encoded, and only what the port holds of the answer', async () => {
+  const answer = { key: 'home.count', forms: ['home.count.one'], languages: ['en'], defaultLanguage: 'en', values: { 'home.count.one': { en: 'One' } }, level: 'client', uses: ['client/web/pages/home/index.html'] };
+  const { fetch, asked } = recordingFetch(() => new Response(JSON.stringify(answer)));
+  const texts = new HttpTextRepository(new HttpClient(fetch));
+  assert.deepEqual(await texts.read('home.count', 'client/web'), {
+    forms: ['home.count.one'], languages: ['en'], values: { 'home.count.one': { en: 'One' } }, uses: ['client/web/pages/home/index.html'],
+  });
+  await texts.read('a&b', '');
+  assert.deepEqual(asked, [
+    { url: '/__texts?key=home.count&space=client%2Fweb', init: undefined },
+    { url: '/__texts?key=a%26b&space=', init: undefined },
+  ]);
+});
+
+test('the texts: the address, the method and the four fields of a write', async () => {
+  const { fetch, asked } = recordingFetch(() => new Response('<not read>'));
+  const change = { space: 'client/web', before: null, value: 'Buy', key: 'home.title', lang: 'fr' };
+  assert.equal(await new HttpTextRepository(new HttpClient(fetch)).write(change), undefined);
+  assert.deepEqual(asked, [
+    { url: '/__texts', init: { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"lang":"fr","key":"home.title","value":"Buy","space":"client/web"}' } },
   ]);
 });

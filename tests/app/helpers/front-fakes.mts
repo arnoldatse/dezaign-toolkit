@@ -1,6 +1,7 @@
 // In-memory fakes of the ports of the front-end app (CR-16: no more than each port promises; the contract suites run on them).
 import type { CommentDraft, CommentRepository } from '../../../dist/toolkit/lib/app/comments/ports.js';
 import type { DescribedSpace, DesignSource, Navigation } from '../../../dist/toolkit/lib/app/design/ports.js';
+import type { StyleDeclaration, StyleRepository, TextReading, TextRepository, TextWrite } from '../../../dist/toolkit/lib/app/edit/ports.js';
 import type { FolderRepository } from '../../../dist/toolkit/lib/app/folders/ports.js';
 import type { Preferences, TabMemory, ToolbarPlace } from '../../../dist/toolkit/lib/app/preferences/ports.js';
 import { RefusedError, UnreachableError } from '../../../dist/toolkit/lib/app/shared/errors.js';
@@ -356,5 +357,63 @@ export class FakeCommentRepository implements CommentRepository {
     answer(this.server);
     this.#known(id);
     this.#comments = this.#comments.filter((comment) => comment.id !== id);
+  }
+}
+
+export class FakeStyleRepository implements StyleRepository {
+  server: Server = 'up';
+  /** each write as it was asked */
+  readonly writes: StyleDeclaration[] = [];
+  /** "file|selector|property" -> value */
+  readonly declarations = new Map<string, string>();
+
+  async write(declaration: StyleDeclaration) {
+    const { file, selector, property, value } = declaration;
+    this.writes.push({ file, selector, property, value });
+    // an accepted answer is not read
+    if (this.server !== 'unreadable') answer(this.server);
+    if (!file.endsWith('.css')) refuse(`Not a stylesheet: ${file}`);
+    const id = `${file}|${selector}|${property}`;
+    if (value) this.declarations.set(id, value);
+    else this.declarations.delete(id);
+  }
+}
+
+export class FakeTextRepository implements TextRepository {
+  server: Server = 'up';
+  /** each call as it was asked */
+  readonly reads: [key: string, space: string][] = [];
+  readonly writes: TextWrite[] = [];
+  languages = ['en', 'fr'];
+  /** key -> language -> text */
+  readonly values: Record<string, Record<string, string>> = {};
+  readonly uses: Record<string, string[]> = {};
+
+  #checkKey(key: string) {
+    if (!/^[\w-]+(\.[\w-]+)+$/.test(key)) refuse(`Not a text key: ${key}`);
+  }
+
+  async read(key: string, space: string): Promise<TextReading> {
+    this.reads.push([key, space]);
+    answer(this.server);
+    this.#checkKey(key);
+    const plural = ['zero', 'one', 'two', 'few', 'many', 'other'].map((form) => `${key}.${form}`).filter((name) => this.values[name]);
+    const forms = this.values[key] ? [key] : plural;
+    if (!forms.length) refuse(`Unknown text key: ${key}`);
+    return {
+      forms,
+      languages: [...this.languages],
+      values: Object.fromEntries(forms.map((form) => [form, Object.fromEntries(this.languages.map((lang) => [lang, this.values[form]?.[lang] ?? null]))])),
+      uses: [...(this.uses[key] ?? [])],
+    };
+  }
+
+  async write(text: TextWrite) {
+    this.writes.push({ ...text });
+    if (this.server !== 'unreadable') answer(this.server);
+    if (!this.languages.includes(text.lang)) refuse(`Not a language of the design: ${text.lang}`);
+    this.#checkKey(text.key);
+    const known = this.values[text.key] ?? refuse(`A new key: ${text.key}`);
+    known[text.lang] = text.value;
   }
 }

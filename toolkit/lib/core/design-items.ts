@@ -38,8 +38,5 @@ export function specsOf<Space extends { id: string; files: { spec?: boolean } }>
   return spaces.filter((space) => !space.id || space.files.spec).map((space) => ({ space: space.id, title: titleOf(space), path: specPath(space.id) }));
 }
 
-/** The language asked when the design has it, else its default one. */
-export function pickDesignLanguage(config: Pick<DesignConfig, 'languages' | 'defaultLanguage'>, asked: string | null): string {
-  // `as`: null is not in the list, includes answers false; `!`: a value in the list is not null
-  return config.languages.includes(asked as string) ? asked! : config.defaultLanguage;
-}
+// the language of a design is picked by the rule every page of a design loads
+export { pickDesignLanguage } from './page-state.js';

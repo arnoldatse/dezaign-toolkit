@@ -1,6 +1,7 @@
 // Pure rules of the themes of the design (tokens/tokens.css, tokens/themes/<id>.css): which names, ids and values are
 // acceptable, how the declarations of a stylesheet are read, how a token is set or removed in the text of a stylesheet, how a
 // new theme's stylesheet is written. No I/O (app/themes reads and writes the files).
+import { BASE_THEME } from '../../lib/core/page-state.js';
 import { DesignError } from './errors.mjs';
 import { isCssValue } from './css.mjs';
 import { checkEnded, declarationsOf, preludeOf, rulesIn, rulesWithin, selectorsOf } from './css-reader.mjs';
@@ -12,8 +13,7 @@ import type { DesignConfig } from '../../lib/core/design-config.js';
 const ID = /^[a-z][a-z0-9-]{0,40}$/;
 const NAME = /^--[\w-]+$/;
 
-/** The theme of tokens/tokens.css; the others have their own file. */
-export const BASE_THEME = 'base';
+export { BASE_THEME };
 
 /** A stylesheet of tokens, with the theme it is for ('base' or an id). */
 export interface ThemeSheet extends CssSheet {

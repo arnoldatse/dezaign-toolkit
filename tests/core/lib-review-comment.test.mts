@@ -1,7 +1,7 @@
 // What the screens say of a review comment (the behavior of today, kept through DT-19b).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isOpen, numberOf, openCount, whereOf } from '../../dist/toolkit/lib/core/review-comment.js';
+import { isInState, isOpen, numberOf, openCount, whereOf } from '../../dist/toolkit/lib/core/review-comment.js';
 
 test('the number of a comment is its id without its prefix and leading zeros', () => {
   assert.equal(numberOf({ id: 'C-007' }), '7');
@@ -34,4 +34,11 @@ test('the open comments of one page', () => {
   ];
   assert.equal(openCount(comments, '/pages/a/'), 2);
   assert.equal(openCount(comments, '/pages/c/'), 0);
+});
+
+test('a comment is of its state, and of "default" when it names none', () => {
+  assert.equal(isInState({ state: 'empty' }, 'empty'), true);
+  assert.equal(isInState({ state: 'empty' }, 'default'), false);
+  assert.equal(isInState({ state: '' }, 'default'), true);
+  assert.equal(isInState({ state: '' }, 'empty'), false);
 });

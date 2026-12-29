@@ -1,12 +1,13 @@
 // The toolkit's keyboard shortcuts, as a table (the toolbar's "?" and the preferences). Design: design/components/shortcuts.
 import { tt } from './toolkit-i18n.js';
 import { esc } from './ui.js';
+import { MODES } from '../../core/toolbar-mode.js';
 
-export const SHORTCUTS: [label: string, keys: string[], otherKeys?: string[]][] = [
-  ['mode.preview', ['P'], ['Esc']],
-  ['mode.edit', ['E']],
-  ['mode.measure', ['M']],
-  ['mode.comment', ['C']],
+type Shortcut = [label: string, keys: string[], otherKeys?: string[]];
+
+export const SHORTCUTS: Shortcut[] = [
+  // the letters of the modes are the toolbar's; Esc goes back to Preview too
+  ...MODES.map(({ id, label, key }): Shortcut => (id === 'preview' ? [label, [key], ['Esc']] : [label, [key]])),
   ['shortcuts.collapse', ['.']],
   ['shortcuts.state', ['[', ']']],
   ['shortcuts.save', ['Ctrl', 'S']],

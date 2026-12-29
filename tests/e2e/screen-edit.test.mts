@@ -533,6 +533,8 @@ describe('the Edit mode', () => {
     await page.locator('.tk-floating-toolbar [data-mode="edit"][aria-pressed="true"]').waitFor();
     assert.equal(await page.locator('.tk-dock').count(), 0);
     await page.keyboard.press('Escape');
+    // the mode left is still the current one for a moment: an `e` sent then is dropped (DT-163)
+    await page.locator('.tk-floating-toolbar [data-mode="edit"][aria-pressed="false"]').waitFor();
     requests.length = 0;
     await page.keyboard.press('e');
     await inspector(page).locator('.tk-empty-state h3').waitFor();

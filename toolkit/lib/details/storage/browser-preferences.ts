@@ -21,6 +21,9 @@ const KEYS = {
 /** The keys of the two switches of the toolbar, which also name them in the markup of the preferences. */
 export const TOOLBAR_SWITCH_KEYS = { collapsed: KEYS.toolbarCollapsed, keys: KEYS.toolbarKeys } as const;
 
+/** The keys of the toolkit's own appearance and language, for the modules that read them as they load (dom/). */
+export const TOOLKIT_KEYS = { appearance: KEYS.toolkitAppearance, language: KEYS.toolkitLanguage } as const;
+
 export class BrowserPreferences implements Preferences {
   readonly #storage: Storage;
 

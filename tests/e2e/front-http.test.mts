@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
-import { HttpClient, type Fetch } from '../../dist/toolkit/lib/details/http/http-client.js';
+import { HttpClient } from '../../dist/toolkit/lib/details/http/http-client.js';
 import { HttpCommentRepository } from '../../dist/toolkit/lib/details/http/http-comments.js';
 import { HttpDesignSource } from '../../dist/toolkit/lib/details/http/http-design-source.js';
 import { HttpFolderRepository } from '../../dist/toolkit/lib/details/http/http-folders.js';
@@ -17,6 +17,7 @@ import { entryFolderRepositoryContract, folderRepositoryContract } from '../app/
 import { refused } from '../app/helpers/request-failures.mts';
 import { spaceRepositoryContract } from '../app/helpers/space-repository-contract.mts';
 import { freePort, makeTempFolder, startToolkit, type Toolkit } from './helpers/design-fixture.mts';
+import { clientsOf, fetchFrom } from './helpers/front-http.mts';
 
 const temp = makeTempFolder();
 const dir = join(temp.dir, 'content');
@@ -54,17 +55,12 @@ after(async () => {
   }
 });
 
-// what a page does: the address is relative, and a write carries the origin of the page
-const fetchFrom = (origin: () => string): Fetch => (url, init) => fetch(origin() + url, { ...init, headers: { ...(init?.headers as Record<string, string>), origin: origin() } });
-const real = () => new HttpClient(fetchFrom(() => base));
-const unreachable = () => new HttpClient(fetchFrom(() => nowhere));
-const unreadable = () => new HttpClient(async () => new Response('<html>'));
+const { real, unreachable, unreadable, each } = clientsOf(() => base, () => nowhere);
 // the real answer under the status of an error
 const refusing = () => new HttpClient(async (url, init) => {
   const response = await fetchFrom(() => base)(url, init);
   return new Response(await response.text(), { status: 500 });
 });
-const each = <Port,>(Adapter: new (client: HttpClient) => Port) => ({ repository: new Adapter(real()), unreachable: new Adapter(unreachable()), unreadable: new Adapter(unreadable()) });
 
 const NO_FILES = { themes: [], styles: [], i18n: [], components: false, spec: false };
 const COMMENT = { id: 'C-007', status: 'open', ...DRAFT, createdOn: '2026-12-22', history: [{ on: '2026-12-22', by: 'owner', status: 'open', note: '' }] } as const;

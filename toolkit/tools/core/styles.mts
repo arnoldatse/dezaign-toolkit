@@ -1,5 +1,6 @@
 // Pure rules of the style edits (Edit mode): which stylesheets, selectors, properties and values are editable, and how
 // one declaration of a top-level rule is set. No I/O (app/styles reads and writes the file).
+import { EDITABLE } from '../../lib/core/style-target.js';
 import { DesignError } from './errors.mjs';
 import { isCssValue } from './css.mjs';
 import { preludeOf, rulesIn } from './css-reader.mjs';
@@ -14,15 +15,13 @@ export interface Declaration {
   value: string;
 }
 
-// a stylesheet of the shared space, or of a space (client/web/pages/home/page.css)
-const FILE = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)*(pages\/[\w-]+\/page\.css|components\/[\w-]+\/[\w-]+\.css|styles\/[\w-]+\.css)$/;
 const SELECTOR = /^\.[A-Za-z][\w-]*$/;
 const PROPERTY = /^-?[a-z][a-z-]*$/;
 
 /** Checks a declaration request and returns it cleaned. */
 export function checkDeclaration({ file, selector, property, value }: { file?: unknown; selector?: unknown; property?: unknown; value?: unknown }): Declaration {
   // the type first: a pattern reads an array of one text as this text, and the names are then compared as texts
-  if (typeof file !== 'string' || !FILE.test(file)) throw new DesignError('style-file', `Not an editable stylesheet: ${file}`, { file });
+  if (typeof file !== 'string' || !EDITABLE.test(file)) throw new DesignError('style-file', `Not an editable stylesheet: ${file}`, { file });
   if (typeof selector !== 'string' || !SELECTOR.test(selector)) throw new DesignError('style-selector', `Only a single class selector can be edited: ${selector}`, { selector });
   if (typeof property !== 'string' || !PROPERTY.test(property)) throw new DesignError('style-property', `Not a CSS property: ${property}`, { property });
   const clean = String(value ?? '').trim();

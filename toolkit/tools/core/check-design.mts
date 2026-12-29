@@ -3,6 +3,7 @@
 // development documents). Every function takes data already read and returns the problems as texts (the wording and the order
 // of 0.1.x); check.mts reads the files and prints. A function that needs to know whether a file exists is given the set of the
 // paths that do (its `...Probes` function lists the paths to look at). No I/O.
+import { BASE_THEME } from '../../lib/core/page-state.js';
 import { RESERVED, chainOf, checkSpaceId, dirOf, parentOf, spaceOf } from '../../lib/core/spaces.js';
 import { DELIVERY_PARTS, FEATURE_PARTS, FOLDER_PARTS, UI_LAYOUT, cleanSegments, isReadablePath, joinPath } from './layout.mjs';
 import { FOLDER } from './folders.mjs';
@@ -367,6 +368,6 @@ export function themeProblems({ config, spaces, baseTokens, themeFiles, themeExi
       if (compared && unknown.length) warnings.push(`${space.id}/${THEMES}/${id}.css: tokens not in the tokens of its chain (${unknown.join(', ')})`);
     }
   }
-  if (config.theme && config.theme !== 'base' && !listed.has(config.theme)) errors.push(`design.json: "theme" ${config.theme} is not a listed theme`);
+  if (config.theme && config.theme !== BASE_THEME && !listed.has(config.theme)) errors.push(`design.json: "theme" ${config.theme} is not a listed theme`);
   return { errors, warnings };
 }

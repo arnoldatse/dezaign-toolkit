@@ -28,7 +28,7 @@ function followed(toolkit: string, roots: readonly string[]) {
 test('no declaration of a public module reaches toolkit/tools/', () => {
   const { reached, tools } = followed(TOOLKIT, ['component', 'dom', 'runtime', 'interact'].map((name) => `lib/${name}.d.ts`));
   assert.deepEqual(tools, []);
-  assert.deepEqual(reached, ['lib/component.d.ts', 'lib/details/dom/component.d.ts', 'lib/details/dom/dom.d.ts', 'lib/dom.d.ts', 'lib/interact.d.ts', 'lib/runtime.d.ts']);
+  assert.deepEqual(reached, ['lib/component.d.ts', 'lib/details/dom/component.d.ts', 'lib/details/dom/dom.d.ts', 'lib/details/dom/interact.d.ts', 'lib/dom.d.ts', 'lib/interact.d.ts', 'lib/runtime.d.ts']);
 });
 
 test('a type of toolkit/tools/ behind a façade is found', () => {

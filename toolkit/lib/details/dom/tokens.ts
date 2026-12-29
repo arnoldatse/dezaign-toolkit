@@ -1,13 +1,12 @@
 // Reads tokens/tokens.css: the groups and their tokens (lib/core/tokens),
 // and resolves each token to the value the browser computes (px for sizes, rgb() for colors),
 // so the spec page and the measure mode can show which token a computed value comes from.
-// In a space (lib/core/spaces.ts), the tokens of every level of its chain: a lower level gives a token another value (the
-// token says from which space, "from") or adds tokens (in a group of the same name, or its own).
-import { parseTokens } from '../../core/tokens.js';
-import { mergeTokenLevels } from '../../core/token-levels.js';
-import type { ReadTokenGroup } from '../../core/token-levels.js';
-import { chainOf, dirOf, spaceOfPath } from '../../core/spaces.js';
-import type { DescribedSpace } from '../../app/design/ports.js';
+// In a space (lib/core/spaces.ts), the tokens of every level of its chain (ReadTokensUseCase). This module is at a public
+// address: it builds its use case itself.
+import { spaceOfPath } from '../../core/spaces.js';
+import { ReadTokensUseCase } from '../../app/design/use-cases.js';
+import { HttpClient } from '../http/http-client.js';
+import { HttpDesignSource } from '../http/http-design-source.js';
 
 export type { ReadToken, ReadTokenGroup } from '../../core/token-levels.js';
 
@@ -16,16 +15,9 @@ export type TokenKind = 'color' | 'length' | 'other';
 // the text of a stylesheet, empty when it is not there or the server cannot be reached
 export const readSheet = (url: string) => fetch(url, { cache: 'no-store' }).then((response) => (response.ok ? response.text() : ''), () => '');
 
-export async function readTokens(space = spaceOfPath(location.pathname) ?? ''): Promise<ReadTokenGroup[]> {
-  const levels = [{ space: '', groups: parseTokens(await readSheet('/tokens/tokens.css')) }];
-  if (!space) return mergeTokenLevels(levels);
-  const described: DescribedSpace[] = await fetch('/__spaces').then((response) => (response.ok ? response.json() : []), () => []);
-  for (const level of chainOf(space).slice(1)) {
-    if (!described.find((item) => item.id === level)?.files.tokens) continue;
-    levels.push({ space: level, groups: parseTokens(await readSheet(`/${dirOf(level)}tokens/tokens.css`)) });
-  }
-  return mergeTokenLevels(levels);
-}
+const tokensOfSpace = new ReadTokensUseCase(new HttpDesignSource(new HttpClient((url, init) => fetch(url, init))));
+
+export const readTokens = (space = spaceOfPath(location.pathname) ?? '') => tokensOfSpace.execute(space);
 
 // One probe element resolves a token as a length, a color or a shadow.
 export function resolveToken(name: string) {
