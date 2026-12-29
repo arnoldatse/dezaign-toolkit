@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { SHAPE_ATTRIBUTES, SHAPE_ELEMENTS } from '../../dist/toolkit/lib/core/shape-content.js';
 import type { DiagramLink, DiagramNode } from '../../dist/toolkit/lib/core/diagram.js';
-import { COLORS, DEFS, STYLE, normalize, parseShape, linkPoints, zonesOf, readingOrder, numbered, renderNode, renderLink, layers, markerPlace, renderSvg, describe } from '../../dist/toolkit/lib/core/diagram.js';
+import { COLORS, DEFS, STYLE, normalize, parseShape, linkPoints, zonesOf, readingOrder, numbered, renderNode, renderLink, layers, markerPlace, renderSvg, describe, NEW_DIAGRAM_SIZE, sizeOfShape } from '../../dist/toolkit/lib/core/diagram.js';
 
 // Each `!` below: the test builds or reads that element just above, so it is there.
 
@@ -358,4 +358,14 @@ test('an array of one id or one date counts as a missing value (DT-51)', () => {
   assert.deepEqual(normalize({ id: 'a', nodes: [{ shape: 'box' }, { shape: 'box' }], links }, null, TODAY).links.map((link) => link.id), ['l1', 'l6', 'l3']);
   assert.equal(normalize({ id: 'a', updated: ['2026-01-02'] }, null, TODAY).updated, '2026-12-18');
   assert.equal(normalize({ id: 'a', updated: '2026-01-02' }, null, TODAY).updated, '2026-01-02');
+});
+
+test('a new diagram is 1280 by 800', () => {
+  assert.deepEqual(NEW_DIAGRAM_SIZE, { width: 1280, height: 800 });
+});
+
+test('a shape drawn by a click takes its viewBox on the grid, with room for a label below it', () => {
+  assert.deepEqual(sizeOfShape({ viewBox: '0 0 63 65', text: 'inside' }), [64, 64]);
+  assert.deepEqual(sizeOfShape({ viewBox: '0,0,160,80', text: 'below' }), [160, 112]);
+  assert.deepEqual(sizeOfShape({ viewBox: '0 0 160 80', text: 'top' }), [160, 80]);
 });

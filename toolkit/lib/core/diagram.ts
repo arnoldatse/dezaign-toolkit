@@ -13,6 +13,7 @@
 // (where the label goes), data-fit="stretch | contain" (stretched to the element's box, or kept in proportion), data-zone
 // (drawn under the others, holds them), data-note (a sticky note). Strokes keep their width however the shape is stretched.
 
+import { snap } from './canvas-geometry.js';
 import type { Position } from './canvas-geometry.js';
 import { cut } from './cut.js';
 import { checkShapeContent, withoutComments } from './shape-content.js';
@@ -68,6 +69,18 @@ export interface Shape {
   note: boolean;
   /** the SVG inside its <svg> element */
   inner: string;
+}
+
+/** The size of a diagram as it is made. */
+export const NEW_DIAGRAM_SIZE: Readonly<{ width: number; height: number }> = Object.freeze({ width: 1280, height: 800 });
+// the label under a shape takes this much more height
+const LABEL_BELOW = 32;
+
+/** The size of an element drawn by a click: the viewBox of its shape, on the grid, with room for a label under it. */
+export function sizeOfShape({ viewBox, text }: Pick<Shape, 'viewBox' | 'text'>): [number, number] {
+  // parseShape checked that the viewBox has four parts, not that they are numbers nor that no space surrounds them
+  const [, , width, height] = viewBox.split(/[\s,]+/).map(Number) as [number, number, number, number];
+  return [snap(width), snap(height + (text === 'below' ? LABEL_BELOW : 0))];
 }
 
 export type Color = keyof typeof COLORS;

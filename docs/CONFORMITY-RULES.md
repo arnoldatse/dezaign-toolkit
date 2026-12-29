@@ -1165,3 +1165,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/e2e/`.
 - **Check**: review.
 - **Source**: the test guardian's end-of-side review of DT-19b-3 (2026-12-29).
+
+### CR-145 — A drag is tested with at least two moves of the pointer before the release
+
+- **Rule**: a test of a drag (a move, a resize) moves the pointer at least twice before it releases it.
+- **Risk**: a gap added up from one move to the next does not show with a single move.
+- **Scope**: `tests/app/`, `tests/e2e/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-4 unit front-end app (2026-12-29).
+
+### CR-146 — A test of a reset starts from a state other than the one it resets to
+
+- **Rule**: a test that says a value is reset sets it to something else first.
+- **Risk**: the reset can be removed and no test turns red.
+- **Scope**: `tests/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-4 unit front-end app (2026-12-29).

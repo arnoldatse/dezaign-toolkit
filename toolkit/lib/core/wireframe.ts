@@ -250,6 +250,16 @@ ${legend}
 `;
 }
 
+// a stroke of the pen smaller than this both ways is no element
+const SMALLEST_STROKE = 4;
+
+/** Whether what the pen drew is enough for an element: two points at least, spread over 4 units one way or the other. */
+export function isStroke(points: readonly Point[]): boolean {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return points.length >= 2 && Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) >= SMALLEST_STROKE;
+}
+
 // A freehand stroke ([[x, y], …] on the board) as an element: a recognised shape when asked (a rectangle: box, a straight
 // stroke: line, a round one: icon), else a sketch that keeps the stroke. Recognition is a guess: the owner changes the type
 // in the inspector when it guessed wrong.

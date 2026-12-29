@@ -194,6 +194,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dev | Front-end | Core | 2026-12-29 | 2026-12-29 | 13.5 | 179953 | P5, règles des canevas |
 | Correction | Front-end | Core | 2026-12-29 | 2026-12-29 | 12.6 | 226957 | P5 ; 2 tours de gardiens |
+| Dev | Front-end | App | 2026-12-29 | 2026-12-29 | 23.2 | 280135 | P5, logique des canevas |
+| Correction | Front-end | App | 2026-12-29 | 2026-12-29 | 12.4 | 368303 | P5 ; 2 tours de gardiens |
 
 ```
 
@@ -586,6 +588,10 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 | `open` | asks for the unsaved drawing | also asks for an unsaved document, closes it, and says whether it opened |
 
 - **Documents panel**: P5 imports it through the façade `toolkit/lib/documents-panel.ts`, whose signature (`startDocuments(options)` giving `{ open, close, isOpen, dirty }`) is frozen for P5 and P6. P7 switches it to the direct path.
+
+**Two accepted differences** (P5-A, guardian round 1, `decision-proxy`, 2026-12-29; CR-20, limited to these two points, every other pinned defect is kept). (1) `remove` deletes the drawing that `confirmDelete(id)` named; the screens read the open one again after the answer. (2) `setSelected` with nothing selected does nothing; the wireframe screen added an Undo step, emptied Redo and threw. Both are tested in `tests/app/lib-wireframes.test.mts`.
+
+**For D2**: the delete dialog names the `id` that `confirmDelete` receives; the number and type fields go through the view model (`setSelected`, `setType`, `setSize`, `setDrawing`); the view marks a field `data-typing` before it calls `type`, only when there is something to type in.
 
 ## 2.9 P6: documents, comments screen, themes
 

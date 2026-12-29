@@ -74,3 +74,21 @@ export function drawnBox(from: Position, to: Position, { minimum, usual }: { min
 export function heldBy<Node extends Box>(zone: Box, nodes: readonly Node[]): Node[] {
   return nodes.filter((node) => node !== zone && node.x >= zone.x && node.y >= zone.y && node.x + node.w <= zone.x + zone.w && node.y + node.h <= zone.y + zone.h);
 }
+
+/** Where an item goes in the drawing order: above all the others, or under them. */
+export type Order = 'front' | 'back';
+
+/** The items with `item` drawn above ('front') or under the others. */
+export function reordered<Item extends { id: string }>(items: readonly Item[], item: Item, order: Order): Item[] {
+  const others = items.filter((other) => other.id !== item.id);
+  return order === 'front' ? [...others, item] : [item, ...others];
+}
+
+/** Where an arrow key puts a position: one unit in its direction, a grid step with `big`. */
+export function nudged(position: Position, [x, y]: readonly [number, number], big: boolean): Position {
+  const distance = big ? GRID : 1;
+  return { x: position.x + x * distance, y: position.y + y * distance };
+}
+
+/** A copy of an item under another id, `offset` further both ways. */
+export const offsetCopy = <Item extends Position & { id: string }>(item: Item, id: string, offset: number): Item => ({ ...item, id, x: item.x + offset, y: item.y + offset });

@@ -1,7 +1,7 @@
 // The geometry of the two canvases (the behavior of today, kept through DT-19b).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cornerPoint, CORNERS, drawnBox, GRID, heldBy, moveBox, resizeBox, snap, spannedBox } from '../../dist/toolkit/lib/core/canvas-geometry.js';
+import { cornerPoint, CORNERS, drawnBox, GRID, heldBy, moveBox, nudged, offsetCopy, reordered, resizeBox, snap, spannedBox } from '../../dist/toolkit/lib/core/canvas-geometry.js';
 
 const board = { width: 400, height: 300 };
 const box = { x: 80, y: 40, w: 160, h: 80 };
@@ -114,4 +114,22 @@ test('a zone holds the nodes inside it, edges included, never itself', () => {
     { id: 'inside', x: 96, y: 96, w: 8, h: 8 },
   ];
   assert.deepEqual(heldBy(zone, nodes).map((node) => node.id), ['whole', 'inside']);
+});
+
+test('an item is drawn above the others, or under them, in a new list', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  assert.deepEqual(reordered(items, items[1]!, 'front').map((item) => item.id), ['a', 'c', 'b']);
+  assert.deepEqual(reordered(items, items[1]!, 'back').map((item) => item.id), ['b', 'a', 'c']);
+  assert.deepEqual(items.map((item) => item.id), ['a', 'b', 'c']);
+});
+
+test('an arrow key moves by one unit, or by a grid step', () => {
+  assert.deepEqual(nudged({ x: 10, y: 20 }, [-1, 0], false), { x: 9, y: 20 });
+  assert.deepEqual(nudged({ x: 10, y: 20 }, [0, 1], true), { x: 10, y: 28 });
+});
+
+test('a copy takes another id and is put further, its other fields and their order kept', () => {
+  const item = { id: 'a', x: 1, y: 2, note: 'n' };
+  assert.equal(JSON.stringify(offsetCopy(item, 'b', 16)), '{"id":"b","x":17,"y":18,"note":"n"}');
+  assert.equal(item.x, 1);
 });
