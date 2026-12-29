@@ -1157,3 +1157,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/*.ts`.
 - **Check**: `tests/e2e/screen-mode-addresses.test.mts`, and the review.
 - **Source**: the test and conformity guardians' round 1 on DT-19b-3 unit front-end details, modes (2026-12-29).
+
+### CR-144 — A key sent after a dialog opens waits for its frame to be loaded and focused
+
+- **Rule**: a test that sends a key to the page after a dialog is opened over it first waits for the frame to be loaded and to have the focus (`tests/e2e/helpers/overlay.mts`).
+- **Risk**: the focus given at `load` takes the key, and the test fails on a slow machine.
+- **Scope**: `tests/e2e/`.
+- **Check**: review.
+- **Source**: the test guardian's end-of-side review of DT-19b-3 (2026-12-29).

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { skipWithoutBrowser } from './helpers/browser.mts';
 import { countAtDocument, drawnIcons, keysSeen, LAB, placeOf, prepareLab, reached, styleOf, watchKeys } from './helpers/modes-lab.mts';
-import { get, openScreen, refuse, settled, resetDesign, sorted, unreadable, useScreens, writes } from './helpers/screens.mts';
+import { get, openScreen, refuse, settled, resetDesign, sent, sorted, unreadable, useScreens, writes } from './helpers/screens.mts';
 
 const HOME = '/pages/home/?lang=en';
 const BARE = '/pages/bare/?lang=en';
@@ -373,18 +373,23 @@ describe('the conditions of the Edit mode', () => {
 
   test('Ctrl Shift S is Save too, and Ctrl Z in an input is left to the field', async (t) => {
     if (!world.browser) return skipWithoutBrowser(t);
-    const { page, problems } = await open();
-    await select(page, '.home__header', { x: 300, y: 5 });
-    await pick(page, 'gap', 'var(--space-lg)');
-    await page.locator('[data-filter]').focus();
-    await watchKeys(page);
-    await page.keyboard.press('Control+z');
-    assert.deepEqual(await keysSeen(page), [['z', false]]);
-    await page.keyboard.press('Control+Shift+S');
-    assert.deepEqual(await keysSeen(page), [['S', true]]);
-    await page.locator('.tk-toast').waitFor();
-    assert.deepEqual(problems, []);
-    resetDesign(world);
+    const { page, requests, problems } = await open();
+    try {
+      await select(page, '.home__header', { x: 300, y: 5 });
+      await pick(page, 'gap', 'var(--space-lg)');
+      await page.locator('[data-filter]').focus();
+      await watchKeys(page);
+      await page.keyboard.press('Control+z');
+      assert.deepEqual(await keysSeen(page), [['z', false]]);
+      requests.length = 0;
+      await page.keyboard.press('Control+Shift+S');
+      assert.deepEqual(await keysSeen(page), [['S', true]]);
+      await page.locator('.tk-toast').waitFor();
+      assert.deepEqual(writes(requests), [sent('PATCH', '/__styles', { file: 'pages/home/page.css', selector: '.home__header', property: 'gap', value: 'var(--space-lg)' })]);
+      assert.deepEqual(problems, []);
+    } finally {
+      resetDesign(world);
+    }
   });
 
   test('a row: the option declared is selected, long values are cut, and each file and kind has its icon', async (t) => {

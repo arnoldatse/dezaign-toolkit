@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { skipWithoutBrowser } from './helpers/browser.mts';
+import { overlayFocused } from './helpers/overlay.mts';
 import { changeDesign, holdAnswer, openScreen, originOf, prepareDesign, seedStorage, settled, storageOf, useScreens } from './helpers/screens.mts';
 
 const HOME = '/pages/home/';
@@ -230,6 +231,7 @@ describe('the conditions of the floating toolbar', () => {
       dispatchEvent(new MessageEvent('message', { origin: location.origin, data: null }));
       dispatchEvent(new MessageEvent('message', { origin: location.origin, data: {} }));
     });
+    await overlayFocused(page);
     await page.locator('.tk-floating-toolbar__page').focus();
     await page.keyboard.press('c');
     await frame.locator('.tk-dock .tk-panel[aria-label="Comments"]').waitFor();

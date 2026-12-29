@@ -53,9 +53,9 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 ## 1.1b Where this stands (2026-12-24)
 
-- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48).
-- DT-19b-2, branch `refactor/DT-19b-2-board-frame`: its units committed, in the end-of-side review. To do next: the close of DT-19b-2 (section 1.6), then DT-19b-3 to DT-19b-6.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-136), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49).
+- DT-19b-3, branch `refactor/DT-19b-3-page-modes`: its units squashed into one commit, in the end-of-side review (2026-12-29). To do next: the close of DT-19b-3 (section 1.6), then DT-19b-4 to DT-19b-6.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-144), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
 
@@ -183,6 +183,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | Details | 2026-12-29 | 2026-12-29 | 16.1 | 346564 | D2a ; 3 tours de gardiens |
 | Dev | Front-end | Details | 2026-12-29 | 2026-12-29 | 18.2 | 399790 | D2b, les trois modes ; le temps avant le crash du PC n’est pas mesuré |
 | Correction | Front-end | Details | 2026-12-29 | 2026-12-29 | 58.5 | 542018 | D2b ; 3 tours de gardiens |
+| Tests | Front-end | Fin de côté | 2026-12-29 | 2026-12-29 | 12.2 | 335463 | DT-19b-3 ; revue de fin, L1 10 min et couverture 1 min |
+| Correction | Front-end | Fin de côté | 2026-12-29 | 2026-12-29 | 10.7 | 110715 | DT-19b-3 ; un test fragile, deux documents |
 
 ```
 
@@ -312,6 +314,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-151 | `screen-edit` | after Discard or Undo the page keeps a text the language did not have |
 | DT-152 | `screen-edit` | a typed 0 is said raw |
 | DT-159 | `screen-spec-language` | `?lang=` is written as it is into the address of the demos: a quote cuts it |
+| DT-163 | `tests/app/lib-toolbar` | two mode changes asked at once are not put in a row |
 | DT-166 | `tests/app/lib-edit` | a change made while a save of the Edit mode is on its way is dropped, not written |
 | DT-167 | `tests/app/lib-edit`, `tests/core/lib-style-target` | on a page of a space no text is said shared, so Save does not ask |
 | DT-168 | `tests/app/lib-edit` | a second entry into the Edit mode while `design.json` loads is made without the components |
@@ -467,7 +470,7 @@ The composition gives `(url, init) => fetch(url, init)`, never `fetch` itself: c
 
 - **Core**: `page-state.ts` (`pickDesignLanguage`, moved from `design-items`, `shownTheme`, `shownState`, `pluralKey`, `fillText`, `levelStyles`), `style-target.ts` (`EDITABLE`, `localPath`, `spreads`, `targetFile(input): string` for the five rules, `GROUPS`, `KEYWORDS`, `KIND`, `isRawValue`), `measure.ts` (`tokenOf`, `hexOf`, `gapBetween(a, b)`, `cssLines`), `toolbar-mode.ts` (`MODES`, `askedMode(params, saved)`, `keyAction`), `toolbar-place.ts` (`placeInside(...)`).
 - **App**: `ToolbarViewModel`; `EditViewModel` (pending styles and texts, unsaved count, save, undo, discard) with `StyleRepository` and `TextRepository`; `CommentModeViewModel`.
-- **Size of `EditViewModel`** (P4-A round 1, decided by `decision-proxy`): it stays over about 300 lines. Only the shared-text rule, the twin of `spreads`, went to `core/style-target.ts`; `languagesOf`, `textValue` and `isMissing` stay, and no class is extracted: the styles and the texts are saved, undone and discarded together. Debt ticket DT-169, re-examined after P4-D2b.
+- **Size of `EditViewModel`** (P4-A round 1, decided by `decision-proxy`): it stays over about 300 lines. Only the shared-text rule, the twin of `spreads`, went to `core/style-target.ts`; `languagesOf`, `textValue` and `isMissing` stay, and no class is extracted: the styles and the texts are saved, undone and discarded together. Debt ticket DT-169, re-examined after P4-D2b (2026-12-29): the debt is kept, the class is unchanged in size (but for the `language` getter) and its API is what the view uses.
 - **D1**: `http-styles.ts`, `http-texts.ts`.
 - **D2a**: `screens/runtime/` (dictionary, styles, translate, states), `screens/toolbar/`, `details/dom/interact.ts`. **D2b**: `screens/modes/edit-mode.ts`, `measure-mode.ts`, `comment-mode.ts`.
 

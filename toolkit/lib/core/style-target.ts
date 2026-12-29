@@ -1,5 +1,7 @@
 // The rules of the Edit mode (lib/details/screens/modes/edit-mode.ts): which stylesheet a change of a class goes to, the
 // properties the inspector lists, what each of them offers, and whether a text is shared beyond the page.
+// The server writes only the stylesheets EDITABLE matches (tools/core/styles), and `check` reports the colors isRawColor
+// finds (tools/core/check-styles): a change of either changes what they do.
 // The `!`: split gives at least one part, and the first rule is read once the list is not empty.
 import { dirOf } from './spaces.js';
 
