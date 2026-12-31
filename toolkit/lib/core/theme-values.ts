@@ -1,5 +1,5 @@
 // The values of a theme as the themes screen reads them, in a space ('' for the shared one).
-import { BASE_THEME } from './page-state.js';
+import { BASE_THEME, themeSheetPath } from './page-state.js';
 import { dirOf } from './spaces.js';
 import type { ReadToken, ReadTokenGroup } from './token-levels.js';
 
@@ -38,7 +38,7 @@ export function pickerChoices(groups: readonly ReadTokenGroup[], own: ReadonlyMa
 }
 
 /** The file of a space that holds the values of a theme, under content/ui/. */
-export const themeFile = (space: string, theme: string): string => (theme === BASE_THEME ? `${dirOf(space)}tokens/tokens.css` : `${dirOf(space)}tokens/themes/${theme}.css`);
+export const themeFile = (space: string, theme: string): string => (theme === BASE_THEME ? `${dirOf(space)}tokens/tokens.css` : themeSheetPath(dirOf(space), theme));
 
 /**
  * `own`: the values the theme's files give over the base ones; `mine`: the names this space gives its own value. For the base

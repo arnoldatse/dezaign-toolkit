@@ -1,0 +1,632 @@
+// The documents panel: the use cases and the ViewModel, on fakes of their ports.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CreateDocumentUseCase, DeleteDocumentUseCase, FindFirstDocumentUseCase, ListCanvasChoicesUseCase, ListDocumentsUseCase, MoveDocumentUseCase,
+  ReadDocumentUseCase, SaveDocumentUseCase,
+} from '../../dist/toolkit/lib/app/documents/use-cases.js';
+import { DocumentsViewModel } from '../../dist/toolkit/lib/app/documents/view-model.js';
+import type { DocumentsContext } from '../../dist/toolkit/lib/app/documents/view-model.js';
+import type { AskedDocument, AskedEmbed, DocumentQuestions, EmbedChoice } from '../../dist/toolkit/lib/app/documents/ports.js';
+import { ListFoldersUseCase } from '../../dist/toolkit/lib/app/folders/use-cases.js';
+import { canvasCatalogContract } from './helpers/canvas-catalog-contract.mts';
+import { documentRepositoryContract } from './helpers/document-repository-contract.mts';
+import { FakeCanvasCatalog, FakeDocumentRepository, FakeFolderRepository, FakeNotifier, type Server } from './helpers/front-fakes.mts';
+import { refused, unreachable, unreadable } from './helpers/request-failures.mts';
+
+const documentsOf = (server: Server) => Object.assign(new FakeDocumentRepository(), { server });
+documentRepositoryContract('the fake documents', async () => ({
+  repository: documentsOf('up'), refused: documentsOf('refusing'), unreachable: documentsOf('down'), unreadable: unreadableDocuments(),
+}));
+// holds the documents the contract writes and reads over
+function unreadableDocuments() {
+  const repository = documentsOf('unreadable');
+  repository.texts.set('documents/contract/one.md', 'x\n');
+  return repository;
+}
+
+const CHOICES: EmbedChoice[] = [{ kind: 'diagram', id: 'overview', name: 'Overview' }, { kind: 'wireframe', id: 'home', name: 'Home' }];
+const catalogOf = (server: Server) => Object.assign(new FakeCanvasCatalog(), { server, choices: structuredClone(CHOICES) });
+canvasCatalogContract('the fake canvases', async () => ({
+  catalog: catalogOf('up'), choices: CHOICES, refused: catalogOf('refusing'), unreachable: catalogOf('down'), unreadable: catalogOf('unreadable'),
+  partlyRefused: Object.assign(catalogOf('up'), { refusedKind: 'wireframe' as const }),
+}));
+
+const HOME = 'documents/features/home.md';
+const START = 'documents/guides/start.md';
+
+/** A person who answers each question with `answers`. */
+class Person implements DocumentQuestions {
+  readonly asked: unknown[][] = [];
+  answers: { leave: boolean; delete: boolean; new: AskedDocument | null; canvas: AskedEmbed | null } = { leave: false, delete: false, new: null, canvas: null };
+
+  async confirmLeave() {
+    this.asked.push(['leave']);
+    return this.answers.leave;
+  }
+
+  async confirmDelete(path: string) {
+    this.asked.push(['delete', path]);
+    return this.answers.delete;
+  }
+
+  async askNew(folders: readonly string[], folder: string) {
+    this.asked.push(['new', [...folders], folder]);
+    return this.answers.new;
+  }
+
+  async askCanvas(choices: readonly EmbedChoice[]) {
+    this.asked.push(['canvas', choices]);
+    return this.answers.canvas;
+  }
+}
+
+async function panel(context: Partial<DocumentsContext> = {}) {
+  const repository = new FakeDocumentRepository();
+  repository.texts.set(HOME, '# Home\n');
+  repository.texts.set(START, '# Start\n');
+  const folders = new FakeFolderRepository();
+  await folders.create('documents', '', 'features');
+  await folders.create('documents', '', 'guides');
+  const catalog = new FakeCanvasCatalog();
+  const questions = new Person();
+  const notifier = new FakeNotifier();
+  /** what the view was told, in order, with what it reads then */
+  const told: unknown[][] = [];
+  const onOpen = { asked: 0, answer: true };
+  const editor = { flushed: 0, waiting: null as string | null };
+  const model: DocumentsViewModel = new DocumentsViewModel(
+    { root: 'documents', pages: [], onOpen: async () => (onOpen.asked += 1, onOpen.answer), ...context },
+    {
+      list: new ListDocumentsUseCase(repository),
+      read: new ReadDocumentUseCase(repository),
+      save: new SaveDocumentUseCase(repository),
+      create: new CreateDocumentUseCase(repository),
+      move: new MoveDocumentUseCase(repository),
+      remove: new DeleteDocumentUseCase(repository),
+      canvases: new ListCanvasChoicesUseCase(catalog),
+      listFolders: new ListFoldersUseCase(folders),
+      questions,
+      address: { show: (path) => told.push(['show', path]), follow: (path) => told.push(['follow', path]), reload: () => told.push(['reload']) },
+      editor: {
+        flush: () => {
+          editor.flushed += 1;
+          if (editor.waiting === null) return;
+          model.readVisual(editor.waiting);
+          editor.waiting = null;
+        },
+      },
+      notifier: { say: (notice) => (told.push(['say', notice.key]), notifier.say(notice)) },
+    },
+  );
+  model.redraw.on((part) => told.push([part, model.path, model.dirty, ...(part === 'list' ? [model.rows.map((row) => row.path)] : [model.mode])]));
+  model.closed.on(() => told.push(['closed', model.path]));
+  model.rewritten.on(() => told.push(['rewritten', model.text]));
+  model.created.on(() => told.push(['created', model.path, model.mode]));
+  return { model, repository, folders, catalog, questions, notifier, told, onOpen, editor };
+}
+
+async function opened(path = START, context: Partial<DocumentsContext> = {}) {
+  const world = await panel(context);
+  await world.model.load();
+  await world.model.open(path);
+  world.told.length = 0;
+  world.repository.asked.length = 0;
+  world.notifier.notices.length = 0;
+  return world;
+}
+
+test('the first document: the one asked, else the first of the list, which is read all the same', async () => {
+  const repository = new FakeDocumentRepository();
+  const first = new FindFirstDocumentUseCase(repository);
+  assert.equal(await first.execute('documents', null), null);
+  assert.equal(await first.execute('documents', ''), null);
+  assert.equal(await first.execute('documents', HOME), HOME);
+  repository.texts.set(START, '# Start\n');
+  assert.equal(await first.execute('documents', null), START);
+  assert.equal(await first.execute('documents', HOME), HOME);
+  assert.equal(await first.execute('documents', ''), '');
+  assert.equal(repository.asked.length, 6);
+});
+
+test('a use case passes the refusal of its repository on', async () => {
+  await assert.rejects(new ReadDocumentUseCase(documentsOf('refusing')).execute(HOME), refused);
+  await assert.rejects(new ListCanvasChoicesUseCase(catalogOf('down')).execute([]), unreachable);
+});
+
+test('what a document can show: the canvases, then the pages, a page of a space named with it', async () => {
+  const choices = await new ListCanvasChoicesUseCase(catalogOf('up')).execute([{ id: 'home', title: 'Home' }, { id: 'welcome', title: 'Welcome', space: 'client/web' }]);
+  assert.deepEqual(choices, [...CHOICES, { kind: 'page', id: 'home', name: 'Home' }, { kind: 'page', id: 'client/web/welcome', name: 'Welcome (client/web)' }]);
+});
+
+test('the list and its folders are read, then drawn; nothing is open', async () => {
+  const { model, told } = await panel();
+  await model.load();
+  assert.deepEqual(told, [['list', null, false, [HOME, START]]]);
+  assert.deepEqual(model.folders, ['features', 'guides']);
+  assert.deepEqual([model.root, model.isOpen, model.dirty, model.path, model.text, model.mode], ['documents', false, false, null, null, 'read']);
+});
+
+test('the folders are asked while the list is still on its way', async () => {
+  const { model, repository, folders } = await panel();
+  const held = Promise.withResolvers<void>();
+  const list = repository.list.bind(repository);
+  repository.list = async (root) => (await held.promise, list(root));
+  let asked = false;
+  const listFolders = folders.list.bind(folders);
+  folders.list = async (area, space) => (asked = true, listFolders(area, space));
+  const loading = model.load();
+  assert.equal(asked, true);
+  held.resolve();
+  await loading;
+});
+
+test('another root has its own list and folders, and documents are made, moved and followed under it', async () => {
+  const { model, repository, folders, questions } = await panel({ root: 'architecture/docs' });
+  await folders.create('architecture-docs', '', 'adr');
+  const one = 'architecture/docs/adr/one.md';
+  repository.texts.set(one, '# One\n');
+  await model.load();
+  assert.deepEqual([model.rows.map((row) => row.path), model.folders], [[one], ['adr']]);
+  await model.open(one);
+  questions.answers.new = { name: 'Two', folder: 'adr' };
+  await model.create();
+  assert.deepEqual([questions.asked[0]![2], model.path], ['adr', 'architecture/docs/adr/two.md']);
+  await model.move('adr/three');
+  assert.equal(model.path, 'architecture/docs/adr/three.md');
+  await model.followFolders({ from: 'adr', to: 'decisions', folder: true });
+  assert.equal(model.path, 'architecture/docs/decisions/three.md');
+});
+
+test('a document is opened to be read: the screen is asked before the first one only', async () => {
+  const { model, told, onOpen } = await panel();
+  assert.equal(await model.open(START), true);
+  assert.deepEqual(told, [['show', START], ['list', START, false, []], ['document', START, false, 'read']]);
+  assert.equal(await model.open(HOME), true);
+  assert.equal(onOpen.asked, 1);
+  assert.deepEqual([model.isOpen, model.path, model.text, model.writesRendered], [true, HOME, '# Home\n', true]);
+});
+
+test('the screen keeps what is there: nothing is read', async () => {
+  const { model, repository, onOpen } = await panel();
+  onOpen.answer = false;
+  assert.equal(await model.open(START), false);
+  assert.deepEqual(repository.asked, []);
+});
+
+test('a document the server refuses is said with its path; another failure reaches the caller', async () => {
+  const { model, notifier, repository } = await panel();
+  assert.equal(await model.open('documents/nope.md'), false);
+  assert.deepEqual(notifier.notices, [{ key: 'docs.missing', params: { path: 'documents/nope.md' }, tone: 'danger' }]);
+  for (const [server, failure] of [['down', unreachable], ['unreadable', unreadable]] as const) {
+    repository.server = server;
+    await assert.rejects(model.open(START), failure);
+  }
+  assert.equal(model.isOpen, false);
+});
+
+test('a document refused while another is open leaves that one as it was', async () => {
+  const { model, told } = await opened();
+  model.setMode('edit');
+  told.length = 0;
+  assert.equal(await model.open('documents/nope.md'), false);
+  assert.deepEqual([model.path, model.text, model.mode, told], [START, '# Start\n', 'edit', [['say', 'docs.missing']]]);
+});
+
+test('leaving a document with changes is asked; its mode comes back to read', async () => {
+  const { model, questions, repository } = await opened();
+  model.setMode('edit');
+  model.type('changed');
+  assert.equal(await model.open(HOME), false);
+  assert.deepEqual([model.path, model.text, repository.asked.length], [START, 'changed', 0]);
+  questions.answers.leave = true;
+  assert.equal(await model.open(HOME), true);
+  assert.deepEqual([model.path, model.mode, model.dirty], [HOME, 'read', false]);
+  assert.deepEqual(questions.asked, [['leave'], ['leave']]);
+});
+
+test('closed, the document is left and the list drawn', async () => {
+  const { model, told } = await opened();
+  model.close();
+  assert.deepEqual(told, [['closed', null], ['list', null, false, [HOME, START]]]);
+});
+
+test('the side written in follows the mode, then where the person is', async () => {
+  const { model, told, editor } = await opened();
+  model.setMode('edit');
+  assert.equal(model.writesRendered, false);
+  model.focused('preview');
+  assert.equal(model.writesRendered, true);
+  model.focused('source');
+  assert.equal(model.writesRendered, false);
+  model.setMode('visual');
+  assert.equal(model.writesRendered, true);
+  model.focused('source');
+  assert.equal(model.writesRendered, true);
+  assert.deepEqual(told, [['document', START, false, 'edit'], ['document', START, false, 'visual']]);
+  assert.equal(editor.flushed, 2);
+});
+
+test('what the visual editor still holds is taken before the mode changes and the document is drawn', async () => {
+  const { model, told, editor } = await opened();
+  editor.waiting = 'x';
+  model.setMode('edit');
+  assert.deepEqual(told, [['rewritten', 'x'], ['document', START, true, 'edit']]);
+});
+
+test('with no document, nothing is typed, saved, moved, deleted, followed nor drawn', async () => {
+  const { model, told, repository, editor, questions } = await panel();
+  model.setMode('edit');
+  model.type('x');
+  model.readVisual('x');
+  await model.save();
+  await model.saveChanges();
+  await model.move('a');
+  await model.delete();
+  assert.equal(model.followLink('other.md', true), false);
+  assert.deepEqual([told, repository.asked, questions.asked, editor.flushed, model.mode], [[], [], [], 0, 'read']);
+});
+
+test('what is typed marks the document unsaved', async () => {
+  const { model, told } = await opened();
+  model.type('a');
+  model.readVisual('b');
+  assert.deepEqual(told, [['bar', START, true, 'read'], ['rewritten', 'b']]);
+});
+
+test('a save takes what the visual editor still holds, writes it, reads the list again and says it', async () => {
+  const { model, told, repository, notifier, editor } = await opened();
+  model.setMode('visual');
+  model.type('a');
+  editor.waiting = 'ab';
+  told.length = 0;
+  await model.saveChanges();
+  assert.deepEqual(repository.asked, [['save', START, 'ab'], ['list', 'documents']]);
+  assert.deepEqual(told.map((entry) => entry.slice(0, 3)), [['rewritten', 'ab'], ['list', START, false], ['bar', START, false], ['say', 'docs.saved']]);
+  assert.deepEqual(notifier.notices, [{ key: 'docs.saved', params: { path: START } }]);
+  repository.asked.length = 0;
+  await model.saveChanges();
+  assert.deepEqual(repository.asked, []);
+});
+
+test('today: a Ctrl S before the visual editor gave the first change writes nothing (DT-192)', async () => {
+  const { model, repository, editor } = await opened();
+  editor.waiting = 'typed';
+  await model.saveChanges();
+  assert.deepEqual([repository.asked, editor.flushed], [[], 0]);
+});
+
+test('today: what is typed during a save is marked saved (DT-135)', async () => {
+  const { model, repository } = await opened();
+  model.type('first');
+  const saving = model.save();
+  model.type('first and more');
+  await saving;
+  assert.deepEqual([repository.texts.get(START), model.text, model.dirty], ['first', 'first and more', false]);
+});
+
+test('a refused save is said with the server\'s text, and the document stays unsaved', async () => {
+  const { model, repository, notifier } = await opened();
+  model.type('changed');
+  repository.server = 'refusing';
+  await model.save();
+  assert.deepEqual(notifier.notices, [{ key: 'docs.not-saved', params: { error: 'No.' }, tone: 'danger' }]);
+  assert.deepEqual([model.dirty, repository.asked.map(([name]) => name)], [true, ['save']]);
+});
+
+test('today: a save, a creation or a move out of reach says nothing and reaches the caller (DT-127)', async () => {
+  const { model, repository, notifier, questions } = await opened();
+  repository.server = 'down';
+  await assert.rejects(model.move('plans/first'), unreachable);
+  questions.answers.new = { name: 'Plan', folder: '' };
+  await assert.rejects(model.create(), unreachable);
+  model.type('changed');
+  await assert.rejects(model.save(), unreachable);
+  assert.deepEqual([notifier.notices, model.dirty, model.path], [[], true, START]);
+});
+
+test('a new document is written in the folder proposed or typed, then opened in the visual editor', async () => {
+  const { model, repository, questions, told } = await opened();
+  await model.create();
+  questions.answers.new = { name: '', folder: 'x' };
+  await model.create('features');
+  assert.deepEqual(repository.asked, []);
+  questions.answers.new = { name: 'My Plan é', folder: 'Big Ideas/2027' };
+  await model.create();
+  const path = 'documents/big-ideas/2027/my-plan-e.md';
+  const rows = [HOME, START, path];
+  assert.deepEqual(repository.asked, [['create', path, '# My Plan é\n\n'], ['list', 'documents'], ['read', path]]);
+  assert.deepEqual(questions.asked.map((entry) => entry[2]), ['guides', 'features', 'guides']);
+  assert.deepEqual(questions.asked[0]![1], ['features', 'guides']);
+  assert.deepEqual(told, [
+    ['list', START, false, rows], ['show', path], ['list', path, false, rows], ['document', path, false, 'read'],
+    ['document', path, false, 'visual'], ['created', path, 'visual'],
+  ]);
+  assert.equal(model.writesRendered, true);
+});
+
+test('a document asked at the root is proposed at the root, whichever is open', async () => {
+  const { model, questions } = await opened();
+  await model.create('');
+  assert.equal(questions.asked[0]![2], '');
+});
+
+test('a refused creation is said; a new document whose leaving is refused is written and not opened', async () => {
+  const { model, repository, questions, notifier, told } = await opened();
+  questions.answers.new = { name: 'Start', folder: 'guides' };
+  await model.create();
+  assert.deepEqual(notifier.notices, [{ key: 'docs.not-saved', params: { error: `${START} already exists` }, tone: 'danger' }]);
+  model.type('changed');
+  questions.answers.new = { name: 'Other', folder: '' };
+  await model.create();
+  assert.equal(repository.texts.get('documents/other.md'), '# Other\n\n');
+  assert.deepEqual([model.path, model.mode, told.some(([name]) => name === 'created')], [START, 'read', false]);
+});
+
+test('a move saves first, writes the new place and follows it', async () => {
+  const { model, repository, told, notifier } = await opened();
+  await model.move(' /guides/start ');
+  assert.deepEqual(repository.asked, []);
+  model.type('changed');
+  told.length = 0;
+  await model.move('plans/first');
+  const target = 'documents/plans/first.md';
+  assert.deepEqual(repository.asked, [['save', START, 'changed'], ['list', 'documents'], ['move', START, target], ['list', 'documents']]);
+  assert.deepEqual(told, [
+    ['list', START, false, [HOME, START]], ['bar', START, false, 'read'], ['say', 'docs.saved'],
+    ['list', target, false, [HOME, target]], ['follow', target], ['inspector', target, false, 'read'], ['say', 'docs.moved'],
+  ]);
+  assert.deepEqual(notifier.notices.at(-1), { key: 'docs.moved', params: { path: target }, tone: 'info' });
+  assert.deepEqual([model.path, model.dirty], [target, false]);
+});
+
+test('a refused move is said, and the document stays', async () => {
+  const { model, notifier } = await opened();
+  await model.move('features/home');
+  assert.deepEqual([model.path, notifier.notices], [START, [{ key: 'docs.not-saved', params: { error: `${HOME} already exists` }, tone: 'danger' }]]);
+});
+
+test('today: a refused save does not stop a move (DT-148)', async () => {
+  const { model, repository, notifier } = await opened();
+  model.type('changed');
+  // the save alone is refused
+  repository.save = async () => {
+    repository.server = 'refusing';
+    try {
+      await FakeDocumentRepository.prototype.save.call(repository, START, 'changed');
+    } finally {
+      repository.server = 'up';
+    }
+  };
+  await model.move('plans/first');
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.not-saved', 'docs.moved']);
+  assert.deepEqual([model.path, model.dirty, repository.texts.get('documents/plans/first.md')], ['documents/plans/first.md', true, '# Start\n']);
+});
+
+test('a delete is asked, then the first document left opens', async () => {
+  const { model, repository, questions, notifier, onOpen } = await opened();
+  await model.delete();
+  assert.deepEqual([repository.asked, questions.asked], [[], [['delete', START]]]);
+  model.type('changed');
+  questions.answers.delete = true;
+  await model.delete();
+  assert.deepEqual(repository.asked, [['remove', START], ['list', 'documents'], ['read', HOME]]);
+  assert.deepEqual(notifier.notices, [{ key: 'docs.deleted', tone: 'info' }]);
+  // leaving is not asked, and the screen is asked again as for a first document
+  assert.deepEqual([model.path, questions.asked.length, onOpen.asked], [HOME, 2, 2]);
+});
+
+test('the last document deleted loads the page again', async () => {
+  const { model, repository, questions, told } = await opened();
+  repository.texts.delete(HOME);
+  questions.answers.delete = true;
+  await model.delete();
+  assert.deepEqual([told.at(-1), model.isOpen], [['reload'], false]);
+});
+
+test('today: a refused delete is announced as done (DT-135)', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  questions.answers.delete = true;
+  repository.remove = async () => {};
+  await model.delete();
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.deleted']);
+  assert.equal(repository.texts.has(START), true);
+});
+
+test('a delete out of reach says nothing, reaches the caller and keeps the document', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  questions.answers.delete = true;
+  repository.server = 'down';
+  await assert.rejects(model.delete(), unreachable);
+  assert.deepEqual([notifier.notices, model.path], [[], START]);
+});
+
+test('a list that cannot be read after a save reaches the caller: the document is saved, nothing more is drawn or said', async () => {
+  const { model, repository, told } = await opened();
+  model.type('changed');
+  told.length = 0;
+  repository.list = async () => {
+    throw new SyntaxError('Unexpected token');
+  };
+  await assert.rejects(model.save(), unreadable);
+  assert.deepEqual([model.dirty, repository.texts.get(START), told], [false, 'changed', []]);
+});
+
+test('canvases out of reach reach the caller and nothing is asked', async () => {
+  const { model, catalog, questions } = await opened();
+  catalog.server = 'down';
+  await assert.rejects(model.chooseEmbed(), unreachable);
+  assert.deepEqual(questions.asked, []);
+});
+
+test('the open document is saved before the folders move it, and only it', async () => {
+  const { model, repository } = await opened();
+  await model.beforeItemMove(START);
+  model.type('changed');
+  await model.beforeItemMove(HOME);
+  assert.deepEqual(repository.asked, []);
+  await model.beforeItemMove(START);
+  assert.deepEqual(repository.asked[0], ['save', START, 'changed']);
+});
+
+test('the open document is followed when it or its folder moved', async () => {
+  const { model, told } = await opened();
+  for (const change of [{}, { from: HOME, to: 'documents/a.md' }, { from: 'features', to: 'x', folder: true }]) await model.followFolders(change);
+  assert.equal(model.path, START);
+  assert.deepEqual(told.map(([name]) => name), ['list', 'list', 'list']);
+  await model.followFolders({ from: START, to: 'documents/features/start.md' });
+  assert.equal(model.path, 'documents/features/start.md');
+  told.length = 0;
+  await model.followFolders({ from: 'features', to: 'done', folder: true });
+  assert.equal(model.path, 'documents/done/start.md');
+  assert.deepEqual(told.map((entry) => entry.slice(0, 2)), [['list', 'documents/features/start.md'], ['follow', 'documents/done/start.md'], ['list', 'documents/done/start.md'], ['inspector', 'documents/done/start.md']]);
+  model.close();
+  told.length = 0;
+  await model.followFolders({ from: 'done', to: 'y', folder: true });
+  assert.deepEqual(told.map(([name]) => name), ['list']);
+});
+
+test('a link to another document opens it here; while writing, only with Ctrl', async () => {
+  const { model } = await opened();
+  assert.equal(model.followLink('https://example.com/', false), false);
+  assert.equal(model.followLink('#next', false), false);
+  assert.equal(model.followLink('../features/home.md', false), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(model.path, HOME);
+  model.setMode('edit');
+  assert.equal(model.followLink('../guides/start.md', false), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(model.path, HOME);
+  model.setMode('visual');
+  assert.equal(model.followLink('../guides/start.md', false), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(model.path, HOME);
+  assert.equal(model.followLink('https://example.com/', false), true);
+  assert.equal(model.followLink('https://example.com/', true), false);
+  assert.equal(model.followLink('../guides/start.md', true), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(model.path, START);
+});
+
+test('with no canvas nor page, it is said and nothing is asked', async () => {
+  const { model, questions, notifier } = await opened();
+  assert.equal(await model.chooseEmbed(), null);
+  assert.deepEqual([notifier.notices, questions.asked], [[{ key: 'docs.insert-none', tone: 'info' }], []]);
+});
+
+test('the chosen canvas or page is written as its Markdown line, for the side written in', async () => {
+  const pages = [{ id: 'home', title: 'Home' }, { id: 'welcome', title: 'Welcome', space: 'client/web' }];
+  const { model, catalog, questions } = await opened(START, { pages });
+  catalog.choices = CHOICES;
+  assert.equal(await model.chooseEmbed(), null);
+  const listed: EmbedChoice[] = [...CHOICES, { kind: 'page', id: 'home', name: 'Home' }, { kind: 'page', id: 'client/web/welcome', name: 'Welcome (client/web)' }];
+  assert.deepEqual(questions.asked, [['canvas', listed]]);
+  // a canvas keeps no state
+  questions.answers.canvas = { choice: CHOICES[0]!, state: 'empty' };
+  assert.deepEqual(await model.chooseEmbed(), { line: '![Diagram: Overview](../../architecture/diagrams/overview.svg "dezaign:diagram/overview")', rendered: true });
+  model.setMode('edit');
+  questions.answers.canvas = { choice: listed[3]!, state: 'a b' };
+  assert.deepEqual(await model.chooseEmbed(), { line: '[Page: Welcome (client/web)](../../ui/client/web/pages/welcome/index.html "dezaign:page/client/web/welcome?state=a%20b")', rendered: false });
+  questions.answers.canvas = { choice: listed[2]!, state: '' };
+  assert.equal((await model.chooseEmbed())!.line, '[Page: Home](../../ui/pages/home/index.html "dezaign:page/home")');
+});
+
+const OTHER = 'documents/guides/other.md';
+
+/** Holds the next call of a method of the repository until `release`. */
+function hold(repository: FakeDocumentRepository, method: 'read' | 'save' | 'move' | 'remove') {
+  const held = Promise.withResolvers<void>();
+  const run = repository[method].bind(repository) as (...args: string[]) => Promise<never>;
+  repository[method] = async (...args: string[]) => {
+    repository[method] = run;
+    await held.promise;
+    return run(...args);
+  };
+  return () => held.resolve();
+}
+
+test('today: a document opened during a move takes the new path of the one moved, which a save overwrites (DT-191)', async () => {
+  const { model, repository } = await opened();
+  const release = hold(repository, 'move');
+  const moving = model.move('plans/first');
+  await model.open(HOME);
+  release();
+  await moving;
+  const target = 'documents/plans/first.md';
+  assert.deepEqual([model.path, model.text], [target, '# Home\n']);
+  await model.save();
+  assert.equal(repository.texts.get(target), '# Home\n');
+});
+
+test('today: a document opened during a delete is dropped with its changes, with no question (DT-191)', async () => {
+  const { model, repository, questions } = await opened();
+  repository.texts.set(OTHER, '# Other\n');
+  questions.answers.delete = true;
+  const release = hold(repository, 'remove');
+  const deleting = model.delete();
+  await new Promise((resolve) => setImmediate(resolve));
+  await model.open(OTHER);
+  model.type('changed');
+  release();
+  await deleting;
+  assert.deepEqual([model.path, repository.texts.get(OTHER), questions.asked], [HOME, '# Other\n', [['delete', START]]]);
+});
+
+test('today: a document opened and changed during a save is marked saved (DT-191)', async () => {
+  const { model, repository, questions } = await opened();
+  model.type('changed');
+  questions.answers.leave = true;
+  const release = hold(repository, 'save');
+  const saving = model.save();
+  await model.open(HOME);
+  model.type('home changed');
+  release();
+  await saving;
+  assert.deepEqual([model.path, model.text, model.dirty, repository.texts.get(HOME)], [HOME, 'home changed', false, '# Home\n']);
+});
+
+test('today: a document closed during its save makes the save throw (DT-191)', async () => {
+  const { model, repository, notifier } = await opened();
+  model.type('changed');
+  const release = hold(repository, 'save');
+  const saving = model.save();
+  model.close();
+  release();
+  await assert.rejects(saving, TypeError);
+  assert.equal(repository.texts.get(START), 'changed');
+  assert.deepEqual(notifier.notices, []);
+});
+
+test('today: of two openings the last answer wins, not the last asked (DT-192)', async () => {
+  const { model, repository } = await opened();
+  repository.texts.set(OTHER, '# Other\n');
+  const release = hold(repository, 'read');
+  const first = model.open(HOME);
+  await model.open(OTHER);
+  release();
+  await first;
+  assert.equal(model.path, HOME);
+});
+
+test('today: what the visual editor has not given yet is lost when another document is opened (DT-192)', async () => {
+  const { model, repository, editor, questions } = await opened();
+  editor.waiting = 'typed';
+  assert.equal(await model.open(HOME), true);
+  assert.deepEqual([model.path, questions.asked, editor.flushed, repository.texts.get(START)], [HOME, [], 0, '# Start\n']);
+});
+
+test('today: a link to a document with the server out of reach is a rejection nothing handles (DT-192)', async () => {
+  const { model, repository } = await opened();
+  repository.server = 'down';
+  // the handlers of the test runner are set aside while the rejection is caught here
+  const handlers = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  try {
+    const unhandled = new Promise((resolve) => process.once('unhandledRejection', resolve));
+    assert.equal(model.followLink('../features/home.md', false), true);
+    unreachable(await unhandled);
+  } finally {
+    process.removeAllListeners('unhandledRejection');
+    for (const handler of handlers) process.on('unhandledRejection', handler);
+  }
+});

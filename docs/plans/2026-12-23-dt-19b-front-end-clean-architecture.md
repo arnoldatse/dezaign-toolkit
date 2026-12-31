@@ -56,7 +56,7 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
 - DT-19b-4, branch `refactor/DT-19b-4-canvases`: the core, app and details layers are committed and reviewed, and the end-of-side review is done. Pull request #51.
 - DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: started with the core layer.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-149, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-149, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
 
 ## 1.2 Decisions
 
@@ -207,6 +207,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dev | Front-end | Core | 2026-12-31 | 2026-12-31 | 2.8 | 173790 | P6, règles des documents, commentaires et thèmes |
 | Correction | Front-end | Core | 2026-12-31 | 2026-12-31 | 2.2 | 196014 | après le tour 1 des gardiens (4 passages, mesures dans Tours des gardiens) |
+| Dev | Front-end | App | 2026-12-31 | 2026-12-31 | 20.7 | 324524 | P6, view models des documents, commentaires et thèmes |
+| Correction | Front-end | App | 2026-12-31 | 2026-12-31 | 13.1 | 234847 | après le tour 1 des gardiens (4 passages) |
 
 ```
 
@@ -312,7 +314,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 
 | Ticket | Where | Test |
 |---|---|---|
-| DT-71 | `themes-screen` | Undo writes the inherited value as an own value |
+| DT-71 | `themes-screen`, `tests/app/lib-themes` | Undo writes the inherited value as an own value |
 | DT-114 | `screen-edit` | the preview of a text with `{constructor}` (the `shoot` half is back-end: not touched) |
 | DT-119 | `screen-shell`, `screen-board`, `screen-page`, `screen-spec` | an id with a quote, given by a routed `/design.json`, breaks its attribute |
 | DT-120 | `screen-documents` | each refresh of a preview with a canvas adds listeners to `window` (counted by an init script) |
@@ -347,6 +349,8 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-188 | `tests/core/lib-markdown-edit` | a link `//` of a document throws `TypeError: Invalid URL`; `HTTP://x/documents/a.md` is read as a document |
 | DT-189 | `tests/core/lib-comment-filter` | the comment ids are compared as texts: `C-999` is listed before `C-1000` |
 | DT-190 | `tests/core/lib-markdown` | the query of an embed is cut at its second `?` |
+| DT-191 | `tests/app/lib-documents` | another document opened during a move takes the new path of the first; during a delete it is dropped with no question; during a save it is marked saved; closing the document during its save makes the save throw |
+| DT-192 | `tests/app/lib-documents` | of two openings the last answer wins; what the visual editor has not given yet is ignored by a save and lost on opening; a link to a document with the server out of reach is a rejection nothing handles |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 

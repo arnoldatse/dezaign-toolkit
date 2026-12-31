@@ -1,12 +1,14 @@
 // In-memory fakes of the ports of the front-end app (CR-16: no more than each port promises; the contract suites run on them).
 import type { CommentDraft, CommentRepository } from '../../../dist/toolkit/lib/app/comments/ports.js';
 import type { DescribedSpace, DesignSource, Navigation } from '../../../dist/toolkit/lib/app/design/ports.js';
+import type { CanvasCatalog, DocumentRepository, EmbedChoice } from '../../../dist/toolkit/lib/app/documents/ports.js';
 import type { StyleDeclaration, StyleRepository, TextReading, TextRepository, TextWrite } from '../../../dist/toolkit/lib/app/edit/ports.js';
 import type { FolderRepository } from '../../../dist/toolkit/lib/app/folders/ports.js';
 import type { Preferences, TabMemory, ToolbarPlace } from '../../../dist/toolkit/lib/app/preferences/ports.js';
 import { RefusedError, UnreachableError } from '../../../dist/toolkit/lib/app/shared/errors.js';
 import type { Notice, Notifier } from '../../../dist/toolkit/lib/app/shared/ports.js';
 import type { EntryMove, MovedEntry, SpaceRepository } from '../../../dist/toolkit/lib/app/spaces/ports.js';
+import type { NewTheme, ThemeRepository, TokenValue } from '../../../dist/toolkit/lib/app/themes/ports.js';
 import type { DesignConfig } from '../../../dist/toolkit/lib/core/design-config.js';
 import type { CommentStatus, ReviewComment } from '../../../dist/toolkit/lib/core/review-comment.js';
 import type { View } from '../../../dist/toolkit/lib/core/view-zoom.js';
@@ -415,5 +417,130 @@ export class FakeTextRepository implements TextRepository {
     this.#checkKey(text.key);
     const known = this.values[text.key] ?? refuse(`A new key: ${text.key}`);
     known[text.lang] = text.value;
+  }
+}
+
+export class FakeDocumentRepository implements DocumentRepository {
+  server: Server = 'up';
+  /** what was asked, in order */
+  readonly asked: unknown[][] = [];
+  /** the text of each document, by path, in the order they are listed */
+  readonly texts = new Map<string, string>();
+
+  async list(root: string) {
+    this.asked.push(['list', root]);
+    readable(this.server);
+    if (this.server !== 'up') return [];
+    return [...this.texts.keys()].filter((path) => path.startsWith(`${root}/`)).map((path) => {
+      const parts = path.slice(root.length + 1).split('/');
+      return { path, title: parts.pop()!.replace(/\.md$/, ''), folder: parts.join('/'), updated: '2026-12-23' };
+    });
+  }
+
+  #known(path: string) {
+    return this.texts.get(path) ?? refuse(`No document: ${path}`);
+  }
+
+  async read(path: string) {
+    this.asked.push(['read', path]);
+    answer(this.server);
+    return this.#known(path);
+  }
+
+  // the answer of a write is not read
+  #write() {
+    if (this.server !== 'unreadable') answer(this.server);
+  }
+
+  async save(path: string, text: string) {
+    this.asked.push(['save', path, text]);
+    this.#write();
+    this.texts.set(path, text);
+  }
+
+  async create(path: string, text: string) {
+    this.asked.push(['create', path, text]);
+    this.#write();
+    if (this.texts.has(path)) refuse(`${path} already exists`);
+    this.texts.set(path, text);
+  }
+
+  async move(from: string, to: string) {
+    this.asked.push(['move', from, to]);
+    this.#write();
+    const text = this.#known(from);
+    if (this.texts.has(to)) refuse(`${to} already exists`);
+    this.texts.delete(from);
+    this.texts.set(to, text);
+  }
+
+  async remove(path: string) {
+    this.asked.push(['remove', path]);
+    if (this.server === 'down') unreachable();
+    if (this.server !== 'refusing') this.texts.delete(path);
+  }
+}
+
+export class FakeCanvasCatalog implements CanvasCatalog {
+  server: Server = 'up';
+  choices: EmbedChoice[] = [];
+  /** the kind whose list alone the server refuses */
+  refusedKind: EmbedChoice['kind'] | null = null;
+
+  async list() {
+    if (this.server === 'down') unreachable();
+    readable(this.server);
+    return this.server === 'up' ? structuredClone(this.choices.filter((choice) => choice.kind !== this.refusedKind)) : [];
+  }
+}
+
+export class FakeThemeRepository implements ThemeRepository {
+  server: Server = 'up';
+  /** each write as it was asked */
+  readonly writes: unknown[][] = [];
+  /** each sheet read, as "space|theme" */
+  readonly reads: string[] = [];
+  /** by "space|theme" */
+  readonly sheets = new Map<string, string>();
+  themes = new Set<string>();
+
+  async readSheet(space: string, theme: string) {
+    this.reads.push(`${space}|${theme}`);
+    return this.server === 'up' || this.server === 'unreadable' ? this.sheets.get(`${space}|${theme}`) ?? '' : '';
+  }
+
+  // the answer of a write is not read
+  #write() {
+    if (this.server !== 'unreadable') answer(this.server);
+  }
+
+  #known(id: string) {
+    if (id !== 'base' && !this.themes.has(id)) refuse(`Unknown theme: ${id}`);
+  }
+
+  async setToken(token: TokenValue) {
+    this.writes.push(['token', { ...token }]);
+    this.#write();
+    this.#known(token.theme);
+    // only a space has an own value to remove
+    if (!token.value && !token.space) refuse('Not an acceptable value: ');
+    const key = `${token.space}|${token.theme}`;
+    const lines = (this.sheets.get(key) ?? '').split('\n').filter((line) => line && !line.startsWith(`${token.name}:`));
+    this.sheets.set(key, [...lines, ...(token.value ? [`${token.name}: ${token.value};`] : [])].join('\n'));
+  }
+
+  async create(theme: NewTheme) {
+    this.writes.push(['create', { ...theme }]);
+    this.#write();
+    if (this.themes.has(theme.id)) refuse(`The theme ${theme.id} exists`);
+    this.#known(theme.from);
+    this.themes.add(theme.id);
+    this.sheets.set(`|${theme.id}`, this.sheets.get(`|${theme.from}`) ?? '');
+  }
+
+  async setApplication(id: string) {
+    this.writes.push(['application', id]);
+    this.#write();
+    this.#known(id);
   }
 }

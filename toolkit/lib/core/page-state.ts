@@ -47,6 +47,9 @@ export interface LevelSheets {
   files: { tokens: boolean; components: boolean; styles: readonly string[]; themes: readonly string[] };
 }
 
+/** The stylesheet of a theme other than the base one, under `dir` ('' or a folder ending with a slash). */
+export const themeSheetPath = (dir: string, theme: string): string => `${dir}tokens/themes/${theme}.css`;
+
 /**
  * The stylesheets of one space: `styles` (tokens, components, styles, in that order) go after the shared ones, `themes`
  * (those of the design's themes it has, in the design's order) after the shared themes.
@@ -55,7 +58,7 @@ export function levelStyles(level: LevelSheets, themes: readonly { id: string }[
   const dir = `/${dirOf(level.id)}`;
   return {
     styles: [level.files.tokens && `${dir}tokens/tokens.css`, level.files.components && `${dir}components/components.css`, ...level.files.styles.map((name) => `${dir}styles/${name}`)].filter(Boolean) as string[],
-    themes: themes.filter((theme) => level.files.themes.includes(theme.id)).map((theme) => `${dir}tokens/themes/${theme.id}.css`),
+    themes: themes.filter((theme) => level.files.themes.includes(theme.id)).map((theme) => themeSheetPath(dir, theme.id)),
   };
 }
 

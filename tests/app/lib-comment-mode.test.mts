@@ -1,7 +1,7 @@
 // The Comment mode: its ViewModel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { CommentModeQuestions } from '../../dist/toolkit/lib/app/comment-mode/ports.js';
+import type { CommentQuestions } from '../../dist/toolkit/lib/app/comments/ports.js';
 import { CommentModeViewModel } from '../../dist/toolkit/lib/app/comment-mode/view-model.js';
 import { AddCommentUseCase, DeleteCommentUseCase, EditCommentTextUseCase, ListCommentsUseCase, SetCommentStatusUseCase } from '../../dist/toolkit/lib/app/comments/use-cases.js';
 import type { ReviewComment } from '../../dist/toolkit/lib/core/review-comment.js';
@@ -22,7 +22,7 @@ async function mode(state = 'default') {
   const notifier = new FakeNotifier();
   const asked: string[] = [];
   const answers = { sure: true };
-  const questions: CommentModeQuestions = {
+  const questions: CommentQuestions = {
     async confirmDelete(id) {
       asked.push(id);
       return answers.sure;

@@ -1,11 +1,11 @@
 // The Comment mode: the comments of a page, those of the state shown, one comment and what the person does with it.
 import { isInState } from '../../core/review-comment.js';
 import type { Anchor, CommentStatus, ReviewComment } from '../../core/review-comment.js';
+import type { CommentQuestions } from '../comments/ports.js';
 import type { AddCommentUseCase, DeleteCommentUseCase, EditCommentTextUseCase, ListCommentsUseCase, SetCommentStatusUseCase } from '../comments/use-cases.js';
-import { RefusedError } from '../shared/errors.js';
 import type { Notifier } from '../shared/ports.js';
+import { unlessRefused } from '../shared/refusal.js';
 import { Signal } from '../shared/signal.js';
-import type { CommentModeQuestions } from './ports.js';
 
 export interface CommentModeContext {
   /** the path of the page */
@@ -24,7 +24,7 @@ export interface CommentModeDependencies {
   editText: Pick<EditCommentTextUseCase, 'execute'>;
   setStatus: Pick<SetCommentStatusUseCase, 'execute'>;
   remove: Pick<DeleteCommentUseCase, 'execute'>;
-  questions: CommentModeQuestions;
+  questions: CommentQuestions;
   notifier: Notifier;
 }
 
@@ -119,37 +119,33 @@ export class CommentModeViewModel {
   async add(anchor: Anchor, body: string, close: () => void): Promise<void> {
     if (!body.trim()) return this.blank.emit();
     const { page, state, lang } = this.#context;
-    const created = await this.#said(() => this.#dependencies.add.execute({ page, state, lang, anchor, body }));
+    const created = await this.#unlessRefused(() => this.#dependencies.add.execute({ page, state, lang, anchor, body }));
     if (!created) return;
-    this.#comments.push(created);
+    this.#comments.push(created.value);
     close();
     this.refreshed.emit();
-    this.#dependencies.notifier.say({ key: 'comment.added', params: { id: created.id } });
+    this.#dependencies.notifier.say({ key: 'comment.added', params: { id: created.value.id } });
   }
 
   async saveText(comment: ReviewComment, text: string): Promise<void> {
-    const saved = await this.#said(() => this.#dependencies.editText.execute(comment.id, text));
+    const saved = await this.#unlessRefused(() => this.#dependencies.editText.execute(comment.id, text));
     if (!saved) return;
-    Object.assign(comment, saved);
+    Object.assign(comment, saved.value);
     this.#dependencies.notifier.say({ key: 'comment.text-saved', params: { id: comment.id } });
     this.refreshed.emit();
   }
 
   async setStatus(comment: ReviewComment, status: CommentStatus, note: string): Promise<void> {
-    const saved = await this.#said(() => this.#dependencies.setStatus.execute(comment.id, status, note));
+    const saved = await this.#unlessRefused(() => this.#dependencies.setStatus.execute(comment.id, status, note));
     if (!saved) return;
-    Object.assign(comment, saved);
+    Object.assign(comment, saved.value);
     this.#dependencies.notifier.say({ key: status === 'done' ? 'comment.marked-done' : 'comment.reopened', params: { id: comment.id } });
     this.#redraw();
   }
 
   async delete(comment: ReviewComment): Promise<void> {
     if (!(await this.#dependencies.questions.confirmDelete(comment.id))) return;
-    const removed = await this.#said(async () => {
-      await this.#dependencies.remove.execute(comment.id);
-      return true;
-    });
-    if (!removed) return;
+    if (!(await this.#unlessRefused(() => this.#dependencies.remove.execute(comment.id)))) return;
     this.#comments = this.#comments.filter((item) => item !== comment);
     this.#dependencies.notifier.say({ key: 'comment.deleted', params: { id: comment.id } });
     this.#redraw();
@@ -160,14 +156,7 @@ export class CommentModeViewModel {
     if (this.#active) this.listAsked.emit();
   }
 
-  // what the write gives, or null once its refusal is said; another failure reaches the caller (DT-134)
-  async #said<Value>(write: () => Promise<Value>): Promise<Value | null> {
-    try {
-      return await write();
-    } catch (error) {
-      if (!(error instanceof RefusedError)) throw error;
-      this.#dependencies.notifier.say({ key: 'comment.not-saved', params: { error: error.message }, tone: 'danger' });
-      return null;
-    }
+  #unlessRefused<Value>(write: () => Promise<Value>) {
+    return unlessRefused(write, this.#dependencies.notifier, 'comment.not-saved');
   }
 }

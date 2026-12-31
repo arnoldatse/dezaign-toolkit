@@ -7,6 +7,7 @@ declare class URL {
   readonly protocol: string;
   readonly hostname: string;
   readonly pathname: string;
+  readonly search: string;
   readonly password: string;
   readonly searchParams: { set(name: string, value: string): void; delete(name: string): void };
 }
