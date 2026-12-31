@@ -13,7 +13,7 @@
 // (where the label goes), data-fit="stretch | contain" (stretched to the element's box, or kept in proportion), data-zone
 // (drawn under the others, holds them), data-note (a sticky note). Strokes keep their width however the shape is stretched.
 
-import { snap } from './canvas-geometry.js';
+import { markPlace, snap } from './canvas-geometry.js';
 import type { Position } from './canvas-geometry.js';
 import { cut } from './cut.js';
 import { checkShapeContent, withoutComments } from './shape-content.js';
@@ -348,7 +348,8 @@ ${diagram.links.map((link) => `<g data-id="${link.id}">${renderLink(link, byId)}
 ${others.map((node) => `<g data-id="${node.id}">${renderNode(node, shapes.get(node.shape))}</g>`).join('')}
 ${notes.map((entry) => {
     const place = markerPlace(entry, byId);
-    return marker(entry.number, Math.min(width - 10, place.x), Math.max(10, place.y));
+    const inside = markPlace(width, place.x, place.y);
+    return marker(entry.number, inside.x, inside.y);
   }).join('')}
 <line x1="0" y1="${height + 8}" x2="${legendWidth}" y2="${height + 8}" stroke="#d5d8de"/>
 ${legend}

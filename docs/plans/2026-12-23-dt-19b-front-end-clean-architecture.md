@@ -54,8 +54,8 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 ## 1.1b Where this stands (2026-12-24)
 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
-- DT-19b-4, branch `refactor/DT-19b-4-canvases`: paused 2026-12-29 (the work moves to another computer). Core and app layers of P5 are committed, their four guardians CLEAN. Next: unit D1 (the HTTP adapters and `Today`; a first attempt was stopped before any check and is not committed), then D2 (the two screens), where a shared e2e test must first read the rectangle drawn during a drag (CR-136), the end-of-side review and the pull request. Then DT-19b-5 and DT-19b-6.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-144), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
+- DT-19b-4, branch `refactor/DT-19b-4-canvases` (2026-12-30): core and app layers of P5 are committed, their four guardians CLEAN; units D1 (the HTTP adapters and `Today`) and D2 (the two screens, section 2.8) are written and not yet committed. Next: the guardians of D1 and D2, the end-of-side review and the pull request. Then DT-19b-5 and DT-19b-6.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-148, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
 
@@ -196,6 +196,9 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | Core | 2026-12-29 | 2026-12-29 | 12.6 | 226957 | P5 ; 2 tours de gardiens |
 | Dev | Front-end | App | 2026-12-29 | 2026-12-29 | 23.2 | 280135 | P5, logique des canevas |
 | Correction | Front-end | App | 2026-12-29 | 2026-12-29 | 12.4 | 368303 | P5 ; 2 tours de gardiens |
+| Dev | Front-end | Details | 2026-12-30 | 2026-12-30 | 67.2 | 150587 | P5 D2, un agent, exécutions de tests comprises (durée non séparée) ; D1 par la session, non mesuré |
+| Vérification | Front-end | Details | 2026-12-30 | 2026-12-30 | - | - | D1 et D2 relus ensemble, 3 tours, 10 passages ; mesures dans Tours des gardiens |
+| Correction | Front-end | Details | 2026-12-30 | 2026-12-30 | 70.8 | - | le même agent, tests compris ; les retouches des tours 2 et 3 par la session ne sont pas mesurées |
 
 ```
 
@@ -218,7 +221,7 @@ toolkit/lib/details/screens/<s>/ <s>-screen.ts (events, composition), <s>-html.t
 toolkit/<screen>/<screen>.ts     entry point: a call to startXScreen()
 ```
 
-A feature folder holds only the files it needs. CSS, `index.html`, `i18n/` and `shapes/` do not move. Classes are built only in `<s>-screen.ts`, `screens/modes/<mode>-mode.ts`, `design-session.ts`, and `dom/tokens.ts` for its public address.
+A feature folder holds only the files it needs. CSS, `index.html`, `i18n/` and `shapes/` do not move. Classes are built only in `<s>-screen.ts`, `screens/modes/<mode>-mode.ts`, `design-session.ts`, `screens/canvas/canvas-composition.ts` (what the two canvases compose alike), and `dom/tokens.ts` for its public address.
 
 ## 2.2 Shared building blocks (P2)
 
@@ -329,6 +332,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-166 | `tests/app/lib-edit` | a change made while a save of the Edit mode is on its way is dropped, not written |
 | DT-167 | `tests/app/lib-edit`, `tests/core/lib-style-target` | on a page of a space no text is said shared, so Save does not ask |
 | DT-168 | `tests/app/lib-edit` | a second entry into the Edit mode while `design.json` loads is made without the components |
+| DT-182 | `screen-wireframes-details`, `screen-architecture-details` | the shapes drawn during a gesture (draft rectangle, pen stroke, link line) stay hidden |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 
@@ -592,6 +596,8 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 **Two accepted differences** (P5-A, guardian round 1, `decision-proxy`, 2026-12-29; CR-20, limited to these two points, every other pinned defect is kept). (1) `remove` deletes the drawing that `confirmDelete(id)` named; the screens read the open one again after the answer. (2) `setSelected` with nothing selected does nothing; the wireframe screen added an Undo step, emptied Redo and threw. Both are tested in `tests/app/lib-wireframes.test.mts`.
 
 **For D2**: the delete dialog names the `id` that `confirmDelete` receives; the number and type fields go through the view model (`setSelected`, `setType`, `setSize`, `setDrawing`); the view marks a field `data-typing` before it calls `type`, only when there is something to type in.
+
+**P5-D2 as built** (2026-12-30). `wireframes/wireframes.ts` and `architecture/architecture.ts` only call `start<Screen>Screen()`. In `lib/details/screens/`: `canvas/` (`canvas-composition.ts`, `canvas-events.ts`, `canvas-html.ts`, `pointer.ts`, `keep-caret.ts`), then `wireframes/` and `architecture/`, each with `<screen>-screen.ts`, `<screen>-html.ts` (bar and board) and `<screen>-inspector-html.ts`. Two changes to the app: both view models say whether a gesture goes on (`gesturing`), so that a move of the pointer over an empty board reads nothing; `fitTo` takes a function and measures the area only while "Fit" is on and a drawing is open. One to the core: `markPlace`, where the number of a note goes, shared by the image and the screen. The shapes drawn during a gesture (draft, stroke of the pen, line of a link) get their attributes but stay hidden, as before: the screens set a `hidden` property that an SVG element does not have. This is kept and pinned by the three `today: … (DT-182)` tests of `tests/e2e/helpers/canvas-details.mts`, `screen-wireframes-details.test.mts` and `screen-architecture-details.test.mts`; to fix in DT-182.
 
 ## 2.9 P6: documents, comments screen, themes
 

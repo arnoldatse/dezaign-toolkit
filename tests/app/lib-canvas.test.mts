@@ -21,7 +21,7 @@ canvasRepositoryContract('the fake drawings', async () => {
 
 shapeRepositoryContract('the fake shapes', async () => {
   const of = (server: Server) => Object.assign(new FakeShapes(), { server, shapes: [{ id: 'rect' }] });
-  return { repository: of('up'), refusing: of('refusing'), unreachable: of('down'), unreadable: of('unreadable') };
+  return { repository: of('up'), listed: ['rect'], refusing: of('refusing'), unreachable: of('down'), unreadable: of('unreadable') };
 });
 
 // every state Undo goes back through, the oldest one last

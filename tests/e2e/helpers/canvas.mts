@@ -80,7 +80,7 @@ export function outline(page: Page, selector: string): Promise<string> {
   });
 }
 
-export function canvasTools(world: ScreenWorld, canvas: Canvas) {
+export function canvasTools(world: ScreenWorld, canvas: Pick<Canvas, 'screen' | 'css' | 'api' | 'param' | 'id' | 'item' | 'attr' | 'group'>) {
   const query = (id: string) => `?${canvas.param}=${encodeURIComponent(id)}`;
   const folders = `/__folders?area=${canvas.screen === 'wireframes' ? 'wireframes' : 'diagrams'}&space=`;
   const one = (id: string) => `${canvas.api}?id=${encodeURIComponent(id)}`;

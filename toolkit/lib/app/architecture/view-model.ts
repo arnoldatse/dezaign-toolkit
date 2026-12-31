@@ -100,6 +100,11 @@ export class ArchitectureViewModel extends CanvasViewModel<Diagram, DiagramSelec
     return this.selected.kind === 'node' ? this.node(this.selected.id) : this.link(this.selected.id);
   }
 
+  /** A gesture goes on: the moves of the pointer are followed. */
+  get gesturing(): boolean {
+    return this.#gesture !== null;
+  }
+
   /** The pointer was pressed on the board. */
   start({ point, corner, node, link }: DiagramPress): void {
     if (this.activeTool.startsWith('shape:')) {

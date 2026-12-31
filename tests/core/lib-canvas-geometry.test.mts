@@ -1,7 +1,7 @@
 // The geometry of the two canvases (the behavior of today, kept through DT-19b).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cornerPoint, CORNERS, drawnBox, GRID, heldBy, moveBox, nudged, offsetCopy, reordered, resizeBox, snap, spannedBox } from '../../dist/toolkit/lib/core/canvas-geometry.js';
+import { cornerPoint, CORNERS, drawnBox, GRID, heldBy, markPlace, moveBox, nudged, offsetCopy, reordered, resizeBox, snap, spannedBox } from '../../dist/toolkit/lib/core/canvas-geometry.js';
 
 const board = { width: 400, height: 300 };
 const box = { x: 80, y: 40, w: 160, h: 80 };
@@ -132,4 +132,10 @@ test('a copy takes another id and is put further, its other fields and their ord
   const item = { id: 'a', x: 1, y: 2, note: 'n' };
   assert.equal(JSON.stringify(offsetCopy(item, 'b', 16)), '{"id":"b","x":17,"y":18,"note":"n"}');
   assert.equal(item.x, 1);
+});
+
+test('the number of a note is held 10 inside the right and top sides of the board, and nowhere else', () => {
+  assert.deepEqual(markPlace(400, 390, 10), { x: 390, y: 10 });
+  assert.deepEqual(markPlace(400, 391, 9), { x: 390, y: 10 });
+  assert.deepEqual(markPlace(400, 0, 500), { x: 0, y: 500 });
 });

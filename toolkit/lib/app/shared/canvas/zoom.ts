@@ -30,16 +30,22 @@ export class CanvasZoom {
     this.#fitted = true;
   }
 
-  /** While "Fit" is on, the zoom that shows `drawing` whole in `area`; gives the zoom to draw with. */
-  fitTo(area: Size, drawing: Size | null): number {
-    if (this.#fitted && drawing) this.#value = Math.max(ZOOM_LIMITS.min, Math.min(this.#fitLimit, (area.width - FIT_MARGIN) / drawing.width, (area.height - FIT_MARGIN) / drawing.height));
+  /**
+   * While "Fit" is on, the zoom that shows `drawing` whole in the area; gives the zoom to draw with. `measure` gives the
+   * area, and is called only when the zoom follows it.
+   */
+  fitTo(measure: () => Size, drawing: Size | null): number {
+    if (this.#fitted && drawing) {
+      const area = measure();
+      this.#value = Math.max(ZOOM_LIMITS.min, Math.min(this.#fitLimit, (area.width - FIT_MARGIN) / drawing.width, (area.height - FIT_MARGIN) / drawing.height));
+    }
     return this.#value;
   }
 
   /** The zoom buttons: in (> 0), out (< 0) or fit (0). */
   by(direction: number, area: Size, drawing: Size | null): void {
     this.#fitted = direction === 0;
-    if (this.#fitted) this.fitTo(area, drawing);
+    if (this.#fitted) this.fitTo(() => area, drawing);
     else this.#value = zoomAround({ x: 0, y: 0, zoom: this.#value }, this.#value * (direction > 0 ? ZOOM_IN : ZOOM_OUT), 0, 0, ZOOM_LIMITS).zoom;
   }
 }

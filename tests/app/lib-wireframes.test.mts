@@ -73,7 +73,7 @@ test('another drawing opens with nothing selected, and "Fit" on again', async ()
   model.zoomBy(1, { width: 800, height: 600 });
   assert.equal(model.selection, 'e1');
   await model.open('other');
-  assert.deepEqual([model.selection, model.fitTo({ width: 464, height: 2000 })], [null, 0.5]);
+  assert.deepEqual([model.selection, model.fitTo(() => ({ width: 464, height: 2000 }))], [null, 0.5]);
 });
 
 test('no drawing: none is read and none is named', async () => {
@@ -319,11 +319,11 @@ test('folders made elsewhere draw the list again, once', async () => {
 
 test('"Fit" goes no further than 1.5, holds 0.1 and follows the area until a zoom is chosen', async () => {
   const { model, parts } = await screen();
-  assert.equal(model.fitTo({ width: 5000, height: 5000 }), 1.5);
-  assert.equal(model.fitTo({ width: 464, height: 2000 }), 0.5);
-  assert.equal(model.fitTo({ width: 2000, height: 364 }), 0.5);
-  assert.equal(model.fitTo({ width: 10, height: 10 }), 0.1);
-  model.fitTo({ width: 864, height: 664 });
+  assert.equal(model.fitTo(() => ({ width: 5000, height: 5000 })), 1.5);
+  assert.equal(model.fitTo(() => ({ width: 464, height: 2000 })), 0.5);
+  assert.equal(model.fitTo(() => ({ width: 2000, height: 364 })), 0.5);
+  assert.equal(model.fitTo(() => ({ width: 10, height: 10 })), 0.1);
+  model.fitTo(() => ({ width: 864, height: 664 }));
   model.areaChanged();
   assert.deepEqual(parts, [['canvas', 'bar']]);
   parts.length = 0;
@@ -331,7 +331,7 @@ test('"Fit" goes no further than 1.5, holds 0.1 and follows the area until a zoo
   assert.equal(model.zoom, 1.25);
   model.zoomBy(-1, { width: 864, height: 664 });
   assert.equal(model.zoom, 1);
-  assert.equal(model.fitTo({ width: 464, height: 2000 }), 1);
+  assert.equal(model.fitTo(() => ({ width: 464, height: 2000 })), 1);
   parts.length = 0;
   model.areaChanged();
   assert.deepEqual(parts, []);
@@ -349,7 +349,7 @@ test('the zoom buttons hold the limits 4 and 0.1', async () => {
 
 test('with no drawing open: the zoom stays, nothing is drawn or typed, a new one is asked at the root', async () => {
   const { model, questions, parts, log } = await screen({ open: false });
-  assert.equal(model.fitTo({ width: 5000, height: 5000 }), 1);
+  assert.equal(model.fitTo(() => ({ width: 5000, height: 5000 })), 1);
   model.areaChanged();
   model.type('drawing', 'title', 'x', true);
   assert.deepEqual([parts, model.canUndo], [[], false]);
@@ -534,7 +534,7 @@ test('the pen keeps the points 1.5 pixels apart, held on the board, and stays', 
 
 test('the pen measures its 1.5 pixels on the screen: 3 units at half size', async () => {
   const { model } = await screen();
-  assert.equal(model.fitTo({ width: 464, height: 2000 }), 0.5);
+  assert.equal(model.fitTo(() => ({ width: 464, height: 2000 })), 0.5);
   model.pickTool('pen');
   model.start(press(100, 100));
   assert.equal(model.moveTo(at(102.9, 100)), null);
@@ -623,4 +623,32 @@ test('a refused read opens no drawing', async () => {
   repository.server = 'refusing';
   assert.equal(await model.open('login'), true);
   assert.equal(model.drawing, null);
+});
+
+test('a gesture goes on from the press to the release, not after a press on nothing', async () => {
+  const { model } = await screen();
+  assert.equal(model.gesturing, false);
+  model.start(press(100, 100, { id: 'e1' }));
+  assert.equal(model.gesturing, true);
+  model.end();
+  assert.equal(model.gesturing, false);
+  model.start(press(500, 500));
+  assert.equal(model.gesturing, false);
+});
+
+test('the area is measured only while "Fit" is on and a drawing is open', async () => {
+  const { model } = await screen();
+  let measured = 0;
+  const area = () => {
+    measured += 1;
+    return { width: 464, height: 2000 };
+  };
+  model.fitTo(area);
+  assert.equal(measured, 1);
+  model.zoomBy(1, { width: 464, height: 2000 });
+  model.fitTo(area);
+  assert.equal(measured, 1);
+  const { model: empty } = await screen({ open: false });
+  empty.fitTo(area);
+  assert.equal(measured, 1);
 });

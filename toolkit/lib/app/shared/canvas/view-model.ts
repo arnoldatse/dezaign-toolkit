@@ -286,9 +286,12 @@ export abstract class CanvasViewModel<Doc extends { id: string; width: number; h
     this.redraw.emit(ALL_PARTS);
   }
 
-  /** Before the board is drawn: the zoom that shows it whole in `area` while "Fit" is on; gives the zoom to draw with. */
-  fitTo(area: Size): number {
-    return this.#zoom.fitTo(area, this.drawingOpen);
+  /**
+   * Before the board is drawn: the zoom that shows it whole in the area while "Fit" is on; gives the zoom to draw with.
+   * `measure` gives the area, and is called only when the zoom follows it.
+   */
+  fitTo(measure: () => Size): number {
+    return this.#zoom.fitTo(measure, this.drawingOpen);
   }
 
   /** The zoom buttons: in (> 0), out (< 0) or fit (0). */

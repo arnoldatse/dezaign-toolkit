@@ -84,6 +84,11 @@ export class WireframesViewModel extends CanvasViewModel<Wireframe, string, Wire
     return this.drawingOpen?.elements.find((element) => element.id === this.selected) ?? null;
   }
 
+  /** A gesture goes on: the moves of the pointer are followed. */
+  get gesturing(): boolean {
+    return this.#gesture !== null;
+  }
+
   /** The pointer was pressed on the board. */
   start({ point, corner, id }: WireframePress): void {
     if (this.activeTool === 'pen') {

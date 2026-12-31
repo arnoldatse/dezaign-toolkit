@@ -26,6 +26,9 @@ const CLICK = GRID * 2;
 
 export const snap = (value: number): number => Math.round(value / GRID) * GRID;
 
+/** Where the number of a note goes: at `x`, `y`, held inside the right and top sides of a board `width` wide. */
+export const markPlace = (width: number, x: number, y: number): Position => ({ x: Math.min(width - 10, x), y: Math.max(10, y) });
+
 /** The point of a corner of a box. */
 export const cornerPoint = (box: Box, corner: Corner): Position => ({ x: corner.includes('w') ? box.x : box.x + box.w, y: corner.includes('n') ? box.y : box.y + box.h });
 

@@ -220,7 +220,7 @@ test('a document takes the board: the diagram is left, the address hidden, the l
 
 test('"Fit" goes no further than 1.25, and leaves the board of a document alone', async () => {
   const { model, documents, parts } = await screen();
-  assert.equal(model.fitTo({ width: 5000, height: 5000 }), 1.25);
+  assert.equal(model.fitTo(() => ({ width: 5000, height: 5000 })), 1.25);
   documents.opened = true;
   model.areaChanged();
   assert.deepEqual(parts, []);
@@ -406,4 +406,15 @@ test('a link to nothing or to itself is not made; nothing is pressed off a node'
   model.start(press(100, 100));
   model.end(() => assert.fail('no link is being drawn'));
   assert.deepEqual([model.drawing?.links.length, parts], [1, [['canvas'], ['canvas']]]);
+});
+
+test('a gesture goes on from the press to the release, not after a press on nothing', async () => {
+  const { model } = await screen();
+  assert.equal(model.gesturing, false);
+  model.start(press(100, 100, { node: 'n2' }));
+  assert.equal(model.gesturing, true);
+  model.end(() => null);
+  assert.equal(model.gesturing, false);
+  model.start(press(700, 500));
+  assert.equal(model.gesturing, false);
 });

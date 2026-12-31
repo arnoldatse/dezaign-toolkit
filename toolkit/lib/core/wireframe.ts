@@ -6,7 +6,7 @@
 //
 // A wireframe is the interface Wireframe below, its elements WireframeElement.
 
-import { GRID } from './canvas-geometry.js';
+import { GRID, markPlace } from './canvas-geometry.js';
 import { cut } from './cut.js';
 
 export const TYPES = Object.freeze(['box', 'heading', 'text', 'button', 'input', 'image', 'list', 'icon', 'line', 'note', 'sketch'] as const);
@@ -236,7 +236,10 @@ export function renderSvg(wireframe: Wireframe): string {
   }).join('');
   const total = Math.ceil(cursor + pad);
   const body = wireframe.elements.map((element) => `<g data-id="${element.id}" data-type="${element.type}">${renderElement(element)}</g>`).join('');
-  const markers = notes.filter(({ element }) => element.type !== 'note').map(({ number, element }) => marker(number, Math.min(width - 10, element.x + element.w), Math.max(10, element.y))).join('')
+  const markers = notes.filter(({ element }) => element.type !== 'note').map(({ number, element }) => {
+    const place = markPlace(width, element.x + element.w, element.y);
+    return marker(number, place.x, place.y);
+  }).join('')
     + notes.filter(({ element }) => element.type === 'note').map(({ number, element }) => marker(number, element.x, element.y)).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${legendWidth}" height="${total}" viewBox="0 0 ${legendWidth} ${total}">
 <title>${xml(`Wireframe: ${wireframe.title}`)}</title>
