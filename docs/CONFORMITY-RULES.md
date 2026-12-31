@@ -1197,3 +1197,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/details/`.
 - **Check**: review by the reliability guardian.
 - **Source**: the reliability guardian's round 1 on DT-19b-4 unit front-end details (2026-12-30).
+
+### CR-149 — A size that depends on the zoom is tested at two zooms
+
+- **Rule**: a size a screen computes from the zoom has a test that reads it at two zooms, neither of them 1.
+- **Risk**: the division by the zoom is lost in a move and every test stays green.
+- **Scope**: `toolkit/lib/details/screens/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's end-of-side review of DT-19b-4 (2026-12-31).

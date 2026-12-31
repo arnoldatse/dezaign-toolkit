@@ -323,6 +323,61 @@ export function canvasDetailTests(world: ScreenWorld, canvas: DetailedCanvas) {
     assert.deepEqual(problems, []);
   });
 
+  test('the sizes drawn over the board are the same on screen at two zooms: handles, frame, draft and grid', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await open();
+    await select(page);
+    const drawn = () => page.locator(`.${canvas.css}__board`).evaluate((svg: SVGSVGElement, css) => {
+      const zoom = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+      const read = (element: Element, name: string) => Number(element.getAttribute(name));
+      const stroke = (selector: string) => read(svg.querySelector(selector)!, 'stroke-width') * zoom;
+      return {
+        zoom,
+        handles: [...svg.querySelectorAll(`.${css}__handle`)].map((handle) => ({
+          corner: handle.getAttribute('data-handle'),
+          size: [read(handle, 'width') * zoom, read(handle, 'height') * zoom],
+          centre: [read(handle, 'x') + read(handle, 'width') / 2, read(handle, 'y') + read(handle, 'height') / 2],
+        })),
+        strokes: [stroke(`.${css}__selection`), stroke(`.${css}__draft`), stroke('pattern path')],
+      };
+    }, canvas.css);
+    const close = (value: number, expected: number) => Math.abs(value - expected) <= expected / 100;
+    const corners = [['nw', x, y], ['ne', x + w, y], ['sw', x, y + h], ['se', x + w, y + h]] as const;
+    const grid = canvas.screen === 'wireframes' ? 0.5 : 0.6;
+    const zooms: number[] = [];
+    for (const clicks of [['-1'], ['1', '1', '1']]) {
+      for (const click of clicks) await page.locator(`[data-zoom="${click}"]`).click();
+      const { zoom, handles, strokes } = await drawn();
+      zooms.push(zoom);
+      assert.ok(Math.abs(zoom - 1) > 0.05, `${zoom}`);
+      assert.equal(handles.length, 4);
+      for (const [index, [corner, cx, cy]] of corners.entries()) {
+        const handle = handles[index]!;
+        assert.equal(handle.corner, corner);
+        assert.ok(close(handle.size[0]!, 10) && close(handle.size[1]!, 10), `${corner} ${handle.size} at ${zoom}`);
+        assert.ok(Math.abs(handle.centre[0]! - cx) < 0.01 && Math.abs(handle.centre[1]! - cy) < 0.01, `${corner} ${handle.centre} at ${zoom}`);
+      }
+      for (const [index, expected] of [2, 1.5, grid].entries()) assert.ok(close(strokes[index]!, expected), `${strokes} at ${zoom}`);
+    }
+    assert.ok(zooms[1]! > zooms[0]! * 1.5, `${zooms}`);
+    assert.deepEqual(problems, []);
+  });
+
+  test('today: a pointer cancelled does not end a gesture, which goes on following it (DT-183)', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await open();
+    const [cx, cy] = centre(canvas.box);
+    await page.mouse.move(...(await at(page, cx, cy)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(page, cx + 40, cy + 48)));
+    assert.deepEqual(await placeOf(page), [x + 40, y + 48, w, h]);
+    await page.locator(`.${canvas.css}__canvas`).dispatchEvent('pointercancel', { bubbles: true, pointerId: 1 });
+    await page.mouse.move(...(await at(page, cx + 80, cy + 96)));
+    assert.deepEqual(await placeOf(page), [x + 80, y + 96, w, h]);
+    await page.mouse.up();
+    assert.deepEqual(problems, []);
+  });
+
   test('the text of an element is typed into it, and one step takes the typing back', async (t) => {
     if (!world.browser) return skipWithoutBrowser(t);
     const { page, problems } = await open();

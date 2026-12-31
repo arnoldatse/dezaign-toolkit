@@ -51,11 +51,11 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 **Paused worktree** `.claude/worktrees/agent-a28dd9fc55480dd0c` (DT-121): do not delete it, do not merge it.
 
-## 1.1b Where this stands (2026-12-24)
+## 1.1b Where this stands (2026-12-31)
 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
-- DT-19b-4, branch `refactor/DT-19b-4-canvases` (2026-12-30): core and app layers of P5 are committed, their four guardians CLEAN; units D1 (the HTTP adapters and `Today`) and D2 (the two screens, section 2.8) are written and not yet committed. Next: the guardians of D1 and D2, the end-of-side review and the pull request. Then DT-19b-5 and DT-19b-6.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-148, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
+- DT-19b-4, branch `refactor/DT-19b-4-canvases`: the core, app and details layers are committed and reviewed, and the end-of-side review is done. Next: the pull request, then DT-19b-5 and DT-19b-6.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-149, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
 
@@ -333,6 +333,8 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-167 | `tests/app/lib-edit`, `tests/core/lib-style-target` | on a page of a space no text is said shared, so Save does not ask |
 | DT-168 | `tests/app/lib-edit` | a second entry into the Edit mode while `design.json` loads is made without the components |
 | DT-182 | `screen-wireframes-details`, `screen-architecture-details` | the shapes drawn during a gesture (draft rectangle, pen stroke, link line) stay hidden |
+| DT-183 | `screen-wireframes-details`, `screen-architecture-details` | a cancelled pointer does not end a gesture, which goes on following it |
+| DT-186 | `tests/core/lib-canvas-geometry` | a box larger than the board, or shorter than a step against its side, goes past the board |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 
@@ -597,7 +599,7 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 
 **For D2**: the delete dialog names the `id` that `confirmDelete` receives; the number and type fields go through the view model (`setSelected`, `setType`, `setSize`, `setDrawing`); the view marks a field `data-typing` before it calls `type`, only when there is something to type in.
 
-**P5-D2 as built** (2026-12-30). `wireframes/wireframes.ts` and `architecture/architecture.ts` only call `start<Screen>Screen()`. In `lib/details/screens/`: `canvas/` (`canvas-composition.ts`, `canvas-events.ts`, `canvas-html.ts`, `pointer.ts`, `keep-caret.ts`), then `wireframes/` and `architecture/`, each with `<screen>-screen.ts`, `<screen>-html.ts` (bar and board) and `<screen>-inspector-html.ts`. Two changes to the app: both view models say whether a gesture goes on (`gesturing`), so that a move of the pointer over an empty board reads nothing; `fitTo` takes a function and measures the area only while "Fit" is on and a drawing is open. One to the core: `markPlace`, where the number of a note goes, shared by the image and the screen. The shapes drawn during a gesture (draft, stroke of the pen, line of a link) get their attributes but stay hidden, as before: the screens set a `hidden` property that an SVG element does not have. This is kept and pinned by the three `today: … (DT-182)` tests of `tests/e2e/helpers/canvas-details.mts`, `screen-wireframes-details.test.mts` and `screen-architecture-details.test.mts`; to fix in DT-182.
+**P5-D2 as built** (2026-12-30). `wireframes/wireframes.ts` and `architecture/architecture.ts` only call `start<Screen>Screen()`. In `lib/details/screens/`: `canvas/` (`canvas-composition.ts`, `canvas-events.ts`, `canvas-html.ts`, `pointer.ts`, `keep-caret.ts`), then `wireframes/` and `architecture/`, each with `<screen>-screen.ts`, `<screen>-html.ts` (bar and board) and `<screen>-inspector-html.ts`. Two changes to the app: both view models say whether a gesture goes on (`gesturing`), so that a move of the pointer over an empty board reads nothing; `fitTo` takes a function and measures the area only while "Fit" is on and a drawing is open. One to the core: `markPlace`, where the number of a note goes, shared by the image and the screen. The shapes drawn during a gesture (draft, stroke of the pen, line of a link) get their attributes but stay hidden, as before: the screens set a `hidden` property that an SVG element does not have. This is kept and pinned by the three `today: … (DT-182)` tests of `tests/e2e/helpers/canvas-details.mts`, `screen-wireframes-details.test.mts` and `screen-architecture-details.test.mts`; to fix in DT-182. The excerpt of `CanvasViewModel` in this section is the original design; the class is in `toolkit/lib/app/shared/canvas/view-model.ts`.
 
 ## 2.9 P6: documents, comments screen, themes
 

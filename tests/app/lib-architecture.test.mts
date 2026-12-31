@@ -338,6 +338,23 @@ test('a link is deleted alone, a node with its links; a link does not move', asy
   assert.deepEqual([model.drawing?.links, model.drawing?.nodes.map((item) => item.id)], [[], ['n1', 'n3']]);
 });
 
+test('the node a link goes to takes the link with it when it is deleted', async () => {
+  const { model } = await screen();
+  select(model, { node: 'n3' });
+  model.deleteSelected();
+  assert.deepEqual([model.drawing?.links, model.drawing?.nodes.map((item) => item.id)], [[], ['n1', 'n2']]);
+});
+
+test('a link that is no longer there is selected no more', async () => {
+  const { model } = await screen();
+  model.pickTool('link');
+  model.start(press(100, 100, { node: 'n3' }));
+  model.end(() => 'n2');
+  assert.deepEqual(model.selection, { kind: 'link', id: 'l2' });
+  model.undo();
+  assert.deepEqual([model.link('l2'), model.selection], [null, null]);
+});
+
 test('a zone takes along what it holds; another node goes alone', async () => {
   const { model } = await screen();
   model.start(press(50, 50, { node: 'n1' }));

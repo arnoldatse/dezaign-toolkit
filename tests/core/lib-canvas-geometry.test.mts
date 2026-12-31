@@ -63,7 +63,7 @@ test('a box off the grid: the place it goes to is snapped, not the drag', () => 
   assert.deepEqual(resizeBox(loose, 'nw', { x: 13, y: 3 }, board), { x: 96, y: 48, w: 145, h: 74 });
 });
 
-test('today: a box larger than the board, or shorter than a step against its side, goes past the board', () => {
+test('today: a box larger than the board, or shorter than a step against its side, goes past the board (DT-186)', () => {
   assert.deepEqual(moveBox({ x: 0, y: 0, w: 480, h: 360 }, { x: 0, y: 0 }, board), { x: -80, y: -60 });
   assert.deepEqual(resizeBox({ x: 396, y: 296, w: 4, h: 4 }, 'se', { x: 0, y: 0 }, board), { x: 396, y: 296, w: 8, h: 8 });
   assert.deepEqual(resizeBox({ x: 0, y: 0, w: 4, h: 4 }, 'nw', { x: 0, y: 0 }, board), { x: -4, y: -4, w: 8, h: 8 });

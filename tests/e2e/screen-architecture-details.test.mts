@@ -213,6 +213,22 @@ describe('the details of the architecture screen', () => {
     assert.deepEqual(problems, []);
   });
 
+  test('the area that takes the pointer along a link, and the line of a link being drawn, are the same on screen at two zooms', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await open();
+    const strokes = () => board(page).evaluate((svg: SVGSVGElement) => {
+      const zoom = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+      return { zoom, widths: ['.tk-arch__link-hit', '.tk-arch__ink'].map((selector) => Number(svg.querySelector(selector)!.getAttribute('stroke-width')) * zoom) };
+    });
+    for (const clicks of [['-1'], ['1', '1', '1']]) {
+      for (const click of clicks) await page.locator(`[data-zoom="${click}"]`).click();
+      const { zoom, widths: [hit, ink] } = await strokes();
+      assert.ok(Math.abs(zoom - 1) > 0.05, `${zoom}`);
+      assert.ok(Math.abs(hit! - 14) <= 0.14 && Math.abs(ink! - 2) <= 0.02, `${hit} ${ink} at ${zoom}`);
+    }
+    assert.deepEqual(problems, []);
+  });
+
   test('while a document is open, no key is kept and a resize leaves the document', async (t) => {
     if (!world.browser) return skipWithoutBrowser(t);
     const { page, problems } = await open();

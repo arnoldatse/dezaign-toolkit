@@ -34,7 +34,7 @@ export const cornerPoint = (box: Box, corner: Corner): Position => ({ x: corner.
 
 /**
  * Where a box dragged by `delta` goes: snapped, and held on the board. A box larger than the board goes past its left or top
- * side (a known defect, kept).
+ * side (a known defect, kept: DT-186).
  */
 export function moveBox(origin: Box, delta: Position, board: Size): Position {
   return {
@@ -46,7 +46,7 @@ export function moveBox(origin: Box, delta: Position, board: Size): Position {
 /**
  * A box resized by the handle of a corner: the sides of that corner follow the pointer, snapped, held on the board and one
  * grid step at least from the sides that stay. The step wins over the board: a box shorter than it, against a side of the
- * board, goes past that side (a known defect, kept).
+ * board, goes past that side (a known defect, kept: DT-186).
  */
 export function resizeBox(origin: Box, corner: Corner, delta: Position, board: Size): Box {
   const left = corner.includes('w') ? Math.min(origin.x + origin.w - GRID, Math.max(0, snap(origin.x + delta.x))) : origin.x;
