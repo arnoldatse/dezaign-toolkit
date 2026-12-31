@@ -54,7 +54,8 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 ## 1.1b Where this stands (2026-12-31)
 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
-- DT-19b-4, branch `refactor/DT-19b-4-canvases`: the core, app and details layers are committed and reviewed, and the end-of-side review is done. Next: the pull request, then DT-19b-5 and DT-19b-6.
+- DT-19b-4, branch `refactor/DT-19b-4-canvases`: the core, app and details layers are committed and reviewed, and the end-of-side review is done. Pull request #51.
+- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: started with the core layer.
 - To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-149, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill.
 
 ## 1.2 Decisions
@@ -200,6 +201,13 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Vérification | Front-end | Details | 2026-12-30 | 2026-12-30 | - | - | D1 et D2 relus ensemble, 3 tours, 10 passages ; mesures dans Tours des gardiens |
 | Correction | Front-end | Details | 2026-12-30 | 2026-12-30 | 70.8 | - | le même agent, tests compris ; les retouches des tours 2 et 3 par la session ne sont pas mesurées |
 
+### DT-19b-5
+
+| Étape | Côté | Couche | Début | Fin | Durée (min) | Tokens | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dev | Front-end | Core | 2026-12-31 | 2026-12-31 | 2.8 | 173790 | P6, règles des documents, commentaires et thèmes |
+| Correction | Front-end | Core | 2026-12-31 | 2026-12-31 | 2.2 | 196014 | après le tour 1 des gardiens (4 passages, mesures dans Tours des gardiens) |
+
 ```
 
 Étape: Plan, Dev, Vérification, Correction, Tests, Autre. Dates: `AAAA-MM-JJ HH:mm`.
@@ -335,6 +343,10 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-182 | `screen-wireframes-details`, `screen-architecture-details` | the shapes drawn during a gesture (draft rectangle, pen stroke, link line) stay hidden |
 | DT-183 | `screen-wireframes-details`, `screen-architecture-details` | a cancelled pointer does not end a gesture, which goes on following it |
 | DT-186 | `tests/core/lib-canvas-geometry` | a box larger than the board, or shorter than a step against its side, goes past the board |
+| DT-187 | `tests/core/lib-markdown-edit` | a line mark at 0, on a text that starts with an empty line, writes that line twice |
+| DT-188 | `tests/core/lib-markdown-edit` | a link `//` of a document throws `TypeError: Invalid URL`; `HTTP://x/documents/a.md` is read as a document |
+| DT-189 | `tests/core/lib-comment-filter` | the comment ids are compared as texts: `C-999` is listed before `C-1000` |
+| DT-190 | `tests/core/lib-markdown` | the query of an embed is cut at its second `?` |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 

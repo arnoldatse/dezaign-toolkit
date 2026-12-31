@@ -13,6 +13,7 @@
 //   [Page: Home, empty](../ui/pages/home/index.html "dezaign:page/home?state=empty")
 //   a page of a space names its space first: "dezaign:page/client/web/home" (../ui/client/web/pages/home/index.html)
 //   renderMarkdown(text)       a RenderedMarkdown: the HTML, its headings and the canvases it embeds
+//   embedOf(value)  embedLine(embed, src)   an embed of the HTML read back, and its Markdown line
 //   embedSyntax(kind, id, title, fromFolder, query)   the Markdown line that embeds a canvas, its path relative to the document
 
 export type EmbedKind = 'diagram' | 'wireframe' | 'page';
@@ -286,3 +287,15 @@ export function embedSyntax(kind: EmbedKind, id: string, title: string, fromFold
   const label = `${{ diagram: 'Diagram', wireframe: 'Wireframe', page: 'Page' }[kind]}: ${title}`.replace(/[[\]]/g, '');
   return kind === 'page' ? `[${label}](${path} "dezaign:page/${id}${query}")` : `![${label}](${path} "dezaign:${kind}/${id}")`;
 }
+
+/** The canvas an embed of the rendered HTML names (data-embed, "<kind>/<id>?<query>"); what follows a second '?' is lost. */
+export function embedOf(value: string): Pick<Embed, 'kind' | 'id' | 'query'> {
+  // `as`: renderMarkdown writes the attribute
+  const [kind, ...rest] = value.split('/') as [EmbedKind, ...string[]];
+  const [id, query = ''] = rest.join('/').split('?') as [string, string?];
+  return { kind, id, query: query ? `?${query}` : '' };
+}
+
+/** The Markdown line a canvas or a page shown in a document is kept as, `src` as written; only a page keeps its query. */
+export const embedLine = ({ kind, id, query, alt }: Embed, src: string): string =>
+  kind === 'page' ? `[${alt}](${src} "dezaign:page/${id}${query}")` : `![${alt}](${src} "dezaign:${kind}/${id}")`;
