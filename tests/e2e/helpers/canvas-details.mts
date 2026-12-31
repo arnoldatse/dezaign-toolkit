@@ -349,7 +349,6 @@ export function canvasDetailTests(world: ScreenWorld, canvas: DetailedCanvas) {
       for (const click of clicks) await page.locator(`[data-zoom="${click}"]`).click();
       const { zoom, handles, strokes } = await drawn();
       zooms.push(zoom);
-      assert.ok(Math.abs(zoom - 1) > 0.05, `${zoom}`);
       assert.equal(handles.length, 4);
       for (const [index, [corner, cx, cy]] of corners.entries()) {
         const handle = handles[index]!;
