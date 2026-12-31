@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import { ReadTokensUseCase } from '../../dist/toolkit/lib/app/design/use-cases.js';
 import { HttpClient } from '../../dist/toolkit/lib/details/http/http-client.js';
 import { HttpCommentRepository } from '../../dist/toolkit/lib/details/http/http-comments.js';
+import { HttpDiagramRepository, HttpShapeRepository } from '../../dist/toolkit/lib/details/http/http-diagrams.js';
 import { HttpDesignSource } from '../../dist/toolkit/lib/details/http/http-design-source.js';
 import { HttpFolderRepository } from '../../dist/toolkit/lib/details/http/http-folders.js';
 import { HttpSpaceRepository } from '../../dist/toolkit/lib/details/http/http-spaces.js';
 import { HttpStyleRepository } from '../../dist/toolkit/lib/details/http/http-styles.js';
 import { HttpTextRepository } from '../../dist/toolkit/lib/details/http/http-texts.js';
+import { HttpWireframeRepository } from '../../dist/toolkit/lib/details/http/http-wireframes.js';
 import { recordingFetch, type Asked } from './helpers/recording-fetch.mts';
 
 function answering(body: string) {
@@ -127,4 +129,37 @@ test('the texts: the address, the method and the four fields of a write', async 
   assert.deepEqual(asked, [
     { url: '/__texts', init: { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"lang":"fr","key":"home.title","value":"Buy","space":"client/web"}' } },
   ]);
+});
+
+for (const [name, Adapter, url, field] of [
+  ['wireframes', HttpWireframeRepository, '/__wireframes', 'wireframe'],
+  ['diagrams', HttpDiagramRepository, '/__diagrams', 'diagram'],
+] as const) {
+  test(`the ${name}: the address, the method and the body of each request`, async () => {
+    const { http, asked } = answering('{"id":"a"}');
+    const repository = new Adapter(http);
+    const drawing = { id: 'a' } as never;
+    await repository.listAtStart();
+    await repository.list();
+    await repository.read('a b/c&d');
+    assert.deepEqual(await repository.save(drawing), { id: 'a' });
+    assert.equal(await repository.create(drawing), undefined);
+    assert.equal(await repository.move('a', 'b'), undefined);
+    assert.equal(await repository.remove('a'), undefined);
+    assert.deepEqual(lines(asked), [
+      `GET ${url}`,
+      `GET ${url}`,
+      `GET ${url}?id=a%20b%2Fc%26d`,
+      `PUT ${url} {"${field}":{"id":"a"}}`,
+      `PUT ${url} {"${field}":{"id":"a"}}`,
+      `POST ${url} {"from":"a","to":"b"}`,
+      `DELETE ${url} {"id":"a"}`,
+    ]);
+  });
+}
+
+test('the shapes: their address', async () => {
+  const { http, asked } = answering('[]');
+  assert.deepEqual(await new HttpShapeRepository(http).list(), []);
+  assert.deepEqual(lines(asked), ['GET /__shapes']);
 });

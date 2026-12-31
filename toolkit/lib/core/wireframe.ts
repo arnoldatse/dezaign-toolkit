@@ -6,6 +6,7 @@
 //
 // A wireframe is the interface Wireframe below, its elements WireframeElement.
 
+import { GRID, markPlace } from './canvas-geometry.js';
 import { cut } from './cut.js';
 
 export const TYPES = Object.freeze(['box', 'heading', 'text', 'button', 'input', 'image', 'list', 'icon', 'line', 'note', 'sketch'] as const);
@@ -235,7 +236,10 @@ export function renderSvg(wireframe: Wireframe): string {
   }).join('');
   const total = Math.ceil(cursor + pad);
   const body = wireframe.elements.map((element) => `<g data-id="${element.id}" data-type="${element.type}">${renderElement(element)}</g>`).join('');
-  const markers = notes.filter(({ element }) => element.type !== 'note').map(({ number, element }) => marker(number, Math.min(width - 10, element.x + element.w), Math.max(10, element.y))).join('')
+  const markers = notes.filter(({ element }) => element.type !== 'note').map(({ number, element }) => {
+    const place = markPlace(width, element.x + element.w, element.y);
+    return marker(number, place.x, place.y);
+  }).join('')
     + notes.filter(({ element }) => element.type === 'note').map(({ number, element }) => marker(number, element.x, element.y)).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${legendWidth}" height="${total}" viewBox="0 0 ${legendWidth} ${total}">
 <title>${xml(`Wireframe: ${wireframe.title}`)}</title>
@@ -249,10 +253,20 @@ ${legend}
 `;
 }
 
+// a stroke of the pen smaller than this both ways is no element
+const SMALLEST_STROKE = 4;
+
+/** Whether what the pen drew is enough for an element: two points at least, spread over 4 units one way or the other. */
+export function isStroke(points: readonly Point[]): boolean {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return points.length >= 2 && Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) >= SMALLEST_STROKE;
+}
+
 // A freehand stroke ([[x, y], …] on the board) as an element: a recognised shape when asked (a rectangle: box, a straight
 // stroke: line, a round one: icon), else a sketch that keeps the stroke. Recognition is a guess: the owner changes the type
 // in the inspector when it guessed wrong.
-export function strokeToElement(points: readonly Point[], { recognise = false, grid = 8 }: { recognise?: boolean; grid?: number } = {}): Pick<WireframeElement, 'type' | 'x' | 'y' | 'w' | 'h' | 'points'> {
+export function strokeToElement(points: readonly Point[], { recognise = false, grid = GRID }: { recognise?: boolean; grid?: number } = {}): Pick<WireframeElement, 'type' | 'x' | 'y' | 'w' | 'h' | 'points'> {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   const [left, top, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];

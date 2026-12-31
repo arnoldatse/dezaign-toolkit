@@ -8,13 +8,17 @@ import { dirname, join } from 'node:path';
 import type { DesignConfig } from '../../dist/toolkit/lib/core/design-config.js';
 import { HttpClient } from '../../dist/toolkit/lib/details/http/http-client.js';
 import { HttpCommentRepository } from '../../dist/toolkit/lib/details/http/http-comments.js';
+import { HttpDiagramRepository, HttpShapeRepository } from '../../dist/toolkit/lib/details/http/http-diagrams.js';
 import { HttpDesignSource } from '../../dist/toolkit/lib/details/http/http-design-source.js';
 import { HttpFolderRepository } from '../../dist/toolkit/lib/details/http/http-folders.js';
 import { HttpSpaceRepository } from '../../dist/toolkit/lib/details/http/http-spaces.js';
+import { HttpWireframeRepository } from '../../dist/toolkit/lib/details/http/http-wireframes.js';
+import { canvasRepositoryContract } from '../app/helpers/canvas-repository-contract.mts';
 import { commentRepositoryContract, DRAFT } from '../app/helpers/comment-repository-contract.mts';
 import { designSourceContract } from '../app/helpers/design-source-contract.mts';
 import { entryFolderRepositoryContract, folderRepositoryContract } from '../app/helpers/folder-repository-contract.mts';
 import { refused } from '../app/helpers/request-failures.mts';
+import { shapeRepositoryContract } from '../app/helpers/shape-repository-contract.mts';
 import { spaceRepositoryContract } from '../app/helpers/space-repository-contract.mts';
 import { freePort, makeTempFolder, startToolkit, type Toolkit } from './helpers/design-fixture.mts';
 import { clientsOf, fetchFrom } from './helpers/front-http.mts';
@@ -115,4 +119,37 @@ commentRepositoryContract('the server\'s comments', async () => {
 test('the server refuses a write with its text, which the error carries', async () => {
   design();
   await assert.rejects(new HttpSpaceRepository(real()).remove('absent'), (error: Error) => refused(error) && error.message === 'No space absent');
+});
+
+canvasRepositoryContract('the server\'s wireframes', async () => {
+  const kept = { id: 'sheet', title: 'Sheet', page: null, width: 375, height: 812, note: '', elements: [], updated: '2026-12-22' };
+  design({}, { 'ui/wireframes/sheet.json': kept });
+  const worlds = each(HttpWireframeRepository);
+  return { ...worlds, refusing: new HttpWireframeRepository(refusing()), kept, made: { id: 'made', title: 'Made', page: null, width: 375, height: 812, note: '', elements: [] as [] } };
+});
+
+canvasRepositoryContract('the server\'s diagrams', async () => {
+  const kept = { id: 'overview', title: 'Overview', width: 1280, height: 800, note: '', nodes: [], links: [], updated: '2026-12-22' };
+  design({}, { 'architecture/diagrams/overview.json': kept });
+  const worlds = each(HttpDiagramRepository);
+  return { ...worlds, refusing: new HttpDiagramRepository(refusing()), kept, made: { id: 'made', title: 'Made', width: 1280, height: 800, note: '', nodes: [] as [], links: [] as [] } };
+});
+
+const TOOLKIT_SHAPES = ['browser', 'circle', 'cloud', 'database', 'diamond', 'document', 'mobile', 'note', 'queue', 'rect', 'rounded', 'server', 'text', 'user', 'zone'];
+
+shapeRepositoryContract('the server\'s shapes', async () => {
+  design();
+  return {
+    repository: new HttpShapeRepository(real()),
+    listed: TOOLKIT_SHAPES,
+    refusing: new HttpShapeRepository(refusing()),
+    unreachable: new HttpShapeRepository(unreachable()),
+    unreadable: new HttpShapeRepository(unreadable()),
+  };
+});
+
+test('the server\'s shapes of the toolkit are said of it', async () => {
+  design();
+  const shapes = await new HttpShapeRepository(real()).list();
+  assert.deepEqual([...new Set(shapes.map((shape) => shape.source))], ['toolkit']);
 });

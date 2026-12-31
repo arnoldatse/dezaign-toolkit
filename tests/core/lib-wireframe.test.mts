@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Point, WireframeElement } from '../../dist/toolkit/lib/core/wireframe.js';
-import { normalize, numbered, renderSvg, renderElement, strokeToElement, readingOrder, TYPES, SIZES, DEFAULT_SIZE } from '../../dist/toolkit/lib/core/wireframe.js';
+import { isStroke, normalize, numbered, renderSvg, renderElement, strokeToElement, readingOrder, TYPES, SIZES, DEFAULT_SIZE } from '../../dist/toolkit/lib/core/wireframe.js';
 
 // Each `!` below: the test builds or reads that element just above, so it is there.
 
@@ -192,4 +192,11 @@ test('a text cut by the limits of a wireframe keeps whole characters: the letter
 
 test('an array of one date counts as a missing date (DT-51)', () => {
   assert.equal(normalize({ ...base, updated: ['2026-01-02'] }, TODAY).updated, '2026-12-18');
+});
+
+test('a stroke is an element from two points spread over 4 units, one way or the other', () => {
+  assert.equal(isStroke([[0, 0]]), false);
+  assert.equal(isStroke([[0, 0], [3.9, 3.9]]), false);
+  assert.equal(isStroke([[0, 0], [4, 0]]), true);
+  assert.equal(isStroke([[0, 4], [0, 0]]), true);
 });

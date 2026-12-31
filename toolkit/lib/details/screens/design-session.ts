@@ -32,7 +32,7 @@ export const session = await new LoadDesignSessionUseCase(new HttpDesignSource(h
   specTitle: (space) => (space.id ? tt('spaces.spec-of', { space: space.title }) : tt('board.spec-card')),
 });
 
-const listFoldersUseCase = new ListFoldersUseCase(folderRepository);
+export const listFoldersUseCase = new ListFoldersUseCase(folderRepository);
 export const listFolders = (area: string, space = ''): Promise<string[]> => listFoldersUseCase.execute(area, space);
 
 export function createFoldersViewModel(context: FoldersContext, view: Pick<FoldersDependencies, 'questions' | 'wording'>) {

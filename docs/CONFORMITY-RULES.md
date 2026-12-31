@@ -1029,13 +1029,13 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Check**: review.
 - **Source**: the plan DT-19b, section 2.11 (unit P2-D1).
 
-### CR-128 — A request body of the front-end is checked against the contract input type
+### CR-128 — A request body and an answer of the front-end are checked against the contract types
 
-- **Rule**: the body of each request `toolkit/lib/details/http/` writes is checked at compile time against the input type of the contract (table "The contract types" of `docs/ARCHITECTURE.md`).
+- **Rule**: the body of each request `toolkit/lib/details/http/` writes is checked at compile time against the input type of the contract (table "The contract types" of `docs/ARCHITECTURE.md`), written field by field where the check is unless its type is the shared core one; an answer it reads is asserted with the contract's result type, never with the front-end's model alone.
 - **Risk**: a field renamed on the server side still compiles on the front-end, and only an end-to-end test sees it.
 - **Scope**: `toolkit/lib/details/http/`, except `http-client.ts`, which does not know the contract.
 - **Check**: review.
-- **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details (2026-12-23).
+- **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details (2026-12-23); the guardians' rounds 1 and 2 on DT-19b-4 unit front-end details (2026-12-30).
 
 ### CR-129 — A module loaded on a page of a design never reaches the composition of the screens
 
@@ -1165,3 +1165,43 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `tests/e2e/`.
 - **Check**: review.
 - **Source**: the test guardian's end-of-side review of DT-19b-3 (2026-12-29).
+
+### CR-145 — A drag is tested with at least two moves of the pointer before the release
+
+- **Rule**: a test of a drag (a move, a resize) moves the pointer at least twice before it releases it.
+- **Risk**: a gap added up from one move to the next does not show with a single move.
+- **Scope**: `tests/app/`, `tests/e2e/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-4 unit front-end app (2026-12-29).
+
+### CR-146 — A test of a reset starts from a state other than the one it resets to
+
+- **Rule**: a test that says a value is reset sets it to something else first.
+- **Risk**: the reset can be removed and no test turns red.
+- **Scope**: `tests/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-4 unit front-end app (2026-12-29).
+
+### CR-147 — A design text written into markup is tested with HTML characters
+
+- **Rule**: a design text a screen writes into its markup has a test with HTML characters at each place it is shown.
+- **Risk**: an escaping call can be removed and no test turns red.
+- **Scope**: `toolkit/lib/details/screens/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's round 1 on DT-19b-4 unit front-end details (2026-12-30).
+
+### CR-148 — A pointer gesture also ends on pointercancel
+
+- **Rule**: a pointer gesture followed from press to release also ends on `pointercancel`. The two canvases break it until DT-183 is done.
+- **Risk**: a cancelled touch or pen gesture stays active and the element follows the pointer.
+- **Scope**: `toolkit/lib/details/`.
+- **Check**: review by the reliability guardian.
+- **Source**: the reliability guardian's round 1 on DT-19b-4 unit front-end details (2026-12-30).
+
+### CR-149 — A size that depends on the zoom is tested at two zooms
+
+- **Rule**: a size a screen computes from the zoom has a test that reads it at two zooms, neither of them 1.
+- **Risk**: the division by the zoom is lost in a move and every test stays green.
+- **Scope**: `toolkit/lib/details/screens/`.
+- **Check**: review by the test guardian.
+- **Source**: the test guardian's end-of-side review of DT-19b-4 (2026-12-31).
