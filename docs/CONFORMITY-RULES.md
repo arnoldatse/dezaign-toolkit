@@ -1229,3 +1229,12 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: the addresses of `toolkit/lib/`.
 - **Check**: review: a search of the disk (not only of git), tests that build the address from a list of names included.
 - **Source**: plan DT-19b, section 2.11 (DT-19b-6).
+
+### CR-153 — What an action targets is kept before it waits
+
+- **Rule**: an action on the open item keeps it before its first `await` and acts on what it kept; each wait is tested with another item opened and with the view left.
+- **Risk**: one item written over, moved or deleted in place of another.
+- **Scope**: the view models of `toolkit/lib/app/`.
+- **Check**: tests that hold the answer of the repository or of the question.
+- **Known exceptions**: the canvases (`app/shared/canvas/`, DT-203); a comment chosen while another is deleted (`app/comments/`, pinned by a test).
+- **Source**: DT-191 (2027-01-01).

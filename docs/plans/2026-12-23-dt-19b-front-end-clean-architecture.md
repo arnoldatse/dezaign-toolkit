@@ -354,7 +354,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-188 | `tests/core/lib-markdown-edit` | a link `//` of a document throws `TypeError: Invalid URL`; `HTTP://x/documents/a.md` is read as a document |
 | DT-189 | `tests/core/lib-comment-filter` | the comment ids are compared as texts: `C-999` is listed before `C-1000` |
 | DT-190 | `tests/core/lib-markdown` | the query of an embed is cut at its second `?` |
-| DT-191 | `tests/app/lib-documents` | another document opened during a move takes the new path of the first; during a delete it is dropped with no question; during a save it is marked saved; closing the document during its save makes the save throw |
+| DT-191 | `tests/app/lib-documents` | fixed after DT-19b: a save, a move and a delete act on the document open when asked |
 | DT-192 | `tests/app/lib-documents` | of two openings the last answer wins; what the visual editor has not given yet is ignored by a save and lost on opening; a link to a document with the server out of reach is a rejection nothing handles |
 | DT-193 | `screen-documents-details` | in the insert window, a choice hidden by the filter stays chosen: Insert inserts it |
 | DT-194 | `screen-comments-details` | after a write, the search field holds the search without its spaces and capitals |
