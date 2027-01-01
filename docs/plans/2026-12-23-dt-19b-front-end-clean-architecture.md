@@ -53,8 +53,8 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 ## 1.1b Where this stands (2027-01-01)
 
-- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50), DT-19b-4 (PR #51).
-- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Reviewed at the end of the side (PR #52).
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50), DT-19b-4 (PR #51), DT-19b-5 (PR #52).
+- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Reviewed at the end of the side.
 - DT-19b-6, branch `refactor/DT-19b-6-closing`: P7 as built (section 2.11), reviewed.
 - To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-152, CR-128 and CR-129 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
 
@@ -631,7 +631,7 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 - **App**: `DocumentsViewModel` with `DocumentRepository` and `CanvasCatalog { list(): Promise<EmbedChoice[]> }`; `CommentsViewModel` on P2's use cases; `ThemesViewModel` with `ThemeRepository` and the write queue (`inTurn`, one write at a time).
 - **D1**: `http-documents.ts`, `http-canvas-catalog.ts`, `http-themes.ts`.
 - **D2a**: `screens/documents/` split into `documents-panel.ts`, `document-html.ts`, `visual-editor.ts`, `embed-viewer.ts`, `insert-canvas.ts`, and `markdown-dom.ts`. **D2b**: `screens/comments/`, `screens/themes/`.
-- **As built**: also `screens/confirm-leaving.ts` (the question the canvases and the documents panel ask), `details/http/canvas-catalog-mapper.ts` and `screens/documents/documents-screen.ts`; the old addresses `/lib/documents-panel.js` and `/lib/markdown-dom.js` name what they give instead of `export *`; the new browser tests are `front-http-documents` and `screen-documents-details`, `screen-comments-details`, `screen-themes-details`. Left as they were: the text `code` of a new code span or block is written in `document-html.ts` and `visual-editor.ts`, not in the toolkit's texts; the language of a page shown in a document falls back to the design's default one, not as `designLanguage()` of the shell does; `screens/runtime/styles.ts` keeps its own path of a theme sheet.
+- **As built**: also `screens/confirm-leaving.ts` (the question the canvases and the documents panel ask), `details/http/canvas-catalog-mapper.ts` and `screens/documents/documents-screen.ts`; the old addresses `/lib/documents-panel.js` and `/lib/markdown-dom.js` name what they give instead of `export *`; the new browser tests are `front-http-documents` and `screen-documents-details`, `screen-comments-details`, `screen-themes-details`. Left as they were: the text `code` of a new code span or block is written in `document-html.ts` and `visual-editor.ts`, not in the toolkit's texts; the language of a page shown in a document falls back to the design's default one, not as `designLanguage()` of the shell does; `screens/runtime/styles.ts` (since DT-19b-6 in `page.ts`) keeps its own path of a theme sheet.
 - **Watch**: the 200 ms and 250 ms timers stay in the view. The save flushes the visual timer first. DT-57 and DT-73 are covered by `documents-escape` (as corrected in P0) and `themes-screen`.
 
 ## 2.10 Problems to expect
@@ -713,7 +713,7 @@ P7 adds no request: on `5de028c` and after it, the four pages above ask for the 
 | Less loaded | 32 to 45 % | 1589 ms | P7, +13.1 % | 148 (54) to 239 (145) |
 | After grouping | 45 to 50 % | 1582 ms | P7 grouped, +14.2 % (without the grouping, same run, +15.2 %) | 148 (54) to 218 (124) |
 
-Decided (`decision-proxy`, 2027-01-01): over 10 %, so the four parts of the runtime that every page loads (dictionary, states, styles, translate) are one module, `screens/runtime/page.ts`; still over, the rest is accepted and the next step is a debt ticket for phase 3 (cache of the toolkit's `/lib/` files, or more grouping). The other pages were not measured again after the grouping.
+Decided (`decision-proxy`, 2027-01-01): over 10 %, so the four parts of the runtime that every page loads (dictionary, states, styles, translate) are one module, `screens/runtime/page.ts`; still over, the rest is accepted and the next step is a debt ticket for phase 3, opened in the backlog (cache of the toolkit's `/lib/` files, or more grouping). The other pages were not measured again after the grouping.
 
 **Done when**
 - `npm run check:dev` and `npm run coverage` are green, and the command of section 1.5 prints nothing.
