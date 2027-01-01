@@ -139,8 +139,6 @@ describe('the details of the documents screen', () => {
     assert.deepEqual(await texts('.tk-docs__path'), [`content/${path}`]);
     assert.deepEqual(await texts('.tk-docs__outline-item'), [MARKUP, MARKUP]);
     assert.equal(await page.locator('[data-doc-place]').inputValue(), `${MARKUP}/${MARKUP}.md`);
-    // today: the inspector writes the name of a canvas escaped twice (DT-197)
-    assert.deepEqual(await texts('.tk-docs__embed-link span'), Array(2).fill(`&lt;b title=&quot;x&quot;&gt;&amp;'`));
     assert.deepEqual(await texts('.tk-embed__title span'), [MARKUP, MARKUP]);
     assert.equal(await page.locator('.tk-embed__view img').getAttribute('alt'), MARKUP);
     assert.equal(await page.locator('.tk-embed__frame iframe').getAttribute('title'), MARKUP);
@@ -165,6 +163,16 @@ describe('the details of the documents screen', () => {
     assert.equal(await page.locator('.tk-dialog__body').textContent(), `content/${path} is deleted. This cannot be undone here (git keeps the last committed version).`);
     assert.equal(await made(), 0);
     await page.keyboard.press('Escape');
+    assert.deepEqual(problems, []);
+  });
+
+  test('today: the inspector writes the name of a canvas escaped twice (DT-197)', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    writeFileSync(join(world.dir, START), `![${MARKUP}](../../architecture/diagrams/overview.svg "dezaign:diagram/overview")\n`);
+    const { page, problems } = await openScreen(world, `/documents/?lang=en&doc=${START}`, (p) => p.route(atPath('/architecture/diagrams/overview.svg'), (route) => route.fulfill({ contentType: 'image/svg+xml', body: SVG })));
+    await page.locator('.tk-embed').waitFor();
+    assert.equal(await page.locator('.tk-docs__embed-link span').textContent(), `&lt;b title=&quot;x&quot;&gt;&amp;'`);
+    assert.equal(await page.locator('.tk-embed__title span').textContent(), MARKUP);
     assert.deepEqual(problems, []);
   });
 
@@ -472,6 +480,66 @@ describe('the details of the documents screen', () => {
     }, begun);
     assert.equal(await prevented(true), false);
     assert.equal(await prevented(false), true);
+    assert.deepEqual(problems, []);
+  });
+
+  // -- the address, and what is brought into view
+
+  test('opening a document takes the id and the diagram out of the address', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await openScreen(world, '/documents/?lang=en&id=x&diagram=y');
+    await page.locator('.tk-docs__item[aria-current="true"]').waitFor();
+    await page.evaluate(() => history.replaceState(null, '', '?lang=en&id=x&diagram=y'));
+    await page.locator(`.tk-docs__item[data-doc="${START}"]`).click();
+    await page.locator(`.tk-docs__item[aria-current="true"][data-doc="${START}"]`).waitFor();
+    assert.equal(new URL(page.url()).search, `?lang=en&doc=${encodeURIComponent(START)}`);
+    assert.deepEqual(problems, []);
+  });
+
+  test('the choice the arrows take out of sight is brought into the list', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const diagrams = Array.from({ length: 30 }, (_, index) => ({ id: `d${index}`, title: `Diagram ${index}` }));
+    const { page, problems } = await inMode('edit', async (p) => { await served(p, '/__diagrams', diagrams, {}); });
+    await openInsert(page);
+    const last = page.locator('[data-insert-option]').last();
+    const inList = () => last.evaluate((option) => {
+      const [box, list] = [option.getBoundingClientRect(), option.closest('.tk-docs__pick-list')!.getBoundingClientRect()];
+      return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+    });
+    assert.equal(await inList(), false);
+    await page.locator('[data-insert-filter]').press('ArrowUp');
+    assert.equal(await last.getAttribute('aria-selected'), 'true');
+    assert.equal(await inList(), true);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(problems, []);
+  });
+
+  /** The caret at the end of an element of the visual editor. */
+  const caretAtEnd = (page: Page, selector: string) => page.locator(selector).evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(false);
+    element.closest<HTMLElement>('[contenteditable="true"]')!.focus({ preventScroll: true });
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+
+  test('a block added below what is seen is brought into view', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    writeFileSync(join(world.dir, START), Array.from({ length: 40 }, (_, index) => `Paragraph ${index}\n`).join('\n'));
+    const { page, problems } = await inMode('visual');
+    const seen = (selector: string) => page.locator(selector).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const host = element.closest('.tk-docs__visual-host')!.getBoundingClientRect();
+      return box.top >= Math.max(0, host.top) - 1 && box.bottom <= Math.min(innerHeight, host.bottom) + 1;
+    });
+    const last = '.tk-docs__preview > p:nth-child(35)';
+    assert.equal(await seen(last), false);
+    // the caret put there by script scrolls nothing; the toolbar then adds the block after it
+    await caretAtEnd(page, last);
+    await page.locator('[data-format="table"]').click();
+    const added = '.tk-docs__preview > p:nth-child(35) + .tk-md-table';
+    assert.equal(await seen(added), true);
     assert.deepEqual(problems, []);
   });
 

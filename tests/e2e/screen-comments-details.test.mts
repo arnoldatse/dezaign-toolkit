@@ -99,6 +99,23 @@ describe('the details of the comments screen', () => {
     assert.deepEqual(problems, []);
   });
 
+  test('an empty list shows a check on what is to check, a comment on the other filters', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await openScreen(world, '/comments/?lang=en', (p) => p.route(atPath('/__comments'), (route) => route.fulfill({ json: [] })));
+    await page.locator('.tk-comments__main .tk-empty-state').waitFor();
+    // the icon shown, and the two it can be, as the page writes them
+    const icons = () => page.evaluate(async () => {
+      const { icon } = await import(String('/lib/ui.js'));
+      const written = (html: string) => Object.assign(document.createElement('div'), { innerHTML: html }).innerHTML;
+      const shown = document.querySelector('.tk-comments__main .tk-empty-state__icon')!.innerHTML;
+      return ['check', 'comment'].filter((name) => written(icon(name, 'lg')) === shown);
+    });
+    assert.deepEqual(await icons(), ['check']);
+    await page.locator('.tk-comments__bar [data-value="open"]').click();
+    assert.deepEqual(await icons(), ['comment']);
+    assert.deepEqual(problems, []);
+  });
+
   test('the text shown is cut after 80 characters, that of the origin after 40', async (t) => {
     if (!world.browser) return skipWithoutBrowser(t);
     const comment = (id: string, over: number) => {

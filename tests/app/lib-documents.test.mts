@@ -243,8 +243,12 @@ test('the side written in follows the mode, then where the person is', async () 
   assert.equal(model.writesRendered, true);
   model.focused('source');
   assert.equal(model.writesRendered, true);
-  assert.deepEqual(told, [['document', START, false, 'edit'], ['document', START, false, 'visual']]);
-  assert.equal(editor.flushed, 2);
+  // back to the Markdown from the visual editor, the person last there
+  model.focused('preview');
+  model.setMode('edit');
+  assert.equal(model.writesRendered, false);
+  assert.deepEqual(told, [['document', START, false, 'edit'], ['document', START, false, 'visual'], ['document', START, false, 'edit']]);
+  assert.equal(editor.flushed, 3);
 });
 
 test('what the visual editor still holds is taken before the mode changes and the document is drawn', async () => {
@@ -431,6 +435,17 @@ test('today: a refused delete is announced as done (DT-135)', async () => {
   await model.delete();
   assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.deleted']);
   assert.equal(repository.texts.has(START), true);
+});
+
+test('a list that cannot be read after a delete reaches the caller: the document is marked saved, nothing is said', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  model.type('changed');
+  questions.answers.delete = true;
+  repository.list = async () => {
+    throw new SyntaxError('Unexpected token');
+  };
+  await assert.rejects(model.delete(), SyntaxError);
+  assert.deepEqual([model.dirty, model.path, notifier.notices], [false, START, []]);
 });
 
 test('a delete out of reach says nothing, reaches the caller and keeps the document', async () => {

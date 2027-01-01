@@ -1213,3 +1213,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/details/`.
 - **Check**: review by the test guardian: each `metaKey` found by `grep -rn metaKey toolkit/lib/details` has a test that presses `Meta`.
 - **Source**: the test guardian's round 1 on DT-19b-5 (2026-12-31).
+
+### CR-151 — A module of the front-end core is imported outside the tests
+
+- **Rule**: a module of `toolkit/lib/core` has at least one importer outside the tests.
+- **Risk**: the tests pass on a copy of a rule that no screen runs.
+- **Scope**: `toolkit/lib/core/`.
+- **Check**: review by the conformity guardian: `git grep` of the module's name in `toolkit/`.
+- **Source**: the end-of-side review of DT-19b-5 by the test and conformity guardians (2027-01-01).

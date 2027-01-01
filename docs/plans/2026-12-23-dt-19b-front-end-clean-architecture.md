@@ -51,12 +51,11 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 **Paused worktree** `.claude/worktrees/agent-a28dd9fc55480dd0c` (DT-121): do not delete it, do not merge it.
 
-## 1.1b Where this stands (2026-12-31)
+## 1.1b Where this stands (2027-01-01)
 
-- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
-- DT-19b-4, branch `refactor/DT-19b-4-canvases`: the core, app and details layers are committed and reviewed, and the end-of-side review is done. Pull request #51.
-- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: started with the core layer.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-150, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50), DT-19b-4 (PR #51).
+- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Next: the end-of-side review and the pull request, then DT-19b-6.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-151, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
 
 ## 1.2 Decisions
 
@@ -212,6 +211,8 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Dev | Front-end | Details | 2026-12-31 | 2026-12-31 | 57.4 | 308623 | P6 D1 et D2a, documents ; L1 compris |
 | Dev | Front-end | Details | 2026-12-31 | 2026-12-31 | 47.7 | 230980 | P6 D2b, commentaires et thèmes ; L1 compris |
 | Correction | Front-end | Details | 2026-12-31 | 2026-12-31 | 87.3 | 251996 | après le tour 1 des gardiens (4 passages) ; L1 compris |
+| Vérification | Front-end | Fin de côté | 2027-01-01 | 2027-01-01 | 45.9 | 151877 | revue de fin, tests et couverture ; machine chargée. Les autres mesures sont dans Tours des gardiens |
+| Correction | Front-end | Fin de côté | 2027-01-01 | 2027-01-01 | 57.2 | 307247 | filtre de la fenêtre d'insertion et tests manquants ; L1 compris |
 
 ```
 
