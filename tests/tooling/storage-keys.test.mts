@@ -8,8 +8,8 @@ const read = (path: string) => readFileSync(new URL(`../../toolkit/lib/${path}`,
 
 test('a key written outside the storage adapter is one of its own', () => {
   const owned = [...read('details/storage/browser-preferences.ts').matchAll(/: '(design\.[^']*)'/g)].map(([, key]) => key);
-  const written = ['runtime.ts', 'details/screens/runtime/states.ts', 'details/dom/interact.ts']
+  const written = ['runtime.ts', 'details/screens/runtime/page.ts', 'details/dom/interact.ts']
     .flatMap((path) => [...read(path).matchAll(/localStorage\.\w+Item\('(design\.[^']*)'/g)].map(([, key]) => `${path} ${key}`));
-  assert.deepEqual(written, ['runtime.ts design.lang', 'details/screens/runtime/states.ts design.theme', 'details/dom/interact.ts design.lang']);
+  assert.deepEqual(written, ['runtime.ts design.lang', 'details/screens/runtime/page.ts design.theme', 'details/dom/interact.ts design.lang']);
   assert.deepEqual(written.filter((found) => !owned.includes(found.split(' ')[1])), []);
 });
