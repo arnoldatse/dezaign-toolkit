@@ -5,7 +5,7 @@
 // link, drag to move (a zone takes what it holds along), the corner handles to resize, arrows to nudge (Shift: 8 px),
 // Delete, Ctrl D, Ctrl Z / Ctrl Y, Ctrl S. Everything snaps to an 8 px grid.
 // Saved through PUT /__diagrams (tools/app/diagrams/) as content/architecture/diagrams/<id>.json and <id>.svg.
-// The documents of the architecture take the board's place while one is open (lib/documents-panel.ts).
+// The documents of the architecture take the board's place while one is open (screens/documents/documents-panel.ts).
 // The `!`: a data-* attribute read is the one just matched; the links of a diagram join its elements (normalize drops
 // the others).
 import type { Corner } from '../../../core/canvas-geometry.js';
@@ -20,7 +20,8 @@ import { translateTooling, tt } from '../../dom/toolkit-i18n.js';
 import { toast } from '../../dom/ui.js';
 import { HttpClient } from '../../http/http-client.js';
 import { HttpDiagramRepository, HttpShapeRepository } from '../../http/http-diagrams.js';
-import { canvasDependencies, canvasQuestions, confirmLeaving, replaceQuery } from '../canvas/canvas-composition.js';
+import { confirmLeaving } from '../confirm-leaving.js';
+import { canvasDependencies, canvasQuestions, replaceQuery } from '../canvas/canvas-composition.js';
 import { boardArea, drawOn, find, listenToClicks, listenToFields, listenToFolders, listenToKeys, listenToPage, orderOf } from '../canvas/canvas-events.js';
 import type { InspectorField } from '../canvas/canvas-events.js';
 import { emptyHtml, sideHtml } from '../canvas/canvas-html.js';

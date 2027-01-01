@@ -56,7 +56,7 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50).
 - DT-19b-4, branch `refactor/DT-19b-4-canvases`: the core, app and details layers are committed and reviewed, and the end-of-side review is done. Pull request #51.
 - DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: started with the core layer.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-149, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-150, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
 
 ## 1.2 Decisions
 
@@ -209,6 +209,9 @@ Real figures only (`duration_ms`, `subagent_tokens`, timestamps, durations print
 | Correction | Front-end | Core | 2026-12-31 | 2026-12-31 | 2.2 | 196014 | après le tour 1 des gardiens (4 passages, mesures dans Tours des gardiens) |
 | Dev | Front-end | App | 2026-12-31 | 2026-12-31 | 20.7 | 324524 | P6, view models des documents, commentaires et thèmes |
 | Correction | Front-end | App | 2026-12-31 | 2026-12-31 | 13.1 | 234847 | après le tour 1 des gardiens (4 passages) |
+| Dev | Front-end | Details | 2026-12-31 | 2026-12-31 | 57.4 | 308623 | P6 D1 et D2a, documents ; L1 compris |
+| Dev | Front-end | Details | 2026-12-31 | 2026-12-31 | 47.7 | 230980 | P6 D2b, commentaires et thèmes ; L1 compris |
+| Correction | Front-end | Details | 2026-12-31 | 2026-12-31 | 87.3 | 251996 | après le tour 1 des gardiens (4 passages) ; L1 compris |
 
 ```
 
@@ -343,7 +346,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-167 | `tests/app/lib-edit`, `tests/core/lib-style-target` | on a page of a space no text is said shared, so Save does not ask |
 | DT-168 | `tests/app/lib-edit` | a second entry into the Edit mode while `design.json` loads is made without the components |
 | DT-182 | `screen-wireframes-details`, `screen-architecture-details` | the shapes drawn during a gesture (draft rectangle, pen stroke, link line) stay hidden |
-| DT-183 | `screen-wireframes-details`, `screen-architecture-details` | a cancelled pointer does not end a gesture, which goes on following it |
+| DT-183 | `screen-wireframes-details`, `screen-architecture-details`, `screen-documents-details`, `screen-frame-details` | a cancelled pointer does not end a gesture, which goes on following it: on the two canvases, a canvas shown in a document and the resize handle of the frame |
 | DT-186 | `tests/core/lib-canvas-geometry` | a box larger than the board, or shorter than a step against its side, goes past the board |
 | DT-187 | `tests/core/lib-markdown-edit` | a line mark at 0, on a text that starts with an empty line, writes that line twice |
 | DT-188 | `tests/core/lib-markdown-edit` | a link `//` of a document throws `TypeError: Invalid URL`; `HTTP://x/documents/a.md` is read as a document |
@@ -351,6 +354,9 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-190 | `tests/core/lib-markdown` | the query of an embed is cut at its second `?` |
 | DT-191 | `tests/app/lib-documents` | another document opened during a move takes the new path of the first; during a delete it is dropped with no question; during a save it is marked saved; closing the document during its save makes the save throw |
 | DT-192 | `tests/app/lib-documents` | of two openings the last answer wins; what the visual editor has not given yet is ignored by a save and lost on opening; a link to a document with the server out of reach is a rejection nothing handles |
+| DT-193 | `screen-documents-details` | in the insert window, a choice hidden by the filter stays chosen: Insert inserts it |
+| DT-194 | `screen-comments-details` | after a write, the search field holds the search without its spaces and capitals |
+| DT-197 | `screen-documents-details` | the inspector writes the name of a canvas escaped twice |
 
 DT-135's `parseShape` point is a rule of `lib/core/diagram.ts`, which this plan does not change.
 
@@ -623,6 +629,7 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 - **App**: `DocumentsViewModel` with `DocumentRepository` and `CanvasCatalog { list(): Promise<EmbedChoice[]> }`; `CommentsViewModel` on P2's use cases; `ThemesViewModel` with `ThemeRepository` and the write queue (`inTurn`, one write at a time).
 - **D1**: `http-documents.ts`, `http-canvas-catalog.ts`, `http-themes.ts`.
 - **D2a**: `screens/documents/` split into `documents-panel.ts`, `document-html.ts`, `visual-editor.ts`, `embed-viewer.ts`, `insert-canvas.ts`, and `markdown-dom.ts`. **D2b**: `screens/comments/`, `screens/themes/`.
+- **As built**: also `screens/confirm-leaving.ts` (the question the canvases and the documents panel ask), `details/http/canvas-catalog-mapper.ts` and `screens/documents/documents-screen.ts`; the old addresses `/lib/documents-panel.js` and `/lib/markdown-dom.js` name what they give instead of `export *`; the new browser tests are `front-http-documents` and `screen-documents-details`, `screen-comments-details`, `screen-themes-details`. Left as they were: the text `code` of a new code span or block is written in `document-html.ts` and `visual-editor.ts`, not in the toolkit's texts; the language of a page shown in a document falls back to the design's default one, not as `designLanguage()` of the shell does; `screens/runtime/styles.ts` keeps its own path of a theme sheet.
 - **Watch**: the 200 ms and 250 ms timers stay in the view. The save flushes the visual timer first. DT-57 and DT-73 are covered by `documents-escape` (as corrected in P0) and `themes-screen`.
 
 ## 2.10 Problems to expect

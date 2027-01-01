@@ -1,5 +1,5 @@
 // What the frame takes and shows that screen-frame.test.mts does not look at: an arrow pressed with another button or
-// cancelled, and the caption kept readable at any zoom. The tests need Chrome or Edge (or DESIGN_BROWSER): see
+// cancelled, the caption kept readable at any zoom, Meta K, and a resize the pointer cancels (DT-183). The tests need Chrome or Edge (or DESIGN_BROWSER): see
 // helpers/browser.mts.
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,6 +31,32 @@ describe('the details of the frame', () => {
     await wider.dispatchEvent('pointercancel');
     await page.clock.runFor(1000);
     assert.equal(await width(page), '1441');
+    await page.mouse.up();
+    assert.deepEqual(problems, []);
+  });
+
+  test('Meta K focuses the filter of the tree, as Ctrl K does', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await open();
+    const input = page.locator('.tk-design-tree__input');
+    const focused = () => input.evaluate((element) => element === document.activeElement);
+    assert.equal(await focused(), false);
+    await page.keyboard.press('Meta+k');
+    assert.equal(await focused(), true);
+    assert.deepEqual(problems, []);
+  });
+
+  test('today: a pointer cancelled does not end the resize by the handle (DT-183)', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await open();
+    const handle = page.locator('.tk-frame__handle');
+    const box = (await handle.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await handle.dispatchEvent('pointercancel', { bubbles: true, pointerId: 1 });
+    await page.mouse.move(x - 100, y);
+    assert.notEqual(await width(page), '1440');
     await page.mouse.up();
     assert.deepEqual(problems, []);
   });

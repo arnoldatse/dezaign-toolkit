@@ -145,6 +145,7 @@ function listenToHandle(model: FrameViewModel, { screen }: FrameElements) {
     screen.style.pointerEvents = 'none';
   });
   addEventListener('pointermove', (event) => model.resizeTo(event.clientX, event.clientY));
+  // today (DT-183): the resize does not end on pointercancel
   addEventListener('pointerup', () => {
     model.endResize();
     screen.style.pointerEvents = '';
