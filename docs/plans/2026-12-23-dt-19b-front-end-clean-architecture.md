@@ -54,8 +54,9 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 ## 1.1b Where this stands (2027-01-01)
 
 - Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50), DT-19b-4 (PR #51).
-- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Next: the end-of-side review and the pull request, then DT-19b-6.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-151, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
+- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Reviewed at the end of the side (PR #52).
+- DT-19b-6, branch `refactor/DT-19b-6-closing`: P7 as built (section 2.11), reviewed.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-152, CR-128 and CR-129 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
 
 ## 1.2 Decisions
 
@@ -688,6 +689,21 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 3. `tsconfig.build.json`: reduce `paths` to `/lib/anchor.js`, with a comment: `playwright.mts` imports it inside the page, so never by a relative path. `tsconfig.dev.json` keeps its entry.
 4. `scripts/dev/check-layers.mts` reads all of `toolkit/` (today only `tools/` and `lib/`). `layers.mts` has a frozen list `FRONT_ENTRY_POINTS`: the 13 addresses of D8 and D9 and the screen scripts. Any other unlayered source outside `tools/` and `i18n/` is an error. An entry point imports no file of `tools/`, and no `/lib/…` address. Tests run the script itself on an unlisted file in a screen folder (CR-43).
 5. Documents: state of ADR-0001 (D4 with `tokens`), `docs/ARCHITECTURE.md`, `docs/CONFORMITY-RULES.md`, the conventions skill, `AGENTS.md` section 4, and their Notion copies. **The shipped skill** `.agents/skills/design-toolkit/references/structure.md` (table "The runtime: toolkit/lib/") names modules that moved: update those rows.
+
+**P7 as built** (2027-01-01): the ten addresses of D10 are deleted; no design file, shipped file or tool imported one. `shell.ts` receives a `ShellSource` (`shellSource` of `design-session.ts`) through `startShell`, `folders.ts` receives `preferences` and `createModel` through its arguments: neither imports the composition. `runtime.ts` takes `DescribedSpace` from `app/design/ports`. Tests of the deleted addresses removed (`screen-mode-addresses.test.mts`, one test of `screen-documents-details`, four rows of `public-addresses`) or aimed at the modules. The conventions skill is not in this checkout, and neither is `AGENTS.md`.
+
+**Figures of P7** (2027-01-01, against `a1f468c`, example design, runs alternated, on a machine loaded by other work: the times are several times those of the earlier tables and vary widely)
+
+| Measure | Requests (of which `/lib/`) | Time, median |
+|---|---|---|
+| `?shot=1` page, `data-ready`, 40 runs | 20 (6) to 26 (12), +30 % | 955 to 957 ms |
+| Spec `?shot=1`, 40 runs | 58 (18) to 88 (48), +52 % | 1240 to 1285 ms, +4 % |
+| `?shot=1&measure=1`, 40 runs | 32 (17) to 58 (43), +81 % | 1078 to 1137 ms, +6 % |
+| Example board (7 previews ready), two runs of 3 rounds of 30 | 148 (54) to 239 (145), +61 % | first run +40 %, +36 %, +17 %; second +14 %, +12 %, +3 % |
+| `shoot` (36 shots), median of 5 | | 61.1 to 62.2 s, +2 % |
+| `check` of the design, median of 7, two runs | | 1336 to 1409 ms and 1738 to 1822 ms, +5 % |
+
+P7 adds no request: on `5de028c` and after it, the four pages above ask for the same files, the same number of times. The board times follow the load of the machine; measure them again on a quiet one.
 
 **Done when**
 - `npm run check:dev` and `npm run coverage` are green, and the command of section 1.5 prints nothing.

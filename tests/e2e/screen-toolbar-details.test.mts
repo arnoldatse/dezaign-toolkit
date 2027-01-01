@@ -374,16 +374,16 @@ describe('the conditions of the floating toolbar', () => {
     assert.deepEqual(problems, []);
   });
 
-  test('/lib/toolbar.js gives the toolbar that runs', async (t) => {
+  test('the module of the toolbar, asked again, gives the toolbar that runs', async (t) => {
     if (!world.browser) return skipWithoutBrowser(t);
     const { page, problems } = await open();
     await page.keyboard.press('m');
     await page.locator('.tk-dock .tk-panel[aria-label="Measure"]').waitFor();
     const found = await page.evaluate(async () => {
-      const module = await import('/lib/toolbar.js' as string) as Record<string, () => unknown>;
-      return [Object.keys(module).sort(), module.currentMode!()];
+      const module = await import('/lib/details/screens/toolbar/toolbar-screen.js' as string) as Record<string, () => unknown>;
+      return module.currentMode!();
     });
-    assert.deepEqual(found, [['currentMode', 'setMode', 'startEmbedded', 'startToolbar'], 'measure']);
+    assert.equal(found, 'measure');
     assert.deepEqual(problems, []);
   });
 });

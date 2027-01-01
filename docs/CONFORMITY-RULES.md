@@ -1039,9 +1039,9 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-129 — A module loaded on a page of a design never reaches the composition of the screens
 
-- **Rule**: a module loaded on a page of a design never reaches `lib/details/screens/design-session`, directly or through other modules.
+- **Rule**: a module loaded on a page of a design never reaches `lib/details/screens/design-session`, directly or through other modules; nor does a shared browser module (`lib/details/dom/`), which receives what it uses from the screen.
 - **Risk**: more reads, and a redirection, on the pages of a design.
-- **Scope**: `runtime`, `interact`, the toolbar, the modes, the spec page.
+- **Scope**: `runtime`, `interact`, the toolbar, the modes, the spec page, `lib/details/dom/`.
 - **Check**: `tests/tooling/design-session-reach.test.mts`.
 - **Source**: the conformity guardian's round 1 on DT-19b-1 unit front-end details DOM (2026-12-24).
 
@@ -1155,7 +1155,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Rule**: an old `/lib/` address that names its exports has a browser test that compares its names, and its objects, to those of its module.
 - **Risk**: the table of the façades only sees `export *`, so a lost name passes.
 - **Scope**: `toolkit/lib/*.ts`.
-- **Check**: `tests/e2e/screen-mode-addresses.test.mts`, and the review.
+- **Check**: review. No such address is left since DT-19b-6 (their tests went with them).
 - **Source**: the test and conformity guardians' round 1 on DT-19b-3 unit front-end details, modes (2026-12-29).
 
 ### CR-144 — A key sent after a dialog opens waits for its frame to be loaded and focused
@@ -1221,3 +1221,11 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/core/`.
 - **Check**: review by the conformity guardian: `git grep` of the module's name in `toolkit/`.
 - **Source**: the end-of-side review of DT-19b-5 by the test and conformity guardians (2027-01-01).
+
+### CR-152 — A `/lib/` address is deleted only after its users are searched on the disk
+
+- **Rule**: before a `/lib/` address is deleted, its users are searched in `design/`, `content/`, the shipped skills, the READMEs, `toolkit/tools` and `tests/`. A user found: the address stays, as a façade on the closed list.
+- **Risk**: a design, git-ignored or elsewhere, imports the address and gets a 404.
+- **Scope**: the addresses of `toolkit/lib/`.
+- **Check**: review: a search of the disk (not only of git), tests that build the address from a list of names included.
+- **Source**: plan DT-19b, section 2.11 (DT-19b-6).

@@ -4,52 +4,41 @@
 // A screen writes <div class="tk-tool-shell" data-current="board" [data-sidebar]> with its .tk-tool-shell__bar,
 // .tk-tool-shell__main and .tk-tool-shell__inspector (and its own .tk-tool-shell__sidebar, else data-sidebar gives the
 // design tree); startShell() adds the rest.
+// What it draws with comes from the composition (screens/design-session.ts: shellSource), which the screen gives to startShell.
 // The `!`: an element or a data-* attribute read is the one of the markup written here or of the selector just matched; a list
 // read at [0] is not empty (tested, or it holds the shared space); a space's button names a space of the tree; a drop target is
 // found only while something is dragged.
 import { tt, translateTooling } from './toolkit-i18n.js';
 import { applyAppearance, appearance, confirmDialog, esc, icon, promptDialog, toast } from './ui.js';
 import { folderTreeHtml, startFolders } from './folders.js';
+import type { CreateFoldersViewModel } from './folders.js';
 import { parentOf, specPath } from '../../core/spaces.js';
-import { pickDesignLanguage } from '../../core/design-items.js';
-import { PARTS, enabledParts as enabledPartsOf, shownParts as shownPartsOf, visibleNav as visibleNavOf } from '../../core/design-parts.js';
+import { visibleNav as visibleNavOf } from '../../core/design-parts.js';
 import { isOpen, openCount as openCountOf } from '../../core/review-comment.js';
-import type { DesignItem, SpecItem } from '../../core/design-items.js';
-import type { Part } from '../../core/design-parts.js';
-import type { ReviewComment } from '../../core/review-comment.js';
-import type { DesignConfig } from '../../core/design-config.js';
-import type { ShellSpace } from '../../app/design/ports.js';
+import type { DesignItem } from '../../core/design-items.js';
+import type { DesignSession, ShellSpace } from '../../app/design/ports.js';
+import type { Preferences } from '../../app/preferences/ports.js';
 import type { EntryMove, SpaceQuestions } from '../../app/spaces/ports.js';
-import { createSpacesViewModel, preferences, session } from '../screens/design-session.js';
+import type { SpacesDependencies, SpacesViewModel } from '../../app/spaces/view-model.js';
 
-export type { DesignItem, Part, ShellSpace, SpecItem };
-export { PARTS };
+/** What the frame of a screen draws and writes with. */
+export interface ShellSource {
+  session: DesignSession;
+  preferences: Pick<Preferences, 'hiddenParts' | 'closedSpaces' | 'closedFolders' | 'setToolkitAppearance'>;
+  designLanguage: () => string;
+  spaceTitle: (id: string) => string;
+  createSpacesViewModel: (view: Pick<SpacesDependencies, 'questions'>) => SpacesViewModel;
+  createFoldersViewModel: CreateFoldersViewModel;
+}
 
-// parsed, not checked: design.json is served as written (npm run check says what is wrong in it)
-export const config: DesignConfig = session.config;
-
-// Each person hides parts for their role in the preferences (kept in this browser). Hiding is about what the screens
-// show, not about the files: an agent still reads and writes every part.
-export const enabledParts = () => enabledPartsOf(config);
-// parsed, not checked: what this browser kept
-export const hiddenParts = (): string[] => preferences.hiddenParts();
-// read at each question: kept hidden parts that are no list fail there, under this name (DT-132)
-const hidden = { includes: (part: string) => hiddenParts().includes(part) };
-export const shownParts = () => shownPartsOf(config, hidden);
-const visibleNav = () => visibleNavOf(config, hidden);
-export const comments: ReviewComment[] = session.comments;
-export const openCount = (path: string) => openCountOf(comments, path);
-export const designLanguage = () => pickDesignLanguage(config, new URLSearchParams(location.search).get('lang') ?? preferences.designLanguage());
-
-// The spaces of the UI design (lib/core/spaces.ts), the shared one first, each with the files it has (/__spaces)
-export const spaces: ShellSpace[] = session.spaces;
-export const spaceTitle = (id: string) => spaces.find((space) => space.id === id)?.title ?? id;
-// Every page and component of the design, with its space and its path (the sidebar, the board, the frame use the same list)
-export const items: DesignItem[] = session.items;
-// the specs: the shared one, and each space's own
-export const specs: SpecItem[] = session.specs;
-
-export function startShell({ onFilter }: { onFilter?: (query: string) => unknown } = {}) {
+export function startShell(source: ShellSource, { onFilter }: { onFilter?: (query: string) => unknown } = {}) {
+  const { session: { config, comments }, preferences } = source;
+  // Each person hides parts for their role in the preferences (kept in this browser). Hiding is about what the screens
+  // show, not about the files: an agent still reads and writes every part.
+  // parsed, not checked: what this browser kept
+  const hiddenParts = (): string[] => preferences.hiddenParts();
+  // read at each question: kept hidden parts that are no list fail there, under this name (DT-132)
+  const hidden = { includes: (part: string) => hiddenParts().includes(part) };
   applyAppearance();
   const shell = document.querySelector<HTMLElement>('.tk-tool-shell')!;
   const current = shell.dataset.current;
@@ -59,7 +48,7 @@ export function startShell({ onFilter }: { onFilter?: (query: string) => unknown
   shell.classList.toggle('tk-tool-shell--inspector', Boolean(shell.querySelector('.tk-tool-shell__inspector')));
   shell.dataset.drawer = 'closed';
   const open = comments.filter(isOpen).length;
-  const nav = visibleNav();
+  const nav = visibleNavOf(config, hidden);
   const links = nav.map((item) => `<a class="tk-tool-shell__link" href="${item.href}"${item.id === current ? ' aria-current="page"' : ''}>${icon(item.icon)}<span class="tk-tool-shell__link-label">${esc(tt(item.label))}</span>${item.id === 'comments' && open ? `<span class="tk-tool-shell__count" aria-label="${esc(tt('shell.open-comments', { n: open }))}">${open}</span>` : ''}</a>`).join('');
   shell.insertAdjacentHTML('afterbegin', `
     <header class="tk-tool-shell__top">
@@ -75,7 +64,7 @@ export function startShell({ onFilter }: { onFilter?: (query: string) => unknown
   if (ownSidebar) ownSidebar.insertAdjacentHTML('afterend', '<div class="tk-tool-shell__scrim" data-shell-drawer></div>');
   if (hasSidebar && !ownSidebar) {
     const main = shell.querySelector('.tk-tool-shell__main')!;
-    main.insertAdjacentHTML('beforebegin', `<aside class="tk-tool-shell__sidebar" aria-label="${esc(tt('shell.sidebar'))}">${treeHtml(shell.dataset.page)}</aside><div class="tk-tool-shell__scrim" data-shell-drawer></div>`);
+    main.insertAdjacentHTML('beforebegin', `<aside class="tk-tool-shell__sidebar" aria-label="${esc(tt('shell.sidebar'))}">${treeHtml(source, shell.dataset.page)}</aside><div class="tk-tool-shell__scrim" data-shell-drawer></div>`);
     const input = shell.querySelector<HTMLInputElement>('.tk-design-tree__input')!;
     input.addEventListener('input', () => {
       const query = input.value.trim().toLowerCase();
@@ -92,8 +81,8 @@ export function startShell({ onFilter }: { onFilter?: (query: string) => unknown
     });
   }
   // the folders of the design tree change design.json: the screen is drawn again from it
-  shell.querySelectorAll<HTMLElement>('[data-tree-area]').forEach((section) => startFolders(section, { area: section.dataset.treeArea!, space: section.dataset.treeSpace, onChanged: () => location.reload() }));
-  startSpaces(shell.querySelector<HTMLElement>('.tk-design-tree'));
+  shell.querySelectorAll<HTMLElement>('[data-tree-area]').forEach((section) => startFolders(section, { area: section.dataset.treeArea!, space: section.dataset.treeSpace, onChanged: () => location.reload(), createModel: source.createFoldersViewModel }));
+  startSpaces(source, shell.querySelector<HTMLElement>('.tk-design-tree'));
   shell.addEventListener('click', (event) => {
     if ((event.target as Element).closest('[data-shell-drawer]')) {
       const opened = shell.dataset.drawer !== 'open';
@@ -122,10 +111,10 @@ export function startShell({ onFilter }: { onFilter?: (query: string) => unknown
 
 // The sidebar: the spaces of the design (the shared one first, each space under the one above it), each with its pages and
 // components in their folders (status dot, name, open comments) and its spec; a click opens the page with the design's language
-function treeHtml(currentPath: string | undefined) {
+function treeHtml({ session: { config, comments, spaces, items }, preferences, designLanguage }: ShellSource, currentPath: string | undefined) {
   const lang = designLanguage();
   const row = (item: DesignItem) => {
-    const open = openCount(item.path);
+    const open = openCountOf(comments, item.path);
     return `<li data-name="${esc(item.title.toLowerCase())}"><a class="tk-design-tree__item" href="${item.path}?lang=${lang}"${item.path === currentPath ? ' aria-current="page"' : ''}>
       <span class="tk-design-tree__status tk-design-tree__status--${esc(item.status)}" title="${esc(tt(`status.${item.status}`))}"></span>${icon(item.kind === 'page' ? 'page' : 'component', 'sm')}
       <span class="tk-design-tree__name">${esc(item.title)}</span>${open ? `<span class="tk-design-tree__count" aria-label="${esc(tt('shell.open-comments', { n: open }))}">${open}</span>` : ''}</a></li>`;
@@ -136,7 +125,7 @@ function treeHtml(currentPath: string | undefined) {
     const list = items.filter((item) => item.kind === kind && item.space === space.id);
     const area: 'pages' | 'components' = `${kind}s`;
     const holder = space.id ? (config.spaces ?? []).find((item) => item.id === space.id) : config;
-    const body = folderTreeHtml({ area: `${area}${space.id ? `:${space.id}` : ''}`, items: list, folders: holder?.folders?.[area] ?? [], folderOf: (item) => item.folder, idOf: (item) => item.id, row, listClass: 'tk-design-tree__list', folderClass: 'tk-design-tree__folder' });
+    const body = folderTreeHtml({ area: `${area}${space.id ? `:${space.id}` : ''}`, items: list, folders: holder?.folders?.[area] ?? [], folderOf: (item) => item.folder, idOf: (item) => item.id, row, listClass: 'tk-design-tree__list', folderClass: 'tk-design-tree__folder', preferences });
     return `<details class="tk-design-tree__section" data-tree-area="${area}" data-tree-space="${esc(space.id)}" open><summary class="tk-design-tree__heading">${icon('chevron-right', 'sm')}<span>${esc(tt(label))}</span><span class="tk-design-tree__total">${list.length}</span><button type="button" class="tk-folder__tool tk-design-tree__new-folder" data-folder-create title="${esc(tt('folders.new'))}" aria-label="${esc(tt('folders.new'))}">${icon('folder', 'sm')}</button></summary>${body}</details>`;
   };
   const closed = preferences.closedSpaces();
@@ -165,18 +154,18 @@ function treeHtml(currentPath: string | undefined) {
   </nav>`;
 }
 
-const questions: SpaceQuestions = {
+const spaceQuestions = (spaceTitle: ShellSource['spaceTitle']): SpaceQuestions => ({
   askName: (parent) => promptDialog({ heading: parent ? tt('spaces.new-in', { space: spaceTitle(parent) }) : tt('spaces.new'), body: `<p class="tk-text-secondary">${esc(tt('spaces.new-body'))}</p>`, label: tt('spaces.name'), action: tt('folders.create'), hint: tt('spaces.name-hint') }),
   askTitle: (current) => promptDialog({ heading: tt('spaces.rename'), label: tt('spaces.title'), value: current, action: tt('folders.rename-action') }),
   askPath: (id) => promptDialog({ heading: tt('spaces.rename'), body: `<p class="tk-text-secondary">${esc(tt('spaces.path-body'))}</p>`, label: tt('spaces.path'), value: id, action: tt('folders.rename-action'), hint: tt('spaces.name-hint') }),
   confirmDelete: (id) => confirmDialog({ heading: tt('spaces.delete.heading'), body: `<p>${esc(tt('spaces.delete.body', { space: spaceTitle(id) }))}</p>`, action: tt('spaces.delete'), tone: 'danger' }),
-};
+});
 
 // The spaces of the tree: New space (at the root or inside one), rename or move one (its full path), delete an empty one,
 // make its spec; drag a page or a component onto another space (its name, or anywhere in it) to move it there
-function startSpaces(tree: HTMLElement | null) {
+function startSpaces({ session: { spaces }, spaceTitle, createSpacesViewModel }: ShellSource, tree: HTMLElement | null) {
   if (!tree) return;
-  const model = createSpacesViewModel({ questions });
+  const model = createSpacesViewModel({ questions: spaceQuestions(spaceTitle) });
   model.changed.on(() => location.reload());
   // what the last move said, shown once the screen is drawn again
   const note = model.takeNote();

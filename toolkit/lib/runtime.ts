@@ -10,7 +10,7 @@ import { applyStates, keepOnlyDialogs, setPageState } from './details/screens/ru
 import { linkStyles } from './details/screens/runtime/styles.js';
 import { keepLanguageInLinks, translate } from './details/screens/runtime/translate.js';
 import type { DesignConfig } from './core/design-config.js';
-import type { DescribedSpace } from '../tools/app/spaces/use-cases.mjs';
+import type { DescribedSpace } from './app/design/ports.js';
 
 const params = new URLSearchParams(location.search);
 // parsed, not checked: design.json is served as written (npm run check says what is wrong in it)

@@ -79,7 +79,7 @@ describe('the conditions of the Measure mode', () => {
     await countAtDocument(page, 'click');
     await pin(page, '.lab__box');
     assert.equal(await reached(page), 0);
-    await page.evaluate(async () => (await import('/lib/measure.js' as string) as { setMeasuring: (on: boolean) => void }).setMeasuring(true));
+    await page.evaluate(async () => (await import('/lib/details/screens/modes/measure-mode.js' as string) as { setMeasuring: (on: boolean) => void }).setMeasuring(true));
     assert.equal(await panelHeading(page), 'div.lab__box');
     assert.equal(await page.locator('.tk-measure__hint').isVisible(), false);
     // the first Escape unpins and stops there; the second reaches the window, where the toolbar listens

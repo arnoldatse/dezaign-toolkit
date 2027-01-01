@@ -4,6 +4,7 @@ import { CORNERS, cornerPoint, GRID } from '../../../core/canvas-geometry.js';
 import type { Box } from '../../../core/canvas-geometry.js';
 import { zoomLabel } from '../../../core/view-zoom.js';
 import { folderHeadHtml, folderTreeHtml } from '../../dom/folders.js';
+import type { FolderTreeOptions } from '../../dom/folders.js';
 import { tt } from '../../dom/toolkit-i18n.js';
 import { badge, button, esc, icon } from '../../dom/ui.js';
 
@@ -25,13 +26,15 @@ export interface SideList {
   rows: readonly ListRow[];
   folders: readonly string[];
   openId: string | undefined;
+  /** where the closed folders are kept */
+  preferences: FolderTreeOptions<ListRow>['preferences'];
 }
 
-export function sideHtml({ css, area, param, icon: iconName, title, newItem, none, rows, folders, openId }: SideList): string {
+export function sideHtml({ css, area, param, icon: iconName, title, newItem, none, rows, folders, openId, preferences }: SideList): string {
   const row = (item: ListRow) => `<li><a class="${css}__item" href="?${param}=${esc(item.id)}" data-open="${esc(item.id)}"${item.id === openId ? ' aria-current="true"' : ''}>${icon(iconName, 'sm')}<span class="${css}__item-name">${esc(item.title)}</span>${item.notes ? `<span class="${css}__count" title="${esc(tt('wireframes.notes-count', { n: item.notes }))}">${item.notes}</span>` : ''}</a></li>`;
   return `
     ${folderHeadHtml({ area, title, newItem })}
-    ${rows.length || folders.length ? folderTreeHtml({ area, items: [...rows], folders: [...folders], idOf: (item) => item.id, listClass: `${css}__list`, newItem, row }) : `<p class="tk-text-muted ${css}__none">${esc(none)}</p>`}
+    ${rows.length || folders.length ? folderTreeHtml({ area, items: [...rows], folders: [...folders], idOf: (item) => item.id, listClass: `${css}__list`, newItem, row, preferences }) : `<p class="tk-text-muted ${css}__none">${esc(none)}</p>`}
     ${button({ label: newItem, icon: 'plus', variant: 'ghost', size: 'sm', attrs: 'data-new' })}`;
 }
 

@@ -18,14 +18,13 @@ import { renderMarkdown } from '../../../core/markdown.js';
 import type { RenderedMarkdown } from '../../../core/markdown.js';
 import { startFolders } from '../../dom/folders.js';
 import { notifier } from '../../dom/notifier.js';
-import { config } from '../../dom/shell.js';
 import { tt } from '../../dom/toolkit-i18n.js';
 import { confirmDialog, esc } from '../../dom/ui.js';
 import { HttpCanvasCatalog } from '../../http/http-canvas-catalog.js';
 import { HttpClient } from '../../http/http-client.js';
 import { HttpDocumentRepository } from '../../http/http-documents.js';
 import { confirmLeaving } from '../confirm-leaving.js';
-import { listFoldersUseCase, preferences } from '../design-session.js';
+import { createFoldersViewModel, listFoldersUseCase, preferences, session } from '../design-session.js';
 import { barHtml, documentHtml, inspectorHtml, listHtml, newDocumentHtml } from './document-html.js';
 import { hydrate } from './embed-viewer.js';
 import { askCanvas } from './insert-canvas.js';
@@ -82,7 +81,7 @@ const questions: DocumentQuestions = {
 function createViewModel(root: DocumentsRoot, onOpen: () => Promise<boolean>, flush: () => void) {
   const http = new HttpClient((url, init) => fetch(url, init));
   const repository = new HttpDocumentRepository(http);
-  return new DocumentsViewModel({ root, pages: config.pages, onOpen }, {
+  return new DocumentsViewModel({ root, pages: session.config.pages, onOpen }, {
     list: new ListDocumentsUseCase(repository),
     read: new ReadDocumentUseCase(repository),
     save: new SaveDocumentUseCase(repository),
@@ -187,12 +186,12 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   const area = areaOf(root);
   let previewTimer: ReturnType<typeof setTimeout> | null = null;
   const model = createViewModel(root, onOpen, () => visual.flush());
-  const showCanvases = (article: Element | null) => hydrate(article, () => preferences.designLanguage() ?? config.defaultLanguage);
+  const showCanvases = (article: Element | null) => hydrate(article, () => preferences.designLanguage() ?? session.config.defaultLanguage);
   const visual = createVisualEditor({ main, model, hydrate: showCanvases, insertCanvas: (after) => void insertCanvas(after) });
   const source = () => main.querySelector<HTMLTextAreaElement>('.tk-docs__source');
 
   function renderList() {
-    list.innerHTML = listHtml({ area, title, rows: model.rows, folders: model.folders, open: model.path });
+    list.innerHTML = listHtml({ area, title, rows: model.rows, folders: model.folders, open: model.path, preferences });
   }
 
   function renderBar() {
@@ -231,6 +230,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
   model.created.on(() => visual.selectIn(visual.preview()?.querySelector('h1')));
 
   startFolders(list, {
+    createModel: createFoldersViewModel,
     area,
     onNew: (folder) => model.create(folder),
     beforeMove: (path) => model.beforeItemMove(path),

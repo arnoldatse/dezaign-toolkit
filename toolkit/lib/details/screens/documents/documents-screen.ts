@@ -2,6 +2,7 @@
 // The `!`: an element asked for is in the markup of index.html (or in what was just written there).
 import { FindFirstDocumentUseCase } from '../../../app/documents/use-cases.js';
 import { startShell } from '../../dom/shell.js';
+import { shellSource } from '../design-session.js';
 import { translateTooling, tt } from '../../dom/toolkit-i18n.js';
 import { button, esc, icon } from '../../dom/ui.js';
 import { HttpClient } from '../../http/http-client.js';
@@ -22,7 +23,7 @@ export async function startDocumentsScreen(): Promise<void> {
     title: tt('nav.documents'),
   });
 
-  startShell();
+  startShell(shellSource);
   translateTooling();
   const findFirst = new FindFirstDocumentUseCase(new HttpDocumentRepository(new HttpClient((url, init) => fetch(url, init))));
   const first = await findFirst.execute('documents', new URLSearchParams(location.search).get('doc'));

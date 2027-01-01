@@ -3,8 +3,10 @@
 // layers.test.mts tests the rules.
 //
 // A layer is a folder `core`, `app` or `details` directly under toolkit/tools/ (the Node side) or toolkit/lib/ (the browser
-// side and the core shared with Node). Every other file is in no layer: the rules only judge the files that are in one, except
-// for the import of the typescript package (below).
+// side and the core shared with Node). Every other file is in no layer. Outside toolkit/tools/ and toolkit/lib/i18n/, a file in
+// no layer is an entry point of the front-end on a closed list (FRONT_ENTRY_POINTS below); it imports no file of toolkit/tools/
+// and no `/lib/…` address. The rules of the layers judge the files that are in one, except for the import of the typescript
+// package (below).
 //   tools/core     imports tools/core, lib/core
 //   tools/app      imports tools/app, tools/core, lib/core
 //   tools/details  imports tools/details, tools/app, tools/core, lib/core, and files in no layer of toolkit/
@@ -44,6 +46,16 @@ const ALLOWED: Record<Layer, readonly Layer[]> = {
   'lib/app': ['lib/app', 'lib/core'],
   'lib/details': ['lib/details', 'lib/app', 'lib/core'],
 };
+/**
+ * The files of the front-end that are in no layer: the public addresses (ADR-0001 D4: the entry points and the façades), then
+ * the scripts of the screens.
+ */
+export const FRONT_ENTRY_POINTS: readonly string[] = Object.freeze([
+  ...['runtime', 'component', 'interact', 'dom', 'spaces', 'wireframe', 'diagram', 'markdown', 'anchor', 'ui', 'toolkit-i18n', 'board', 'tokens'].map((name) => `toolkit/lib/${name}.ts`),
+  ...['architecture', 'comments', 'documents', 'frame', 'preferences', 'spec', 'themes', 'wireframes'].map((name) => `toolkit/${name}/${name}.ts`),
+]);
+/** Whether a file in no layer must be one of them: the front-end, the typed texts of the toolkit apart. */
+const isFrontEnd = (path: string) => path.startsWith('toolkit/') && !path.startsWith('toolkit/tools/') && !path.startsWith('toolkit/lib/i18n/');
 /** The one folder that reads the types of the server's contract, and the layers it reads them from. */
 const CONTRACT_FOLDER = 'toolkit/lib/details/http/';
 const CONTRACT_LAYERS = new Set<Layer>(['tools/app', 'tools/core']);
@@ -257,7 +269,9 @@ export function resolveRelative(from: string, specifier: string): string | null 
 }
 
 /**
- * The problems of one file against the rules of its layer. A file in no layer is judged for the typescript package only.
+ * The problems of one file against the rules of its layer. A file in no layer is judged for the typescript package and, in the
+ * front-end (not tools/ nor lib/i18n/), against the closed list and what an entry point imports. An entry point's computed
+ * `import()` is not judged: runtime.ts loads the components of a level that way.
  * @param path relative to the root (with `/`)
  * @returns one message per problem, each starting with the path
  */
@@ -269,7 +283,7 @@ export function layerProblems(path: string, source: string): string[] {
   if (!path.startsWith(TYPESCRIPT_FOLDER)) {
     for (const { specifier } of imports.filter((found) => TYPESCRIPT.test(found.specifier))) report(`imports "${specifier}": the typescript package is imported by ${TYPESCRIPT_FOLDER} only`);
   }
-  if (!layer) return problems;
+  if (!layer) return isFrontEnd(path) ? [...problems, ...entryProblems(path, imports).map((message) => `${path}: ${message}`)] : problems;
   const isCore = layer.endsWith('/core');
   const pure = isCore || layer.endsWith('/app');
   if (computed) report('an import() with a computed specifier cannot be checked: give it a literal one');
@@ -298,6 +312,16 @@ export function layerProblems(path: string, source: string): string[] {
     for (const match of blank.matchAll(APP_BROWSER_ONLY)) report(`uses ${match[1] ?? 'fetch('}: lib/app reaches the browser through its ports, so it uses no document, window, globalThis, self, localStorage, sessionStorage nor fetch(`);
   }
   return problems;
+}
+
+// the problems of a file of the front-end that is in no layer
+function entryProblems(path: string, imports: readonly FoundImport[]) {
+  if (!FRONT_ENTRY_POINTS.includes(path)) return ['is in no layer and is no entry point of the front-end: move it into toolkit/lib/core/, app/ or details/'];
+  return imports.flatMap(({ specifier }) => {
+    if (specifier.startsWith('/lib/')) return [`imports "${specifier}": an entry point imports by relative paths, never a /lib/ address`];
+    if (!specifier.startsWith('.') || !resolveRelative(path, specifier)?.startsWith('toolkit/tools/')) return [];
+    return [`imports ${specifier}: an entry point imports no file of toolkit/tools/`];
+  });
 }
 
 /** The feature folder of a file of an app layer (`comments`, `shared`), or null for a file at the top of app/ or outside it. */
