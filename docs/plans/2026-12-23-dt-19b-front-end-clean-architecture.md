@@ -703,7 +703,17 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 | `shoot` (36 shots), median of 5 | | 61.1 to 62.2 s, +2 % |
 | `check` of the design, median of 7, two runs | | 1336 to 1409 ms and 1738 to 1822 ms, +5 % |
 
-P7 adds no request: on `5de028c` and after it, the four pages above ask for the same files, the same number of times. The board times follow the load of the machine; measure them again on a quiet one.
+P7 adds no request: on `5de028c` and after it, the four pages above ask for the same files, the same number of times.
+
+**The board, measured again** (2027-01-01, 7 previews ready, 3 rounds of 30 alternated, medians of the rounds, against `a1f468c`)
+
+| Run | CPU | Before the refactor | Compared | Requests (of which `/lib/`) |
+|---|---|---|---|---|
+| Loaded machine | 70 to 85 % | 1782 ms | `5de028c` 2079 ms; P7 (`f23a031`) 2065 ms, +15.8 % | 148 (54) to 239 (145) |
+| Less loaded | 32 to 45 % | 1589 ms | P7, +13.1 % | 148 (54) to 239 (145) |
+| After grouping | 45 to 50 % | 1582 ms | P7 grouped, +14.2 % (without the grouping, same run, +15.2 %) | 148 (54) to 218 (124) |
+
+Decided (`decision-proxy`, 2027-01-01): over 10 %, so the four parts of the runtime that every page loads (dictionary, states, styles, translate) are one module, `screens/runtime/page.ts`; still over, the rest is accepted and the next step is a debt ticket for phase 3 (cache of the toolkit's `/lib/` files, or more grouping). The other pages were not measured again after the grouping.
 
 **Done when**
 - `npm run check:dev` and `npm run coverage` are green, and the command of section 1.5 prints nothing.
