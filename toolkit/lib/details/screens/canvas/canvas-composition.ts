@@ -2,6 +2,7 @@
 // what their view models need of this browser.
 import type { CanvasQuestions, CanvasRepository } from '../../../app/shared/canvas/ports.js';
 import { CreateCanvasUseCase, DeleteCanvasUseCase, ListCanvasesAtStartUseCase, ListCanvasesUseCase, MoveCanvasUseCase, ReadCanvasUseCase, SaveCanvasUseCase } from '../../../app/shared/canvas/use-cases.js';
+import { confirmLeaving } from '../confirm-leaving.js';
 import { askTitleAndFolder } from '../../dom/folders.js';
 import { notifier } from '../../dom/notifier.js';
 import { tt } from '../../dom/toolkit-i18n.js';
@@ -15,11 +16,6 @@ export interface QuestionTexts {
   deleteHeading: string;
   deleteBody: string;
   newHeading: string;
-}
-
-/** Asks whether to leave what has changes not saved, `body` saying what. */
-export function confirmLeaving(body: string): Promise<boolean> {
-  return confirmDialog({ heading: tt('wireframes.leave.heading'), body: `<p>${esc(tt(body))}</p>`, action: tt('wireframes.leave.confirm') });
 }
 
 export function canvasQuestions(texts: QuestionTexts): CanvasQuestions {

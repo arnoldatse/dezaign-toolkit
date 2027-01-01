@@ -6,8 +6,8 @@ import { cleanId, followedId, folderOf, freeId, joinFolder } from '../../../core
 import type { FolderChange } from '../../../core/folder-tree.js';
 import type { Size } from '../../../core/view-zoom.js';
 import type { ListFoldersUseCase } from '../../folders/use-cases.js';
-import { RefusedError } from '../errors.js';
 import type { Notifier, Today } from '../ports.js';
+import { unlessRefused } from '../refusal.js';
 import { Signal } from '../signal.js';
 import { History } from './history.js';
 import type { CanvasAddress, CanvasQuestions } from './ports.js';
@@ -171,7 +171,7 @@ export abstract class CanvasViewModel<Doc extends { id: string; width: number; h
   async save(): Promise<void> {
     const drawing = this.drawingOpen;
     if (!drawing) return;
-    const written = await this.#said(() => this.#dependencies.save.execute(drawing));
+    const written = await this.#unlessRefused(() => this.#dependencies.save.execute(drawing));
     if (!written) return;
     this.drawingOpen = written.value;
     this.#saved = JSON.stringify(this.drawingOpen);
@@ -185,7 +185,7 @@ export abstract class CanvasViewModel<Doc extends { id: string; width: number; h
     const asked = await this.#dependencies.questions.askNew(this.#folders, inFolder ?? (this.drawingOpen ? folderOf(this.drawingOpen.id) : ''));
     if (!asked) return;
     const id = freeId(joinFolder(asked.folder, asked.slug), this.#rows.map((row) => row.id));
-    if (!(await this.#said(() => this.#dependencies.create.execute(this.newDrawing(id, asked.title, asked.slug))))) return;
+    if (!(await this.#unlessRefused(() => this.#dependencies.create.execute(this.newDrawing(id, asked.title, asked.slug))))) return;
     this.#rows = await this.#dependencies.list.execute();
     this.forgetAfterCreate();
     await this.open(id);
@@ -196,7 +196,7 @@ export abstract class CanvasViewModel<Doc extends { id: string; width: number; h
     const to = cleanId(typed);
     if (!to || to === this.drawingOpen!.id) return;
     if (this.dirty) await this.save();
-    if (!(await this.#said(() => this.#dependencies.move.execute(this.drawingOpen!.id, to)))) return;
+    if (!(await this.#unlessRefused(() => this.#dependencies.move.execute(this.drawingOpen!.id, to)))) return;
     this.#rows = await this.#dependencies.list.execute();
     this.keepAsSaved();
     await this.open(to);
@@ -355,14 +355,7 @@ export abstract class CanvasViewModel<Doc extends { id: string; width: number; h
     return this.#dependencies.listFolders.execute(this.rules.area, '');
   }
 
-  // what the write gives, or null once its refusal is said; a server that cannot be reached is not said (DT-127)
-  async #said<Value>(write: () => Promise<Value>): Promise<{ value: Value } | null> {
-    try {
-      return { value: await write() };
-    } catch (error) {
-      if (!(error instanceof RefusedError)) throw error;
-      this.#dependencies.notifier.say({ key: this.rules.texts.notSaved, params: { error: error.message }, tone: 'danger' });
-      return null;
-    }
+  #unlessRefused<Value>(write: () => Promise<Value>) {
+    return unlessRefused(write, this.#dependencies.notifier, this.rules.texts.notSaved);
   }
 }

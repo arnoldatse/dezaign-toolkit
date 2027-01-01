@@ -2,6 +2,7 @@
 // the project.
 import type { DesignConfig } from '../../../core/design-config.js';
 import type { Part } from '../../../core/design-parts.js';
+import { BASE_THEME } from '../../../core/page-state.js';
 import { TOOLKIT_LANGUAGES, toolkitLanguage, tt } from '../../dom/toolkit-i18n.js';
 import { appearance, button, esc, segmented } from '../../dom/ui.js';
 import { TOOLBAR_SWITCH_KEYS } from '../../storage/browser-preferences.js';
@@ -48,7 +49,7 @@ const projectHtml = (config: DesignConfig) => `<section class="tk-preferences__s
       <dt>${esc(tt('preferences.project.name'))}</dt><dd>${esc(config.name)}</dd>
       <dt>${esc(tt('preferences.project.owner'))}</dt><dd>${esc(config.owner ?? '—')}</dd>
       <dt>${esc(tt('preferences.project.languages'))}</dt><dd>${esc(config.languages.join(', '))}</dd>
-      <dt>${esc(tt('preferences.project.theme'))}</dt><dd>${esc(config.theme ?? 'base')}</dd>
+      <dt>${esc(tt('preferences.project.theme'))}</dt><dd>${esc(config.theme ?? BASE_THEME)}</dd>
       <dt>${esc(tt('preferences.project.folder'))}</dt><dd class="tk-mono">design/content/</dd>
     </dl>
     <p class="tk-text-muted">${esc(tt('preferences.project.hint'))}</p>

@@ -1,7 +1,7 @@
 // What a page of a design shows (the behavior of today, kept through DT-19b).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attributePairs, BASE_THEME, declaredStates, fillText, isAppliedTheme, levelStyles, pickDesignLanguage, pluralKey, shownState, shownTheme, showsIn, showInState } from '../../dist/toolkit/lib/core/page-state.js';
+import { attributePairs, BASE_THEME, declaredStates, fillText, isAppliedTheme, levelStyles, pickDesignLanguage, pluralKey, shownState, shownTheme, showsIn, showInState, themeSheetPath } from '../../dist/toolkit/lib/core/page-state.js';
 import { pickDesignLanguage as fromItems } from '../../dist/toolkit/lib/core/design-items.js';
 
 test('the language asked when the design has it, else the default one', () => {
@@ -81,4 +81,9 @@ test('each element shows in its states only', () => {
 test('the pairs of an attribute list, trimmed, the empty and the partial ones kept', () => {
   assert.deepEqual(attributePairs(' title : a.b ;; alt; :c'), [['title', 'a.b'], [''], ['alt'], ['', 'c']]);
   assert.deepEqual(attributePairs(''), [['']]);
+});
+
+test('the stylesheet of a theme under a folder, the root included', () => {
+  assert.equal(themeSheetPath('', 'night'), 'tokens/themes/night.css');
+  assert.equal(themeSheetPath('client/web/', 'night'), 'client/web/tokens/themes/night.css');
 });

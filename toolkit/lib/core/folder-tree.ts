@@ -1,6 +1,6 @@
 // The folders of the toolkit's lists: an item's id or path holds them ("mobile/onboarding/sign-in").
 import { slug } from './slug.js';
-import { parentOf } from './spaces.js';
+import { parentOf, trimPath } from './spaces.js';
 
 /** What moved: an item, or a folder. Empty when something was made or deleted. */
 export interface FolderChange {
@@ -23,7 +23,7 @@ export const joinFolder = (folder: string, name: string): string => (folder ? `$
 
 /** The id typed in a "Folder and name" field, cleaned (kebab-case segments); null when it is not a valid id. */
 export function cleanId(value: unknown): string | null {
-  const parts = String(value).trim().replace(/^\/+|\/+$/g, '').split('/').map(slug);
+  const parts = trimPath(String(value)).split('/').map(slug);
   return parts.length && parts.every(Boolean) ? parts.join('/') : null;
 }
 

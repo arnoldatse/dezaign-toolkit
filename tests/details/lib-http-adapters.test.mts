@@ -4,14 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ReadTokensUseCase } from '../../dist/toolkit/lib/app/design/use-cases.js';
+import { HttpCanvasCatalog } from '../../dist/toolkit/lib/details/http/http-canvas-catalog.js';
 import { HttpClient } from '../../dist/toolkit/lib/details/http/http-client.js';
 import { HttpCommentRepository } from '../../dist/toolkit/lib/details/http/http-comments.js';
 import { HttpDiagramRepository, HttpShapeRepository } from '../../dist/toolkit/lib/details/http/http-diagrams.js';
 import { HttpDesignSource } from '../../dist/toolkit/lib/details/http/http-design-source.js';
+import { HttpDocumentRepository } from '../../dist/toolkit/lib/details/http/http-documents.js';
 import { HttpFolderRepository } from '../../dist/toolkit/lib/details/http/http-folders.js';
 import { HttpSpaceRepository } from '../../dist/toolkit/lib/details/http/http-spaces.js';
 import { HttpStyleRepository } from '../../dist/toolkit/lib/details/http/http-styles.js';
 import { HttpTextRepository } from '../../dist/toolkit/lib/details/http/http-texts.js';
+import { HttpThemeRepository } from '../../dist/toolkit/lib/details/http/http-themes.js';
 import { HttpWireframeRepository } from '../../dist/toolkit/lib/details/http/http-wireframes.js';
 import { recordingFetch, type Asked } from './helpers/recording-fetch.mts';
 
@@ -162,4 +165,51 @@ test('the shapes: their address', async () => {
   const { http, asked } = answering('[]');
   assert.deepEqual(await new HttpShapeRepository(http).list(), []);
   assert.deepEqual(lines(asked), ['GET /__shapes']);
+});
+
+test('the documents: the address, the method and the body of each request', async () => {
+  const { http, asked } = answering('{"path":"documents/a.md","text":"# A"}');
+  const documents = new HttpDocumentRepository(http);
+  await documents.list('architecture/docs');
+  assert.equal(await documents.read('documents/a b&c.md'), '# A');
+  assert.equal(await documents.save('documents/a.md', 'x'), undefined);
+  assert.equal(await documents.create('documents/b.md', '# B'), undefined);
+  assert.equal(await documents.move('documents/a.md', 'documents/c.md'), undefined);
+  assert.equal(await documents.remove('documents/c.md'), undefined);
+  assert.deepEqual(lines(asked), [
+    'GET /__documents?root=architecture%2Fdocs',
+    'GET /__documents?path=documents%2Fa%20b%26c.md',
+    'PUT /__documents {"path":"documents/a.md","text":"x"}',
+    'PUT /__documents {"path":"documents/b.md","text":"# B","create":true}',
+    'POST /__documents {"from":"documents/a.md","to":"documents/c.md"}',
+    'DELETE /__documents {"path":"documents/c.md"}',
+  ]);
+  assert.deepEqual(asked[2]!.init?.headers, { 'content-type': 'application/json' });
+});
+
+test('the canvases a document can show: both lists asked together, the diagrams given first', async () => {
+  const { fetch, asked } = recordingFetch((url) => new Response(url === '/__diagrams' ? '[{"id":"a","title":"A","nodes":1}]' : '[{"id":"b","title":"B"}]'));
+  assert.deepEqual(await new HttpCanvasCatalog(new HttpClient(fetch)).list(), [{ kind: 'diagram', id: 'a', name: 'A' }, { kind: 'wireframe', id: 'b', name: 'B' }]);
+  assert.deepEqual(lines(asked), ['GET /__diagrams', 'GET /__wireframes']);
+});
+
+test('the themes: the address of a sheet, the method and the body of each write', async () => {
+  const { fetch, asked } = recordingFetch(() => new Response('<not read>'));
+  const themes = new HttpThemeRepository(new HttpClient(fetch));
+  await themes.readSheet('', 'dark');
+  await themes.readSheet('client/web', 'dark');
+  // the fields in another order, and one more: the body holds those of the contract only
+  const token = { space: 'client', value: '1px', name: '--a', theme: 'dark', before: '' };
+  assert.equal(await themes.setToken(token), undefined);
+  assert.equal(await themes.create({ from: 'base', title: 'Dark', id: 'dark' }), undefined);
+  assert.equal(await themes.setApplication('dark'), undefined);
+  assert.deepEqual(asked.slice(0, 2), [
+    { url: '/tokens/themes/dark.css', init: { cache: 'no-store' } },
+    { url: '/client/web/tokens/themes/dark.css', init: { cache: 'no-store' } },
+  ]);
+  assert.deepEqual(lines(asked.slice(2)), [
+    'PATCH /__themes {"theme":"dark","name":"--a","value":"1px","space":"client"}',
+    'POST /__themes {"id":"dark","title":"Dark","from":"base"}',
+    'PUT /__themes {"id":"dark"}',
+  ]);
 });

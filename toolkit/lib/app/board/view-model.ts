@@ -7,9 +7,9 @@ import { DRAG_DISTANCE, KEY_FACTOR, PAN_KEYS, ZOOM_KEYS, ZOOM_LIMITS, ZOOM_STEPS
 import type { Size, View } from '../../core/view-zoom.js';
 import type { DesignSession, ShellSpace } from '../design/ports.js';
 import type { TabMemory } from '../preferences/ports.js';
-import { RefusedError } from '../shared/errors.js';
 import { keepMoveNote } from '../shared/move-note.js';
 import type { Notifier } from '../shared/ports.js';
+import { unlessRefused } from '../shared/refusal.js';
 import { Signal } from '../shared/signal.js';
 import type { EntryMove, SpaceWording } from '../spaces/ports.js';
 import type { MoveEntryUseCase } from '../spaces/use-cases.js';
@@ -139,14 +139,10 @@ export class BoardViewModel {
   async moveToSpace(kind: EntryMove['kind'], id: string, from: string): Promise<void> {
     const to = await this.#dependencies.questions.askSpace(id, from);
     if (to === null || to === from) return;
-    try {
-      const moved = await this.#dependencies.moveEntry.execute({ kind, id, from, to });
-      keepMoveNote(moved, to, this.#dependencies.tab, this.#dependencies.wording);
-      this.moved.emit();
-    } catch (error) {
-      if (!(error instanceof RefusedError)) throw error;
-      this.#dependencies.notifier.say({ key: 'spaces.failed', params: { error: error.message }, tone: 'danger' });
-    }
+    const moved = await unlessRefused(() => this.#dependencies.moveEntry.execute({ kind, id, from, to }), this.#dependencies.notifier, 'spaces.failed');
+    if (!moved) return;
+    keepMoveNote(moved.value, to, this.#dependencies.tab, this.#dependencies.wording);
+    this.moved.emit();
   }
 
   /** Takes back the view this tab kept; throws when what is kept cannot be read. */

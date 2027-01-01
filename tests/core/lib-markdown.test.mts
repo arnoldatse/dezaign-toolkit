@@ -1,7 +1,7 @@
 // Characterization of toolkit/lib/core/markdown.ts (behavior of 0.1.x, kept by the refactor, except refused addresses: DT-39): full literals observed from the code before it moved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, slugOf, relativePath, embedSyntax, EMBED, EMBED_FILES, URL_SCHEMES, withoutClosingHashes } from '../../dist/toolkit/lib/core/markdown.js';
+import { embedLine, embedOf, renderMarkdown, slugOf, relativePath, embedSyntax, EMBED, EMBED_FILES, URL_SCHEMES, withoutClosingHashes } from '../../dist/toolkit/lib/core/markdown.js';
 
 // Each `!` below: the test builds or reads that element just above, so it is there.
 
@@ -220,4 +220,21 @@ test('very many canvases in a quote or under a list item are all found, in order
 test('the canvases under a list item come before those of its own line (DT-51)', () => {
   const rendered = renderMarkdown('- ![D](x.svg "dezaign:diagram/own")\n  ![D](x.svg "dezaign:diagram/under")');
   assert.deepEqual(rendered.embeds.map((embed) => embed.id), ['under', 'own']);
+});
+
+test('an embed of the HTML read back: its kind, its id with its folders, its query', () => {
+  assert.deepEqual(embedOf('diagram/a'), { kind: 'diagram', id: 'a', query: '' });
+  assert.deepEqual(embedOf('page/client/web/home?state=empty&x=a/b'), { kind: 'page', id: 'client/web/home', query: '?state=empty&x=a/b' });
+  assert.deepEqual(embedOf('wireframe/w?'), { kind: 'wireframe', id: 'w', query: '' });
+});
+
+test('today: what follows a second \'?\' of an embed is lost (DT-190)', () => {
+  assert.deepEqual(embedOf('page/home?a=1?b=2'), { kind: 'page', id: 'home', query: '?a=1' });
+});
+
+test('the Markdown line of an embed, the query kept for a page only', () => {
+  const embed = { id: 'a/b', query: '?state=x', alt: 'Title' };
+  assert.equal(embedLine({ ...embed, kind: 'page' }, '../p.html'), '[Title](../p.html "dezaign:page/a/b?state=x")');
+  assert.equal(embedLine({ ...embed, kind: 'diagram' }, 'd.svg'), '![Title](d.svg "dezaign:diagram/a/b")');
+  assert.equal(embedLine({ ...embed, kind: 'wireframe' }, 'w.svg'), '![Title](w.svg "dezaign:wireframe/a/b")');
 });

@@ -1192,7 +1192,7 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 
 ### CR-148 — A pointer gesture also ends on pointercancel
 
-- **Rule**: a pointer gesture followed from press to release also ends on `pointercancel`. The two canvases break it until DT-183 is done.
+- **Rule**: a pointer gesture followed from press to release also ends on `pointercancel`. The two canvases, the canvas shown in a document (`screens/documents/embed-viewer.ts`) and the resize handle of the frame break it until DT-183 is done.
 - **Risk**: a cancelled touch or pen gesture stays active and the element follows the pointer.
 - **Scope**: `toolkit/lib/details/`.
 - **Check**: review by the reliability guardian.
@@ -1205,3 +1205,19 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Scope**: `toolkit/lib/details/screens/`.
 - **Check**: review by the test guardian.
 - **Source**: the test guardian's end-of-side review of DT-19b-4 (2026-12-31).
+
+### CR-150 — An action accepted with Ctrl or ⌘ is tested with both keys
+
+- **Rule**: an action a screen accepts with Ctrl or ⌘ has a test with each of the two keys.
+- **Risk**: half of the condition is lost, no test turns red and only the people on a Mac see it.
+- **Scope**: `toolkit/lib/details/`.
+- **Check**: review by the test guardian: each `metaKey` found by `grep -rn metaKey toolkit/lib/details` has a test that presses `Meta`.
+- **Source**: the test guardian's round 1 on DT-19b-5 (2026-12-31).
+
+### CR-151 — A module of the front-end core is imported outside the tests
+
+- **Rule**: a module of `toolkit/lib/core` has at least one importer outside the tests.
+- **Risk**: the tests pass on a copy of a rule that no screen runs.
+- **Scope**: `toolkit/lib/core/`.
+- **Check**: review by the conformity guardian: `git grep` of the module's name in `toolkit/`.
+- **Source**: the end-of-side review of DT-19b-5 by the test and conformity guardians (2027-01-01).

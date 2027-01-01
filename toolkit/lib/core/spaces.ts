@@ -34,8 +34,11 @@ export const RESERVED: ReadonlySet<string> = new Set(['pages', 'components', 'sp
   'lib', 'list', 'tools', 'shapes', 'architecture', 'comments', 'documents', 'frame', 'preferences', 'themes']);
 const SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+/** A path as written, without the spaces around it nor the slashes at its ends. */
+export const trimPath = (path: string): string => path.trim().replace(/^\/+|\/+$/g, '');
+
 // the id as written, without spaces around it nor slashes at its ends (not checked: spaceIdProblem says what is wrong)
-export const cleanSpaceId = (id: unknown): string => String(id ?? '').trim().replace(/^\/+|\/+$/g, '');
+export const cleanSpaceId = (id: unknown): string => trimPath(String(id ?? ''));
 
 // What is wrong with a space id (a SpaceIdProblem), or null
 export function spaceIdProblem(id: unknown): SpaceIdProblem | null {

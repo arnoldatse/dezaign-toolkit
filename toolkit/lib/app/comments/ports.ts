@@ -21,3 +21,9 @@ export interface CommentRepository {
   setStatus(id: string, status: CommentStatus, note: string): Promise<ReviewComment>;
   remove(id: string): Promise<void>;
 }
+
+/** The question of the comments screen and of the Comment mode. */
+export interface CommentQuestions {
+  /** false when the person cancels */
+  confirmDelete(id: string): Promise<boolean>;
+}

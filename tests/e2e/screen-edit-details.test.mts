@@ -81,6 +81,22 @@ describe('the conditions of the Edit mode', () => {
     assert.deepEqual(problems, []);
   });
 
+  test('Meta Z takes a style change back, as Ctrl Z does', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const { page, problems } = await open();
+    await select(page, '.home__header', { x: 300, y: 5 });
+    const gap = () => page.locator('.home__header').evaluate((header) => getComputedStyle(header).columnGap);
+    const before = await gap();
+    await pick(page, 'gap', 'var(--space-lg)');
+    assert.notEqual(await gap(), before);
+    await page.evaluate(() => (document.querySelector('.tk-host')!.shadowRoot!.activeElement as HTMLElement | null)?.blur());
+    await watchKeys(page);
+    await page.keyboard.press('Meta+z');
+    assert.deepEqual(await keysSeen(page), [['z', true]]);
+    assert.equal(await gap(), before);
+    assert.deepEqual(problems, []);
+  });
+
   test('Ctrl S and Meta S are prevented even with nothing to save; Ctrl Z only with a style change and outside a field', async (t) => {
     if (!world.browser) return skipWithoutBrowser(t);
     const { page, requests, problems } = await open();
