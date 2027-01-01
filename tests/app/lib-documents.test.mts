@@ -549,7 +549,7 @@ test('the chosen canvas or page is written as its Markdown line, for the side wr
 const OTHER = 'documents/guides/other.md';
 
 /** Holds the next call of a method of the repository until `release`. */
-function hold(repository: FakeDocumentRepository, method: 'read' | 'save' | 'move' | 'remove') {
+function hold(repository: FakeDocumentRepository, method: 'read' | 'save' | 'move' | 'remove' | 'list') {
   const held = Promise.withResolvers<void>();
   const run = repository[method].bind(repository) as (...args: string[]) => Promise<never>;
   repository[method] = async (...args: string[]) => {
@@ -560,20 +560,224 @@ function hold(repository: FakeDocumentRepository, method: 'read' | 'save' | 'mov
   return () => held.resolve();
 }
 
-test('today: a document opened during a move takes the new path of the one moved, which a save overwrites (DT-191)', async () => {
-  const { model, repository } = await opened();
+// an operation acts on the document that was open when it was asked, whatever is opened while the server answers (DT-191)
+
+test('a document opened during a move keeps its path and its text; the one moved is not followed', async () => {
+  const { model, repository, told } = await opened();
+  const startText = model.text;
   const release = hold(repository, 'move');
   const moving = model.move('plans/first');
   await model.open(HOME);
   release();
   await moving;
-  const target = 'documents/plans/first.md';
-  assert.deepEqual([model.path, model.text], [target, '# Home\n']);
+  assert.deepEqual([model.path, model.text], [HOME, '# Home\n']);
+  assert.equal(told.some((entry) => entry[0] === 'follow'), false);
+  model.type('home changed');
   await model.save();
-  assert.equal(repository.texts.get(target), '# Home\n');
+  assert.equal(repository.texts.get(HOME), 'home changed');
+  assert.deepEqual([repository.texts.get('documents/plans/first.md'), repository.texts.has(START)], [startText, false]);
 });
 
-test('today: a document opened during a delete is dropped with its changes, with no question (DT-191)', async () => {
+test('a document read again during its own move takes the new path', async () => {
+  const { model, repository, told } = await opened();
+  const release = hold(repository, 'move');
+  const moving = model.move('plans/first');
+  await model.open(START);
+  const before = told.length;
+  release();
+  await moving;
+  assert.equal(model.path, 'documents/plans/first.md');
+  const after = told.slice(before).map((entry) => entry[0]);
+  for (const name of ['follow', 'inspector']) assert.equal(after.includes(name), true, name);
+});
+
+test('a document opened during the save that precedes a move is not the one moved', async () => {
+  const { model, repository, questions } = await opened();
+  model.type('changed');
+  questions.answers.leave = true;
+  const release = hold(repository, 'save');
+  const moving = model.move('plans/first');
+  await model.open(HOME);
+  release();
+  await moving;
+  assert.deepEqual([model.path, model.text], [HOME, '# Home\n']);
+  assert.deepEqual([repository.texts.get('documents/plans/first.md'), repository.texts.get(HOME), repository.texts.has(START)], ['changed', '# Home\n', false]);
+});
+
+test('a document opened during the delete question is not the one deleted', async () => {
+  const { model, repository, questions } = await opened();
+  repository.texts.set(OTHER, '# Other\n');
+  const answer = Promise.withResolvers<boolean>();
+  questions.confirmDelete = () => answer.promise;
+  const deleting = model.delete();
+  await model.open(OTHER);
+  answer.resolve(true);
+  await deleting;
+  assert.deepEqual([model.path, repository.texts.has(START), repository.texts.has(OTHER)], [OTHER, false, true]);
+});
+
+test('the panel closed during a move or a delete stays closed, and nothing is opened nor followed', async () => {
+  for (const method of ['move', 'remove'] as const) {
+    const { model, repository, questions, told } = await opened();
+    questions.answers.delete = true;
+    const release = hold(repository, method);
+    const running = method === 'move' ? model.move('plans/first') : model.delete();
+    await new Promise((resolve) => setImmediate(resolve));
+    model.close();
+    const before = told.length;
+    release();
+    await running;
+    assert.equal(model.isOpen, false, method);
+    const after = told.slice(before).map((entry) => entry[0]);
+    for (const name of ['follow', 'reload', 'show', 'inspector']) assert.equal(after.includes(name), false, `${method} ${name}`);
+  }
+});
+
+test('a document read again during its own delete is left for the next one', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.delete = true;
+  const release = hold(repository, 'remove');
+  const deleting = model.delete();
+  await new Promise((resolve) => setImmediate(resolve));
+  await model.open(START);
+  release();
+  await deleting;
+  assert.notEqual(model.path, START);
+});
+
+test('nothing is inserted when another document is opened, or the panel left, while the canvas is chosen', async () => {
+  for (const leave of ['open', 'close'] as const) {
+    const { model, catalog, questions } = await opened();
+    catalog.choices = [...CHOICES];
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof questions.askCanvas>>>();
+    questions.askCanvas = () => answer.promise;
+    const choosing = model.chooseEmbed();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (leave === 'open') await model.open(HOME);
+    else model.close();
+    answer.resolve({ choice: CHOICES[0]!, state: '' });
+    assert.equal(await choosing, null, leave);
+  }
+});
+
+test('nothing is inserted when the document changes while the canvases are listed', async () => {
+  for (const leave of ['open', 'close'] as const) {
+    const { model, catalog, questions } = await opened();
+    const held = Promise.withResolvers<void>();
+    const list = catalog.list.bind(catalog);
+    catalog.list = async () => {
+      await held.promise;
+      return list();
+    };
+    questions.answers.canvas = { choice: CHOICES[0]!, state: '' };
+    catalog.choices = [...CHOICES];
+    const choosing = model.chooseEmbed();
+    if (leave === 'open') await model.open(HOME);
+    else model.close();
+    held.resolve();
+    assert.equal(await choosing, null, leave);
+  }
+});
+
+test('a document opened while the list is read again after a move or a delete is the one kept', async () => {
+  for (const method of ['move', 'remove'] as const) {
+    const { model, repository, questions, told } = await opened();
+    repository.texts.set(OTHER, '# Other\n');
+    questions.answers.delete = true;
+    const release = hold(repository, 'list');
+    const running = method === 'move' ? model.move('plans/first') : model.delete();
+    await new Promise((resolve) => setImmediate(resolve));
+    await model.open(OTHER);
+    const before = told.length;
+    release();
+    await running;
+    assert.equal(model.path, OTHER, method);
+    const after = told.slice(before).map((entry) => entry[0]);
+    for (const name of ['follow', 'show', 'inspector']) assert.equal(after.includes(name), false, `${method} ${name}`);
+  }
+});
+
+test('the panel closed during the delete question does not stop the delete that was confirmed', async () => {
+  const { model, repository, questions } = await opened();
+  const answer = Promise.withResolvers<boolean>();
+  questions.confirmDelete = () => answer.promise;
+  const deleting = model.delete();
+  model.close();
+  answer.resolve(true);
+  await deleting;
+  assert.deepEqual([repository.texts.has(START), model.isOpen], [false, false]);
+});
+
+test('a second document asked for while a delete waits for the first is waited for too', async () => {
+  const { model, repository, questions } = await opened();
+  repository.texts.set(OTHER, '# Other\n');
+  questions.answers.delete = true;
+  const first = Promise.withResolvers<string>();
+  const second = Promise.withResolvers<string>();
+  const read = repository.read.bind(repository);
+  const answers = [first.promise, second.promise];
+  repository.read = async (path: string) => answers.shift() ?? read(path);
+  const text = repository.texts.get(START)!;
+  const opening = model.open(START);
+  const deleting = model.delete();
+  await new Promise((resolve) => setImmediate(resolve));
+  const openingOther = model.open(OTHER);
+  first.resolve(text);
+  await new Promise((resolve) => setImmediate(resolve));
+  second.resolve('# Other\n');
+  await Promise.all([opening, openingOther, deleting]);
+  assert.equal(model.path, OTHER);
+  assert.equal(repository.asked.some((call) => call[0] === 'read' && call[1] === HOME), false);
+});
+
+test('a document still being read when a delete ends is the one shown, and no other is asked for', async () => {
+  const { model, repository, questions } = await opened();
+  repository.texts.set(OTHER, '# Other\n');
+  questions.answers.delete = true;
+  const release = hold(repository, 'read');
+  const opening = model.open(OTHER);
+  const deleting = model.delete();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(repository.asked.some((call) => call[0] === 'read' && call[1] === HOME), false);
+  release();
+  await Promise.all([opening, deleting]);
+  assert.deepEqual([model.path, model.text], [OTHER, '# Other\n']);
+});
+
+test('a deleted document read again, answered late or not at all, is still left', async () => {
+  for (const server of ['late', 'unreachable'] as const) {
+    const { model, repository, questions } = await opened();
+    questions.answers.delete = true;
+    const text = repository.texts.get(START)!;
+    const answer = Promise.withResolvers<string>();
+    const read = repository.read.bind(repository);
+    repository.read = async () => {
+      repository.read = read;
+      return answer.promise;
+    };
+    const opening = model.open(START).catch(() => false);
+    const deleting = model.delete();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (server === 'late') answer.resolve(text);
+    else answer.reject(new Error('unreachable'));
+    await Promise.all([opening, deleting]);
+    assert.equal(model.path, HOME, server);
+  }
+});
+
+test('a document refused while a delete waits for it leaves the next one to be opened', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.delete = true;
+  const release = hold(repository, 'read');
+  const opening = model.open('documents/absent.md');
+  const deleting = model.delete();
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  await Promise.all([opening, deleting]);
+  assert.equal(model.path, HOME);
+});
+
+test('a document opened during a delete stays open with its changes', async () => {
   const { model, repository, questions } = await opened();
   repository.texts.set(OTHER, '# Other\n');
   questions.answers.delete = true;
@@ -584,11 +788,12 @@ test('today: a document opened during a delete is dropped with its changes, with
   model.type('changed');
   release();
   await deleting;
-  assert.deepEqual([model.path, repository.texts.get(OTHER), questions.asked], [HOME, '# Other\n', [['delete', START]]]);
+  assert.deepEqual([model.path, model.text, model.dirty], [OTHER, 'changed', true]);
+  assert.equal(repository.texts.has(START), false);
 });
 
-test('today: a document opened and changed during a save is marked saved (DT-191)', async () => {
-  const { model, repository, questions } = await opened();
+test('a document opened and changed during a save keeps its changes to save', async () => {
+  const { model, repository, questions, notifier } = await opened();
   model.type('changed');
   questions.answers.leave = true;
   const release = hold(repository, 'save');
@@ -597,19 +802,22 @@ test('today: a document opened and changed during a save is marked saved (DT-191
   model.type('home changed');
   release();
   await saving;
-  assert.deepEqual([model.path, model.text, model.dirty, repository.texts.get(HOME)], [HOME, 'home changed', false, '# Home\n']);
+  assert.deepEqual([model.path, model.text, model.dirty, repository.texts.get(HOME)], [HOME, 'home changed', true, '# Home\n']);
+  assert.equal(repository.texts.get(START), 'changed');
+  assert.deepEqual(notifier.notices.at(-1), { key: 'docs.saved', params: { path: START } });
 });
 
-test('today: a document closed during its save makes the save throw (DT-191)', async () => {
+test('a document closed during its save is saved, and said so', async () => {
   const { model, repository, notifier } = await opened();
   model.type('changed');
   const release = hold(repository, 'save');
   const saving = model.save();
   model.close();
   release();
-  await assert.rejects(saving, TypeError);
+  await saving;
   assert.equal(repository.texts.get(START), 'changed');
-  assert.deepEqual(notifier.notices, []);
+  assert.deepEqual(notifier.notices, [{ key: 'docs.saved', params: { path: START } }]);
+  assert.equal(model.isOpen, false);
 });
 
 test('today: of two openings the last answer wins, not the last asked (DT-192)', async () => {

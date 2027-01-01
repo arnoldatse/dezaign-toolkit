@@ -1,7 +1,7 @@
 // The documents panel: the list in its folders, the open document and its save, its mode and the side last written in, and
 // what creates, moves, deletes or shows a canvas in one. The DOM, the two timers and the markup are the view's.
-// The `!`: what acts on a document is asked while one is open; after an await of a write or of a question, today's code
-// reads the document open then, whichever it is.
+// A save, a move, a delete and an insertion act on the document open when they are asked: after an await another one may be open.
+// The `!`: what acts on a document is asked while one is open.
 import type { DesignEntry } from '../../core/design-config.js';
 import { areaOf, followedPath, folderWithin, moveTarget, newDocumentPath } from '../../core/document-path.js';
 import type { DocumentsRoot } from '../../core/document-path.js';
@@ -69,6 +69,8 @@ export class DocumentsViewModel {
   #doc: { path: string; text: string; saved: string } | null = null;
   #mode: DocumentMode = 'read';
   #side: Side = 'source';
+  /** settled once the last document asked for is shown or is not to be */
+  #opening: Promise<unknown> = Promise.resolve();
 
   constructor(context: DocumentsContext, dependencies: DocumentsDependencies) {
     this.#context = context;
@@ -131,6 +133,12 @@ export class DocumentsViewModel {
   async open(path: string): Promise<boolean> {
     if (this.dirty && !(await this.#dependencies.questions.confirmLeave())) return false;
     if (!this.#doc && !(await this.#context.onOpen())) return false;
+    const shown = this.#show(path);
+    this.#opening = shown.catch(() => false);
+    return shown;
+  }
+
+  async #show(path: string): Promise<boolean> {
     let text: string;
     try {
       text = await this.#dependencies.read.execute(path);
@@ -179,13 +187,14 @@ export class DocumentsViewModel {
   async save(): Promise<void> {
     if (!this.#doc) return;
     this.#dependencies.editor.flush();
-    const { path, text } = this.#doc;
+    const doc = this.#doc;
+    const { path, text } = doc;
     if (!(await this.#unlessRefused(() => this.#dependencies.save.execute(path, text)))) return;
     // today (DT-135): what was typed during the write is marked saved with it
-    this.#doc!.saved = this.#doc!.text;
+    doc.saved = doc.text;
     await this.load();
     this.redraw.emit('bar');
-    this.#dependencies.notifier.say({ key: 'docs.saved', params: { path: this.#doc!.path } });
+    this.#dependencies.notifier.say({ key: 'docs.saved', params: { path: doc.path } });
   }
 
   /** Ctrl S: saves only what has changes. */
@@ -210,27 +219,38 @@ export class DocumentsViewModel {
   /** Moves or renames the open document to the place typed. */
   async move(typed: string): Promise<void> {
     if (!this.#doc) return;
+    const doc = this.#doc;
     const target = moveTarget(this.#context.root, typed);
-    if (target === this.#doc.path) return;
+    if (target === doc.path) return;
     // today (DT-148): a refused save does not stop the move
     if (this.dirty) await this.save();
-    if (!(await this.#unlessRefused(() => this.#dependencies.move.execute(this.#doc!.path, target)))) return;
-    this.#doc!.path = target;
+    const from = doc.path;
+    if (!(await this.#unlessRefused(() => this.#dependencies.move.execute(from, target)))) return;
+    // the one moved, or the same one read again meanwhile
+    if (this.#doc?.path === from) this.#doc.path = target;
     await this.load();
-    this.#dependencies.address.follow(target);
-    this.redraw.emit('inspector');
+    if (this.#doc?.path === target) {
+      this.#dependencies.address.follow(target);
+      this.redraw.emit('inspector');
+    }
     this.#dependencies.notifier.say({ key: 'docs.moved', params: { path: target }, tone: 'info' });
   }
 
   /** Deletes the open document after a question, then opens the first one left, or loads the page again. */
   async delete(): Promise<void> {
-    if (!this.#doc) return;
-    if (!(await this.#dependencies.questions.confirmDelete(this.#doc.path))) return;
+    const doc = this.#doc;
+    if (!doc) return;
+    if (!(await this.#dependencies.questions.confirmDelete(doc.path))) return;
     // today (DT-135): a refusal is not heard
-    await this.#dependencies.remove.execute(this.#doc!.path);
-    this.#doc!.saved = this.#doc!.text;
+    await this.#dependencies.remove.execute(doc.path);
+    doc.saved = doc.text;
     await this.load();
     this.#dependencies.notifier.say({ key: 'docs.deleted', tone: 'info' });
+    // a document asked for meanwhile is waited for: it is shown, or the deleted one is left all the same
+    // and one asked for during that wait too
+    for (let waited; waited !== this.#opening; ) await (waited = this.#opening);
+    // another document opened meanwhile, or the panel left: nothing else to open
+    if (this.#doc?.path !== doc.path) return;
     const next = this.#rows[0]?.path;
     this.#doc = null;
     if (next) await this.open(next);
@@ -269,16 +289,18 @@ export class DocumentsViewModel {
 
   /** The canvas or page the person chooses to show in the document; null when there is none, or when they cancel. */
   async chooseEmbed(): Promise<InsertedEmbed | null> {
+    const doc = this.#doc;
     const choices = await this.#dependencies.canvases.execute(this.#context.pages);
     if (!choices.length) {
       this.#dependencies.notifier.say({ key: 'docs.insert-none', tone: 'info' });
       return null;
     }
     const asked = await this.#dependencies.questions.askCanvas(choices);
-    if (!asked) return null;
+    // another document meanwhile, or the panel left: the line would go into the wrong one
+    if (!asked || this.#doc !== doc) return null;
     const { kind, id, name } = asked.choice;
     const query = kind === 'page' && asked.state ? `?state=${encodeURIComponent(asked.state)}` : '';
-    return { line: embedSyntax(kind, id, name, folderOf(this.#doc!.path), query), rendered: this.writesRendered };
+    return { line: embedSyntax(kind, id, name, folderOf(doc!.path), query), rendered: this.writesRendered };
   }
 
   // the document drawn again, in the side its mode starts in
