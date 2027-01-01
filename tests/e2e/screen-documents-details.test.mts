@@ -414,6 +414,8 @@ describe('the details of the documents screen', () => {
 
   const addAfter = async (page: Page, block: string, name: string) => {
     await page.locator(block).hover();
+    // a scroll closes the menu, and its event comes a frame after the scroll of the hover
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     await page.locator('[data-doc-adder]').click();
     await page.locator(`[data-doc-add="${name}"]`).click();
   };
@@ -422,6 +424,8 @@ describe('the details of the documents screen', () => {
     if (!world.browser) return skipWithoutBrowser(t);
     writeFileSync(join(world.dir, START), '![x](/lib/favicon.svg)\n');
     const { page, problems } = await inMode('visual');
+    // the image still loading moves the page under the menu
+    await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.tk-docs__preview p img')?.complete);
     await addAfter(page, '.tk-docs__preview p', 'h2');
     await page.locator('.tk-docs__state').waitFor();
     await page.locator('[data-doc-save]').click();
