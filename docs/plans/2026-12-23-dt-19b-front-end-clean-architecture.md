@@ -53,9 +53,10 @@ The session creates the sub-tickets under DT-19, which stays En développement. 
 
 ## 1.1b Where this stands (2027-01-01)
 
-- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50), DT-19b-4 (PR #51).
-- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Next: the end-of-side review and the pull request, then DT-19b-6.
-- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-151, CR-128 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
+- Done and merged: DT-19b-0 (PR #46), DT-145 (PR #47), DT-19b-1 (PR #48), DT-19b-2 (PR #49), DT-19b-3 (PR #50), DT-19b-4 (PR #51), DT-19b-5 (PR #52).
+- DT-19b-5, branch `refactor/DT-19b-5-documents-themes`: the core (with `embed-filter.ts`), app (with `app/shared/refusal.ts`) and details layers are committed and reviewed. Reviewed at the end of the side.
+- DT-19b-6, branch `refactor/DT-19b-6-closing`: P7 as built (section 2.11), reviewed.
+- To refresh at the close: the Notion copies of `docs/CONFORMITY-RULES.md` (up to CR-152, CR-128 and CR-129 changed), of `docs/ARCHITECTURE.md`, of ADR-0001 and of the conventions skill, and the skill file itself (`embed-filter`, `refusal.ts`, the new ports, the exception of `ThemesViewModel`).
 
 ## 1.2 Decisions
 
@@ -630,7 +631,7 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 - **App**: `DocumentsViewModel` with `DocumentRepository` and `CanvasCatalog { list(): Promise<EmbedChoice[]> }`; `CommentsViewModel` on P2's use cases; `ThemesViewModel` with `ThemeRepository` and the write queue (`inTurn`, one write at a time).
 - **D1**: `http-documents.ts`, `http-canvas-catalog.ts`, `http-themes.ts`.
 - **D2a**: `screens/documents/` split into `documents-panel.ts`, `document-html.ts`, `visual-editor.ts`, `embed-viewer.ts`, `insert-canvas.ts`, and `markdown-dom.ts`. **D2b**: `screens/comments/`, `screens/themes/`.
-- **As built**: also `screens/confirm-leaving.ts` (the question the canvases and the documents panel ask), `details/http/canvas-catalog-mapper.ts` and `screens/documents/documents-screen.ts`; the old addresses `/lib/documents-panel.js` and `/lib/markdown-dom.js` name what they give instead of `export *`; the new browser tests are `front-http-documents` and `screen-documents-details`, `screen-comments-details`, `screen-themes-details`. Left as they were: the text `code` of a new code span or block is written in `document-html.ts` and `visual-editor.ts`, not in the toolkit's texts; the language of a page shown in a document falls back to the design's default one, not as `designLanguage()` of the shell does; `screens/runtime/styles.ts` keeps its own path of a theme sheet.
+- **As built**: also `screens/confirm-leaving.ts` (the question the canvases and the documents panel ask), `details/http/canvas-catalog-mapper.ts` and `screens/documents/documents-screen.ts`; the old addresses `/lib/documents-panel.js` and `/lib/markdown-dom.js` name what they give instead of `export *`; the new browser tests are `front-http-documents` and `screen-documents-details`, `screen-comments-details`, `screen-themes-details`. Left as they were: the text `code` of a new code span or block is written in `document-html.ts` and `visual-editor.ts`, not in the toolkit's texts; the language of a page shown in a document falls back to the design's default one, not as `designLanguage()` of the shell does; `screens/runtime/styles.ts` (since DT-19b-6 in `page.ts`) keeps its own path of a theme sheet.
 - **Watch**: the 200 ms and 250 ms timers stay in the view. The save flushes the visual timer first. DT-57 and DT-73 are covered by `documents-escape` (as corrected in P0) and `themes-screen`.
 
 ## 2.10 Problems to expect
@@ -688,6 +689,31 @@ export abstract class CanvasViewModel<Doc extends { id: string }, Selection> {
 3. `tsconfig.build.json`: reduce `paths` to `/lib/anchor.js`, with a comment: `playwright.mts` imports it inside the page, so never by a relative path. `tsconfig.dev.json` keeps its entry.
 4. `scripts/dev/check-layers.mts` reads all of `toolkit/` (today only `tools/` and `lib/`). `layers.mts` has a frozen list `FRONT_ENTRY_POINTS`: the 13 addresses of D8 and D9 and the screen scripts. Any other unlayered source outside `tools/` and `i18n/` is an error. An entry point imports no file of `tools/`, and no `/lib/…` address. Tests run the script itself on an unlisted file in a screen folder (CR-43).
 5. Documents: state of ADR-0001 (D4 with `tokens`), `docs/ARCHITECTURE.md`, `docs/CONFORMITY-RULES.md`, the conventions skill, `AGENTS.md` section 4, and their Notion copies. **The shipped skill** `.agents/skills/design-toolkit/references/structure.md` (table "The runtime: toolkit/lib/") names modules that moved: update those rows.
+
+**P7 as built** (2027-01-01): the ten addresses of D10 are deleted; no design file, shipped file or tool imported one. `shell.ts` receives a `ShellSource` (`shellSource` of `design-session.ts`) through `startShell`, `folders.ts` receives `preferences` and `createModel` through its arguments: neither imports the composition. `runtime.ts` takes `DescribedSpace` from `app/design/ports`. Tests of the deleted addresses removed (`screen-mode-addresses.test.mts`, one test of `screen-documents-details`, four rows of `public-addresses`) or aimed at the modules. The conventions skill is not in this checkout, and neither is `AGENTS.md`.
+
+**Figures of P7** (2027-01-01, against `a1f468c`, example design, runs alternated, on a machine loaded by other work: the times are several times those of the earlier tables and vary widely)
+
+| Measure | Requests (of which `/lib/`) | Time, median |
+|---|---|---|
+| `?shot=1` page, `data-ready`, 40 runs | 20 (6) to 26 (12), +30 % | 955 to 957 ms |
+| Spec `?shot=1`, 40 runs | 58 (18) to 88 (48), +52 % | 1240 to 1285 ms, +4 % |
+| `?shot=1&measure=1`, 40 runs | 32 (17) to 58 (43), +81 % | 1078 to 1137 ms, +6 % |
+| Example board (7 previews ready), two runs of 3 rounds of 30 | 148 (54) to 239 (145), +61 % | first run +40 %, +36 %, +17 %; second +14 %, +12 %, +3 % |
+| `shoot` (36 shots), median of 5 | | 61.1 to 62.2 s, +2 % |
+| `check` of the design, median of 7, two runs | | 1336 to 1409 ms and 1738 to 1822 ms, +5 % |
+
+P7 adds no request: on `5de028c` and after it, the four pages above ask for the same files, the same number of times.
+
+**The board, measured again** (2027-01-01, 7 previews ready, 3 rounds of 30 alternated, medians of the rounds, against `a1f468c`)
+
+| Run | CPU | Before the refactor | Compared | Requests (of which `/lib/`) |
+|---|---|---|---|---|
+| Loaded machine | 70 to 85 % | 1782 ms | `5de028c` 2079 ms; P7 (`f23a031`) 2065 ms, +15.8 % | 148 (54) to 239 (145) |
+| Less loaded | 32 to 45 % | 1589 ms | P7, +13.1 % | 148 (54) to 239 (145) |
+| After grouping | 45 to 50 % | 1582 ms | P7 grouped, +14.2 % (without the grouping, same run, +15.2 %) | 148 (54) to 218 (124) |
+
+Decided (`decision-proxy`, 2027-01-01): over 10 %, so the four parts of the runtime that every page loads (dictionary, states, styles, translate) are one module, `screens/runtime/page.ts`; still over, the rest is accepted and the next step is a debt ticket for phase 3, opened in the backlog (cache of the toolkit's `/lib/` files, or more grouping). The other pages were not measured again after the grouping.
 
 **Done when**
 - `npm run check:dev` and `npm run coverage` are green, and the command of section 1.5 prints nothing.

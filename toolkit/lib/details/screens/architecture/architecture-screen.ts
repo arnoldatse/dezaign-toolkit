@@ -14,7 +14,7 @@ import type { ArchitectureDocuments, DiagramAddress } from '../../../app/archite
 import { ListShapesUseCase } from '../../../app/architecture/use-cases.js';
 import { ArchitectureViewModel } from '../../../app/architecture/view-model.js';
 import type { DiagramPreview } from '../../../app/architecture/view-model.js';
-import { startDocuments } from '../../../documents-panel.js';
+import { startDocuments } from '../documents/documents-panel.js';
 import { startShell } from '../../dom/shell.js';
 import { translateTooling, tt } from '../../dom/toolkit-i18n.js';
 import { toast } from '../../dom/ui.js';
@@ -25,6 +25,7 @@ import { canvasDependencies, canvasQuestions, replaceQuery } from '../canvas/can
 import { boardArea, drawOn, find, listenToClicks, listenToFields, listenToFolders, listenToKeys, listenToPage, orderOf } from '../canvas/canvas-events.js';
 import type { InspectorField } from '../canvas/canvas-events.js';
 import { emptyHtml, sideHtml } from '../canvas/canvas-html.js';
+import { createFoldersViewModel, preferences, shellSource } from '../design-session.js';
 import { pointInBoard, showOverBoard, takePress } from '../canvas/pointer.js';
 import { barHtml, canvasHtml } from './architecture-html.js';
 import { linkHtml, nodeHtml, settingsHtml } from './architecture-inspector-html.js';
@@ -63,6 +64,7 @@ const selectedNode = (model: ArchitectureViewModel) => (model.selection?.kind ==
 
 function renderSide(model: ArchitectureViewModel) {
   find('.tk-arch__diagrams').innerHTML = sideHtml({
+    preferences,
     css: 'tk-arch', area: 'diagrams', param: 'diagram', icon: 'diagram', title: tt('arch.diagrams'), newItem: tt('arch.new'), none: tt('arch.none'),
     rows: model.rows, folders: model.folders, openId: model.drawing?.id,
   });
@@ -213,9 +215,9 @@ export async function startArchitectureScreen(): Promise<void> {
   draw(model, documents);
   listen(model, documents);
   find('.tk-arch__side').innerHTML = '<div class="tk-arch__diagrams"></div><div class="tk-arch__documents"></div>';
-  listenToFolders(model, find('.tk-arch__diagrams'), 'diagrams');
+  listenToFolders(model, find('.tk-arch__diagrams'), 'diagrams', createFoldersViewModel);
   panel = await startPanel(model);
-  startShell();
+  startShell(shellSource);
   translateTooling();
   const doc = params.get('doc');
   if (doc) await panel.open(doc);

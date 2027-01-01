@@ -5,7 +5,8 @@
     "noEmit": true,
     "lib": ["es2026", "dom", "dom.iterable"],
     "types": ["node"],
-    "paths": { "/lib/*": ["./toolkit/lib/*"] }
+    // tools/details/browser/playwright.mts imports it inside the page it drives, so never by a relative path
+    "paths": { "/lib/anchor.js": ["./toolkit/lib/anchor.js"] }
   },
   "include": ["bin", "toolkit", "types"],
   "exclude": ["types/pure-globals.d.ts"]

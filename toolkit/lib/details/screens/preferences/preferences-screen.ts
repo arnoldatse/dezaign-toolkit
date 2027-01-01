@@ -9,7 +9,7 @@ import { PreferencesViewModel } from '../../../app/preferences/view-model.js';
 import type { Part } from '../../../core/design-parts.js';
 import { notifier } from '../../dom/notifier.js';
 import { TOOLBAR_SWITCH_KEYS } from '../../storage/browser-preferences.js';
-import { preferences, session } from '../design-session.js';
+import { preferences, session, shellSource } from '../design-session.js';
 import { preferencesHtml } from './preferences-html.js';
 
 const showShortcuts = () => infoDialog({ heading: tt('shortcuts.heading'), body: shortcutsTable() });
@@ -54,6 +54,6 @@ export function startPreferencesScreen(): void {
   page.querySelector('[data-shortcuts]')!.addEventListener('click', showShortcuts);
   if (new URLSearchParams(location.search).get('state') === 'shortcuts') showShortcuts();
 
-  startShell();
+  startShell(shellSource);
   translateTooling();
 }

@@ -466,7 +466,8 @@ describe('the rules of the build', () => {
   });
 
   test('the folders each tsconfig compiles', () => {
-    const include = (name: string) => (JSON.parse(readFileSync(join(ROOT, name), 'utf8')) as { include: string[] }).include;
+    // the only comments of these files are whole lines
+    const include = (name: string) => (JSON.parse(readFileSync(join(ROOT, name), 'utf8').replace(/^\s*\/\/.*$/gm, '')) as { include: string[] }).include;
     assert.deepEqual(include('tsconfig.build.json'), ['bin', 'toolkit', 'types']);
     assert.deepEqual(include('tsconfig.pure.json'), ['toolkit/lib/core', 'toolkit/lib/app', 'toolkit/tools/core', 'toolkit/tools/app', 'types/pure-globals.d.ts']);
   });

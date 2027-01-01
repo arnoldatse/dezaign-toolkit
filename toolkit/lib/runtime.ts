@@ -5,12 +5,9 @@
 
 import { BASE_THEME, pickDesignLanguage } from './core/page-state.js';
 import { chainOf, dirOf, spaceOfPath } from './core/spaces.js';
-import { loadDictionary, textFrom } from './details/screens/runtime/dictionary.js';
-import { applyStates, keepOnlyDialogs, setPageState } from './details/screens/runtime/states.js';
-import { linkStyles } from './details/screens/runtime/styles.js';
-import { keepLanguageInLinks, translate } from './details/screens/runtime/translate.js';
+import { applyStates, keepLanguageInLinks, keepOnlyDialogs, linkStyles, loadDictionary, setPageState, textFrom, translate } from './details/screens/runtime/page.js';
 import type { DesignConfig } from './core/design-config.js';
-import type { DescribedSpace } from '../tools/app/spaces/use-cases.mjs';
+import type { DescribedSpace } from './app/design/ports.js';
 
 const params = new URLSearchParams(location.search);
 // parsed, not checked: design.json is served as written (npm run check says what is wrong in it)

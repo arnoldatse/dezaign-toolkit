@@ -12,7 +12,7 @@ import type { Corner } from '../../../core/canvas-geometry.js';
 import type { ElementType } from '../../../core/wireframe.js';
 import { WireframesViewModel } from '../../../app/wireframes/view-model.js';
 import type { WireframePreview } from '../../../app/wireframes/view-model.js';
-import { config, startShell } from '../../dom/shell.js';
+import { startShell } from '../../dom/shell.js';
 import { translateTooling, tt } from '../../dom/toolkit-i18n.js';
 import { HttpClient } from '../../http/http-client.js';
 import { HttpWireframeRepository } from '../../http/http-wireframes.js';
@@ -21,9 +21,11 @@ import { boardArea, drawOn, find, listenToClicks, listenToFields, listenToFolder
 import type { InspectorField } from '../canvas/canvas-events.js';
 import { emptyHtml, sideHtml } from '../canvas/canvas-html.js';
 import { pointInBoard, showOverBoard, takePress } from '../canvas/pointer.js';
-import { preferences } from '../design-session.js';
+import { createFoldersViewModel, preferences, session, shellSource } from '../design-session.js';
 import { barHtml, canvasHtml, KEYS } from './wireframes-html.js';
 import { elementHtml, settingsHtml } from './wireframes-inspector-html.js';
+
+const { config } = session;
 
 const BOARD = '.tk-wireframes__board';
 const INSPECTOR = '.tk-wireframes__inspector';
@@ -44,6 +46,7 @@ function createViewModel(): WireframesViewModel {
 
 function renderSide(model: WireframesViewModel) {
   find('.tk-wireframes__side').innerHTML = sideHtml({
+    preferences,
     css: 'tk-wireframes', area: 'wireframes', param: 'id', icon: 'wireframe', title: tt('wireframes.list'), newItem: tt('wireframes.new'), none: tt('wireframes.none'),
     rows: model.rows, folders: model.folders, openId: model.drawing?.id,
   });
@@ -136,7 +139,7 @@ function setField(model: WireframesViewModel, field: InspectorField) {
 }
 
 function listen(model: WireframesViewModel) {
-  listenToFolders(model, find('.tk-wireframes__side'), 'wireframes');
+  listenToFolders(model, find('.tk-wireframes__side'), 'wireframes', createFoldersViewModel);
   listenToPointer(model);
   listenToClicks(model, { element: (target) => clickElement(model, target) });
   listenToFields(model, {
@@ -157,7 +160,7 @@ export async function startWireframesScreen(): Promise<void> {
   await model.load();
   draw(model);
   listen(model);
-  startShell();
+  startShell(shellSource);
   translateTooling();
   await model.open(asked ?? model.rows[0]?.id ?? null);
 }

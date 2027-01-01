@@ -3,22 +3,24 @@
 // part: wireframes, diagrams, documents, architecture documents, pages and components (lib/app/folders/, /__folders).
 // An item's id (a wireframe, a diagram) or path (a document) holds its folders ("mobile/onboarding/sign-in"); a page or a
 // component has a "folder" in design.json.
-//   folderOf(id)  nameOf(id)
-//   listFolders(area, space)                  ['client-front-end', 'mobile', 'mobile/onboarding'] (space: pages and components only)
-//   folderTreeHtml({ area, items, folders, folderOf, idOf, row, listClass, newItem })   the tree (row(item) gives each <li>)
+//   folderTreeHtml({ area, items, folders, folderOf, idOf, row, listClass, newItem, preferences })   the tree (row(item) gives each <li>)
 //   folderHeadHtml({ area, title, newItem })  the list's title with its New folder (and New item) buttons
-//   startFolders(container, { area, space, onNew, onChanged, beforeMove })   the clicks and the drag and drop, once per container
+//   startFolders(container, { area, space, onNew, onChanged, beforeMove, createModel })   the clicks and the drag and drop, once per container
 //   askTitleAndFolder({ heading, action, folders, folder })   { title, folder, slug } or null (a dialog with both fields)
-//   cleanId(value)
+// What is kept and written comes from the composition of the screens (screens/design-session.ts), given by the caller.
 // The `!`: split gives at least one part; a data-* attribute read is the one the selector just matched; a drag event has a
 // dataTransfer; a drop zone is found only while something is dragged, and what is dragged and is no item is a folder.
 import { tt } from './toolkit-i18n.js';
 import { confirmDialog, esc, icon, promptDialog } from './ui.js';
-import { allFolders, cleanFolder, cleanId, folderOf, nameOf } from '../../core/folder-tree.js';
+import { allFolders, cleanFolder, folderOf, nameOf } from '../../core/folder-tree.js';
 import { slug as slugOf } from '../../core/slug.js';
 import type { FolderChange } from '../../core/folder-tree.js';
 import type { FolderQuestions } from '../../app/folders/ports.js';
-import { createFoldersViewModel, listFolders, preferences } from '../screens/design-session.js';
+import type { FoldersContext, FoldersDependencies, FoldersViewModel } from '../../app/folders/view-model.js';
+import type { Preferences } from '../../app/preferences/ports.js';
+
+/** The model of the folders of one list, as the composition builds it. */
+export type CreateFoldersViewModel = (context: FoldersContext, view: Pick<FoldersDependencies, 'questions' | 'wording'>) => FoldersViewModel;
 
 export interface FolderHeadOptions {
   area: string;
@@ -39,10 +41,9 @@ export interface FolderTreeOptions<Item> {
   listClass: string;
   folderClass?: string;
   newItem?: string;
+  /** where the closed folders are kept */
+  preferences: Pick<Preferences, 'closedFolders'>;
 }
-
-export type { FolderChange };
-export { cleanId, folderOf, nameOf };
 
 export interface StartFoldersOptions {
   area: string;
@@ -50,9 +51,8 @@ export interface StartFoldersOptions {
   onNew?: (folder: string) => unknown;
   onChanged?: (change: FolderChange) => unknown;
   beforeMove?: (id: string) => unknown;
+  createModel: CreateFoldersViewModel;
 }
-
-export { listFolders };
 
 const toolButton = (label: string, iconName: string, attrs: string) => `<button type="button" class="tk-folder__tool" title="${esc(label)}" aria-label="${esc(label)}" ${attrs}>${icon(iconName, 'sm')}</button>`;
 
@@ -64,7 +64,7 @@ export function folderHeadHtml({ area, title, newItem = '' }: FolderHeadOptions)
 
 // The tree: the folders first (each one open or closed as the person left it), then the items of the level; every
 // folder, and the root, takes what is dropped on it
-export function folderTreeHtml<Item>({ area, items, folders = [], folderOf: folderOfItem, idOf, row, listClass, folderClass = '', newItem = '' }: FolderTreeOptions<Item>) {
+export function folderTreeHtml<Item>({ area, items, folders = [], folderOf: folderOfItem, idOf, row, listClass, folderClass = '', newItem = '', preferences }: FolderTreeOptions<Item>) {
   const itemFolder = folderOfItem ?? ((item: Item) => folderOf(idOf(item)));
   const all = allFolders([...folders, ...items.map(itemFolder)]);
   const closed = preferences.closedFolders(area);
@@ -93,9 +93,9 @@ const questions: FolderQuestions = {
 //   onNew(folder)                 add an item in that folder ('' for the root)
 //   onChanged({ from, to })       redraw (from/to: the item or folder that moved, to follow the item open)
 //   beforeMove(id)                before an item moves (save the open one)
-export function startFolders(container: HTMLElement, { area, space = '', onNew, onChanged = () => {}, beforeMove }: StartFoldersOptions) {
+export function startFolders(container: HTMLElement, { area, space = '', onNew, onChanged = () => {}, beforeMove, createModel }: StartFoldersOptions) {
   // the folders of pages and components are those of their space (lib/core/spaces.ts)
-  const model = createFoldersViewModel({ area, space, beforeMove }, { questions, wording: { rootName: () => tt('folders.root') } });
+  const model = createModel({ area, space, beforeMove }, { questions, wording: { rootName: () => tt('folders.root') } });
   model.changed.on((change) => void onChanged(change));
   model.newItem.on((folder) => void onNew?.(folder));
   container.addEventListener('toggle', (event) => {

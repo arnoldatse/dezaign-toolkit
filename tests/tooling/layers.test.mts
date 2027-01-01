@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LAYERS, checkLayers, importsOf, isLayerSource, layerOf, layerProblems, resolveRelative, scan } from '../../scripts/dev/lib/layers.mts';
+import { FRONT_ENTRY_POINTS, LAYERS, checkLayers, importsOf, isLayerSource, layerOf, layerProblems, resolveRelative, scan } from '../../scripts/dev/lib/layers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/dev/check-layers.mts', import.meta.url));
 
@@ -121,9 +121,9 @@ test('resolveRelative walks the path of the importing file', () => {
   assert.equal(resolveRelative('a.js', '../b.js'), null);
 });
 
-test('a file in no layer has no problem, whatever it imports', () => {
+test('outside the front-end and in an entry point, a file in no layer is not judged on these imports', () => {
   assert.deepEqual(layerProblems('toolkit/tools/serve.mjs', "import { readFile } from 'node:fs/promises';\nimport './details/x.mjs';\n"), []);
-  assert.deepEqual(layerProblems('toolkit/lib/spaces.js', "export * from './core/spaces.js';\n"), []);
+  assert.deepEqual(layerProblems('toolkit/lib/spaces.ts', "export * from './core/spaces.js';\n"), []);
 });
 
 test('tools/core imports tools/core and lib/core, with no node: module and no package', () => {
@@ -239,7 +239,32 @@ test('lib/app and lib/details import nothing from the root of the server, types 
   const problems = (path: string, layer: string) => ['/lib/core/slug.js', '/lib/core/spaces.js', '/lib/ui.js'].map((specifier) => `${path}: imports "${specifier}": ${layer} imports by relative paths, never from the server's root`);
   assert.deepEqual(layerProblems('toolkit/lib/app/board/a.ts', source), problems('toolkit/lib/app/board/a.ts', 'lib/app'));
   assert.deepEqual(layerProblems('toolkit/lib/details/dom/a.ts', source), problems('toolkit/lib/details/dom/a.ts', 'lib/details'));
-  assert.deepEqual(layerProblems('toolkit/lib/runtime.ts', source), []);
+  assert.deepEqual(layerProblems('toolkit/tools/serve.mts', source), []);
+});
+
+test('a file of the front-end in no layer is on the closed list of the entry points', () => {
+  assert.deepEqual(FRONT_ENTRY_POINTS, [
+    'toolkit/lib/runtime.ts', 'toolkit/lib/component.ts', 'toolkit/lib/interact.ts', 'toolkit/lib/dom.ts', 'toolkit/lib/spaces.ts', 'toolkit/lib/wireframe.ts', 'toolkit/lib/diagram.ts', 'toolkit/lib/markdown.ts',
+    'toolkit/lib/anchor.ts', 'toolkit/lib/ui.ts', 'toolkit/lib/toolkit-i18n.ts', 'toolkit/lib/board.ts', 'toolkit/lib/tokens.ts',
+    'toolkit/architecture/architecture.ts', 'toolkit/comments/comments.ts', 'toolkit/documents/documents.ts', 'toolkit/frame/frame.ts', 'toolkit/preferences/preferences.ts', 'toolkit/spec/spec.ts', 'toolkit/themes/themes.ts', 'toolkit/wireframes/wireframes.ts',
+  ]);
+  assert.equal(Object.isFrozen(FRONT_ENTRY_POINTS), true);
+  // an entry left after its file is deleted would let the file come back unseen
+  for (const path of FRONT_ENTRY_POINTS) assert.equal(existsSync(fileURLToPath(new URL(`../../${path}`, import.meta.url))), true, path);
+  for (const path of FRONT_ENTRY_POINTS) assert.deepEqual(layerProblems(path, 'export {};\n'), [], path);
+  for (const path of ['toolkit/themes/helper.ts', 'toolkit/lib/shell.ts', 'toolkit/lib/runtime.js', 'toolkit/lib/details.ts', 'toolkit/list/i18n/a.ts']) {
+    assert.deepEqual(layerProblems(path, 'export {};\n'), [`${path}: is in no layer and is no entry point of the front-end: move it into toolkit/lib/core/, app/ or details/`], path);
+  }
+  for (const path of ['toolkit/tools/serve.mts', 'toolkit/lib/i18n/en.ts', 'scripts/dev/build.mts']) assert.deepEqual(layerProblems(path, 'export {};\n'), [], path);
+});
+
+test('an entry point imports no file of toolkit/tools/, types included, and no /lib/ address', () => {
+  const source = "import type { A } from '../tools/app/spaces/use-cases.mjs';\nimport '/lib/ui.js';\nconst b = () => import('/components/index.js');\nimport './core/spaces.js';\n";
+  const path = 'toolkit/lib/runtime.ts';
+  assert.deepEqual(layerProblems(path, source), [
+    `${path}: imports ../tools/app/spaces/use-cases.mjs: an entry point imports no file of toolkit/tools/`,
+    `${path}: imports "/lib/ui.js": an entry point imports by relative paths, never a /lib/ address`,
+  ]);
 });
 
 test('checkLayers judges a set of files and counts those that are in a layer', () => {
@@ -315,6 +340,18 @@ test('a report longer than a pipe buffer (64 KB) is written whole', () => {
     const lines = stderr.split('\n');
     assert.deepEqual([status, stdout, stderr.length > 65536, lines.length], [1, '', true, 803]);
     assert.deepEqual(lines.slice(-4), ['toolkit/tools/core/bad899.mjs: imports node:fs: no node: module in core or app (tools/core)', '', 'Layers: 800 problem(s)', '']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the script reads all of toolkit/: a file of a screen folder that is not on the list fails it (CR-43)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'layers-'));
+  try {
+    write(root, 'toolkit/themes/themes.ts', "import '../lib/details/screens/themes/themes-screen.js';\n");
+    assert.deepEqual(run(root), { status: 0, stdout: 'Layers: OK (0 file(s) in a layer)\n', stderr: '' });
+    write(root, 'toolkit/themes/helper.ts', 'export const a = 1;\n');
+    assert.deepEqual(run(root), { status: 1, stdout: '', stderr: 'toolkit/themes/helper.ts: is in no layer and is no entry point of the front-end: move it into toolkit/lib/core/, app/ or details/\n\nLayers: 1 problem(s)\n' });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -6,6 +6,7 @@ import type { RenderedMarkdown } from '../../../core/markdown.js';
 import type { DocumentRow } from '../../../app/documents/ports.js';
 import type { DocumentMode } from '../../../app/documents/view-model.js';
 import { folderHeadHtml, folderTreeHtml } from '../../dom/folders.js';
+import type { FolderTreeOptions } from '../../dom/folders.js';
 import { tt } from '../../dom/toolkit-i18n.js';
 import { button, esc, icon } from '../../dom/ui.js';
 
@@ -24,13 +25,15 @@ interface ListState {
   folders: readonly string[];
   /** the path of the open document */
   open: string | null;
+  /** where the closed folders are kept */
+  preferences: FolderTreeOptions<DocumentRow>['preferences'];
 }
 
-export function listHtml({ area, title, rows, folders, open }: ListState): string {
+export function listHtml({ area, title, rows, folders, open, preferences }: ListState): string {
   const row = (item: DocumentRow) => `<li><a class="tk-docs__item" href="?doc=${encodeURIComponent(item.path)}" data-doc="${esc(item.path)}"${item.path === open ? ' aria-current="true"' : ''}>${icon('document', 'sm')}<span class="tk-docs__item-name">${esc(item.title)}</span></a></li>`;
   return `
       ${folderHeadHtml({ area, title, newItem: tt('docs.new') })}
-      ${rows.length || folders.length ? folderTreeHtml({ area, items: [...rows], folders: [...folders], folderOf: (item) => item.folder, idOf: (item) => item.path, row, listClass: 'tk-docs__list', newItem: tt('docs.new') }) : `<p class="tk-text-muted tk-docs__none">${esc(tt('docs.none'))}</p>`}
+      ${rows.length || folders.length ? folderTreeHtml({ area, items: [...rows], folders: [...folders], folderOf: (item) => item.folder, idOf: (item) => item.path, row, listClass: 'tk-docs__list', newItem: tt('docs.new'), preferences }) : `<p class="tk-text-muted tk-docs__none">${esc(tt('docs.none'))}</p>`}
       ${button({ label: tt('docs.new'), icon: 'plus', variant: 'ghost', size: 'sm', attrs: 'data-doc-new' })}`;
 }
 

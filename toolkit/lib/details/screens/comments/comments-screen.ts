@@ -8,12 +8,15 @@ import { DeleteCommentUseCase, EditCommentTextUseCase, SetCommentStatusUseCase }
 import { CommentsViewModel } from '../../../app/comments/view-model.js';
 import type { CommentStatus } from '../../../core/review-comment.js';
 import { notifier } from '../../dom/notifier.js';
-import { comments, config, specs, spaceTitle, startShell } from '../../dom/shell.js';
+import { startShell } from '../../dom/shell.js';
 import { translateTooling, tt } from '../../dom/toolkit-i18n.js';
 import { confirmDialog, esc, onSegmented } from '../../dom/ui.js';
 import { HttpClient } from '../../http/http-client.js';
 import { HttpCommentRepository } from '../../http/http-comments.js';
+import { session, shellSource, spaceTitle } from '../design-session.js';
 import { barHtml, detailHtml, listHtml } from './comments-html.js';
+
+const { comments, config, specs } = session;
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 
@@ -69,7 +72,7 @@ export function startCommentsScreen(): void {
     model.search((event.target as HTMLInputElement).value);
   });
 
-  startShell();
+  startShell(shellSource);
   translateTooling();
   model.start(location.hash.slice(1));
 }

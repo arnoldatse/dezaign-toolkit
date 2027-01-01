@@ -1,9 +1,10 @@
 // What runs on a page of a design, and the spec page, never reaches the composition of the toolkit's screens
 // (lib/details/screens/design-session): loading it reads the whole design and may send the person to another screen (CR-129).
+// Nor does a shared browser module (lib/details/dom): it receives what it uses from the screen.
 // Follows the imports of the built modules, static and `import()` with a literal, from those that load there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import { importsOf } from '../../scripts/dev/lib/layers.mts';
 
 const TOOLKIT = fileURLToPath(new URL('../../dist/toolkit/', import.meta.url));
 const SESSION = 'lib/details/screens/design-session.js';
-const ROOTS = ['lib/runtime.js', 'lib/interact.js', 'lib/toolbar.js', 'lib/editor.js', 'lib/measure.js', 'lib/comments.js', 'spec/spec.js'];
+const ROOTS = ['lib/runtime.js', 'lib/interact.js', 'lib/details/screens/toolbar/toolbar-screen.js', 'lib/details/screens/modes/edit-mode.js', 'lib/details/screens/modes/measure-mode.js', 'lib/details/screens/modes/comment-mode.js', 'spec/spec.js'];
 
 /** Every module of the toolkit reached from the roots; paths relative to the toolkit folder. */
 function reached(toolkit: string, roots: readonly string[]): string[] {
@@ -31,6 +32,12 @@ test('nothing that loads on a page of a design reaches the composition of the sc
   assert.equal(found.includes(SESSION), false);
   // the imports are followed, through a façade, to the modules behind it
   for (const path of ['lib/details/dom/ui-host.js', 'lib/details/dom/tokens.js', 'lib/details/dom/anchor.js', 'lib/details/dom/close-mode.js']) assert.equal(found.includes(path), true, path);
+});
+
+test('no shared browser module reaches the composition of the screens', () => {
+  const modules = readdirSync(join(TOOLKIT, 'lib/details/dom')).filter((name) => name.endsWith('.js')).map((name) => `lib/details/dom/${name}`);
+  for (const path of ['lib/details/dom/shell.js', 'lib/details/dom/folders.js']) assert.equal(modules.includes(path), true, path);
+  for (const path of modules) assert.equal(reached(TOOLKIT, [path]).includes(SESSION), false, path);
 });
 
 test('the composition behind a façade and an import() is found', () => {

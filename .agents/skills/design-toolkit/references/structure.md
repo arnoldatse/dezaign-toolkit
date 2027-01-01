@@ -342,13 +342,13 @@ Every value in a hand-written rule is a token name (`--space-lg`), never a raw v
 
 | File | Role |
 |---|---|
-| `runtime.js` | loads `design.json` and the language file, translates `data-i18n*`, applies `?state=` (else `default`, else the first state), keeps `lang` in internal links, adds the toolkit's toolbar (`toolbar.js`, in a shadow root: `ui-host.js`), sets `html[data-ready="true"]` when the page is ready (the shoot waits for it) |
+| `runtime.js` | loads `design.json` and the language file, translates `data-i18n*`, applies `?state=` (else `default`, else the first state), keeps `lang` in internal links, adds the toolkit's toolbar (`details/screens/toolbar/`, in a shadow root: `details/dom/ui-host.js`), sets `html[data-ready="true"]` when the page is ready (the shoot waits for it) |
 | `component.js` | `defineComponent`; its types, with `CountedKey` |
 | `dom.js` | `element` and `copy`, typed DOM helpers for a design's scripts |
 | `tokens.js` | reads the token groups of `tokens.css` and resolves each token to its computed value |
-| `measure.js` | the measure mode: box overlay and the values with their tokens; `window.designMeasure(selector)` pins an element |
-| `toolbar.js`, `editor.js`, `measure.js`, `comments.js` | the toolbar and its modes (Edit, Measure, Comment) |
-| `toolkit-tokens.css`, `toolkit.css`, `runtime.css`, `shell.css`, `ui.js`, `shell.js` | the toolkit's own tokens (`--tk-*`), controls, toolbar and screens (board, frame, themes, comments, preferences): not design |
+| `details/screens/modes/measure-mode.js` | the measure mode: box overlay and the values with their tokens; `window.designMeasure(selector)` pins an element |
+| `details/screens/toolbar/`, `details/screens/modes/` | the toolbar and its modes (Edit, Measure, Comment) |
+| `toolkit-tokens.css`, `toolkit.css`, `runtime.css`, `shell.css`, `ui.js`, `details/dom/shell.js` | the toolkit's own tokens (`--tk-*`), controls, toolbar and screens (board, frame, themes, comments, preferences): not design |
 | `demo.css` | the demo layout: not design, raw values allowed |
 
 URL parameters: `?lang=fr`, `?state=empty`, `?mode=edit|measure|comment`, `?measure=1` (with `shot=1`: the measure label for a screenshot), `?shot=1` (no toolbar, used by the shoot), `?toolbar=collapsed|none`. The chosen language is remembered in `localStorage`.

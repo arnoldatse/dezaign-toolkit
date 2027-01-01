@@ -6,13 +6,13 @@
 // just matched.
 import { tt, translateTooling } from '../../dom/toolkit-i18n.js';
 import { confirmDialog } from '../../dom/ui.js';
-import { designLanguage, spaces, spaceTitle, startShell } from '../../dom/shell.js';
+import { startShell } from '../../dom/shell.js';
 import { BoardViewModel } from '../../../app/board/view-model.js';
 import type { EntryMove } from '../../../app/spaces/ports.js';
 import { PAN_KEYS, zoomLabel } from '../../../core/view-zoom.js';
 import type { Size } from '../../../core/view-zoom.js';
 import { notifier } from '../../dom/notifier.js';
-import { moveEntry, session, spaceWording, tab } from '../design-session.js';
+import { designLanguage, moveEntry, session, shellSource, spaceTitle, spaceWording, tab } from '../design-session.js';
 import { emptyBoardHtml, filtersHtml, moveQuestionHtml, planeHtml, spacePickerHtml, zoomBarHtml } from './board-html.js';
 
 interface BoardElements {
@@ -28,7 +28,7 @@ const sizeOfPlane = (plane: HTMLElement): Size => ({ width: plane.offsetWidth, h
 // the space chosen in the question, its own selected at first
 async function askSpace(name: string, from: string): Promise<string | null> {
   let to = from;
-  const body = moveQuestionHtml(spaces, from);
+  const body = moveQuestionHtml(session.spaces, from);
   const track = (event: Event) => (event.target as Element).matches?.('[data-move-to]') && (to = (event.target as HTMLSelectElement).value);
   document.addEventListener('change', track, true);
   const sure = await confirmDialog({ heading: tt('spaces.move-heading', { name }), body, action: tt('spaces.move'), tone: 'default' });
@@ -171,7 +171,7 @@ function showViews(model: BoardViewModel, { canvas, plane }: BoardElements) {
 export function startBoardScreen(): void {
   const elements: BoardElements = { plane: find('.tk-board__plane'), filters: find('.tk-board__filters'), canvas: find('.tk-board__canvas') };
   const model = createViewModel();
-  if (model.hasSeveralSpaces()) find('.tk-board__title').insertAdjacentHTML('afterend', spacePickerHtml(spaces, model.space));
+  if (model.hasSeveralSpaces()) find('.tk-board__title').insertAdjacentHTML('afterend', spacePickerHtml(session.spaces, model.space));
   elements.filters.innerHTML = filtersHtml(model.counts(), model.filter);
   find('.tk-board__zoom').innerHTML = zoomBarHtml();
   const renderPlane = planeRenderer(model, elements);
@@ -189,7 +189,7 @@ export function startBoardScreen(): void {
   listenToZoom(model, elements);
   listenToDrag(model, elements.canvas);
   listenToKeys(model, elements);
-  startShell({ onFilter: (text) => model.search(text) });
+  startShell(shellSource, { onFilter: (text) => model.search(text) });
   translateTooling();
   model.showView();
 }

@@ -4,13 +4,13 @@
 // type only: clearTimeout takes null.
 import { translateTooling } from '../../dom/toolkit-i18n.js';
 import { onSegmented } from '../../dom/ui.js';
-import { designLanguage, startShell } from '../../dom/shell.js';
+import { startShell } from '../../dom/shell.js';
 import { FrameViewModel } from '../../../app/frame/view-model.js';
 import { FIELD_KEYS, HANDLE_KEYS } from '../../../core/frame-size.js';
 import type { Axis } from '../../../core/frame-size.js';
 import { zoomLabel } from '../../../core/view-zoom.js';
 import type { Size } from '../../../core/view-zoom.js';
-import { session } from '../design-session.js';
+import { designLanguage, session, shellSource } from '../design-session.js';
 import { frameBarHtml } from './frame-html.js';
 
 interface FrameElements {
@@ -171,7 +171,7 @@ export function startFrameScreen(): void {
   listenToHandle(model, elements);
   addEventListener('resize', fit);
 
-  startShell();
+  startShell(shellSource);
   translateTooling();
   model.load(model.state.path);
   // once the shell has its final size (top bar, bar, sidebar), the device fits in what is visible

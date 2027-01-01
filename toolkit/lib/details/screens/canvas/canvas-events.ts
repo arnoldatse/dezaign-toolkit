@@ -6,6 +6,7 @@ import type { Order } from '../../../core/canvas-geometry.js';
 import { ALL_PARTS } from '../../../app/shared/canvas/view-model.js';
 import type { CanvasViewModel, Part } from '../../../app/shared/canvas/view-model.js';
 import { startFolders } from '../../dom/folders.js';
+import type { CreateFoldersViewModel } from '../../dom/folders.js';
 import { redrawKeepingCaret } from './keep-caret.js';
 
 // the members read here, whatever the drawing and the selection are
@@ -176,9 +177,10 @@ export function listenToFields<Tool extends string>(model: CanvasModel<Tool>, { 
 }
 
 /** New folder, rename, delete, drag a drawing or a folder onto a folder (lib/details/dom/folders.ts). */
-export function listenToFolders<Tool extends string>(model: CanvasModel<Tool>, container: HTMLElement, area: string): void {
+export function listenToFolders<Tool extends string>(model: CanvasModel<Tool>, container: HTMLElement, area: string, createModel: CreateFoldersViewModel): void {
   startFolders(container, {
     area,
+    createModel,
     onNew: (folder) => model.create(folder),
     beforeMove: (id) => model.beforeMove(id),
     onChanged: (change) => model.foldersChanged(change),

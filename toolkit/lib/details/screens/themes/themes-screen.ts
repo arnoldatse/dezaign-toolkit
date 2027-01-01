@@ -11,14 +11,16 @@ import { CreateThemeUseCase, ReadThemeLevelsUseCase, SetApplicationThemeUseCase,
 import { newThemeFile, ThemesViewModel } from '../../../app/themes/view-model.js';
 import { fullHex, isColor } from '../../../core/theme-values.js';
 import { notifier } from '../../dom/notifier.js';
-import { config, designLanguage, spaces, startShell } from '../../dom/shell.js';
+import { startShell } from '../../dom/shell.js';
 import { translateTooling, tt } from '../../dom/toolkit-i18n.js';
 import { confirmDialog, dialogField, esc, promptDialog } from '../../dom/ui.js';
 import { HttpClient } from '../../http/http-client.js';
 import { HttpDesignSource } from '../../http/http-design-source.js';
 import { HttpThemeRepository } from '../../http/http-themes.js';
-import { preferences } from '../design-session.js';
+import { designLanguage, preferences, session, shellSource } from '../design-session.js';
 import { barHtml, pageOptionsHtml, sideHtml, tokensHtml } from './themes-html.js';
+
+const { config, spaces } = session;
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
 const previewFrame = () => $('.tk-themes__screen iframe') as HTMLIFrameElement;
@@ -166,7 +168,7 @@ export async function startThemesScreen(): Promise<void> {
   listenToActions(model);
   const showPage = startPreview(model, frame);
 
-  startShell();
+  startShell(shellSource);
   translateTooling();
   showPage();
 }

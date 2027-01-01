@@ -546,15 +546,4 @@ describe('the details of the documents screen', () => {
     assert.equal(await seen(added), true);
     assert.deepEqual(problems, []);
   });
-
-  test('the old addresses give the objects of their modules, under the names they had (CR-143)', async (t) => {
-    if (!world.browser) return skipWithoutBrowser(t);
-    const { page, problems } = await inMode('edit');
-    const found = await page.evaluate(() => Promise.all([['documents-panel', 'documents-panel'], ['markdown-dom', 'markdown-dom']].map(async ([address, module]) => {
-      const [old, moved] = await Promise.all([import(`/lib/${address}.js`), import(`/lib/details/screens/documents/${module}.js`)]);
-      return [address, Object.keys(old), Object.keys(old).every((name) => old[name] === moved[name])];
-    })));
-    assert.deepEqual(found, [['documents-panel', ['startDocuments'], true], ['markdown-dom', ['htmlToMarkdown'], true]]);
-    assert.deepEqual(problems, []);
-  });
 });
