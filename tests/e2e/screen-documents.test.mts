@@ -1004,6 +1004,32 @@ describe('the documents screen', () => {
     assert.deepEqual(problems, []);
   });
 
+  test('Ctrl S while a drag onto a folder waits for its answer writes the moved document, not the old path again (DT-201)', async (t) => {
+    if (!world.browser) return skipWithoutBrowser(t);
+    const answer = Promise.withResolvers<void>();
+    const { page, requests, problems } = await inMode('edit', START, async (p) => {
+      // the server moves at once; only its answer waits
+      await p.route(atPath('/__folders'), async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        const response = await route.fetch();
+        await answer.promise;
+        await route.fulfill({ response });
+      });
+    });
+    requests.length = 0;
+    const asked = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/__folders'));
+    await page.locator(`[data-folder-item="${START}"]`).dragTo(page.locator('[data-drop="features"]').first());
+    await asked;
+    await source(page).fill('typed during the move');
+    await page.keyboard.press('Control+s');
+    answer.resolve();
+    await toast(page, 'Saved');
+    assert.equal(file('documents/features/start.md'), 'typed during the move\n');
+    assert.equal(exists(START), false);
+    assert.deepEqual(writes(requests), [sent('POST', '/__folders', { area: 'documents', action: 'move', id: START, to: 'features', space: '' }), sent('PUT', '/__documents', { path: 'documents/features/start.md', text: 'typed during the move' })]);
+    assert.deepEqual(problems, []);
+  });
+
   for (const [failure, fail] of [['refused', refuse], ['unreachable', unreachable]] as const) {
     const lost = failure === 'unreachable';
     test(`today: the Move button when the save before it is ${failure}${lost ? ' (DT-127)' : ' (DT-148)'}`, async (t) => {

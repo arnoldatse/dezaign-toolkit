@@ -1238,3 +1238,12 @@ One entry per rule: the rule in one sentence, the risk it prevents, its scope, h
 - **Check**: tests that hold the answer of the repository or of the question.
 - **Known exceptions**: the canvases (`app/shared/canvas/`, DT-203); a comment chosen while another is deleted (`app/comments/`, pinned by a test).
 - **Source**: DT-191 (2027-01-01).
+
+### CR-154 — Writes of an open item wait their turn
+
+- **Rule**: every operation that writes the open item or changes its path, a move by the folders included, goes through one `Turns` (`app/shared/turns.ts`), and an item with a write not done is not read again: what is held is shown. A test of a write asked during another holds the answer after the server's effect, and checks the order of the calls.
+- **Risk**: a file written again at its old path or after its delete; typed text replaced or marked saved and not written.
+- **Scope**: the view models of `toolkit/lib/app/`.
+- **Check**: tests on a held answer.
+- **Known exceptions**: the canvases (`app/shared/canvas/`, DT-203); the Edit mode's save and undo (`app/edit/`); a document still being read, not yet open, when the folders move it.
+- **Source**: DT-201 (2027-01-01).

@@ -303,8 +303,11 @@ test('today: a Ctrl S before the visual editor gave the first change writes noth
 test('today: what is typed during a save is marked saved (DT-135)', async () => {
   const { model, repository } = await opened();
   model.type('first');
+  const release = hold(repository, 'save');
   const saving = model.save();
+  await new Promise((resolve) => setImmediate(resolve));
   model.type('first and more');
+  release();
   await saving;
   assert.deepEqual([repository.texts.get(START), model.text, model.dirty], ['first', 'first and more', false]);
 });
@@ -494,7 +497,7 @@ test('the open document is followed when it or its folder moved', async () => {
   told.length = 0;
   await model.followFolders({ from: 'features', to: 'done', folder: true });
   assert.equal(model.path, 'documents/done/start.md');
-  assert.deepEqual(told.map((entry) => entry.slice(0, 2)), [['list', 'documents/features/start.md'], ['follow', 'documents/done/start.md'], ['list', 'documents/done/start.md'], ['inspector', 'documents/done/start.md']]);
+  assert.deepEqual(told.map((entry) => entry.slice(0, 2)), [['list', 'documents/done/start.md'], ['follow', 'documents/done/start.md'], ['list', 'documents/done/start.md'], ['inspector', 'documents/done/start.md']]);
   model.close();
   told.length = 0;
   await model.followFolders({ from: 'done', to: 'y', folder: true });
@@ -578,17 +581,18 @@ test('a document opened during a move keeps its path and its text; the one moved
   assert.deepEqual([repository.texts.get('documents/plans/first.md'), repository.texts.has(START)], [startText, false]);
 });
 
-test('a document read again during its own move takes the new path', async () => {
-  const { model, repository, told } = await opened();
+test('a document opened again during its own move is shown as held, and follows once moved', async () => {
+  const { model, repository, notifier, told } = await opened();
   const release = hold(repository, 'move');
   const moving = model.move('plans/first');
-  await model.open(START);
-  const before = told.length;
+  await new Promise((resolve) => setImmediate(resolve));
+  const opening = model.open(START);
   release();
-  await moving;
+  await Promise.all([moving, opening]);
   assert.equal(model.path, 'documents/plans/first.md');
-  const after = told.slice(before).map((entry) => entry[0]);
-  for (const name of ['follow', 'inspector']) assert.equal(after.includes(name), true, name);
+  assert.deepEqual(repository.asked.filter(([name]) => name === 'move' || name === 'read').map(([name, path]) => [name, path]), [['move', START]]);
+  assert.deepEqual(told.filter(([name]) => name === 'show' || name === 'follow').at(-1), ['follow', 'documents/plans/first.md']);
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.moved']);
 });
 
 test('a document opened during the save that precedes a move is not the one moved', async () => {
@@ -639,10 +643,10 @@ test('a document read again during its own delete is left for the next one', asy
   const release = hold(repository, 'remove');
   const deleting = model.delete();
   await new Promise((resolve) => setImmediate(resolve));
-  await model.open(START);
+  const opening = model.open(START);
   release();
-  await deleting;
-  assert.notEqual(model.path, START);
+  await Promise.all([deleting, opening]);
+  assert.equal(model.path, HOME);
 });
 
 test('nothing is inserted when another document is opened, or the panel left, while the canvas is chosen', async () => {
@@ -775,6 +779,478 @@ test('a document refused while a delete waits for it leaves the next one to be o
   release();
   await Promise.all([opening, deleting]);
   assert.equal(model.path, HOME);
+});
+
+// the writes of a document are made in the order asked, and it is not read while one waits (DT-201)
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+// the server does what is asked at once; only its answer waits
+function holdAnswer(repository: FakeDocumentRepository, method: 'read' | 'save' | 'move' | 'remove') {
+  const held = Promise.withResolvers<void>();
+  const run = repository[method].bind(repository) as (...args: string[]) => Promise<never>;
+  repository[method] = async (...args: string[]) => {
+    repository[method] = run;
+    const answer = await run(...args);
+    await held.promise;
+    return answer;
+  };
+  return () => held.resolve();
+}
+
+const MOVED = 'documents/plans/first.md';
+const writesOf = (repository: FakeDocumentRepository) => repository.asked.filter(([name]) => name !== 'list' && name !== 'read').map(([name]) => name);
+
+// what the server does when the folders move the open document
+function moveOnServer(repository: FakeDocumentRepository, to: string) {
+  repository.texts.set(to, repository.texts.get(START)!);
+  repository.texts.delete(START);
+}
+
+test('a save asked once the server has moved the document waits, then writes at the new place', async () => {
+  const { model, repository } = await opened();
+  const release = holdAnswer(repository, 'move');
+  const moving = model.move('plans/first');
+  await tick();
+  model.type('typed during the move');
+  const saving = model.save();
+  await tick();
+  release();
+  await Promise.all([moving, saving]);
+  assert.deepEqual(writesOf(repository), ['move', 'save']);
+  assert.deepEqual([repository.texts.get(MOVED), repository.texts.has(START)], ['typed during the move', false]);
+  assert.deepEqual([model.path, model.dirty], [MOVED, false]);
+});
+
+test('a save asked once the server has removed the document does not make it again', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  questions.answers.delete = true;
+  const release = holdAnswer(repository, 'remove');
+  const deleting = model.delete();
+  await tick();
+  model.type('typed during the delete');
+  const saving = model.save();
+  await tick();
+  release();
+  await Promise.all([deleting, saving]);
+  assert.deepEqual(writesOf(repository), ['remove']);
+  assert.equal(repository.texts.has(START), false);
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.deleted']);
+});
+
+test('a removal that cannot reach the server leaves the document to be saved', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.delete = true;
+  const remove = repository.remove.bind(repository);
+  repository.remove = async () => {
+    repository.remove = remove;
+    throw new Error('unreachable');
+  };
+  await assert.rejects(model.delete());
+  model.type('changed');
+  await model.save();
+  assert.equal(repository.texts.get(START), 'changed');
+});
+
+test('the deleted document still shown, its list out of reach, says so when saved', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  questions.answers.delete = true;
+  const list = repository.list.bind(repository);
+  repository.list = async () => {
+    repository.list = list;
+    throw new Error('unreachable');
+  };
+  await assert.rejects(model.delete());
+  model.type('changed');
+  await model.save();
+  assert.equal(repository.texts.has(START), false);
+  assert.deepEqual([model.dirty, notifier.notices.map((notice) => notice.key)], [true, ['docs.deleted']]);
+});
+
+test('what is typed while a save waits its turn is written', async () => {
+  const { model, repository } = await opened();
+  const release = holdAnswer(repository, 'move');
+  const moving = model.move('plans/first');
+  await tick();
+  model.type('ab');
+  const saving = model.save();
+  model.type('abcd');
+  release();
+  await Promise.all([moving, saving]);
+  assert.deepEqual([repository.texts.get(MOVED), model.dirty], ['abcd', false]);
+});
+
+test('the same move asked twice is made once', async () => {
+  const { model, repository, notifier } = await opened();
+  await Promise.all([model.move('plans/first'), model.move('plans/first')]);
+  assert.deepEqual(writesOf(repository), ['move']);
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.moved']);
+});
+
+test('a second move starts from where the first one put the document', async () => {
+  const { model, repository } = await opened();
+  await Promise.all([model.move('plans/first'), model.move('plans/second')]);
+  assert.deepEqual([model.path, repository.texts.has(MOVED), repository.texts.has(START)], ['documents/plans/second.md', false, false]);
+});
+
+test('the open document read again during its save shows what was written', async () => {
+  const { model, repository, questions } = await opened();
+  model.type('changed');
+  questions.answers.leave = true;
+  const release = hold(repository, 'save');
+  const saving = model.save();
+  const opening = model.open(START);
+  await tick();
+  release();
+  await Promise.all([saving, opening]);
+  assert.deepEqual([model.text, model.dirty], ['changed', false]);
+});
+
+test('a read asked before a save and answered after it is dropped', async () => {
+  const { model, repository } = await opened();
+  const release = holdAnswer(repository, 'read');
+  const opening = model.open(START);
+  await tick();
+  model.type('changed');
+  await model.save();
+  release();
+  await opening;
+  assert.deepEqual([model.text, model.dirty], ['changed', false]);
+});
+
+test('a read asked before a move and answered after it is dropped, and the document is followed', async () => {
+  const { model, repository, notifier } = await opened();
+  const release = hold(repository, 'read');
+  const opening = model.open(START);
+  await tick();
+  await model.move('plans/first');
+  release();
+  assert.equal(await opening, true);
+  assert.equal(model.path, MOVED);
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.moved']);
+});
+
+test('a read asked before a delete and answered after it brings nothing back', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.delete = true;
+  const release = holdAnswer(repository, 'read');
+  const opening = model.open(START);
+  await tick();
+  const deleting = model.delete();
+  await tick();
+  release();
+  await Promise.all([opening, deleting]);
+  assert.equal(model.path, HOME);
+});
+
+test('a document left, then opened again during its own save, shows what was written', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  model.type('changed');
+  const release = hold(repository, 'save');
+  const saving = model.save();
+  await tick();
+  await model.open(HOME);
+  const opening = model.open(START);
+  await tick();
+  release();
+  await Promise.all([saving, opening]);
+  assert.deepEqual([model.path, model.text], [START, 'changed']);
+});
+
+test('a document opened again while its write waits is shown at once, and what is typed then is kept', async () => {
+  for (const leave of [false, true]) {
+    const { model, repository, questions } = await opened();
+    questions.answers.leave = true;
+    const release = hold(repository, 'move');
+    const moving = model.move('plans/first');
+    await tick();
+    if (leave) await model.open(HOME);
+    repository.asked.length = 0;
+    assert.equal(await model.open(START), true);
+    assert.deepEqual(repository.asked.filter(([name]) => name === 'read'), [], String(leave));
+    model.type('typed while it moves');
+    release();
+    await moving;
+    assert.deepEqual([model.path, model.text, model.dirty], [MOVED, 'typed while it moves', true], String(leave));
+  }
+});
+
+test('what is typed after a save, then given up with the document, is not written', async () => {
+  for (const leave of ['open', 'close'] as const) {
+    const { model, repository, questions } = await opened();
+    questions.answers.leave = true;
+    const release = hold(repository, 'move');
+    const moving = model.move('plans/first');
+    await tick();
+    model.type('a');
+    const saving = model.save();
+    model.type('ab');
+    if (leave === 'open') await model.open(HOME);
+    else model.close();
+    release();
+    await Promise.all([moving, saving]);
+    assert.equal(repository.texts.get(MOVED), 'a', leave);
+  }
+});
+
+test('the save waiting behind a move of a document left goes to the new path', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  const release = holdAnswer(repository, 'move');
+  const moving = model.move('plans/first');
+  await tick();
+  model.type('changed');
+  const saving = model.save();
+  await model.open(HOME);
+  release();
+  await Promise.all([moving, saving]);
+  assert.deepEqual([repository.texts.get(MOVED), repository.texts.has(START)], ['changed', false]);
+});
+
+test('a document is held until the last of its writes is done, then read again', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  model.type('first');
+  const first = hold(repository, 'save');
+  const saving = model.save();
+  await tick();
+  const second = hold(repository, 'save');
+  model.type('second');
+  const again = model.save();
+  await model.open(HOME);
+  first();
+  await saving;
+  await model.open(START);
+  assert.equal(model.text, 'second');
+  second();
+  await again;
+  await model.open(HOME);
+  repository.texts.set(START, 'changed on disk');
+  await model.open(START);
+  assert.equal(model.text, 'changed on disk');
+});
+
+test('the open document asked again with nothing waiting is read from the file', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  model.type('typed');
+  repository.texts.set(START, 'changed on disk');
+  await model.open(START);
+  assert.deepEqual([model.text, model.dirty], ['changed on disk', false]);
+});
+
+test('what is typed before a move that waits its turn is written with it, though the document is left', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  const release = hold(repository, 'move');
+  const first = model.move('plans/first');
+  await tick();
+  model.type('ab');
+  const second = model.move('plans/second');
+  await model.open(HOME);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(repository.texts.get('documents/plans/second.md'), 'ab');
+});
+
+test('what a save wrote after waiting is not replaced by what was asked of it', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  const release = hold(repository, 'move');
+  const first = model.move('plans/first');
+  await tick();
+  model.type('a');
+  const saving = model.save();
+  const second = model.move('plans/second');
+  const third = model.move('plans/third');
+  model.type('ab');
+  const held = hold(repository, 'move');
+  release();
+  await Promise.all([first, saving]);
+  await tick();
+  await model.open(HOME);
+  held();
+  await Promise.all([second, third]);
+  assert.equal(repository.texts.get('documents/plans/third.md'), 'ab');
+});
+
+test('what is given up when the same document is asked again is not written', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  const release = hold(repository, 'move');
+  const moving = model.move('plans/first');
+  await tick();
+  model.type('a');
+  const saving = model.save();
+  model.type('ab');
+  await model.open(START);
+  assert.equal(model.text, 'a');
+  release();
+  await Promise.all([moving, saving]);
+  assert.equal(repository.texts.get(MOVED), 'a');
+});
+
+test('a text refused once and put back is not written by a later move of the document left', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  const start = model.text!;
+  model.type('refused');
+  repository.server = 'refusing';
+  await model.save();
+  repository.server = 'up';
+  model.type(start);
+  const release = hold(repository, 'move');
+  const first = model.move('plans/first');
+  await tick();
+  const second = model.move('plans/second');
+  await model.open(HOME);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(repository.texts.get('documents/plans/second.md'), start);
+});
+
+test('a late read of a document being moved shows the one held', async () => {
+  const { model, repository } = await opened();
+  await model.open(HOME);
+  const late = holdAnswer(repository, 'read');
+  const slow = model.open(START);
+  await tick();
+  await model.open(START);
+  const release = hold(repository, 'move');
+  const moving = model.move('plans/first');
+  await tick();
+  model.type('typed');
+  late();
+  await slow;
+  release();
+  await moving;
+  assert.deepEqual([model.path, model.text], [MOVED, 'typed']);
+});
+
+test('a move asked while the delete waits is not sent', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  questions.answers.delete = true;
+  const release = holdAnswer(repository, 'remove');
+  const deleting = model.delete();
+  await tick();
+  const moving = model.move('plans/first');
+  release();
+  await Promise.all([deleting, moving]);
+  assert.deepEqual(writesOf(repository), ['remove']);
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.deleted']);
+});
+
+test('a delete asked while the move waits removes the moved document', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.delete = true;
+  const release = holdAnswer(repository, 'move');
+  const moving = model.move('plans/first');
+  await tick();
+  const deleting = model.delete();
+  await tick();
+  release();
+  await Promise.all([moving, deleting]);
+  assert.deepEqual([repository.texts.has(MOVED), repository.texts.has(START)], [false, false]);
+});
+
+test('a document read again while its delete is asked is not made again by a save', async () => {
+  const { model, repository, questions } = await opened();
+  const answer = Promise.withResolvers<boolean>();
+  questions.confirmDelete = () => answer.promise;
+  const deleting = model.delete();
+  await model.open(START);
+  const release = holdAnswer(repository, 'remove');
+  answer.resolve(true);
+  await tick();
+  model.type('changed');
+  const saving = model.save();
+  release();
+  await Promise.all([deleting, saving]);
+  assert.equal(repository.texts.has(START), false);
+});
+
+test('a move of the deleted document still shown says it is deleted', async () => {
+  const { model, repository, questions, notifier } = await opened();
+  questions.answers.delete = true;
+  const list = repository.list.bind(repository);
+  repository.list = async () => {
+    repository.list = list;
+    throw new Error('unreachable');
+  };
+  await assert.rejects(model.delete());
+  await model.move('plans/first');
+  assert.deepEqual(writesOf(repository), ['remove']);
+  assert.deepEqual(notifier.notices.map((notice) => notice.key), ['docs.deleted']);
+});
+
+test('a move asked back before the answer is made too', async () => {
+  const { model, repository } = await opened();
+  await Promise.all([model.move('plans/first'), model.move(START.slice('documents/'.length))]);
+  assert.deepEqual([model.path, repository.texts.has(START), repository.texts.has(MOVED)], [START, true, false]);
+});
+
+test('a save asked while the folders move the document waits for them, then writes at the new path', async () => {
+  const { model, repository, told } = await opened();
+  const target = 'documents/features/start.md';
+  const answer = Promise.withResolvers<void>();
+  const moving = model.whileMoving(async () => {
+    moveOnServer(repository, target);
+    await answer.promise;
+    void model.followFolders({ from: START, to: target });
+  });
+  await tick();
+  model.type('changed');
+  const saving = model.save();
+  await tick();
+  answer.resolve();
+  await Promise.all([moving, saving]);
+  assert.deepEqual([repository.texts.get(target), repository.texts.has(START)], ['changed', false]);
+  assert.deepEqual(told.filter(([name]) => name === 'follow').at(-1), ['follow', target]);
+});
+
+test('the save of a document left during a move by the folders goes to its new path', async () => {
+  const { model, repository, questions } = await opened();
+  questions.answers.leave = true;
+  const target = 'documents/features/start.md';
+  const answer = Promise.withResolvers<void>();
+  const moving = model.whileMoving(async () => {
+    moveOnServer(repository, target);
+    await answer.promise;
+    void model.followFolders({ from: START, to: target });
+  });
+  await tick();
+  model.type('changed');
+  const saving = model.save();
+  await model.open(HOME);
+  answer.resolve();
+  await Promise.all([moving, saving]);
+  assert.deepEqual([repository.texts.get(target), repository.texts.has(START), model.path], ['changed', false, HOME]);
+});
+
+test('the address does not follow a document left while the folders read the list', async () => {
+  const { model, repository, told } = await opened();
+  const release = hold(repository, 'list');
+  const following = model.followFolders({ from: START, to: 'documents/features/start.md' });
+  await model.open(HOME);
+  told.length = 0;
+  release();
+  await following;
+  assert.deepEqual(told.filter(([name]) => name !== 'list'), []);
+});
+
+test('a write that fails does not hold the next one', async () => {
+  const { model, repository } = await opened();
+  const move = repository.move.bind(repository);
+  repository.move = async () => {
+    repository.move = move;
+    throw new Error('unreachable');
+  };
+  const moving = model.move('plans/first');
+  await assert.rejects(moving);
+  model.type('changed');
+  await model.save();
+  assert.equal(repository.texts.get(START), 'changed');
 });
 
 test('a document opened during a delete stays open with its changes', async () => {

@@ -51,6 +51,7 @@ export interface StartFoldersOptions {
   onNew?: (folder: string) => unknown;
   onChanged?: (change: FolderChange) => unknown;
   beforeMove?: (id: string) => unknown;
+  inTurn?: (move: () => Promise<void>) => Promise<void>;
   createModel: CreateFoldersViewModel;
 }
 
@@ -93,9 +94,10 @@ const questions: FolderQuestions = {
 //   onNew(folder)                 add an item in that folder ('' for the root)
 //   onChanged({ from, to })       redraw (from/to: the item or folder that moved, to follow the item open)
 //   beforeMove(id)                before an item moves (save the open one)
-export function startFolders(container: HTMLElement, { area, space = '', onNew, onChanged = () => {}, beforeMove, createModel }: StartFoldersOptions) {
+//   inTurn(move)                  makes the move when the writes of the screen allow it
+export function startFolders(container: HTMLElement, { area, space = '', onNew, onChanged = () => {}, beforeMove, inTurn, createModel }: StartFoldersOptions) {
   // the folders of pages and components are those of their space (lib/core/spaces.ts)
-  const model = createModel({ area, space, beforeMove }, { questions, wording: { rootName: () => tt('folders.root') } });
+  const model = createModel({ area, space, beforeMove, inTurn }, { questions, wording: { rootName: () => tt('folders.root') } });
   model.changed.on((change) => void onChanged(change));
   model.newItem.on((folder) => void onNew?.(folder));
   container.addEventListener('toggle', (event) => {

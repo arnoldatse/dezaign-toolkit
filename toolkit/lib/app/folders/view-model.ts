@@ -14,6 +14,8 @@ export interface FoldersContext {
   space?: string | undefined;
   /** before an item moves (the screen saves the open one) */
   beforeMove?: ((id: string) => unknown) | undefined;
+  /** makes a move when the writes of the screen allow it; what it moved is said before it ends */
+  inTurn?: ((move: () => Promise<void>) => Promise<void>) | undefined;
 }
 
 export interface FoldersDependencies {
@@ -73,8 +75,7 @@ export class FoldersViewModel {
       const typed = await this.#dependencies.questions.askPath(from);
       const to = typed && cleanFolder(typed);
       if (!to || to === from) return;
-      await this.#dependencies.renameFolder.execute(this.#context.area, this.#space, from, to);
-      this.changed.emit({ from, to, folder: true });
+      await this.#moveFolder(from, to);
     });
   }
 
@@ -91,9 +92,11 @@ export class FoldersViewModel {
     return this.#run(async () => {
       if (from === into) return;
       await this.#context.beforeMove?.(id);
-      const moved = await this.#dependencies.moveItem.execute(this.#context.area, this.#space, id, into);
-      this.#dependencies.notifier.say({ key: 'folders.moved', params: { folder: into || this.#dependencies.wording.rootName() }, tone: 'info' });
-      this.changed.emit({ from: id, to: moved });
+      await this.#inTurn(async () => {
+        const moved = await this.#dependencies.moveItem.execute(this.#context.area, this.#space, id, into);
+        this.#dependencies.notifier.say({ key: 'folders.moved', params: { folder: into || this.#dependencies.wording.rootName() }, tone: 'info' });
+        this.changed.emit({ from: id, to: moved });
+      });
     });
   }
 
@@ -101,9 +104,19 @@ export class FoldersViewModel {
     return this.#run(async () => {
       const to = joinFolder(into, nameOf(from));
       if (isIgnoredDrop(to, from)) return;
+      await this.#moveFolder(from, to);
+    });
+  }
+
+  #moveFolder(from: string, to: string) {
+    return this.#inTurn(async () => {
       await this.#dependencies.renameFolder.execute(this.#context.area, this.#space, from, to);
       this.changed.emit({ from, to, folder: true });
     });
+  }
+
+  #inTurn(move: () => Promise<void>) {
+    return this.#context.inTurn ? this.#context.inTurn(move) : move();
   }
 
   // every failure of what the person asked is said; what a listener does later is its own (DT-132)
