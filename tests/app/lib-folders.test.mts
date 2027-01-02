@@ -159,6 +159,32 @@ test('a save that fails before a move is said, and nothing moves', async () => {
   assert.deepEqual(notifier.notices, [{ key: 'folders.failed', params: { error: 'Not saved.' }, tone: 'danger' }]);
 });
 
+test('each move is made in the turn the screen gives it, and says what moved before the turn ends', async () => {
+  const order: string[] = [];
+  const held: (() => void)[] = [];
+  const inTurn = async (move: () => Promise<void>) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    order.push('turn');
+    await move();
+    order.push('done');
+  };
+  const { repository, questions, model } = screen({ area: 'documents', inTurn });
+  model.changed.on((change) => order.push(`moved ${change.from} to ${change.to}`));
+  await repository.create('documents', '', 'a');
+  repository.addItem('documents', '', 'home');
+  repository.writes.length = 0;
+  questions.answers.path = 'b';
+  const moves = [() => model.rename('a'), () => model.dropFolder('b', 'c'), () => model.dropItem('home', '', 'c')];
+  for (const [index, move] of moves.entries()) {
+    const moving = move();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(repository.writes.length, index, 'nothing moves before its turn');
+    held.shift()!();
+    await moving;
+  }
+  assert.deepEqual(order, ['turn', 'moved a to b', 'done', 'turn', 'moved b to c/b', 'done', 'turn', 'moved home to c/home', 'done']);
+});
+
 test('every write is made in the space of the list', async () => {
   const { repository, questions, model } = screen({ area: 'pages', space: 'client' });
   await repository.create('pages', 'client', 'a');

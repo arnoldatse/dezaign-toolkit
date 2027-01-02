@@ -9,6 +9,7 @@ import type { ReadToken, ReadTokenGroup } from '../../core/token-levels.js';
 import type { ReadTokensUseCase } from '../design/use-cases.js';
 import type { Preferences } from '../preferences/ports.js';
 import type { Notifier } from '../shared/ports.js';
+import { Turns } from '../shared/turns.js';
 import type { ThemeAddress, ThemePage, ThemeQuestions } from './ports.js';
 import type { CreateThemeUseCase, ReadThemeLevelsUseCase, SetApplicationThemeUseCase, SetThemeTokenUseCase } from './use-cases.js';
 
@@ -70,7 +71,7 @@ export class ThemesViewModel {
    * any change, and the name changed is one of them (the `!` of #save).
    */
   #saved = new Map<string, string>();
-  #writes: Promise<unknown> = Promise.resolve();
+  readonly #turns = new Turns();
 
   constructor(context: ThemesContext, dependencies: ThemesDependencies) {
     this.#context = context;
@@ -140,7 +141,7 @@ export class ThemesViewModel {
 
   /** Removes the own value of the space: the inherited one shows again. */
   reset(name: string): Promise<void> {
-    return this.#inTurn(async () => {
+    return this.#turns.run(async () => {
       const refusal = await this.#refusalOf(() => this.#dependencies.setToken.execute({ theme: this.current, name, value: '', space: this.space }));
       if (refusal !== null) return this.#sayFailed('themes.not-saved', refusal);
       this.#dependencies.address.reload();
@@ -160,7 +161,7 @@ export class ThemesViewModel {
   /** Makes the theme shown the application's, after a question. */
   async makeOfficial(): Promise<void> {
     if (!(await this.#dependencies.questions.confirmOfficial(this.title))) return;
-    const refusal = await this.#inTurn(() => this.#refusalOf(() => this.#dependencies.setApplication.execute(this.current)));
+    const refusal = await this.#turns.run(() => this.#refusalOf(() => this.#dependencies.setApplication.execute(this.current)));
     if (refusal !== null) return this.#sayFailed('themes.not-changed', refusal);
     this.#dependencies.preferences.clearPreviewTheme();
     this.#dependencies.address.open(`?theme=${this.current}${this.spaceQuery}`);
@@ -170,7 +171,7 @@ export class ThemesViewModel {
   async createTheme(): Promise<void> {
     const name = await this.#dependencies.questions.askName(this.title);
     if (!name) return;
-    const refusal = await this.#inTurn(() => this.#refusalOf(() => this.#dependencies.create.execute({ id: slug(name), title: name, from: this.current })));
+    const refusal = await this.#turns.run(() => this.#refusalOf(() => this.#dependencies.create.execute({ id: slug(name), title: name, from: this.current })));
     if (refusal !== null) return this.#sayFailed('themes.not-created', refusal);
     this.#dependencies.address.open(`?theme=${slug(name)}${this.spaceQuery}`);
   }
@@ -211,13 +212,6 @@ export class ThemesViewModel {
     return url.pathname + url.search;
   }
 
-  // one write at a time; a failed one does not hold up the next
-  #inTurn<Result>(work: () => Promise<Result>): Promise<Result> {
-    const turn = this.#writes.then(work);
-    this.#writes = turn.catch(() => {});
-    return turn;
-  }
-
   // null when the server accepted the write, else why not: its text, or why it could not be reached
   async #refusalOf(write: () => Promise<void>): Promise<string | null> {
     try {
@@ -236,7 +230,7 @@ export class ThemesViewModel {
   #save(name: string, value: string, isUndo: boolean): Promise<void> {
     const { page } = this.#dependencies;
     page.preview(name, value);
-    return this.#inTurn(async () => {
+    return this.#turns.run(async () => {
       const refusal = await this.#refusalOf(() => this.#dependencies.setToken.execute({ theme: this.current, name, value, space: this.space }));
       if (refusal !== null) {
         // a refused Undo: the field goes back to what the file holds

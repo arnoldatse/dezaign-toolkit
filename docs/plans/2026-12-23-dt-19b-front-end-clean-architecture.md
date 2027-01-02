@@ -355,6 +355,7 @@ A test is named `today: … (DT-n)`. The expected values are read from today's s
 | DT-189 | `tests/core/lib-comment-filter` | the comment ids are compared as texts: `C-999` is listed before `C-1000` |
 | DT-190 | `tests/core/lib-markdown` | the query of an embed is cut at its second `?` |
 | DT-191 | `tests/app/lib-documents` | fixed after DT-19b: a save, a move and a delete act on the document open when asked |
+| DT-201 | `tests/app/lib-documents`, `lib-folders` | fixed after DT-19b: the writes of a document, the moves by the folders included, are made one at a time, and it is not read again while one waits |
 | DT-192 | `tests/app/lib-documents` | of two openings the last answer wins; what the visual editor has not given yet is ignored by a save and lost on opening; a link to a document with the server out of reach is a rejection nothing handles |
 | DT-193 | `screen-documents-details` | in the insert window, a choice hidden by the filter stays chosen: Insert inserts it |
 | DT-194 | `screen-comments-details` | after a write, the search field holds the search without its spaces and capitals |

@@ -234,6 +234,7 @@ export async function startDocuments({ root, list, main, bar, inspector, title, 
     area,
     onNew: (folder) => model.create(folder),
     beforeMove: (path) => model.beforeItemMove(path),
+    inTurn: (move) => model.whileMoving(move),
     onChanged: (change) => model.followFolders(change),
   });
 
